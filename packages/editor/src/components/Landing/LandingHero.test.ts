@@ -75,11 +75,17 @@ describe('LandingHero', () => {
     expect(w.findComponent({ name: 'LandingChartPreview' }).exists()).toBe(false)
   })
 
-  it('docks the CTAs on top of the video', () => {
+  it('puts the CTAs on the subtitle row, primary first', () => {
     const w = mountHero()
-    const dock = w.find('.landing-hero__inner__chart__actions')
-    expect(dock.find('.btn-bc-primary').exists()).toBe(true)
-    expect(dock.find('.landing-hero__ghost').exists()).toBe(true)
+    const row = w.find('.landing-hero__inner__text__row')
+    expect(row.find('.landing-hero__inner__text__row__sub').exists()).toBe(true)
+    const ctas = row.findAll('.landing-hero__inner__text__row__actions > *')
+    expect(ctas.map(cta => cta.text())).toEqual(['New chart', 'My charts'])
+  })
+
+  it('no longer docks the CTAs on the video', () => {
+    const w = mountHero()
+    expect(w.find('.landing-hero__inner__chart__actions').exists()).toBe(false)
   })
 })
 

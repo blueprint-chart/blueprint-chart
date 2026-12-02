@@ -33,27 +33,29 @@ const hasCharts = useChartSession().listSavedCharts().length > 0
         <h1 class="landing-hero__inner__text__h1">
           The open chart format <em>AI writes.</em>
         </h1>
-        <p class="landing-hero__inner__text__sub">
-          An open, plain-text chart format an AI can write and any browser can render.
-          Self-contained, no backend, no account required. Or build it yourself in the editor.
-        </p>
+        <div class="landing-hero__inner__text__row">
+          <p class="landing-hero__inner__text__row__sub">
+            An open, plain-text chart format an AI can write and any browser can render.
+            Self-contained, no backend, no account required. Or build it yourself in the editor.
+          </p>
+          <div class="landing-hero__inner__text__row__actions">
+            <router-link
+              to="/new"
+              class="btn-bc-primary"
+            >
+              New chart
+            </router-link>
+            <router-link
+              v-if="hasCharts"
+              to="/charts"
+              class="landing-hero__ghost"
+            >
+              My charts
+            </router-link>
+          </div>
+        </div>
       </div>
       <div class="landing-hero__inner__chart">
-        <div class="landing-hero__inner__chart__actions">
-          <router-link
-            v-if="hasCharts"
-            to="/charts"
-            class="landing-hero__ghost"
-          >
-            My charts
-          </router-link>
-          <router-link
-            to="/new"
-            class="btn-bc-primary"
-          >
-            New chart
-          </router-link>
-        </div>
         <LandingHeroVideo />
       </div>
     </div>
@@ -89,14 +91,16 @@ const hasCharts = useChartSession().listSavedCharts().length > 0
     z-index: 1;
     max-width: 74rem;
     margin: 0 auto;
+    // Shrinks the video on short screens so most of it stays above the fold.
+    --landing-hero-width: min(68rem, max(40rem, calc((100dvh - 22rem) * 16 / 9)));
     display: grid;
-    gap: 3.25rem;
+    gap: 2rem;
 
     &__text {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      text-align: center;
+      width: 100%;
+      max-width: var(--landing-hero-width);
+      margin: 0 auto;
+      container-type: inline-size;
 
       &__eyebrow {
         margin-bottom: 1rem;
@@ -109,12 +113,13 @@ const hasCharts = useChartSession().listSavedCharts().length > 0
       }
 
       &__h1 {
-        font-size: clamp(2.5rem, 5vw, 4.5rem);
+        font-size: clamp(2.5rem, 7cqi, 4.5rem);
         font-weight: 400;
         line-height: 1.05;
         letter-spacing: -0.02em;
         color: var(--bc-marketing-ink);
         margin-bottom: 0.9rem;
+        text-wrap: balance;
         font-family: "DM Serif Display", Georgia, "Times New Roman", serif;
 
         :deep(em) {
@@ -123,12 +128,26 @@ const hasCharts = useChartSession().listSavedCharts().length > 0
         }
       }
 
-      &__sub {
-        font-size: 0.95rem;
-        color: var(--bc-marketing-ink-dim);
-        line-height: 1.65;
-        max-width: 38rem;
-        margin-bottom: 0;
+      &__row {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 1.5rem 3rem;
+
+        &__sub {
+          font-size: 0.95rem;
+          color: var(--bc-marketing-ink-dim);
+          line-height: 1.65;
+          max-width: 38rem;
+          margin-bottom: 0;
+        }
+
+        &__actions {
+          display: flex;
+          flex-shrink: 0;
+          align-items: center;
+          gap: 0.75rem;
+        }
       }
     }
 
@@ -136,8 +155,7 @@ const hasCharts = useChartSession().listSavedCharts().length > 0
       position: relative;
       z-index: 1;
       width: 100%;
-      // Shrinks the video on short screens so most of it stays above the fold.
-      max-width: min(68rem, max(40rem, calc((100dvh - 22rem) * 16 / 9)));
+      max-width: var(--landing-hero-width);
       margin: 0 auto;
 
       &::before {
@@ -147,24 +165,6 @@ const hasCharts = useChartSession().listSavedCharts().length > 0
         z-index: -1;
         background: radial-gradient(50% 50% at 50% 60%, rgba(0, 0, 0, 0.6), transparent 70%);
         filter: blur(30px);
-      }
-
-      &__actions {
-        position: absolute;
-        top: 0;
-        left: 50%;
-        z-index: 2;
-        transform: translate(-50%, -60%);
-        display: flex;
-        align-items: center;
-        gap: 0.75rem;
-        padding: 6px;
-        white-space: nowrap;
-        border-radius: 14px;
-        border: 1px solid var(--bs-border-color-translucent);
-        background: color-mix(in srgb, var(--bs-body-bg) 82%, transparent);
-        backdrop-filter: blur(12px);
-        box-shadow: 0 20px 40px -20px rgba(0, 0, 0, 0.8);
       }
     }
   }
@@ -186,8 +186,13 @@ const hasCharts = useChartSession().listSavedCharts().length > 0
   .landing-hero {
     padding: 2.5rem 1rem 3rem;
 
-    &__inner__chart {
-      max-width: none;
+    &__inner {
+      --landing-hero-width: none;
+
+      &__text__row {
+        flex-direction: column;
+        align-items: flex-start;
+      }
     }
   }
 }
