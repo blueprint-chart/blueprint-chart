@@ -165,6 +165,7 @@ const hasCharts = useChartSession().listSavedCharts().length > 0
         z-index: -1;
         background: radial-gradient(50% 50% at 50% 60%, rgba(0, 0, 0, 0.6), transparent 70%);
         filter: blur(30px);
+        pointer-events: none;
       }
     }
   }
