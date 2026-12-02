@@ -1,3 +1,14 @@
+## [2.23.0](https://github.com/blueprint-chart/blueprint-chart/compare/v2.22.0...v2.23.0) (2026-12-02)
+
+### Features
+
+* **editor:** move the hero CTAs beside the subtitle ([7561f04](https://github.com/blueprint-chart/blueprint-chart/commit/7561f046f93c681f935e85d96f1f87e27a1821cc))
+* **editor:** replace the landing hero chart with the launch video ([697ef4d](https://github.com/blueprint-chart/blueprint-chart/commit/697ef4d374478f87ae1e0119ba9010a938b8adb5))
+
+### Bug Fixes
+
+* **editor:** recover the hero video from failed plays and use theme tokens ([5699c3c](https://github.com/blueprint-chart/blueprint-chart/commit/5699c3c1bfacc107be623381101444083aac0014))
+
 ## [2.22.0](https://github.com/blueprint-chart/blueprint-chart/compare/v2.21.0...v2.22.0) (2026-11-16)
 
 ### Features
