@@ -22,7 +22,7 @@ test.describe('landing page layout', () => {
     await expect(page.locator('.landing-hero__ghost')).toHaveCount(0)
   })
 
-  test('hero plays the launch video', async ({ page }) => {
+  test('hero shows the launch video', async ({ page }) => {
     await expect(page.locator('.landing-hero-video__video')).toBeVisible()
   })
 
@@ -93,11 +93,11 @@ test.describe('landing redesign', () => {
     await page.goto('/#/')
   })
 
-  test('renders a framed canvas with no hero card shadow', async ({ page }) => {
+  test('renders a framed canvas with a drop shadow under the hero video', async ({ page }) => {
     await expect(page.locator('.landing-page__frame')).toBeVisible()
-    const shadow = await page.locator('.landing-hero__inner__chart')
+    const shadow = await page.locator('.landing-hero-video')
       .evaluate(el => getComputedStyle(el).boxShadow)
-    expect(shadow).toBe('none')
+    expect(shadow).not.toBe('none')
   })
 
   test('section eyebrow hash follows --bc-mark, neither vermilion nor Prussian', async ({ page }) => {
@@ -140,8 +140,8 @@ for (const v of VIEWPORTS) {
       }
     })
 
-    test('hero chart stays visible on mobile (no hide)', async ({ page }) => {
-      await expect(page.locator('.landing-hero__inner__chart')).toBeVisible()
+    test('hero video stays visible on mobile (no hide)', async ({ page }) => {
+      await expect(page.locator('.landing-hero-video')).toBeVisible()
     })
 
     test('value-prop strip column count tracks viewport', async ({ page }) => {

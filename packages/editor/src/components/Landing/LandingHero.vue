@@ -161,8 +161,8 @@ const hasCharts = useChartSession().listSavedCharts().length > 0
         padding: 6px;
         white-space: nowrap;
         border-radius: 14px;
-        border: 1px solid rgba(255, 255, 255, 0.14);
-        background: rgba(14, 18, 24, 0.82);
+        border: 1px solid var(--bs-border-color-translucent);
+        background: color-mix(in srgb, var(--bs-body-bg) 82%, transparent);
         backdrop-filter: blur(12px);
         box-shadow: 0 20px 40px -20px rgba(0, 0, 0, 0.8);
       }

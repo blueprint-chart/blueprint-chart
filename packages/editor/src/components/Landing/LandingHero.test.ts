@@ -17,7 +17,6 @@ function mountHero() {
     global: {
       stubs: {
         'router-link': RouterLinkStub,
-        'LandingChartPreview': { name: 'LandingChartPreview', template: '<div class="chart-stub" />', props: ['bpc'] },
         'AppIcon': { template: '<span />', props: ['name', 'size', 'variant'] },
       },
     },

@@ -1,12 +1,21 @@
 <script setup lang="ts">
+import IPhPause from '~icons/ph/pause'
+import IPhPlay from '~icons/ph/play'
+
 const video = useTemplateRef<HTMLVideoElement>('video')
 const started = shallowRef(false)
 const paused = shallowRef(true)
 const videoClass = computed(() => ({ 'landing-hero-video__video--idle': !started.value }))
 const toggleLabel = computed(() => (paused.value ? 'Play video' : 'Pause video'))
+const toggleIcon = computed(() => (paused.value ? IPhPlay : IPhPause))
+
+function reset() {
+  started.value = false
+  paused.value = true
+}
 
 function play() {
-  video.value?.play()
+  video.value?.play().catch(reset)
 }
 
 function toggle() {
@@ -46,15 +55,16 @@ function onPause() {
         class="landing-hero-video__bar__name"
         aria-hidden="true"
       >launch.bpc</span>
-      <button
-        type="button"
+      <ButtonIcon
         class="landing-hero-video__bar__toggle"
-        :aria-label="toggleLabel"
+        :icon-left="toggleIcon"
+        :label="toggleLabel"
+        hide-label
+        square
+        variant="link"
+        size="sm"
         @click="toggle"
-      >
-        <IconPhPlay v-if="paused" />
-        <IconPhPause v-else />
-      </button>
+      />
     </div>
     <video
       ref="video"
@@ -68,6 +78,7 @@ function onPause() {
       @click="toggle"
       @play="onPlay"
       @pause="onPause"
+      @error="reset"
     />
     <button
       v-if="!started"
@@ -89,8 +100,8 @@ function onPause() {
 .landing-hero-video {
   position: relative;
   overflow: hidden;
-  background: #0e1218;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: var(--bs-secondary-bg);
+  border: 1px solid var(--bs-border-color-translucent);
   border-radius: 14px;
   box-shadow: 0 100px 280px -20px #000;
 
@@ -100,40 +111,34 @@ function onPause() {
     gap: 6px;
     height: 34px;
     padding: 0 14px;
-    background: #12171f;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-    color: #8a96a6;
+    background: var(--bs-tertiary-bg);
+    border-bottom: 1px solid var(--bc-hairline);
+    color: var(--bs-secondary-color);
     font: 500 11px/1 var(--bs-font-monospace, "Geist Mono", ui-monospace, monospace);
 
     &__dot {
       width: 9px;
       height: 9px;
       border-radius: 50%;
-      background: #2a313c;
+      background: var(--bc-hairline-strong);
     }
 
     &__name {
       margin-left: 10px;
-      color: #c9d2dd;
+      color: var(--bc-marketing-ink);
     }
 
     &__toggle {
-      display: grid;
-      place-items: center;
-      width: 26px;
-      height: 26px;
       margin-left: auto;
-      padding: 0;
-      border: 0;
-      border-radius: 50%;
-      background: transparent;
-      color: #c9d2dd;
-      font-size: 15px;
-      cursor: pointer;
+      color: var(--bc-marketing-ink);
 
       &:hover {
-        background: rgba(255, 255, 255, 0.08);
-        color: #fff;
+        color: var(--bs-emphasis-color);
+      }
+
+      &:focus-visible {
+        outline: 0;
+        box-shadow: var(--bc-focus-ring-marketing);
       }
     }
   }
@@ -142,7 +147,7 @@ function onPause() {
     display: block;
     width: 100%;
     aspect-ratio: 16 / 9;
-    background: #0e1218;
+    background: var(--bs-secondary-bg);
     cursor: pointer;
 
     &--idle {
@@ -160,10 +165,10 @@ function onPause() {
     gap: 14px;
     padding: 10px 22px 10px 10px;
     border-radius: 999px;
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    background: rgba(14, 18, 24, 0.6);
+    border: 1px solid var(--bs-border-color-translucent);
+    background: color-mix(in srgb, var(--bs-body-bg) 60%, transparent);
     backdrop-filter: blur(12px);
-    color: #eef2f6;
+    color: var(--bc-marketing-ink);
     font: 500 15px/1 var(--bs-font-monospace, "Geist Mono", ui-monospace, monospace);
     white-space: nowrap;
     cursor: pointer;
@@ -176,6 +181,11 @@ function onPause() {
       transform: translate(-50%, -50%) scale(0.98);
     }
 
+    &:focus-visible {
+      outline: 0;
+      box-shadow: var(--bc-focus-ring-marketing);
+    }
+
     &__icon {
       display: grid;
       place-items: center;
@@ -183,7 +193,7 @@ function onPause() {
       height: 52px;
       border-radius: 50%;
       background: tok.$chartreuse-400;
-      color: #0e1218;
+      color: var(--bs-body-bg);
       font-size: 22px;
       box-shadow: 0 0 0 8px rgba(tok.$chartreuse-400, 0.14);
     }
