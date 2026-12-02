@@ -22,10 +22,8 @@ test.describe('landing page layout', () => {
     await expect(page.locator('.landing-hero__ghost')).toHaveCount(0)
   })
 
-  test('hero chart renders D3 SVG', async ({ page }) => {
-    const chartContainer = page.locator('.landing-hero__inner__chart .landing-chart-preview')
-    await expect(chartContainer).toBeVisible()
-    await expect(chartContainer.locator('svg').first()).toBeVisible()
+  test('hero plays the launch video', async ({ page }) => {
+    await expect(page.locator('.landing-hero-video__video')).toBeVisible()
   })
 
   test('value-prop strip renders 4 cells', async ({ page }) => {

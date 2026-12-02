@@ -1,19 +1,10 @@
 <script setup lang="ts">
-import { BcRing } from '@blueprint-chart/ui'
-import { samples } from '@blueprint-chart/lib'
 import { useChartSession } from '@/stores/chartSession'
 import { appVersion, releaseNotesUrl } from '@/config/version'
-import { applyBrandLook } from './brand-look'
 
 // Nothing to visit when there are no saved charts, so the ghost CTA only shows
 // up once the visitor has one. Read once: the landing page mounts on arrival.
 const hasCharts = useChartSession().listSavedCharts().length > 0
-
-const sample = samples.find(s => s.id === 'coffee-production')
-if (!sample) {
-  throw new Error('Missing coffee-production sample — see LandingHero.vue')
-}
-const heroBpc = applyBrandLook(sample.dsl)
 </script>
 
 <template>
@@ -40,14 +31,15 @@ const heroBpc = applyBrandLook(sample.dsl)
           >{{ appVersion }}</a>
         </span>
         <h1 class="landing-hero__inner__text__h1">
-          The open chart format<br><em>AI writes.</em>
+          The open chart format <em>AI writes.</em>
         </h1>
         <p class="landing-hero__inner__text__sub">
           An open, plain-text chart format an AI can write and any browser can render.
-          Self-contained, no backend, no account required. Prefer to do it yourself? The
-          editor's right here.
+          Self-contained, no backend, no account required. Or build it yourself in the editor.
         </p>
-        <div class="landing-hero__inner__text__actions">
+      </div>
+      <div class="landing-hero__inner__chart">
+        <div class="landing-hero__inner__chart__actions">
           <router-link
             v-if="hasCharts"
             to="/charts"
@@ -55,26 +47,14 @@ const heroBpc = applyBrandLook(sample.dsl)
           >
             My charts
           </router-link>
-          <BcRing
-            tone="field"
-            inline
-            class="landing-hero__cta-ring"
+          <router-link
+            to="/new"
+            class="btn-bc-primary"
           >
-            <router-link
-              to="/new"
-              class="btn-bc-primary"
-            >
-              New chart
-            </router-link>
-          </BcRing>
+            New chart
+          </router-link>
         </div>
-      </div>
-      <div class="landing-hero__inner__chart">
-        <div class="landing-hero__inner__chart__card">
-          <LandingChartPreview
-            :bpc="heroBpc"
-          />
-        </div>
+        <LandingHeroVideo />
       </div>
     </div>
   </section>
@@ -88,8 +68,9 @@ const heroBpc = applyBrandLook(sample.dsl)
   --bc-mark-quiet: color-mix(in srgb, var(--bc-accent) 16%, transparent);
   position: relative;
   overflow: hidden;
-  padding: 3.5rem clamp(1rem, 5vw, 3.75rem) 4rem;
-  background: var(--bc-content-bg);
+  padding: 3rem clamp(1rem, 5vw, 3.75rem) 4.5rem;
+  // Lifted off pure black so the video's drop shadow has something to darken.
+  background: color-mix(in srgb, tok.$prussian-900 60%, #000);
 
   &__grain {
     position: absolute;
@@ -106,16 +87,19 @@ const heroBpc = applyBrandLook(sample.dsl)
   &__inner {
     position: relative;
     z-index: 1;
-    max-width: 70rem;
+    max-width: 74rem;
     margin: 0 auto;
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 4rem;
-    align-items: center;
+    gap: 3.25rem;
 
     &__text {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+
       &__eyebrow {
-        margin-bottom: 1.25rem;
+        margin-bottom: 1rem;
 
         &__version {
           color: var(--bc-marketing-ink);
@@ -125,12 +109,12 @@ const heroBpc = applyBrandLook(sample.dsl)
       }
 
       &__h1 {
-        font-size: clamp(2.25rem, 4.5vw, 4rem);
+        font-size: clamp(2.5rem, 5vw, 4.5rem);
         font-weight: 400;
         line-height: 1.05;
-        letter-spacing: -0.015em;
+        letter-spacing: -0.02em;
         color: var(--bc-marketing-ink);
-        margin-bottom: 1.5rem;
+        margin-bottom: 0.9rem;
         font-family: "DM Serif Display", Georgia, "Times New Roman", serif;
 
         :deep(em) {
@@ -140,31 +124,47 @@ const heroBpc = applyBrandLook(sample.dsl)
       }
 
       &__sub {
-        font-size: 1rem;
+        font-size: 0.95rem;
         color: var(--bc-marketing-ink-dim);
         line-height: 1.65;
-        max-width: 28.75rem;
-        margin-bottom: 2.25rem;
-      }
-
-      &__actions {
-        display: flex;
-        align-items: center;
-        gap: 0.75rem;
-        flex-wrap: wrap;
+        max-width: 38rem;
+        margin-bottom: 0;
       }
     }
 
     &__chart {
-      align-self: center;
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      // Shrinks the video on short screens so most of it stays above the fold.
+      max-width: min(68rem, max(40rem, calc((100dvh - 22rem) * 16 / 9)));
+      margin: 0 auto;
 
-      &__card {
-        background: rgba(0, 0, 0, 0.85);
-        border: 1px solid var(--bc-hairline-strong);
-        border-radius: var(--bc-radius-lg);
-        overflow: hidden;
-        // The chart styles itself via the blueprint-bold theme (transparent
-        // background over this black card). No per-frame overrides here.
+      &::before {
+        content: "";
+        position: absolute;
+        inset: -12% -8% 30%;
+        z-index: -1;
+        background: radial-gradient(50% 50% at 50% 60%, rgba(0, 0, 0, 0.6), transparent 70%);
+        filter: blur(30px);
+      }
+
+      &__actions {
+        position: absolute;
+        top: 0;
+        left: 50%;
+        z-index: 2;
+        transform: translate(-50%, -60%);
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 6px;
+        white-space: nowrap;
+        border-radius: 14px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: rgba(14, 18, 24, 0.82);
+        backdrop-filter: blur(12px);
+        box-shadow: 0 20px 40px -20px rgba(0, 0, 0, 0.8);
       }
     }
   }
@@ -180,30 +180,14 @@ const heroBpc = applyBrandLook(sample.dsl)
     font-size: var(--bs-font-size-sm);
     text-decoration: none;
   }
-
-  // Ringed hero CTA: the single ceremonial button, framed by the particle ring.
-  // The ring corner matches the button radius so they read as one control.
-  &__cta-ring {
-    --bc-ring-gap: 4px;
-    --bc-ring-radius: var(--bc-radius-md);
-    vertical-align: middle;
-  }
 }
 
 @media (max-width: 51.25rem) {
   .landing-hero {
     padding: 2.5rem 1rem 3rem;
 
-    &__inner {
-      grid-template-columns: 1fr;
-      gap: 2.25rem;
-
-      &__chart {
-        // Reversed from previous: show the chart on mobile, stacked below text.
-        display: block;
-        max-height: 60vh;
-        overflow: hidden;
-      }
+    &__inner__chart {
+      max-width: none;
     }
   }
 }

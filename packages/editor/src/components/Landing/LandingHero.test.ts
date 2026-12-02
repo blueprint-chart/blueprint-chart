@@ -70,18 +70,17 @@ describe('LandingHero', () => {
     expect(w.find('.landing-hero__inner__text__meta').exists()).toBe(false)
   })
 
-  it('renders the chart preview', () => {
+  it('renders the launch video in place of the chart', () => {
     const w = mountHero()
-    expect(w.find('.landing-hero__inner__chart').exists()).toBe(true)
+    expect(w.find('.landing-hero__inner__chart .landing-hero-video').exists()).toBe(true)
+    expect(w.findComponent({ name: 'LandingChartPreview' }).exists()).toBe(false)
   })
 
-  it('renders the chart with the brand theme and palette (dark surface is forced via CSS)', () => {
+  it('docks the CTAs on top of the video', () => {
     const w = mountHero()
-    const preview = w.findComponent({ name: 'LandingChartPreview' })
-    expect(preview.props('bpc')).toContain('theme = "blueprint-bold"')
-    expect(preview.props('bpc')).toContain('colorPalette = "BlueprintBold"')
-    expect(preview.props('bpc')).toContain('transparentBackground = true')
-    expect(preview.props('bpc')).not.toContain('Harvey')
+    const dock = w.find('.landing-hero__inner__chart__actions')
+    expect(dock.find('.btn-bc-primary').exists()).toBe(true)
+    expect(dock.find('.landing-hero__ghost').exists()).toBe(true)
   })
 })
 
@@ -93,13 +92,9 @@ describe('LandingHero - grain', () => {
 })
 
 describe('LandingHero - bold marketing island', () => {
-  it('rings the hero CTA with the particle ring', () => {
+  it('does not ring the hero CTA, the dock frames it instead', () => {
     const w = mountHero()
-    const ring = w.find('.bc-ring')
-    expect(ring.exists()).toBe(true)
-    expect(ring.find('svg rect').exists()).toBe(true)
-    // the ring wraps the primary CTA
-    expect(ring.find('.btn-bc-primary').exists()).toBe(true)
+    expect(w.find('.bc-ring').exists()).toBe(false)
   })
 
   it('renders a chartreuse primary CTA', () => {
