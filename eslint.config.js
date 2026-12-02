@@ -38,6 +38,7 @@ export default [
         HTMLIFrameElement: 'readonly',
         HTMLInputElement: 'readonly',
         HTMLTextAreaElement: 'readonly',
+        HTMLVideoElement: 'readonly',
         KeyboardEvent: 'readonly',
         MessageEvent: 'readonly',
         MouseEvent: 'readonly',
