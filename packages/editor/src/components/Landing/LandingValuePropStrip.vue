@@ -73,7 +73,7 @@ const cells: ValueCell[] = [
     }
 
     &__label {
-      font-family: "Geist Mono", ui-monospace, monospace;
+      font-family: "Geist Mono Variable", ui-monospace, monospace;
       font-size: var(--bs-font-size-xs);
       letter-spacing: 0.08em;
       text-transform: uppercase;

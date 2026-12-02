@@ -309,7 +309,7 @@ const steps: McpStep[] = [
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-family: "Geist Mono", ui-monospace, monospace;
+    font-family: "Geist Mono Variable", ui-monospace, monospace;
     font-size: var(--bs-font-size-xs);
     color: var(--bs-primary);
     text-decoration: none;
@@ -347,7 +347,7 @@ const steps: McpStep[] = [
     min-width: 0; /* allow the grid track to shrink below the nowrap install command */
 
     &__label {
-      font-family: "Geist Mono", ui-monospace, monospace;
+      font-family: "Geist Mono Variable", ui-monospace, monospace;
       font-size: var(--bs-font-size-xs);
       letter-spacing: 0.08em;
       text-transform: uppercase;
@@ -392,7 +392,7 @@ const steps: McpStep[] = [
       border: 1.5px solid var(--bc-mark);
       background: var(--bc-tile-bg);
       color: var(--bc-mark);
-      font-family: "Geist Mono", ui-monospace, monospace;
+      font-family: "Geist Mono Variable", ui-monospace, monospace;
       font-size: var(--bs-font-size-xs);
       font-weight: 700;
       display: flex;
@@ -425,7 +425,7 @@ const steps: McpStep[] = [
       padding: 0.5rem 0.875rem;
       background: var(--bc-chrome-bg);
       border-bottom: 1px solid var(--bc-hairline);
-      font-family: "Geist Mono", ui-monospace, monospace;
+      font-family: "Geist Mono Variable", ui-monospace, monospace;
       font-size: var(--bs-font-size-xs);
       letter-spacing: 0.06em;
       text-transform: uppercase;
@@ -451,7 +451,7 @@ const steps: McpStep[] = [
     &__cmd {
       display: block;
       padding: 0.875rem 1.125rem;
-      font-family: "Geist Mono", ui-monospace, monospace;
+      font-family: "Geist Mono Variable", ui-monospace, monospace;
       font-size: var(--bs-font-size-sm);
       color: var(--bs-body-color);
       white-space: nowrap;

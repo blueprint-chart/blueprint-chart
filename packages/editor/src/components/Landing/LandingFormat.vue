@@ -179,7 +179,7 @@ const portabilityCards: PortabilityCard[] = [
       padding: 0.5rem 0.875rem;
       background: var(--bc-chrome-bg);
       border-bottom: 1px solid var(--bc-hairline);
-      font-family: "Geist Mono", ui-monospace, monospace;
+      font-family: "Geist Mono Variable", ui-monospace, monospace;
       font-size: var(--bs-font-size-xs);
       letter-spacing: 0.06em;
       color: var(--bs-tertiary-color);
@@ -205,7 +205,7 @@ const portabilityCards: PortabilityCard[] = [
     &__code {
       flex: 1;
       padding: 1rem 1.125rem;
-      font-family: "Geist Mono", ui-monospace, monospace;
+      font-family: "Geist Mono Variable", ui-monospace, monospace;
       font-size: var(--bs-font-size-sm);
       line-height: 1.75;
       color: var(--bs-body-color);
@@ -256,7 +256,7 @@ const portabilityCards: PortabilityCard[] = [
         background: var(--bc-tile-bg);
         border: 1px solid var(--bc-hairline);
         border-radius: var(--bc-radius-xs);
-        font-family: "Geist Mono", ui-monospace, monospace;
+        font-family: "Geist Mono Variable", ui-monospace, monospace;
         font-size: var(--bs-font-size-xs);
         color: var(--bs-secondary-color);
         display: inline-flex;
@@ -327,7 +327,7 @@ const portabilityCards: PortabilityCard[] = [
     }
 
     &__label {
-      font-family: "Geist Mono", ui-monospace, monospace;
+      font-family: "Geist Mono Variable", ui-monospace, monospace;
       font-size: var(--bs-font-size-xs);
       letter-spacing: 0.08em;
       text-transform: uppercase;

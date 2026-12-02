@@ -58,7 +58,7 @@ defineProps<{
     }
 
     &__tag {
-      font-family: "Geist Mono", ui-monospace, monospace;
+      font-family: "Geist Mono Variable", ui-monospace, monospace;
       font-size: var(--bs-font-size-xs);
       font-weight: 700;
       letter-spacing: 0.06em;
