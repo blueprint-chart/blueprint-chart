@@ -1,3 +1,14 @@
+## [2.24.0](https://github.com/blueprint-chart/blueprint-chart/compare/v2.23.0...v2.24.0) (2026-12-02)
+
+### Features
+
+* **editor:** refresh the landing launch video ([5adffa3](https://github.com/blueprint-chart/blueprint-chart/commit/5adffa33a6b48ca31a26448c532d17928c83fc68))
+
+### Bug Fixes
+
+* **editor:** let clicks pass through the hero chart shadow ([6079937](https://github.com/blueprint-chart/blueprint-chart/commit/60799375edf3f0026bce8f69e2c313a14a64ce2b))
+* **ui:** use the registered Geist font names so Geist loads ([c9bd758](https://github.com/blueprint-chart/blueprint-chart/commit/c9bd7581472941b5d1c63330dd90437038f8274c))
+
 ## [2.23.0](https://github.com/blueprint-chart/blueprint-chart/compare/v2.22.0...v2.23.0) (2026-12-02)
 
 ### Features
