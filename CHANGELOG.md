@@ -1,3 +1,9 @@
+## [2.25.0](https://github.com/blueprint-chart/blueprint-chart/compare/v2.24.0...v2.25.0) (2026-12-03)
+
+### Features
+
+* **editor:** give the landing video its own ending ([f23b008](https://github.com/blueprint-chart/blueprint-chart/commit/f23b00864edea9a4ced3052a92ac480e22a761a6))
+
 ## [2.24.0](https://github.com/blueprint-chart/blueprint-chart/compare/v2.23.0...v2.24.0) (2026-12-02)
 
 ### Features
