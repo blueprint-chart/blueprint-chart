@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/blueprint-chart/blueprint-chart/main/packages/editor/public/blueprint-chart-demo.gif" alt="Paste a .bpc source and the browser renders an interactive chart" width="720">
+  <img src="https://raw.githubusercontent.com/blueprint-chart/blueprint-chart/main/packages/editor/public/blueprint-chart-demo.gif" alt="A .bpc file turns into a chart, an AI writes one through the MCP server, and one file tells a story in scenes" width="720">
 </p>
 
 Write a chart in plain text:
