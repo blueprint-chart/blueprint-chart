@@ -94,6 +94,8 @@ export interface FrameOptions {
   note?: string
   source?: string
   sourceUrl?: string
+  /** Shown after the source, outside of its link. */
+  mapCredit?: string
   sizing?: FrameSizing
   aspectRatio?: number
   padding?: string

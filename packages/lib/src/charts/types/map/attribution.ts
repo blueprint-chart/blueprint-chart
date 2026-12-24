@@ -10,7 +10,7 @@ const SOURCE_SEPARATOR = ' · '
  */
 export function mapAttribution(config: MapConfig, basemap: Basemap | undefined): string[] {
   const entry = basemap?.entry ?? findBasemapEntry(config.basemap)
-  return entry ? [entry.attribution] : []
+  return entry?.attribution ? [entry.attribution] : []
 }
 
 export function withAttribution(source: string | undefined, credits: string[]): string {
@@ -26,6 +26,6 @@ export function creditFrame(frame: FrameOptions | null | undefined, config: MapC
     return null
   }
   const credits = mapAttribution(config, undefined)
-  const source = withAttribution(frame?.source, credits)
-  return { ...frame, source }
+  const mapCredit = withAttribution(undefined, credits)
+  return { ...frame, mapCredit }
 }

@@ -4,20 +4,22 @@ import { clearAssets, setAssetLoader } from './asset-store'
 import { findBasemapEntry } from './basemaps'
 import { loadCatalog, searchCatalog } from './catalog'
 
-const MIN_COUNTRIES = 190
-
 describe('hosted geography catalog', () => {
   beforeEach(() => {
     clearAssets()
     setAssetLoader(loadGeoAsset)
   })
 
-  it('catalog.json lists ADM0-2 for at least 190 countries', async () => {
+  it.each([
+    [0, 190],
+    [1, 190],
+    // The source publishes this level for 180 countries only.
+    [2, 180],
+  ])('catalog.json lists ADM%i for at least %i countries', async (level, minimum) => {
     const entries = await loadCatalog()
-    const countries = new Set(entries.map(entry => entry.iso3))
-    const levels = new Set(entries.map(entry => entry.level))
-    expect(countries.size).toBeGreaterThanOrEqual(MIN_COUNTRIES)
-    expect([...levels].sort()).toEqual([0, 1, 2])
+    const atLevel = entries.filter(entry => entry.level === level)
+    const countries = new Set(atLevel.map(entry => entry.iso3))
+    expect(countries.size).toBeGreaterThanOrEqual(minimum)
   })
 
   it('catalog.json has unique ids that are all basemaps', async () => {

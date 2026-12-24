@@ -10,10 +10,14 @@ import { render } from './map'
 
 const NO_DATA: ChartData = { labels: [], values: [] }
 
-function renderedSource(basemap: string, frame?: FrameOptions | null): string | null | undefined {
+function renderedSourceLine(basemap: string, frame?: FrameOptions | null): Element | null {
   const container = document.createElement('div')
   render(container, NO_DATA, { basemap, frame })
-  return container.querySelector('.bc-frame-source')?.textContent
+  return container.querySelector('.bc-frame-source')
+}
+
+function renderedSource(basemap: string, frame?: FrameOptions | null): string | null | undefined {
+  return renderedSourceLine(basemap, frame)?.textContent
 }
 
 describe('map attribution', () => {
@@ -46,7 +50,24 @@ describe('map attribution', () => {
 
   it('the rendered source line includes the basemap credit from the first render', () => {
     expect(renderedSource('world-countries', { source: 'WHO' })).toBe('Source: WHO · Map: Natural Earth')
-    expect(renderedSource('gb:FRA-ADM1')).toBe('Source: Map: geoBoundaries')
+  })
+
+  it('credits a hosted geography, without a source prefix when there is no source', () => {
+    setAssetLoader(() => new Promise(() => {}))
+    expect(renderedSource('gb:FRA-ADM1')).toBe('Map: geoBoundaries')
+  })
+
+  it('links the source, not the map credit', () => {
+    const line = renderedSourceLine('world-countries', { source: 'WHO', sourceUrl: 'https://who.int' })
+    const link = line?.querySelector('a')
+    expect(link?.textContent).toBe('WHO')
+    expect(line?.textContent).toBe('Source: WHO · Map: Natural Earth')
+  })
+
+  it('does not link the map credit to a source URL left without a source', () => {
+    const line = renderedSourceLine('world-countries', { sourceUrl: 'https://who.int' })
+    expect(line?.querySelector('a')).toBeNull()
+    expect(line?.textContent).toBe('Map: Natural Earth')
   })
 
   it('keeps a frameless map frameless', () => {
@@ -56,6 +77,13 @@ describe('map attribution', () => {
   it('credits the basemap in an SVG export', async () => {
     const handle = await renderSource('chart map { source = "WHO" marker "A" { at = "0,0" } }')
     expect(await handle.toSvg()).toContain('Source: WHO · Map: Natural Earth')
+  })
+
+  it('has no source prefix in an SVG export without a source', async () => {
+    const handle = await renderSource('chart map { marker "A" { at = "0,0" } }')
+    const svg = await handle.toSvg()
+    expect(svg).toContain('Map: Natural Earth')
+    expect(svg).not.toContain('Source:')
   })
 
   it('leaves the source of other charts alone in an SVG export', async () => {
