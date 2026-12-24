@@ -6,6 +6,7 @@ import { loadBasemap, type RegionFeature } from './basemaps'
 import { matchRegions } from './match'
 
 const GEO_DIR = resolve(import.meta.dirname, '../../../../geo')
+const COUNTY_MATCH_BUDGET_MS = 3000
 
 async function readGeoFile(path: string): Promise<unknown> {
   const text = await readFile(join(GEO_DIR, path), 'utf8')
@@ -80,6 +81,13 @@ describe('matchRegions', () => {
     expect(result.fuzzy).toEqual([])
   })
 
+  it('does not choose between two regions that share a name', () => {
+    const counties = [region('01', 'Washington'), region('02', 'Washington'), region('03', 'Washingtown')]
+    const result = matchRegions(['Washington', 'Washingtown'], counties, 'name')
+    expect(result.unmatched).toEqual(['Washington'])
+    expect([...result.rowByRegion]).toEqual([['03', 1]])
+  })
+
   it('allows a single edit, even in a long name', () => {
     const candidates = [region('ARG', 'Argentina')]
     expect(matchedIds(['Argentyna', 'Argentyma'], candidates)).toEqual(['ARG', undefined])
@@ -137,6 +145,22 @@ describe('matchRegions', () => {
       expect(rows[0]?.properties.nuts).toBe('FR10')
       expect(unmatched).toEqual(['FR1'])
     })
+
+    it('matches county names that are unique and reports the shared ones', async () => {
+      const counties = await loadFeatures('us-counties')
+      const { rows, unmatched } = matchRegions(['Los Angeles', 'Washington'], counties, 'name')
+      expect(rows[0]?.properties.fips).toBe('06037')
+      expect(unmatched).toEqual(['Washington'])
+    })
+
+    it.each(['', ' County'])('matches every county name followed by "%s" without freezing', async (suffix) => {
+      const counties = await loadFeatures('us-counties')
+      const labels = counties.map(({ properties }) => `${properties.name}${suffix}`)
+      const start = performance.now()
+      matchRegions(labels, counties, 'name')
+      const elapsed = performance.now() - start
+      expect(elapsed).toBeLessThan(COUNTY_MATCH_BUDGET_MS)
+    }, 60_000)
 
     it('matches US state names and postal codes', async () => {
       const states = await loadFeatures('us-states')
