@@ -4,6 +4,7 @@ import { useChartConfig } from './useChartConfig'
 import { useChartThemeStore } from './useChartTheme'
 import { useChartTypeOptions } from './useChartTypeOptions'
 import { useDataTransforms } from '@/stores/dataTransforms'
+import { useMapLayers } from '@/stores/mapLayers'
 import { useDataTable } from './useDataTable'
 import { parseBpcData } from './useDataParser'
 import { useScenes } from './useScenes'
@@ -14,6 +15,7 @@ export function useDslSync() {
   const chartTheme = storeToRefs(themeStore).chartTheme
   const { store, ensureDefaults } = useChartTypeOptions()
   const transforms = useDataTransforms()
+  const mapLayers = useMapLayers()
   const scenesComposable = useScenes()
 
   function applyDsl(dslString: string): DslApplyResult {
@@ -53,6 +55,7 @@ export function useDslSync() {
       config.colorizes.value = state.colorizes
       config.highlights.value = state.highlights
       config.areaFills.value = state.areaFills
+      mapLayers.reset(state.layers)
       config.overlays.value = state.overlays
       config.annotations.value = state.annotations
       config.seriesOverrides.value = state.seriesOverrides

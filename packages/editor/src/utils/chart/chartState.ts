@@ -1,5 +1,5 @@
-import { parse, propertyMap, readPlaybackSettings, extractChartTypeOptions, extractSceneOverrides, dataEntriesToString, convertColorizes, convertHighlights, convertAreaFills, convertOverlays, convertAnnotations, convertSeriesOverrides, SortDirection, toBool, TRANSFORM_TYPES } from '@blueprint-chart/lib'
-import type { AnnotationConfig, AreaFillConfig, HighlightConfig, OverlayConfig, SeriesOverride } from '@blueprint-chart/lib'
+import { parse, propertyMap, readPlaybackSettings, extractChartTypeOptions, extractSceneOverrides, dataEntriesToString, convertColorizes, convertHighlights, convertAreaFills, convertLayers, convertOverlays, convertAnnotations, convertSeriesOverrides, SortDirection, toBool, TRANSFORM_TYPES } from '@blueprint-chart/lib'
+import type { AnnotationConfig, AreaFillConfig, HighlightConfig, LayerConfig, OverlayConfig, SeriesOverride } from '@blueprint-chart/lib'
 import { layoutDefaults, type ChartColorize, type ChartLayout } from '@/composables/useChartConfig'
 import type { ChartTypeOptions } from '@/composables/useChartTypeOptions'
 import type { SceneOverride } from '@/composables/useScenes'
@@ -28,6 +28,7 @@ export interface ChartState {
   colorizes: ChartColorize[]
   highlights: HighlightConfig[]
   areaFills: AreaFillConfig[]
+  layers: LayerConfig[]
   overlays: OverlayConfig[]
   annotations: AnnotationConfig[]
   seriesOverrides: SeriesOverride[]
@@ -211,6 +212,7 @@ export function parseChartState(dsl: string): ChartState {
     colorizes: ast.colorizes ? convertColorizes(ast.colorizes) : [],
     highlights: ast.highlights ? convertHighlights(ast.highlights) : [],
     areaFills: ast.areaFills ? convertAreaFills(ast.areaFills) : [],
+    layers: convertLayers(ast.layers),
     overlays: ast.overlays ? convertOverlays(ast.overlays) : [],
     annotations: ast.annotations ? convertAnnotations(ast.annotations) : [],
     seriesOverrides: ast.series ? convertSeriesOverrides(ast.series) : [],

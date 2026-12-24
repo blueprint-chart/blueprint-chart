@@ -4,6 +4,7 @@ import { useDslOutput } from './useDslOutput'
 import { useChartTypeOptions } from './useChartTypeOptions'
 import { useScenes } from './useScenes'
 import { useDslSync } from './useDslSync'
+import { useMapLayers } from '@/stores/mapLayers'
 
 describe('useDslOutput', () => {
   beforeEach(() => {
@@ -11,6 +12,36 @@ describe('useDslOutput', () => {
     useScenes().reset()
     useChartConfig().reset()
     useChartTypeOptions().reset()
+  })
+
+  describe('map layers', () => {
+    it('writes layers to BPC and reads them back', () => {
+      const { layers, setLayerProp, addLayer, reset } = useMapLayers()
+      useChartConfig().chartType.value = ChartType.Map
+      reset()
+      setLayerProp('regions', undefined, 'value', 'Rate')
+      setLayerProp('regions', undefined, 'classes', 4)
+      addLayer('marker', 'Paris "Nord"', { at: '2.35,48.85', size: '25%' })
+      const written = layers.value
+
+      const dsl = useDslOutput().generateDsl()
+      expect(dsl).toContain('regions {')
+      expect(dsl).toContain('value = "Rate"')
+      expect(dsl).toContain('classes = 4')
+
+      reset()
+      expect(useDslSync().applyDsl(dsl).success).toBe(true)
+      expect(layers.value).toEqual(written)
+    })
+
+    it('switching away from map drops the layers from the DSL', () => {
+      const config = useChartConfig()
+      const { generateDsl } = useDslOutput()
+      config.chartType.value = ChartType.Map
+      expect(generateDsl()).toContain('regions {')
+      config.chartType.value = ChartType.BarVertical
+      expect(generateDsl()).not.toContain('regions')
+    })
   })
 
   describe('colorize serialization', () => {

@@ -16,6 +16,7 @@ const emptySnapshot: RenderSnapshot = {
   areaFills: [],
   overlays: [],
   seriesOverrides: [],
+  layers: [],
   baseHighlights: [],
   baseAnnotations: [],
   currentOptions: {},
@@ -48,5 +49,11 @@ describe('buildChartRender', () => {
     const render = buildChartRender({ ...emptySnapshot, data, selectedColumn: 'B', overlays: [{ columns: ['C'] }] })
     const names = render.kind === 'chart' ? render.definition.data.series?.map(column => column.name) : []
     expect(names).toEqual(['B', 'A', 'C'])
+  })
+
+  it('passes the map layers of the DSL to the renderer', () => {
+    const state = parseChartState('chart map {\n  data {\n    "France" = 1\n  }\n  regions {\n    steps = "natural"\n  }\n}')
+    const render = buildChartRender(snapshotFromState(state))
+    expect(render.kind === 'chart' && render.definition.layers).toEqual([{ kind: 'regions', props: { steps: 'natural' } }])
   })
 })

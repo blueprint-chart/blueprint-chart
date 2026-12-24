@@ -4,7 +4,8 @@ import { useChartTypeOptions } from './useChartTypeOptions'
 import { useDataTransforms } from './useDataTransforms'
 import { useScenes } from './useScenes'
 import { getChartOptions, DEFAULT_SCENE_DURATION, AnnotationKind, SortDirection, quoteDslString } from '@blueprint-chart/lib'
-import type { AnnotationConfig, OverlayConfig, RangeAnnotationConfig, FreeAnnotationConfig } from '@blueprint-chart/lib'
+import type { AnnotationConfig, LayerConfig, OverlayConfig, RangeAnnotationConfig, FreeAnnotationConfig } from '@blueprint-chart/lib'
+import { useMapLayers } from '@/stores/mapLayers'
 import { serializePosition, serializeMaxWidth } from '@/utils/dsl/output'
 
 function repeatLine(a: AnnotationConfig | OverlayConfig, indent: string): string {
@@ -62,7 +63,17 @@ function overlayBlock(overlay: OverlayConfig, indent: string): string {
   return block
 }
 
+function layerBlock({ kind, target, props }: LayerConfig): string {
+  const header = target === undefined ? kind : `${kind} ${quoteDslString(target)}`
+  const lines = Object.entries(props).map(([key, value]) => {
+    const literal = typeof value === 'string' ? quoteDslString(value) : value
+    return `    ${key} = ${literal}\n`
+  })
+  return `\n  ${header} {\n${lines.join('')}  }\n`
+}
+
 export function useDslOutput() {
+  const { layers } = useMapLayers()
   const config = useChartConfig()
   const base = config._base
   const chartTheme = storeToRefs(useChartThemeStore()).chartTheme
@@ -175,6 +186,10 @@ export function useDslOutput() {
         .filter(Boolean)
       output += lines.map(l => `    ${l}`).join('\n')
       output += '\n  }\n'
+    }
+
+    for (const layer of layers.value) {
+      output += layerBlock(layer)
     }
 
     for (const h of base.colorizes.value) {

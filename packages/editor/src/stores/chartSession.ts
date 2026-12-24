@@ -2,6 +2,7 @@ import { useChartConfig } from '@/stores/chartConfig'
 import { useDataTable } from '@/stores/dataTable'
 import { useDataTransforms } from '@/stores/dataTransforms'
 import { useChartTypeOptions } from '@/stores/chartTypeOptions'
+import { useMapLayers } from '@/stores/mapLayers'
 import { useScenes } from '@/stores/scenes'
 import { useDslSync } from '@/composables/useDslSync'
 import { useDslOutput } from '@/composables/useDslOutput'
@@ -146,6 +147,7 @@ export const useChartSessionStore = defineStore('chartSession', () => {
   const dataTable = useDataTable()
   const transforms = useDataTransforms()
   const chartTypeOptions = useChartTypeOptions()
+  const mapLayers = useMapLayers()
   const scenesComposable = useScenes()
 
   function save() {
@@ -255,6 +257,7 @@ export const useChartSessionStore = defineStore('chartSession', () => {
     deletedElsewhere.value = false
     persistedId.value = ''
     chartConfig.reset()
+    mapLayers.reset()
     dataTable.reset()
     transforms.reset()
     chartTypeOptions.reset()
@@ -389,6 +392,7 @@ export const useChartSessionStore = defineStore('chartSession', () => {
         chartConfig.colorizes,
         chartConfig.highlights,
         chartConfig.areaFills,
+        mapLayers.layers,
         chartConfig.overlays,
         chartConfig.annotations,
         chartConfig.seriesOverrides,
