@@ -1,0 +1,56 @@
+chart map {
+  title = "People in Japan live 31 years longer than people in Nigeria"
+  description = "Life expectancy at birth in years, 42 countries"
+  source = "World Bank, World Development Indicators"
+  sourceUrl = "https://databank.worldbank.org/source/world-development-indicators"
+  basemap = "world-countries"
+
+  data {
+    "Argentina" = 76.8
+    "Australia" = 82.9
+    "Bangladesh" = 72.6
+    "Bolivia" = 67.8
+    "Botswana" = 67.2
+    "Brazil" = 75.8
+    "Canada" = 82.2
+    "Chile" = 80.3
+    "China" = 77.9
+    "Colombia" = 76.8
+    "Egypt" = 71.2
+    "Ethiopia" = 65.7
+    "France" = 82.8
+    "Germany" = 81.3
+    "Ghana" = 64.5
+    "India" = 70.7
+    "Indonesia" = 70.3
+    "Iran" = 76.9
+    "Italy" = 83.5
+    "Japan" = 84.4
+    "Kenya" = 62.9
+    "Mexico" = 74.5
+    "Morocco" = 74.2
+    "New Zealand" = 82.1
+    "Nigeria" = 53.0
+    "Norway" = 83.0
+    "Pakistan" = 66.7
+    "Peru" = 76.3
+    "Poland" = 77.9
+    "Russia" = 73.1
+    "Saudi Arabia" = 78.3
+    "Senegal" = 67.7
+    "South Africa" = 66.1
+    "Spain" = 83.8
+    "Sweden" = 83.1
+    "Tanzania" = 66.0
+    "Thailand" = 77.2
+    "Turkey" = 77.7
+    "Ukraine" = 73.9
+    "United Kingdom" = 81.4
+    "United States of America" = 78.8
+    "Vietnam" = 74.2
+  }
+
+  regions {
+    legendTitle = "Years"
+  }
+}

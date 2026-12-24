@@ -29,4 +29,8 @@ describe('chartTypeForColumns', () => {
   it('keeps dot plot when data has more than two columns', () => {
     expect(chartTypeForColumns(ChartType.DotPlot, 4, false)).toBe(ChartType.DotPlot)
   })
+
+  it('keeps a map when data has more than two columns', () => {
+    expect(chartTypeForColumns(ChartType.Map, 4, false)).toBe(ChartType.Map)
+  })
 })

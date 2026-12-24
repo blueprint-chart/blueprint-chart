@@ -5,6 +5,7 @@ import { useChartConfig } from './composables/useChartConfig'
 import { useChartTypeOptions } from './composables/useChartTypeOptions'
 import { useScenes } from './composables/useScenes'
 import { resolveVisibleAnnotations } from '@/utils/scenes'
+import { useMapLayers } from '@/stores/mapLayers'
 
 function normalizeRandomIds(html: string): string {
   // The renderer generates per-call unique IDs like bc-clip-a1b2c3d4 and bc-arrow-HEX.
@@ -98,6 +99,7 @@ function renderLiveEquivalent(container: HTMLElement, dsl: string): void {
     areaFills: config.areaFills.value.length > 0 ? config.areaFills.value : undefined,
     annotations: annotations.length > 0 ? annotations : undefined,
     seriesOverrides: config.seriesOverrides.value.length > 0 ? config.seriesOverrides.value : undefined,
+    layers: useMapLayers().layers.value,
     overlays: contrastOverlayColors(config.overlays.value, currentOptions.value, bg),
   })
 }

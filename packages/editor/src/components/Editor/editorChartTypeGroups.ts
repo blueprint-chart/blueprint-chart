@@ -17,6 +17,7 @@ import DonutThumb from '@/assets/chart-thumbnails/donut.bpc'
 import PieThumb from '@/assets/chart-thumbnails/pie.bpc'
 import ScatterThumb from '@/assets/chart-thumbnails/scatter.bpc'
 import DotPlotThumb from '@/assets/chart-thumbnails/dot-plot.bpc'
+import MapThumb from '@/assets/chart-thumbnails/map.bpc'
 
 export const CHART_TYPE_THUMBNAILS: Record<string, Component> = {
   [ChartType.BarVertical]: markRaw(BarVerticalThumb),
@@ -34,6 +35,7 @@ export const CHART_TYPE_THUMBNAILS: Record<string, Component> = {
   [ChartType.AreaStacked]: markRaw(AreaStackedThumb),
   [ChartType.Scatter]: markRaw(ScatterThumb),
   [ChartType.DotPlot]: markRaw(DotPlotThumb),
+  [ChartType.Map]: markRaw(MapThumb),
 }
 
 export interface ChartTypeChoice {
@@ -67,5 +69,9 @@ export const CHART_TYPE_GROUPS: ChartTypeGroup[] = [
   {
     title: 'Relationships',
     choices: choices(ChartType.Scatter),
+  },
+  {
+    title: 'Geography',
+    choices: choices(ChartType.Map),
   },
 ]

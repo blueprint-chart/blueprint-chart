@@ -6,6 +6,7 @@ import { useChartConfig } from '@/stores/chartConfig'
 import { useChartSession } from '@/stores/chartSession'
 import { useChartTypeOptions } from '@/stores/chartTypeOptions'
 import { useDataTransforms } from '@/stores/dataTransforms'
+import { useMapLayers } from '@/stores/mapLayers'
 import { useScenes } from '@/stores/scenes'
 import { resolveScene, findDataSourceSceneIndex } from '@/utils/scenes'
 import { BBadge } from 'bootstrap-vue-next'
@@ -38,6 +39,7 @@ const { scenes, activeIndex, activeScene, playing, stopPlayback } = scenesCompos
 const { play } = useScenePlayback()
 const isSceneMode = computed(() => activeScene.value !== null)
 const { baseOptions } = useChartTypeOptions()
+const { layers: mapLayers } = useMapLayers()
 const transforms = useDataTransforms()
 const { chartTheme } = useChartTheme()
 
@@ -132,7 +134,7 @@ function addScene() {
 const sceneThumbnails = ref<(string | null)[]>([])
 
 function generateSceneThumbnails() {
-  sceneThumbnails.value = renderSceneThumbnails(readBaseRenderSnapshot(), resolvedCanvasMode.value)
+  sceneThumbnails.value = renderSceneThumbnails(readBaseRenderSnapshot(), resolvedCanvasMode.value, debouncedGenerateThumbnails)
 }
 
 const debouncedGenerateThumbnails = useDebounceFn(generateSceneThumbnails, 300)
@@ -141,7 +143,7 @@ watch(
   [() => scenes.value, config._base.chartType, config._base.data, config._base.sort,
     config._base.colorizes, config._base.seriesOverrides, config._base.selectedColumn,
     config._base.overlays, config._base.areaFills, config._base.highlights, config._base.annotations,
-    baseOptions, chartTheme, currentStep, resolvedCanvasMode],
+    mapLayers, baseOptions, chartTheme, currentStep, resolvedCanvasMode],
   () => {
     if (currentStep.value.key === 'edit') {
       debouncedGenerateThumbnails()

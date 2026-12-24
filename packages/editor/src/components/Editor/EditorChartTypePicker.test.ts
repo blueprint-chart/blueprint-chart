@@ -19,13 +19,13 @@ describe('EditorChartTypePicker', () => {
 
   it('shows every chart type as a card', () => {
     const wrapper = mount(EditorChartTypePicker)
-    expect(wrapper.findAll('button')).toHaveLength(15)
+    expect(wrapper.findAll('button')).toHaveLength(16)
   })
 
   it('groups chart types by purpose', () => {
     const wrapper = mount(EditorChartTypePicker)
     const headings = wrapper.findAll('.editor-chart-type-picker__group__title').map(h => h.text())
-    expect(headings).toEqual(['Compare categories', 'Parts of a whole', 'Change over time', 'Relationships'])
+    expect(headings).toEqual(['Compare categories', 'Parts of a whole', 'Change over time', 'Relationships', 'Geography'])
   })
 
   it('presses only the current chart type', () => {

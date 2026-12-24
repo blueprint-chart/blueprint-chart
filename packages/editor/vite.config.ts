@@ -10,6 +10,7 @@ import { readdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname } from 'node:path'
 import bpcSvg from './build/vite-plugin-bpc-svg.ts'
+import geo from './build/vite-plugin-geo.ts'
 
 const nodeRequire = createRequire(import.meta.url)
 
@@ -31,6 +32,7 @@ export default defineConfig({
   },
   plugins: [
     bpcSvg(),
+    geo(),
     vue(),
     AutoImport({
       imports: ['vue', '@vueuse/core', 'pinia'],
