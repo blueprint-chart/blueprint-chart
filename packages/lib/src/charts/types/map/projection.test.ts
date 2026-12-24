@@ -11,6 +11,8 @@ const SIZE: [number, number] = [600, 400]
 const WIDE_PROJECTIONS: ProjectionName[] = ['equal-earth', 'natural-earth', 'mercator', 'orthographic']
 const MOVABLE_PROJECTIONS: ProjectionName[] = [...WIDE_PROJECTIONS, 'conic-conformal']
 const TOKYO: [number, number] = [139.7, 35.7]
+const AUSTRALIA: [number, number] = [134, -25]
+const MAX_REPLAY_SHIFT = 6
 const D3_PROJECTIONS: [ProjectionName, () => d3.GeoProjection][] = [
   ['equal-earth', d3.geoEqualEarth],
   ['natural-earth', d3.geoNaturalEarth1],
@@ -197,6 +199,30 @@ describe('map projections', () => {
       const australian = parallelsOf('AUS')
       expect(Math.max(...australian)).toBeLessThan(0)
     })
+
+    it.each([
+      ['center + zoom', { center: AUSTRALIA, zoom: 3 }],
+      ['center + zoom on the whole world', { center: AUSTRALIA, zoom: 0 }],
+      ['center alone', { center: AUSTRALIA }],
+      ['fit + center + zoom', { fit: 'DEU', center: AUSTRALIA, zoom: 3 }],
+    ] as [string, Partial<MapView>][])('conic-conformal picks parallels around the center (%s)', (_, view) => {
+      const { projection } = frame('conic-conformal', view)
+      const [south, north] = (projection as d3.GeoConicProjection).parallels()
+      expect(south).toBeLessThan(-25)
+      expect(north).toBeGreaterThan(-25)
+      expect(north).toBeLessThan(10)
+    })
+
+    it('conic-conformal keeps an even scale across a view set by center + zoom', () => {
+      const { projection } = frame('conic-conformal', { center: AUSTRALIA, zoom: 3 })
+      const scales = [-12, -25, -38].map((lat) => {
+        const [, north] = projection([134, lat + 0.5])!
+        const [, south] = projection([134, lat - 0.5])!
+        return south - north
+      })
+      const stretch = Math.max(...scales) / Math.min(...scales)
+      expect(stretch).toBeLessThan(1.05)
+    })
   })
 
   describe('currentView', () => {
@@ -207,6 +233,33 @@ describe('map projections', () => {
       expect(center[0]).toBeCloseTo(139.7)
       expect(center[1]).toBeCloseTo(35.7)
       expect(zoom).toBeCloseTo(4.5)
+    })
+
+    it.each(['AUS', 'DEU', 'BRA', 'CAN'])('replays a conic view defined by fit (%s)', (fit) => {
+      const view: MapView = { ...DEFAULT_VIEW, fit }
+      const target = viewTarget(basemap, view, [], [])
+      const drawView = (options: MapView, fitTo: GeoJSON.GeoJsonObject) => {
+        const projection = createProjection('conic-conformal')
+        applyView(projection, options, SIZE, fitTo)
+        const replay = currentView(projection, SIZE)
+        const path = d3.geoPath(projection.clipExtent(null))
+        const edges = path.bounds(target as d3.GeoGeometryObjects).flat()
+        return { replay, edges }
+      }
+      const framed = drawView(view, target)
+      const replayed = drawView({ ...DEFAULT_VIEW, ...framed.replay }, world)
+      const shifts = framed.edges.map((edge, side) => Math.abs(edge - replayed.edges[side]))
+      expect(Math.max(...shifts)).toBeLessThan(MAX_REPLAY_SHIFT)
+    })
+
+    it.each([
+      ['mercator', [240, 160]],
+      ['mercator', [160, 120]],
+      ['equal-earth', [160, 120]],
+    ] as [ProjectionName, [number, number]][])('keeps the zoom in the accepted range on a small plot (%s, %o)', (name, size) => {
+      const projection = createProjection(name)
+      applyView(projection, DEFAULT_VIEW, size, world)
+      expect(currentView(projection, size).zoom).toBe(0)
     })
 
     it('stays finite where the middle of the plot shows nothing', () => {

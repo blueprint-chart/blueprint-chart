@@ -6,12 +6,12 @@ import { ensureClipPath } from '../../clip-path-helper'
 import { createFrame } from '../../frame/frame'
 import { setRenderTransition } from '../../motion'
 import { setCachedChart } from '../../transition-cache'
-import { loadBasemap, peekBasemap, type Basemap, type RegionFeature } from './basemaps'
+import { loadBasemap, peekBasemap, type Basemap } from './basemaps'
 import { layersOf, readMapConfig, type MapConfig, type MapView } from './config'
 import { orderedMapLayers, type MapContext } from './context'
 import { resolveLegendPosition } from './legend'
 import { findRegion } from './match'
-import { applyView, canFrame, createProjection, viewTarget } from './projection'
+import { applyView, canDraw, createProjection, viewTarget } from './projection'
 import { matchRows, REGION_SELECTOR, regionsLegendInset } from './regions'
 
 const NO_MARGIN: Margin = { top: 0, right: 0, bottom: 0, left: 0 }
@@ -92,21 +92,24 @@ function createProject(path: d3.GeoPath): MapContext['project'] {
 /** The view without the framing that resolves to nothing on this basemap. */
 function resolveView(view: MapView, basemap: Basemap, matchedIds: string[], notice: MapContext['notice']): MapView {
   const crop = matchedIds.length > 0 ? view.crop : 'basemap'
+  const clipRegion = view.clip && findRegion(view.clip, basemap.features)
+  const clip = clipRegion ? view.clip : undefined
   if (view.fit && !findRegion(view.fit, basemap.features)) {
     notice(notFoundMessage(view.fit))
-    return { ...view, crop, fit: undefined }
+    return { ...view, crop, clip, fit: undefined }
   }
-  return { ...view, crop }
+  return { ...view, crop, clip }
 }
 
-function framedName({ fit, crop, clip }: MapView): string {
+/** Nothing when the view shows the whole basemap. */
+function framedName({ fit, crop, clip }: MapView): string | undefined {
   if (fit) {
     return `Region "${fit}"`
   }
   if (crop === 'data') {
     return 'The data'
   }
-  return clip ? `Region "${clip}"` : 'The basemap'
+  return clip && `Region "${clip}"`
 }
 
 function croppedRegionIds({ config, data }: MapStage, basemap: Basemap): string[] {
@@ -123,11 +126,13 @@ function frameMap(projection: d3.GeoProjection, stage: MapStage, basemap: Basema
   const matchedIds = croppedRegionIds(stage, basemap)
   const view = resolveView(config.view, basemap, matchedIds, notice)
   const target = viewTarget(basemap, view, matchedIds, [])
-  if (canFrame(projection, target)) {
+  const subject = framedName(view)
+  const isDrawn = target.features.every(feature => canDraw(projection, basemap, feature))
+  if (!subject || isDrawn) {
     applyView(projection, view, [width, height], target)
     return
   }
-  notice(outsideMessage(framedName(view)))
+  notice(outsideMessage(subject))
   const wholeView: MapView = { ...view, fit: undefined, crop: 'basemap', clip: undefined }
   const wholeBasemap = viewTarget(basemap, wholeView, [], [])
   applyView(projection, wholeView, [width, height], wholeBasemap)
@@ -163,17 +168,18 @@ function clipToPlot({ svg, container, plane, overlay, width, height }: MapContex
   target?.setAttribute('clip-path', plotClip)
 }
 
-function clipPlane(ctx: MapContext, features: RegionFeature[]): void {
+function clipPlane(ctx: MapContext, basemap: Basemap): void {
   const { clip } = ctx.config.view
   if (!clip) {
     return
   }
-  const region = findRegion(clip, features)
+  const region = findRegion(clip, basemap.features)
   if (!region) {
     ctx.notice(notFoundMessage(clip))
     return
   }
-  const outline = ctx.path(region)
+  const isDrawn = canDraw(ctx.projection, basemap, region)
+  const outline = isDrawn && ctx.path(region)
   if (!outline) {
     ctx.notice(outsideMessage(`Region "${clip}"`))
     return
@@ -205,11 +211,10 @@ function drawPlot(stage: MapStage, transition: boolean, priorRegions: Element[])
     plot.notice('Loading map…')
     return
   }
-  const { features } = state.value
   const hasLegendRoom = plotStage.width < stage.width || plotStage.height < stage.height
   const ctx = createContext(plotStage, plot, state.value, transition)
   ctx.plane.append(...priorRegions)
-  clipPlane(ctx, features)
+  clipPlane(ctx, state.value)
   if (hasLegendRoom) {
     clipToPlot(ctx)
   }

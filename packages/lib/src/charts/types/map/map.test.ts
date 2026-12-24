@@ -291,6 +291,34 @@ describe('map chart', () => {
       expect(region('USA')!.getAttribute('d')).not.toBe('')
     })
 
+    it.each(['RUS', 'CAN', 'MEX', 'BHS'])('albers-usa does not frame a neighbour of the US (%s)', async (id) => {
+      const whole = await draw({ projection: 'albers-usa' })
+      for (const key of ['fit', 'clip']) {
+        const ctx = await draw({ projection: 'albers-usa', [key]: id })
+        expect(notice(), key).toBe(`Region "${id}" is outside this view`)
+        expect(ctx.projection.scale(), key).toBe(whole.projection.scale())
+        expect(plane().hasAttribute('clip-path'), key).toBe(false)
+      }
+    })
+
+    it('albers-usa falls back to the basemap when part of the data is outside the US', async () => {
+      const whole = await draw({ projection: 'albers-usa' })
+      const data = { labels: ['USA', 'FRA', 'DEU'], values: [1, 2, 3] }
+      const ctx = await draw({ projection: 'albers-usa', crop: 'data' }, data)
+      expect(notice()).toBe('The data is outside this view')
+      expect(ctx.projection.scale()).toBe(whole.projection.scale())
+    })
+
+    it.each([{}, { fit: 'USA' }, { clip: 'USA' }, { crop: 'data' }])('albers-usa shows no notice for %o', async (view) => {
+      await draw({ projection: 'albers-usa', ...view }, { labels: ['USA'], values: [1] })
+      expect(notice()).toBe('')
+    })
+
+    it('albers-usa only reports the clip region it does not know', async () => {
+      await draw({ projection: 'albers-usa', clip: 'Atlantis' })
+      expect(notice()).toBe('Region "Atlantis" not found')
+    })
+
     it.each(PROJECTIONS)('never writes NaN into the DOM, whatever is framed (%s)', async (projection) => {
       for (const id of ['FJI', 'RUS', 'ATA', 'JPN', 'USA']) {
         const views = [{ fit: id }, { clip: id }, { crop: 'data' }, { fit: id, center: '0,0' }, { fit: id, zoom: '3' }]

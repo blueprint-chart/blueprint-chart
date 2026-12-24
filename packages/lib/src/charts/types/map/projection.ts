@@ -1,6 +1,6 @@
 import * as d3 from 'd3'
 import type { Basemap, ProjectionName, RegionFeature } from './basemaps'
-import type { MapView } from './config'
+import { ZOOM_RANGE, type MapView } from './config'
 import { findRegion } from './match'
 
 const TILE_SIZE = 256
@@ -12,6 +12,10 @@ const POINT_RADIUS_DEGREES = 0.1
 const MAX_LON_SPAN = 180
 const MAX_LAT_SPAN = 90
 const STANDARD_PARALLEL_INSET = 1 / 6
+/** The cone degenerates at the poles. */
+const MAX_PARALLEL = 85
+const DEGREES_PER_RADIAN = 180 / Math.PI
+const US_REGION_ID = 'USA'
 
 const PROJECTIONS: Record<ProjectionName, () => d3.GeoProjection> = {
   'equal-earth': d3.geoEqualEarth,
@@ -50,6 +54,10 @@ function setParallels(projection: d3.GeoProjection, south: number, north: number
   conic.parallels(parallels)
 }
 
+function isConic(projection: d3.GeoProjection): boolean {
+  return 'parallels' in projection
+}
+
 /** Faces the framed area, which may cross the antimeridian or sit on the far side of the globe. */
 function orientTo(projection: d3.GeoProjection, target: GeoJSON.GeoJsonObject): void {
   const [[west, south], [east, north]] = d3.geoBounds(target as d3.GeoGeometryObjects)
@@ -58,8 +66,7 @@ function orientTo(projection: d3.GeoProjection, target: GeoJSON.GeoJsonObject): 
   const lon = lonSpan > MAX_LON_SPAN ? 0 : west + lonSpan / 2
   const lat = latSpan > MAX_LAT_SPAN ? 0 : south + latSpan / 2
   rotateTo(projection, [lon, lat])
-  const isConic = 'parallels' in projection
-  if (isConic && latSpan <= MAX_LAT_SPAN) {
+  if (isConic(projection) && latSpan <= MAX_LAT_SPAN) {
     setParallels(projection, south, north)
   }
 }
@@ -79,7 +86,7 @@ function dataAreas(features: RegionFeature[], matchedRegionIds: string[], points
 }
 
 /** The GeoJSON object the view should frame: explicit fit region > data extent (crop 'data') > clip region > whole basemap. */
-export function viewTarget(basemap: Basemap, view: MapView, matchedRegionIds: string[], points: [number, number][]): GeoJSON.GeoJsonObject {
+export function viewTarget(basemap: Basemap, view: MapView, matchedRegionIds: string[], points: [number, number][]): GeoJSON.FeatureCollection {
   const { features } = basemap
   const fit = view.fit && findRegion(view.fit, features)
   if (fit) {
@@ -93,11 +100,21 @@ export function viewTarget(basemap: Basemap, view: MapView, matchedRegionIds: st
   return regionCollection(clip ? [clip] : features)
 }
 
-/** The composite US projection cannot be turned toward a target it does not draw. */
-export function canFrame(projection: d3.GeoProjection, target: GeoJSON.GeoJsonObject): boolean {
-  if (isMovable(projection)) {
+/** The composite US projection also shows slivers of the neighbours of the US, which do not count as drawn. */
+export function canDraw(projection: d3.GeoProjection, { entry, features }: Basemap, feature: GeoJSON.Feature): boolean {
+  if (isMovable(projection) || entry.planar) {
     return true
   }
+  const usa = features.find(({ properties }) => properties.id === US_REGION_ID)
+  const isRegion = features.some(region => region === feature)
+  if (usa && isRegion) {
+    return feature === usa
+  }
+  const centroid = d3.geoCentroid(feature)
+  return projection(centroid) !== null
+}
+
+function hasFiniteBounds(projection: d3.GeoProjection, target: GeoJSON.GeoJsonObject): boolean {
   const bounds = d3.geoPath(projection).bounds(target as d3.GeoGeometryObjects)
   return bounds.flat().every(Number.isFinite)
 }
@@ -119,6 +136,21 @@ function middleOf([width, height]: [number, number]): [number, number] {
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max)
+}
+
+function spansWorld(target: GeoJSON.GeoJsonObject): boolean {
+  const [[, south], [, north]] = d3.geoBounds(target as d3.GeoGeometryObjects)
+  return north - south > MAX_LAT_SPAN
+}
+
+/** Once the view has moved, the parallels follow the latitudes in sight instead of the framed area. */
+function setVisibleParallels(projection: d3.GeoProjection, latitude: number, height: number): void {
+  const halfHeight = height / 2
+  const halfSpan = halfHeight / projection.scale() * DEGREES_PER_RADIAN
+  const reach = Math.min(halfSpan, MAX_LAT_SPAN / 2)
+  const south = clamp(latitude - reach, -MAX_PARALLEL, MAX_PARALLEL)
+  const north = clamp(latitude + reach, -MAX_PARALLEL, MAX_PARALLEL)
+  setParallels(projection, south, north)
 }
 
 /** Mercator pushes the poles to infinity, so the edge of the drawn world stands in for them. */
@@ -156,12 +188,19 @@ export function applyView(projection: d3.GeoProjection, view: MapView, size: [nu
   }
   const framesData = view.crop === 'data' && !view.fit
   const padding = framesData ? DATA_PADDING : 0
-  const target = canFrame(projection, fitTo) ? fitTo : { type: 'Sphere' } as unknown as GeoJSON.GeoJsonObject
+  const target = hasFiniteBounds(projection, fitTo) ? fitTo : { type: 'Sphere' } as unknown as GeoJSON.GeoJsonObject
   fitWithin(projection, size, padding, target)
   if (!movable) {
     return
   }
   const middle = middleOf(size)
+  const fitted = projection.invert?.(middle)
+  if (fitted && isConic(projection) && !spansWorld(fitTo)) {
+    // Aimed like a view set by center + zoom, so that currentView can replay it.
+    rotateTo(projection, fitted)
+    setVisibleParallels(projection, fitted[1], size[1])
+    fitWithin(projection, size, padding, target)
+  }
   const center = view.center ?? projection.invert?.(middle)
   if (view.center) {
     rotateTo(projection, view.center)
@@ -170,16 +209,20 @@ export function applyView(projection: d3.GeoProjection, view: MapView, size: [nu
     projection.scale(TILE_SIZE * 2 ** view.zoom / (2 * Math.PI))
   }
   if (center && (view.center || view.zoom !== undefined)) {
+    if (isConic(projection)) {
+      setVisibleParallels(projection, center[1], size[1])
+    }
     moveToMiddle(projection, center, middle)
   }
   dropOffScreen(projection, size)
 }
 
-/** Current view as center + zoom, whatever way it was defined. Used by scenes and the editor. */
+/** Current view as center + zoom, whatever way it was defined, with the zoom kept in its accepted range. Used by scenes and the editor. */
 export function currentView(projection: d3.GeoProjection, size: [number, number]): { center: [number, number], zoom: number } {
   const middle = middleOf(size)
   // The composite US projection has gaps between its parts.
   const center = projection.invert?.(middle) ?? [0, 0]
   const worldSize = projection.scale() * 2 * Math.PI
-  return { center, zoom: Math.log2(worldSize / TILE_SIZE) }
+  const zoom = Math.log2(worldSize / TILE_SIZE)
+  return { center, zoom: clamp(zoom, ...ZOOM_RANGE) }
 }
