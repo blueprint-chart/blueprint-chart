@@ -128,6 +128,19 @@ export interface SeriesNode {
   trailingComments?: string[]
 }
 
+export interface LayerNode {
+  type: DslNodeType.Layer
+  kind: string
+  target: string | null
+  properties: PropertyNode[]
+  /** `//` comment lines authored immediately above this node, text only (no `//`). */
+  leadingComments?: string[]
+  /** `//` comment authored at the end of this node's own line, text only (no `//`). */
+  trailingComment?: string
+  /** `//` comment lines authored after this block's last member, text only (no `//`). */
+  trailingComments?: string[]
+}
+
 export interface SceneNode {
   type: DslNodeType.Scene
   name: string | null
@@ -136,6 +149,7 @@ export interface SceneNode {
   colorizes: ColorizeNode[]
   highlights: HighlightNode[]
   areaFills: AreaFillNode[]
+  layers: LayerNode[]
   overlays: OverlayNode[]
   annotations: AnnotationNode[]
   series: SeriesNode[]
@@ -168,6 +182,7 @@ export interface ChartNode {
   colorizes: ColorizeNode[]
   highlights: HighlightNode[]
   areaFills: AreaFillNode[]
+  layers: LayerNode[]
   overlays: OverlayNode[]
   annotations: AnnotationNode[]
   series: SeriesNode[]

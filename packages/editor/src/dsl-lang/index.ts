@@ -39,6 +39,7 @@ const bpcParser = parser.configure({
       'colorize': t.keyword,
       'highlight': t.keyword,
       'area-fill': t.keyword,
+      'regions symbols marker area path inset geometry pattern': t.keyword,
       'overlay': t.keyword,
       'annotation': t.keyword,
       'range': t.keyword,

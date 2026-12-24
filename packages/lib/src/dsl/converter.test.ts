@@ -587,6 +587,7 @@ describe('extractSceneOverrides', () => {
       colorizes: [],
       areaFills: [],
       overlays: [],
+      layers: [],
       annotations: [],
 
       series: [],
@@ -608,6 +609,7 @@ describe('extractSceneOverrides', () => {
       colorizes: [],
       areaFills: [],
       overlays: [],
+      layers: [],
       annotations: [],
 
       series: [],
@@ -632,6 +634,7 @@ describe('extractSceneOverrides', () => {
         properties: [prop('color', '#f00')],
       }],
       overlays: [],
+      layers: [],
       areaFills: [{
         type: DslNodeType.AreaFill,
         from: 'A',
@@ -673,6 +676,7 @@ describe('extractSceneOverrides', () => {
       colorizes: [],
       areaFills: [],
       overlays: [],
+      layers: [],
       annotations: [],
 
       series: [],

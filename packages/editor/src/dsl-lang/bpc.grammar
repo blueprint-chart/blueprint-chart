@@ -6,6 +6,7 @@ ChartMember {
   DataBlock |
   Colorize |
   AreaFill |
+  Layer |
   Overlay |
   RangeAnnotation |
   NoteAnnotation |
@@ -27,6 +28,24 @@ ValueList { PropertyValue ("," PropertyValue)+ }
 Colorize { (kw<"colorize"> | kw<"highlight">) String ("{" Property* "}")? }
 
 AreaFill { kw<"area-fill"> String String "{" Property* "}" }
+
+// Layer keywords double as property keys, values and chart types (`area`,
+// `pattern = "x"`), so they use @extend like `note` and `series`.
+Layer { layerKind String? "{" Property* "}" }
+
+layerKind {
+  layerKw<"regions"> |
+  layerKw<"symbols"> |
+  layerKw<"marker"> |
+  layerKw<"area"> |
+  layerKw<"path"> |
+  layerKw<"inset"> |
+  layerKw<"geometry"> |
+  layerKw<"pattern">
+}
+
+layerKw<term> { @extend[@name={term}]<Identifier, term> }
+
 Overlay { kw<"overlay"> String+ "{" Property* "}" }
 
 Annotation { kw<"annotation"> String "{" Property* "}" }
@@ -56,6 +75,7 @@ SceneMember {
   DataBlock |
   Colorize |
   AreaFill |
+  Layer |
   Overlay |
   RangeAnnotation |
   NoteAnnotation |

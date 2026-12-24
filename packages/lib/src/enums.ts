@@ -21,6 +21,7 @@ export enum ChartType {
   Pie = 'pie',
   Scatter = 'scatter',
   DotPlot = 'dot-plot',
+  Map = 'map',
   // Aliases (registered separately in registry)
   VerticalBar = 'vertical-bar',
   HorizontalBar = 'horizontal-bar',
@@ -274,6 +275,7 @@ export enum DslNodeType {
   Colorize = 'colorize',
   Highlight = 'highlight',
   AreaFill = 'area-fill',
+  Layer = 'layer',
   Overlay = 'overlay',
   Annotation = 'annotation',
   Series = 'series',

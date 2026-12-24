@@ -499,6 +499,26 @@ describe('parser', () => {
     })
   })
 
+  describe('layer blocks', () => {
+    it('parses layer blocks with and without a target', () => {
+      const ast = parse('chart map {\n regions { value = "Rate" }\n marker "Paris" { at = "2.35,48.85" }\n data { FRA = 1 }\n}')
+      expect(ast.layers).toHaveLength(2)
+      expect(ast.layers[0]).toMatchObject({ type: 'layer', kind: 'regions', target: null })
+      expect(ast.layers[1]).toMatchObject({ kind: 'marker', target: 'Paris' })
+      expect(ast.layers[1].properties[0]).toMatchObject({ key: 'at', value: '2.35,48.85' })
+    })
+
+    it('parses layers inside a scene', () => {
+      const ast = parse('chart map {\n data { FRA = 1 }\n scene "a" { regions { value = "B" } }\n}')
+      expect(ast.scenes[0].layers[0].kind).toBe('regions')
+    })
+
+    it('keeps area-fill and plain properties named like a layer working', () => {
+      expect(parse('chart line {\n area-fill "A" "B" { }\n data { x = 1 }\n}').areaFills).toHaveLength(1)
+      expect(parse('chart line {\n path = 1\n data { x = 1 }\n}').properties[0].key).toBe('path')
+    })
+  })
+
   describe('annotation types', () => {
     it('parses point annotation with all properties', () => {
       const ast = parse(`chart line {

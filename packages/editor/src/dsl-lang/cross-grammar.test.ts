@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { parse as peggyParse } from '@blueprint-chart/lib'
+import { LAYER_KINDS, parse as peggyParse } from '@blueprint-chart/lib'
 // @ts-expect-error generated Lezer parser, no types
 import { parser as lezerParser } from './bpc-parser.js'
 
@@ -100,6 +100,36 @@ chart line {
         spans,
         `Lezer grammar produced error nodes on the edge-case fixture:\n${context}`,
       ).toEqual([])
+    })
+  })
+
+  describe('layer blocks', () => {
+    const FIXTURE = `chart map {
+  basemap = "world-countries"
+  path = 1
+  regions { key = "iso3"  value = "Rate"  steps = "quantile"  pattern = area }
+  symbols { size = "Population"  shape = "circle" }
+  marker "Paris" { at = "2.35,48.85"  style = "pin" }
+  area { geometry = "sahel" }
+  path "route" { geometry = "route"  dash = "4 2" }
+  geometry "sahel" { topojson = "{}" }
+  pattern "FRA" { type = "stripes" }
+  inset { basemap = "world-countries"  position = "bottom-right" }
+  data { FRA = 1 }
+  scene "Sahel" { center = "10,15"  zoom = 4  regions { value = "Rate2020" } }
+}
+`
+
+    it('parses under the canonical Peggy grammar', () => {
+      expect(() => peggyParse(FIXTURE)).not.toThrow()
+    })
+
+    it('parses under the editor Lezer grammar with no error nodes', () => {
+      expect(lezerErrorSpans(FIXTURE)).toEqual([])
+    })
+
+    it.each(LAYER_KINDS)('reads a chart type or value named %s as an identifier', (kind) => {
+      expect(lezerErrorSpans(`chart ${kind} {\n  type = ${kind}\n  ${kind} = 1\n}`)).toEqual([])
     })
   })
 })

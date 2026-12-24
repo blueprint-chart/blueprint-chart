@@ -6,6 +6,7 @@ import type {
   ColorizeConfig,
   HighlightConfig,
   AreaFillConfig,
+  LayerConfig,
   OverlayConfig,
   AnnotationConfig,
   SeriesOverride,
@@ -23,6 +24,7 @@ export interface ChartDefinition {
   colorizes?: ColorizeConfig[]
   highlights?: HighlightConfig[]
   areaFills?: AreaFillConfig[]
+  layers?: LayerConfig[]
   overlays?: OverlayConfig[]
   annotations?: AnnotationConfig[]
   seriesOverrides?: SeriesOverride[]
@@ -56,6 +58,7 @@ export interface ResolvedChartState {
   colorizes: ColorizeConfig[]
   highlights: HighlightConfig[]
   areaFills: AreaFillConfig[]
+  layers: LayerConfig[]
   overlays: OverlayConfig[]
   annotations: AnnotationConfig[]
   seriesOverrides: SeriesOverride[]

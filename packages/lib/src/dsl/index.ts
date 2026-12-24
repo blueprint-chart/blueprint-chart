@@ -1,3 +1,5 @@
 export { parse } from './parser'
 export { serialize } from './serializer'
-export type { AnnotationNode, AreaFillNode, ChartNode, DataNode, ColorizeNode, HighlightNode, OverlayNode, PropertyNode, SceneNode, SeriesNode, TransformNode } from './types'
+export type { AnnotationNode, AreaFillNode, ChartNode, DataNode, ColorizeNode, HighlightNode, LayerNode, OverlayNode, PropertyNode, SceneNode, SeriesNode, TransformNode } from './types'
+export { LAYER_KEYS, LAYER_KINDS, LAYERS_NEEDING_TARGET } from './layer-keys'
+export type { LayerKind } from './layer-keys'
