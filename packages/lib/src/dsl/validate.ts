@@ -13,6 +13,7 @@ import { astToDefinition } from '../render/ast-to-definition'
 import { resolveScene, resolveScenes, sceneOverlays } from '../render/resolve-scene'
 import type { ResolvedChartState } from '../render/types'
 import { dotPlotIssues } from '../charts/types/dot-plot/issues'
+import { geometryName } from '../charts/types/map/basemaps'
 import { columnValues } from '../charts/types/map/columns'
 import { layersOf } from '../charts/types/map/config'
 import { TRANSFORM_TYPES } from '../transforms'
@@ -637,8 +638,39 @@ export function validateChart(ast: ChartNode): ValidationResult {
 
   validateOverlays(ast, warnings)
   validateMapCounts(ast, warnings)
+  validateGeometryBasemaps(ast, errors)
 
   return { valid: errors.length === 0, errors, warnings }
+}
+
+function geometryBasemapIssue(basemap: string, defined: Set<string>, path: string): ValidationIssue | undefined {
+  const name = geometryName(basemap)
+  if (name === undefined || defined.has(name)) {
+    return undefined
+  }
+  const closest = nearest(name, defined)
+  const suggestion = closest && `geometry:${closest}`
+  const message = `Geometry "${name}" is not defined in this chart.`
+  return toValidationIssue({ code: 'unknown-geometry', message, suggestion }, path)
+}
+
+/** Scenes inherit layers, so each one sees the geometry blocks of the chart and of the scenes before it. */
+function validateGeometryBasemaps(ast: ChartNode, errors: ValidationIssue[]): void {
+  const defined = new Set<string>()
+  const blocks = [ast, ...ast.scenes]
+  blocks.forEach(({ layers, properties }, index) => {
+    for (const { kind, target } of layers) {
+      if (kind === 'geometry' && target) {
+        defined.add(target)
+      }
+    }
+    const basemap = String(propertyMap(properties).get('basemap') ?? '')
+    const basePath = index === 0 ? 'chart' : `scene[${index - 1}]`
+    const issue = geometryBasemapIssue(basemap, defined, `${basePath}.basemap`)
+    if (issue) {
+      errors.push(issue)
+    }
+  })
 }
 
 const COUNT_THRESHOLD = 1000

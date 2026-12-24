@@ -901,6 +901,39 @@ describe('layer validation', () => {
     expect(lineErrors.map(e => e.code)).toEqual(['layer-not-supported'])
   })
 
+  describe('basemap = "geometry:..."', () => {
+    const GEOMETRY = 'geometry "districts" { topojson = "{}" }'
+    const BASEMAP = 'basemap = "geometry:districts"'
+
+    function geometryErrors(body: string) {
+      const errors = errorsOf(`chart map {\n  ${body}\n}`)
+      return errors.filter(e => e.code === 'unknown-geometry')
+    }
+
+    it('flags a geometry without a block', () => {
+      expect(geometryErrors('basemap = "geometry:x"')).toEqual([
+        { code: 'unknown-geometry', path: 'chart.basemap', message: 'Geometry "x" is not defined in this chart.' },
+      ])
+    })
+
+    it('suggests the nearest geometry', () => {
+      const [error] = geometryErrors(`basemap = "geometry:district"\n  ${GEOMETRY}`)
+      expect(error.suggestion).toBe('geometry:districts')
+    })
+
+    it('accepts a defined geometry and a core basemap', () => {
+      expect(geometryErrors(`${BASEMAP}\n  ${GEOMETRY}`)).toEqual([])
+      expect(geometryErrors('basemap = "world-countries"')).toEqual([])
+    })
+
+    it('accepts in a scene what the chart or an earlier scene defines, not a later one', () => {
+      expect(geometryErrors(`${GEOMETRY}\n  scene { ${BASEMAP} }`)).toEqual([])
+      expect(geometryErrors(`scene { ${GEOMETRY} }\n  scene { ${BASEMAP} }`)).toEqual([])
+      const errors = geometryErrors(`scene { ${BASEMAP} }\n  scene { ${GEOMETRY} }`)
+      expect(errors.map(e => e.path)).toEqual(['scene[0].basemap'])
+    })
+  })
+
   it('does not require data on a map', () => {
     const errors = errorsOf('chart map {\n  marker "A" { at = "0,0" }\n}')
     expect(errors.map(e => e.code)).not.toContain('missing-data')
