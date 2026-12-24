@@ -269,6 +269,12 @@ export const CHART_CSS = `
   --bc-grid-color: rgba(255, 255, 255, 0.12);
 }
 
+.bc-theme-dark .bc-map,
+[data-bs-theme="dark"] .bc-map:not([data-bs-theme="dark"] [data-bs-theme="light"] *) {
+  --bc-map-land: #3a3a3a;
+  --bc-map-border: #1c1c1c;
+}
+
 .blueprint-chart-error {
   color: red;
   padding: 1em;

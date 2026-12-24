@@ -1229,7 +1229,7 @@ describe('overlay cue serialization', () => {
 describe('layer serialization', () => {
   const src = [
     'chart map {',
-    '  basemap = "world-countries"',
+    '  basemap = "continents"',
     '  regions { key = "iso3"  value = "Rate"  steps = "quantile" }',
     '  symbols { size = "Population"  shape = "circle" }',
     '  marker "Paris" { at = "2.35,48.85"  style = "pin" }',

@@ -294,6 +294,19 @@ export interface ChartOptions {
   high?: string
   arrows?: ArrowDirection
   dotLabels?: 'both' | 'start' | 'end' | 'difference' | 'change'
+  basemap?: string
+  projection?: string
+  crop?: string
+  center?: string
+  zoom?: string
+  fit?: string
+  clip?: string
+  tilt?: string
+  tiles?: string
+  relief?: boolean
+  buildings?: boolean
+  scaleBar?: boolean
+  interactive?: boolean
 }
 
 export type ChartRenderer = (
@@ -409,6 +422,19 @@ export interface ChartTypeOptions {
   high: string
   arrows: ArrowDirection
   dotLabels: string
+  basemap: string
+  projection: string
+  crop: string
+  center: string
+  zoom: string
+  fit: string
+  clip: string
+  tilt: string
+  tiles: string
+  relief: boolean
+  buildings: boolean
+  scaleBar: boolean
+  interactive: boolean
 }
 
 export type ChartTypeOptionKey = keyof ChartTypeOptions

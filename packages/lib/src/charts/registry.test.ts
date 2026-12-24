@@ -197,4 +197,15 @@ describe('registry', () => {
     expect(byKey.horizontalScaleType.choices!.map(c => c.value)).toEqual(['linear', 'log'])
     expect(byKey.tooltips.default).toBe(true)
   })
+
+  it('registers map with its view, basemap and layer options', () => {
+    const defs = getChartOptions('map')
+    const defaults = Object.fromEntries(defs.map(d => [d.key, d.default]))
+    expect(defaults).toMatchObject({ legend: true, tooltips: true })
+    expect(defaults).toMatchObject({ basemap: 'world-countries', projection: '', crop: 'basemap', tiles: 'none' })
+    expect(defaults).toMatchObject({ center: '', zoom: '', fit: '', clip: '', tilt: '0' })
+    expect(defaults).toMatchObject({ relief: false, buildings: false, scaleBar: false, interactive: false })
+    const projection = defs.find(d => d.key === 'projection')!
+    expect(projection.choices!.map(c => c.value)).toEqual(['', 'equal-earth', 'natural-earth', 'mercator', 'albers-usa', 'conic-conformal', 'orthographic'])
+  })
 })
