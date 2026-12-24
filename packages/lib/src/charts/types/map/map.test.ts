@@ -5,6 +5,7 @@ import { needAsset, settleAssets } from '../../../render/assets'
 import { astToDefinition } from '../../../render/ast-to-definition'
 import { loadGeoAsset } from '../../../render/backends/geo-loader'
 import { renderChart } from '../../../render/render-chart'
+import { contrastTextColor } from '../../contrast'
 import type { ChartData, ChartOptions } from '../../types'
 import { clearAssets, setAssetLoader } from './asset-store'
 import { loadBasemap } from './basemaps'
@@ -304,6 +305,101 @@ describe('map chart', () => {
       renderChart(container, astToDefinition(parse(mapSource(corrupt))))
       expect(notice()).toBe('Geometry "districts" could not be read')
       expect(regions()).toHaveLength(0)
+    })
+  })
+
+  describe('on a planar basemap', () => {
+    const HEX: ChartOptions = { basemap: 'us-states-hex' }
+    const STATES: ChartData = { labels: ['CA', 'TX'], values: [1, 100] }
+    const MARKER = { kind: 'marker', target: 'Paris', props: { at: '2.35,48.85' } }
+
+    const tileLabels = () => [...container.querySelectorAll('text.bc-map__tile-label')]
+    const tileLabel = (code: string) => tileLabels().find(label => label.textContent === code)!
+
+    beforeEach(async () => {
+      await loadBasemap('us-states-hex')
+    })
+
+    it('ignores the projection option', () => {
+      render(container, NO_DATA, HEX)
+      const outline = region('06')!.getAttribute('d')
+      render(container, NO_DATA, { ...HEX, projection: 'mercator' })
+      expect(region('06')!.getAttribute('d')).toBe(outline)
+      expect(notice()).toBe('')
+    })
+
+    it.each(['us-states-hex', 'eu-countries-tiles', 'world-countries-tiles'])('labels each tile with its code (%s)', async (basemap) => {
+      const { features } = await loadBasemap(basemap)
+      render(container, NO_DATA, { basemap })
+      const codes = tileLabels().map(label => label.textContent)
+      expect(codes).toEqual(features.map(({ properties }) => properties.iso2 ?? properties.id))
+      expect(container.innerHTML).not.toMatch(/NaN|Infinity/)
+    })
+
+    it('does not label a geographic basemap', async () => {
+      await loadBasemap('us-states')
+      render(container, NO_DATA, { basemap: 'us-states' })
+      expect(regions()).toHaveLength(51)
+      expect(tileLabels()).toHaveLength(0)
+    })
+
+    it('contrasts the label with the tile and lets the pointer through', () => {
+      const layers = [{ kind: 'regions', props: {} }]
+      render(container, STATES, { ...HEX, layers })
+      for (const [code, id] of [['CA', '06'], ['TX', '48']]) {
+        const fill = region(id)!.getAttribute('fill')!
+        expect(tileLabel(code).getAttribute('fill'), code).toBe(contrastTextColor(fill))
+      }
+      expect(tileLabel('CA').getAttribute('fill')).not.toBe(tileLabel('TX').getAttribute('fill'))
+      expect(tileLabel('NY').getAttribute('fill')).toContain('--bc-map-tile-label')
+      expect(tileLabel('CA').getAttribute('pointer-events')).toBe('none')
+    })
+
+    it('contrasts the label with a custom no-data color', () => {
+      const layers = [{ kind: 'regions', props: { noDataColor: '#000000' } }]
+      render(container, STATES, { ...HEX, layers })
+      expect(tileLabel('NY').getAttribute('fill')).toBe('#fff')
+    })
+
+    it('clips the labels with the tiles', () => {
+      render(container, NO_DATA, { ...HEX, clip: 'California' })
+      const labels = container.querySelector('.bc-map__tile-labels')!
+      expect(labels.getAttribute('clip-path')).toMatch(/^url/)
+      expect(labels.getAttribute('clip-path')).toBe(plane().getAttribute('clip-path'))
+    })
+
+    it('shows one notice instead of markers in the wrong place', async () => {
+      const drawMarkers = vi.fn()
+      registerMapLayer('marker', drawMarkers, 60)
+      render(container, NO_DATA, { ...HEX, layers: [MARKER, MARKER] })
+      expect(notice()).toBe('Markers need a geographic basemap')
+      expect(drawMarkers).not.toHaveBeenCalled()
+      await loadBasemap('world-countries')
+      render(container, NO_DATA, { ...WORLD, layers: [MARKER] })
+      expect(drawMarkers).toHaveBeenCalled()
+      expect(notice()).toBe('')
+    })
+
+    it.each<[string, ChartOptions]>([
+      ['Insets need a geographic basemap', { layers: [{ kind: 'inset', props: {} }] }],
+      ['Symbols placed by coordinates need a geographic basemap', { layers: [{ kind: 'symbols', props: { at: 'lonlat' } }] }],
+      ['Symbols placed by coordinates need a geographic basemap', { layers: [{ kind: 'symbols', props: { at: 'place' } }] }],
+      ['Background tiles need a geographic basemap', { tiles: 'light' }],
+      ['Relief needs a geographic basemap', { relief: true }],
+      ['', { layers: [{ kind: 'symbols', props: {} }] }],
+      ['', { layers: [{ ...MARKER, props: { visible: 'false' } }] }],
+    ])('says "%s" for %o', (message, options) => {
+      render(container, NO_DATA, { ...HEX, ...options })
+      expect(notice()).toBe(message)
+    })
+
+    it('only hands over what it can place', () => {
+      const contexts: MapContext[] = []
+      registerMapLayer('test-planar', ctx => contexts.push(ctx), 5, true)
+      const onRegions = { kind: 'symbols', props: { at: 'region' } }
+      const onCoordinates = { kind: 'symbols', props: { at: 'lonlat' } }
+      render(container, NO_DATA, { ...HEX, tiles: 'light', relief: true, layers: [onRegions, onCoordinates, MARKER] })
+      expect(contexts[0].config).toMatchObject({ tiles: 'none', relief: false, layers: [onRegions] })
     })
   })
 })
