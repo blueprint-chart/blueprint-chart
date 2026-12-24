@@ -10,6 +10,8 @@ describe('rasterizeToPng', () => {
   it.each([
     ['var(--bc-map-land, #e9e9e6)', '#e9e9e6'],
     ['var(--bc-text-color, rgb(10, 20, 30))', 'rgb(10, 20, 30)'],
+    ['var(--a, var(--b, #ffcc00))', '#ffcc00'],
+    ['var(--a, var(--b, rgb(10, 20, 30)))', 'rgb(10, 20, 30)'],
   ])('paints the fallback of %s', async (variable, fallback) => {
     const actual = await rasterizeToPng(square(variable))
     const expected = await rasterizeToPng(square(fallback))

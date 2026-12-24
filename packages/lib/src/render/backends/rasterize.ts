@@ -17,7 +17,8 @@ const CSS_VARIABLE = /var\(\s*--[\w-]+\s*,\s*((?:[^()]|\([^()]*\))*)\)/g
 
 /** resvg has no CSS variables and paints `var(--x, #fff)` black, so only the fallback is kept. */
 function inlineCssFallbacks(svg: string): string {
-  return svg.replace(CSS_VARIABLE, '$1')
+  const inlined = svg.replace(CSS_VARIABLE, '$1')
+  return inlined === svg ? svg : inlineCssFallbacks(inlined)
 }
 
 export async function rasterizeToPng(svg: string, opts: RasterizeOptions = {}): Promise<Buffer> {
