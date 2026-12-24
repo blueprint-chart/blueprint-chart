@@ -8,7 +8,7 @@ export interface MatchResult {
   rows: (RegionFeature | undefined)[]
   /** Region id to row index. The first exact match wins, then the first approximate one. */
   rowByRegion: Map<string, number>
-  /** Labels with no region. */
+  /** Labels with no region, or with several to choose from. */
   unmatched: string[]
   /** Labels matched by approximation, with the name of the region they got. */
   fuzzy: { label: string, region: string }[]
@@ -17,6 +17,8 @@ export interface MatchResult {
 }
 
 type RegionLookup = (label: string) => RegionFeature | undefined
+/** A value shared by several regions, such as a county name, maps to undefined. */
+type RegionIndex = Map<string, RegionFeature | undefined>
 
 /** In tie-break order. */
 export const MATCH_KEYS: MatchKey[] = ['iso3', 'iso2', 'fips', 'nuts', 'name']
@@ -107,12 +109,13 @@ function normalizeLabel(label: string, key: MatchKey): string {
   return key === 'name' ? normalizeName(label) : normalizeCode(label, key)
 }
 
-function indexRegions(features: RegionFeature[], key: MatchKey): Map<string, RegionFeature> {
-  const index = new Map<string, RegionFeature>()
+function indexRegions(features: RegionFeature[], key: MatchKey): RegionIndex {
+  const index: RegionIndex = new Map()
   for (const feature of features) {
     const value = normalizeLabel(feature.properties[key] ?? '', key)
-    if (value && !index.has(value)) {
-      index.set(value, feature)
+    if (value) {
+      const isShared = index.has(value)
+      index.set(value, isShared ? undefined : feature)
     }
   }
   return index
@@ -122,7 +125,7 @@ function aliasesOf(feature: RegionFeature): string[] {
   return COUNTRY_ALIASES[feature.properties.iso3 ?? ''] ?? []
 }
 
-function addAliases(index: Map<string, RegionFeature>, features: RegionFeature[]): void {
+function addAliases(index: RegionIndex, features: RegionFeature[]): void {
   for (const feature of features) {
     for (const alias of aliasesOf(feature)) {
       if (!index.has(alias)) {
@@ -132,12 +135,12 @@ function addAliases(index: Map<string, RegionFeature>, features: RegionFeature[]
   }
 }
 
-function exactLookup(features: RegionFeature[], key: MatchKey): RegionLookup {
+function indexSpellings(features: RegionFeature[], key: MatchKey): RegionIndex {
   const index = indexRegions(features, key)
   if (key === 'name') {
     addAliases(index, features)
   }
-  return label => index.get(normalizeLabel(label, key))
+  return index
 }
 
 function fuzzyLookup(features: RegionFeature[]): RegionLookup {
@@ -150,7 +153,10 @@ function fuzzyLookup(features: RegionFeature[]): RegionLookup {
     if (name.length < MIN_FUZZY_LENGTH) {
       return undefined
     }
-    const isClose = (spelling: string) => levenshtein(name, spelling) <= MAX_EDITS
+    const isClose = (spelling: string) => {
+      const lengthGap = Math.abs(name.length - spelling.length)
+      return lengthGap <= MAX_EDITS && levenshtein(name, spelling) <= MAX_EDITS
+    }
     const close = candidates.filter(({ spellings }) => spellings.some(isClose))
     return close.length === 1 ? close[0].feature : undefined
   }
@@ -160,8 +166,8 @@ function detectKey(labels: string[], features: RegionFeature[]): MatchKey {
   let bestKey: MatchKey = 'name'
   let bestCount = 0
   for (const key of MATCH_KEYS) {
-    const lookup = exactLookup(features, key)
-    const count = labels.filter(lookup).length
+    const index = indexSpellings(features, key)
+    const count = labels.filter(label => index.get(normalizeLabel(label, key))).length
     if (count > bestCount) {
       bestKey = key
       bestCount = count
@@ -180,16 +186,18 @@ function claimRegions(rowByRegion: Map<string, number>, regions: (RegionFeature 
 
 /**
  * Match each data label to a basemap region, by name or by code. Codes match
- * exactly; names also match through aliases and small typos. `'auto'` picks the
- * key with the most exact matches, or `'name'` when nothing matches.
+ * exactly; names also match through aliases and small typos. A label shared by
+ * several regions matches none of them. `'auto'` picks the key with the most
+ * exact matches, or `'name'` when nothing matches.
  */
 export function matchRegions(labels: string[], features: RegionFeature[], key: MatchKey | 'auto' = 'auto'): MatchResult {
   const resolvedKey = key === 'auto' ? detectKey(labels, features) : key
-  const findExact = exactLookup(features, resolvedKey)
+  const index = indexSpellings(features, resolvedKey)
   const findFuzzy = fuzzyLookup(features)
-  const exact = labels.map(label => findExact(label))
+  const spellings = labels.map(label => normalizeLabel(label, resolvedKey))
+  const exact = spellings.map(spelling => index.get(spelling))
   const approximate = labels.map((label, row) => {
-    const canApproximate = resolvedKey === 'name' && !exact[row]
+    const canApproximate = resolvedKey === 'name' && !index.has(spellings[row])
     return canApproximate ? findFuzzy(label) : undefined
   })
   const rows = labels.map((_, row) => exact[row] ?? approximate[row])

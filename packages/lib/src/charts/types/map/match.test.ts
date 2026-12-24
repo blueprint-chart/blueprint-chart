@@ -6,6 +6,7 @@ import { loadBasemap, type RegionFeature } from './basemaps'
 import { matchRegions } from './match'
 
 const GEO_DIR = resolve(import.meta.dirname, '../../../../geo')
+const COUNTY_MATCH_BUDGET_MS = 3000
 
 async function readGeoFile(path: string): Promise<unknown> {
   const text = await readFile(join(GEO_DIR, path), 'utf8')
@@ -80,6 +81,13 @@ describe('matchRegions', () => {
     expect(result.fuzzy).toEqual([])
   })
 
+  it('does not choose between two regions that share a name', () => {
+    const counties = [region('01', 'Washington'), region('02', 'Washington'), region('03', 'Washingtown')]
+    const result = matchRegions(['Washington', 'Washingtown'], counties, 'name')
+    expect(result.unmatched).toEqual(['Washington'])
+    expect([...result.rowByRegion]).toEqual([['03', 1]])
+  })
+
   it('allows a single edit, even in a long name', () => {
     const candidates = [region('ARG', 'Argentina')]
     expect(matchedIds(['Argentyna', 'Argentyma'], candidates)).toEqual(['ARG', undefined])
@@ -106,6 +114,63 @@ describe('matchRegions', () => {
   it('never matches an empty label to a region without a code', () => {
     const uncoded = [region('SOL', 'Somaliland')]
     expect(matchRegions([''], uncoded, 'iso2').unmatched).toEqual([''])
+  })
+
+  describe('with the US and European basemaps', () => {
+    async function loadFeatures(id: string): Promise<RegionFeature[]> {
+      const basemap = await loadBasemap(id)
+      return basemap.features
+    }
+
+    beforeAll(() => {
+      clearAssets()
+      setAssetLoader(readGeoFile)
+    })
+
+    it('matches FIPS codes that lost their leading zero', async () => {
+      const counties = await loadFeatures('us-counties')
+      const { rows } = matchRegions(['6037', '06037'], counties, 'fips')
+      expect(rows.map(row => row?.properties.fips)).toEqual(['06037', '06037'])
+    })
+
+    it('auto-detects nuts and fips keys', async () => {
+      const [counties, regions] = await Promise.all([loadFeatures('us-counties'), loadFeatures('nuts-2')])
+      expect(matchRegions(['6037', '36061'], counties).key).toBe('fips')
+      expect(matchRegions(['FR10', 'de30'], regions).key).toBe('nuts')
+    })
+
+    it('matches NUTS codes whatever their case, but never approximately', async () => {
+      const regions = await loadFeatures('nuts-2')
+      const { rows, unmatched } = matchRegions(['fr10', 'FR1'], regions, 'nuts')
+      expect(rows[0]?.properties.nuts).toBe('FR10')
+      expect(unmatched).toEqual(['FR1'])
+    })
+
+    it('matches county names that are unique and reports the shared ones', async () => {
+      const counties = await loadFeatures('us-counties')
+      const { rows, unmatched } = matchRegions(['Los Angeles', 'Washington'], counties, 'name')
+      expect(rows[0]?.properties.fips).toBe('06037')
+      expect(unmatched).toEqual(['Washington'])
+    })
+
+    it.each(['', ' County'])('matches every county name followed by "%s" without freezing', async (suffix) => {
+      const counties = await loadFeatures('us-counties')
+      const labels = counties.map(({ properties }) => `${properties.name}${suffix}`)
+      const start = performance.now()
+      matchRegions(labels, counties, 'name')
+      const elapsed = performance.now() - start
+      expect(elapsed).toBeLessThan(COUNTY_MATCH_BUDGET_MS)
+    }, 60_000)
+
+    it('matches US state names and postal codes', async () => {
+      const states = await loadFeatures('us-states')
+      const byName = matchRegions(['California', 'new york'], states)
+      const byCode = matchRegions(['CA', 'ny'], states)
+      expect(byName.key).toBe('name')
+      expect(byCode.key).toBe('iso2')
+      expect(byName.rows.map(row => row?.properties.fips)).toEqual(['06', '36'])
+      expect(byCode.rows).toEqual(byName.rows)
+    })
   })
 
   describe('with the world basemap', () => {

@@ -1,12 +1,16 @@
+import { statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { geoArea } from 'd3'
+import { geoArea, geoBounds, geoContains, geoPath } from 'd3'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { clearAssets, setAssetLoader } from './asset-store'
-import { findBasemapEntry, loadBasemap, peekBasemap } from './basemaps'
+import { CORE_BASEMAPS, findBasemapEntry, loadBasemap, peekBasemap } from './basemaps'
+import { createProjection } from './projection'
 
 const GEO_DIR = resolve(import.meta.dirname, '../../../../geo')
 const HEMISPHERE_AREA = 2 * Math.PI
+const MAX_FILE_BYTES = 1e6
+const FRENCH_GUIANA: [number, number] = [-53, 4]
 
 async function readGeoFile(path: string): Promise<unknown> {
   const text = await readFile(join(GEO_DIR, path), 'utf8')
@@ -39,6 +43,78 @@ describe('basemaps', () => {
     const map = await loadBasemap('world-countries')
     const inverted = map.features.filter(f => geoArea(f) > HEMISPHERE_AREA)
     expect(inverted.map(f => f.properties.id)).toEqual([])
+  })
+
+  describe.each(['continents', 'us-states', 'us-counties', 'nuts-0', 'nuts-1', 'nuts-2'])('%s', (id) => {
+    it('loads with unique ids and names', async () => {
+      const map = await loadBasemap(id)
+      expect(new Set(map.features.map(f => f.properties.id)).size).toBe(map.features.length)
+      expect(map.features.every(f => f.properties.name)).toBe(true)
+    })
+
+    it('has rings wound so that no region covers the globe', async () => {
+      const map = await loadBasemap(id)
+      const inverted = map.features.filter(f => geoArea(f) > HEMISPHERE_AREA)
+      expect(inverted.map(f => f.properties.id)).toEqual([])
+    })
+
+    it('can be drawn whole by its default projection', async () => {
+      const { entry, features } = await loadBasemap(id)
+      const path = geoPath(createProjection(entry.defaultProjection))
+      const hidden = features.filter(f => !path(f))
+      expect(hidden.map(f => f.properties.name)).toEqual([])
+    })
+  })
+
+  it('continents are the seven continents', async () => {
+    const map = await loadBasemap('continents')
+    const names = map.features.map(f => f.properties.name).sort()
+    expect(names).toEqual(['Africa', 'Antarctica', 'Asia', 'Europe', 'North America', 'Oceania', 'South America'])
+  })
+
+  it('continents puts French Guiana in South America, not in Europe', async () => {
+    const map = await loadBasemap('continents')
+    const europe = map.features.find(f => f.properties.id === 'europe')!
+    const southAmerica = map.features.find(f => f.properties.id === 'south-america')!
+    const [[, southernEdge]] = geoBounds(europe)
+    expect(southernEdge).toBeGreaterThan(30)
+    expect(geoContains(southAmerica, FRENCH_GUIANA)).toBe(true)
+  })
+
+  it('us-states carries postal codes and FIPS', async () => {
+    const map = await loadBasemap('us-states')
+    const california = map.features.find(f => f.properties.name === 'California')!
+    expect(california.properties).toMatchObject({ iso2: 'CA', fips: '06' })
+    const postalCodes = new Set(map.features.map(f => f.properties.iso2))
+    expect(postalCodes.size).toBe(51)
+    expect(postalCodes).not.toContain(undefined)
+  })
+
+  it('us-counties carries 5-digit FIPS', async () => {
+    const map = await loadBasemap('us-counties')
+    expect(map.features.length).toBeGreaterThan(3100)
+    expect(map.features.every(f => /^\d{5}$/.test(f.properties.fips ?? ''))).toBe(true)
+    const losAngeles = map.features.find(f => f.properties.fips === '06037')
+    expect(losAngeles?.properties.name).toBe('Los Angeles')
+  })
+
+  it('nuts-0 carries ISO codes where they differ from NUTS codes', async () => {
+    const map = await loadBasemap('nuts-0')
+    const iso2Of = (nuts: string) => map.features.find(f => f.properties.nuts === nuts)?.properties.iso2
+    expect(['FR', 'EL', 'UK'].map(iso2Of)).toEqual(['FR', 'GR', 'GB'])
+  })
+
+  it('nuts-2 carries NUTS codes', async () => {
+    const map = await loadBasemap('nuts-2')
+    const region = map.features.find(f => f.properties.nuts === 'FR10')!
+    const name = region.properties.name.normalize('NFD').replace(/\p{M}/gu, '')
+    expect(name).toBe('Ile-de-France')
+  })
+
+  it('every core basemap file exists and stays under 1 MB', () => {
+    const sizes = CORE_BASEMAPS.map(({ file }) => statSync(join(GEO_DIR, file)).size)
+    expect(sizes).toHaveLength(7)
+    expect(Math.max(...sizes)).toBeLessThan(MAX_FILE_BYTES)
   })
 
   it('unknown basemap id rejects with the id in the message', async () => {
