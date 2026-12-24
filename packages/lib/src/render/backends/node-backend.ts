@@ -2,6 +2,7 @@ import type { DOMWindow } from 'jsdom'
 import type { RenderBackend, BackendRenderOptions } from './types'
 import type { ChartDefinition } from '../types'
 import { setAssetLoader } from '../../charts/types/map/asset-store'
+import { settleAssets } from '../assets'
 import { renderChart } from '../render-chart'
 import { loadGeoAsset } from './geo-loader'
 import { createJsdomEnv } from './jsdom-env'
@@ -77,6 +78,7 @@ export function createNodeBackend(): RenderBackend {
         }
       }
     },
+    settleContainer: settleAssets,
     serializeSvg(container: HTMLElement): string {
       const ref = ENVS.get(container)
       const svg = ref ? ref.serializeSvg() : (container.querySelector('svg')?.outerHTML ?? '')

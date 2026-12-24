@@ -1,0 +1,62 @@
+import * as d3 from 'd3'
+import type { ProjectionName } from './basemaps'
+import type { MapView } from './config'
+
+const TILE_SIZE = 256
+
+const PROJECTIONS: Record<ProjectionName, () => d3.GeoProjection> = {
+  'equal-earth': d3.geoEqualEarth,
+  'natural-earth': d3.geoNaturalEarth1,
+  'mercator': d3.geoMercator,
+  'albers-usa': d3.geoAlbersUsa,
+  'conic-conformal': d3.geoConicConformal,
+  'orthographic': d3.geoOrthographic,
+}
+
+/** A planar basemap is a drawing, not geography: its coordinates are only scaled to fit. */
+export function createProjection(name: ProjectionName, planar = false): d3.GeoProjection {
+  if (planar) {
+    return d3.geoIdentity() as unknown as d3.GeoProjection
+  }
+  return PROJECTIONS[name]()
+}
+
+/** The composite US projection and the planar identity have no rotation, so no center either. */
+function isMovable(projection: d3.GeoProjection): boolean {
+  return typeof projection.rotate === 'function'
+}
+
+/** Turning the globe keeps the center away from the antimeridian; only a clipped hemisphere also needs the latitude. */
+function rotateTo(projection: d3.GeoProjection, [lon, lat]: [number, number]): void {
+  const isHemisphere = projection.clipAngle() !== null
+  projection.rotate([-lon, isHemisphere ? -lat : 0])
+}
+
+function moveToMiddle(projection: d3.GeoProjection, center: [number, number], middle: [number, number]): void {
+  const point = projection(center)
+  if (!point) {
+    return
+  }
+  const [x, y] = projection.translate()
+  projection.translate([x + middle[0] - point[0], y + middle[1] - point[1]])
+}
+
+/** zoom follows the web-map convention: scale = 256 * 2 ** zoom / (2 * Math.PI). */
+export function applyView(projection: d3.GeoProjection, view: MapView, size: [number, number], fitTo: GeoJSON.GeoJsonObject): void {
+  const movable = isMovable(projection)
+  if (movable && view.center) {
+    rotateTo(projection, view.center)
+  }
+  projection.fitSize(size, fitTo as d3.GeoGeometryObjects)
+  if (!movable) {
+    return
+  }
+  const middle: [number, number] = [size[0] / 2, size[1] / 2]
+  const center = view.center ?? projection.invert?.(middle)
+  if (view.zoom !== undefined) {
+    projection.scale(TILE_SIZE * 2 ** view.zoom / (2 * Math.PI))
+  }
+  if (center && (view.center || view.zoom !== undefined)) {
+    moveToMiddle(projection, center, middle)
+  }
+}

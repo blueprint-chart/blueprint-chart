@@ -60,6 +60,14 @@ describe('ensureClipPath', () => {
     expect(a).not.toBe(b)
   })
 
+  it('clips to an outline and updates it', () => {
+    ensureClipPath(svg, container, 'region', { d: 'M0,0L1,1Z' })
+    ensureClipPath(svg, container, 'region', { d: 'M0,0L2,2Z' })
+    const outlines = svg.querySelectorAll('clipPath > path')
+    expect(outlines).toHaveLength(1)
+    expect(outlines[0].getAttribute('d')).toBe('M0,0L2,2Z')
+  })
+
   it('does not accumulate clipPaths across 10 rerenders on the same container', () => {
     for (let i = 0; i < 10; i++) {
       ensureClipPath(svg, container, 'plot', { x: 0, y: 0, width: 100 + i, height: 50 })

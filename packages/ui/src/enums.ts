@@ -30,4 +30,5 @@ export enum ChartType {
   Pie = 'pie',
   Scatter = 'scatter',
   DotPlot = 'dot-plot',
+  Map = 'map',
 }
