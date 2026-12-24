@@ -4,7 +4,8 @@ import { join, resolve } from 'node:path'
 import { geoArea, geoBounds, geoContains, geoPath } from 'd3'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { clearAssets, setAssetLoader } from './asset-store'
-import { CORE_BASEMAPS, findBasemapEntry, loadBasemap, peekBasemap } from './basemaps'
+import { CORE_BASEMAPS, findBasemapEntry, inlineBasemap, loadBasemap, peekBasemap } from './basemaps'
+import { readMapConfig } from './config'
 import { createProjection } from './projection'
 
 const GEO_DIR = resolve(import.meta.dirname, '../../../../geo')
@@ -146,5 +147,15 @@ describe('basemaps', () => {
       attribution: 'Natural Earth',
     })
     expect(findBasemapEntry('nope')).toBeUndefined()
+  })
+
+  it('reads an inline basemap from a geometry layer', () => {
+    const topojson = '{"type":"Topology","arcs":[],"objects":{"a":{"type":"Point","coordinates":[2,48]}}}'
+    const config = readMapConfig({ layers: [{ kind: 'geometry', target: 'stops', props: { topojson } }] })
+    expect(inlineBasemap(config, 'stops')).toMatchObject({
+      entry: { id: 'geometry:stops', label: 'stops', defaultProjection: 'mercator', keys: ['name'], attribution: '' },
+      features: [{ geometry: { type: 'Point', coordinates: [2, 48] } }],
+    })
+    expect(inlineBasemap(config, 'nope')).toBeUndefined()
   })
 })

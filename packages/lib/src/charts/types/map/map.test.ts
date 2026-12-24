@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { parse } from '../../../dsl/parser'
+import { serialize } from '../../../dsl/serializer'
 import { needAsset, settleAssets } from '../../../render/assets'
 import { astToDefinition } from '../../../render/ast-to-definition'
 import { loadGeoAsset } from '../../../render/backends/geo-loader'
@@ -9,6 +10,7 @@ import { clearAssets, setAssetLoader } from './asset-store'
 import { loadBasemap } from './basemaps'
 import { registerMapLayer, type MapContext } from './context'
 import { render } from './map'
+import { importGeometry } from './upload'
 
 const NO_DATA: ChartData = { labels: [], values: [] }
 const WORLD: ChartOptions = { basemap: 'world-countries' }
@@ -255,5 +257,53 @@ describe('map chart', () => {
     await settle()
     expect(drawLate).toHaveBeenCalledTimes(2)
     expect(notice()).toBe('')
+  })
+
+  describe('with an uploaded basemap', () => {
+    const districts = ['North', 'South', 'East'].map((name, x) => {
+      const coordinates = [[[x, 0], [x + 1, 0], [x + 1, 1], [x, 1], [x, 0]]]
+      return { type: 'Feature', properties: { name }, geometry: { type: 'Polygon', coordinates } }
+    })
+    const collection = JSON.stringify({ type: 'FeatureCollection', features: districts })
+
+    function mapSource(topojson: string): string {
+      const geometry = `geometry "districts" { topojson = ${JSON.stringify(topojson)} }`
+      const data = 'data {\n series = "Rate"\n "North" = 1\n "South" = 2\n "East" = 3\n }'
+      return `chart map {\n basemap = "geometry:districts"\n ${geometry}\n regions { value = "Rate" }\n ${data}\n}`
+    }
+
+    it('renders synchronously, with no asset pending', async () => {
+      const { topojson } = importGeometry(collection)
+      const contexts: MapContext[] = []
+      registerMapLayer('test-uploaded', ctx => contexts.push(ctx), 5, true)
+      renderChart(container, astToDefinition(parse(mapSource(topojson))))
+      expect(notice()).toBe('')
+      expect(regions()).toHaveLength(3)
+      expect(container.innerHTML).not.toMatch(/NaN|Infinity/)
+      expect(container.querySelectorAll('.bc-map__region--no-data')).toHaveLength(0)
+      expect(contexts[0].config.projection).toBe('mercator')
+      expect(await settleAssets(container)).toBe(false)
+    })
+
+    it('survives a round trip through the DSL', () => {
+      const quotedName = collection.replace('North', String.raw`The \"North\"`)
+      const { topojson } = importGeometry(quotedName)
+      const ast = parse(mapSource(topojson))
+      const again = parse(serialize(ast))
+      expect(topojson).toContain(String.raw`The \"North\"`)
+      expect(again.layers[0].properties[0].value).toBe(topojson)
+    })
+
+    it('shows a notice when the geometry is not defined', () => {
+      render(container, NO_DATA, { basemap: 'geometry:districts' })
+      expect(notice()).toBe('Geometry "districts" is not defined')
+      expect(regions()).toHaveLength(0)
+    })
+
+    it.each(['{oops', '{"a":1}', ''])('shows a notice when the geometry is corrupt: %s', (corrupt) => {
+      renderChart(container, astToDefinition(parse(mapSource(corrupt))))
+      expect(notice()).toBe('Geometry "districts" could not be read')
+      expect(regions()).toHaveLength(0)
+    })
   })
 })

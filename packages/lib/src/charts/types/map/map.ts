@@ -6,7 +6,7 @@ import { ensureClipPath } from '../../clip-path-helper'
 import { createFrame } from '../../frame/frame'
 import { setRenderTransition } from '../../motion'
 import { setCachedChart } from '../../transition-cache'
-import { loadBasemap, peekBasemap, type Basemap, type RegionFeature } from './basemaps'
+import { loadBasemap, peekMapBasemap, type Basemap, type RegionFeature } from './basemaps'
 import { layersOf, readMapConfig, type MapConfig } from './config'
 import { orderedMapLayers, type MapContext } from './context'
 import { resolveLegendPosition } from './legend'
@@ -138,7 +138,7 @@ function drawLayers(ctx: MapContext): void {
 
 function drawPlot(stage: MapStage, transition: boolean, priorRegions: Element[]): void {
   const { basemap: basemapId } = stage.config
-  const state = peekBasemap(basemapId)
+  const state = peekMapBasemap(stage.config)
   const plotStage = state.status === 'ready' ? makeRoomForLegend(stage, state.value) : stage
   const plot = resetPlot(plotStage)
   if (state.status === 'error') {
