@@ -7,6 +7,8 @@ export const MAP_CROPS = ['basemap', 'data'] as const
 export const MAP_TILES = ['none', 'light', 'dark', 'minimal', 'terrain'] as const
 
 const FALLBACK_PROJECTION: ProjectionName = 'mercator'
+const MIN_ZOOM = 0
+const MAX_ZOOM = 22
 
 export interface MapView {
   center?: [number, number]
@@ -52,10 +54,18 @@ export function parseLonLat(value: string | number | undefined): [number, number
   return onEarth ? [lon, lat] : undefined
 }
 
+function parseZoom(value: string | number | undefined): number | undefined {
+  const zoom = parseNumber(value)
+  if (zoom === undefined || zoom < MIN_ZOOM || zoom > MAX_ZOOM) {
+    return undefined
+  }
+  return zoom
+}
+
 function readMapView(options: ChartOptions): MapView {
   return {
     center: parseLonLat(options.center),
-    zoom: parseNumber(options.zoom),
+    zoom: parseZoom(options.zoom),
     fit: options.fit || undefined,
     crop: parseChoice(options.crop, MAP_CROPS) ?? 'basemap',
     clip: options.clip || undefined,

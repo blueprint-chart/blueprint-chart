@@ -20,6 +20,10 @@ describe('readMapConfig', () => {
     expect(readMapConfig({ zoom: '0' }).view.zoom).toBe(0)
   })
 
+  it.each(['-5000', '-1', '23', '40', '5000'])('ignores an out of range zoom of %s', (zoom) => {
+    expect(readMapConfig({ zoom }).view.zoom).toBeUndefined()
+  })
+
   it('reads the choices and ignores unknown ones', () => {
     const chosen = readMapConfig({ projection: 'mercator', crop: 'data', tiles: 'dark' })
     expect(chosen).toMatchObject({ projection: 'mercator', view: { crop: 'data' }, tiles: 'dark' })

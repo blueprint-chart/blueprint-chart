@@ -49,6 +49,13 @@ describe('basemaps', () => {
     expect(peekBasemap('nope')).toEqual({ status: 'error', error: 'Unknown basemap "nope"' })
   })
 
+  it('reports a file that is not a basemap from both load and peek', async () => {
+    setAssetLoader(async () => ({}))
+    const error = 'Could not load world-countries.json: not a basemap'
+    await expect(loadBasemap('world-countries')).rejects.toThrow(error)
+    expect(peekBasemap('world-countries')).toEqual({ status: 'error', error })
+  })
+
   it('peeks idle, then the same converted basemap on every call', async () => {
     expect(peekBasemap('world-countries')).toEqual({ status: 'idle' })
     const value = await loadBasemap('world-countries')

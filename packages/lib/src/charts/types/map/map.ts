@@ -124,7 +124,11 @@ function clipPlane(ctx: MapContext, features: RegionFeature[]): void {
     return
   }
   const outline = ctx.path(region)
-  const id = ensureClipPath(ctx.svg, ctx.container, 'map-region', { d: outline ?? '' })
+  if (!outline) {
+    ctx.notice(`Region "${clip}" is outside this view`)
+    return
+  }
+  const id = ensureClipPath(ctx.svg, ctx.container, 'map-region', { d: outline })
   ctx.plane.setAttribute('clip-path', `url(#${id})`)
 }
 
@@ -172,8 +176,16 @@ function isOnPage(svg: SVGSVGElement): boolean {
  */
 async function redrawWhenSettled(stage: MapStage): Promise<void> {
   const wasPending = await settleAssets(stage.container)
-  if (wasPending && isOnPage(stage.svg)) {
+  if (!wasPending || !isOnPage(stage.svg)) {
+    return
+  }
+  try {
     drawMap(stage)
+  }
+  catch (error) {
+    console.warn('[blueprint-chart] Could not draw the map.', error)
+    const { notice } = resetPlot(stage)
+    notice('Could not draw the map')
   }
 }
 

@@ -85,6 +85,57 @@ describe('map chart', () => {
     }
   })
 
+  it.each([
+    { zoom: '5000' },
+    { zoom: '-5000' },
+    { zoom: '40' },
+    { zoom: '22' },
+    { zoom: '3', center: '0,90' },
+    { zoom: '3', center: '0,-90' },
+  ])('never writes NaN into the DOM (extreme view %o)', async (view) => {
+    await loadBasemap('world-countries')
+    for (const projection of PROJECTIONS) {
+      render(container, NO_DATA, { ...WORLD, projection, ...view })
+      const isBroken = /NaN|Infinity/.test(container.innerHTML)
+      expect(isBroken, projection).toBe(false)
+    }
+  })
+
+  it('leaves the off-screen geometry out of a zoomed plot', async () => {
+    await loadBasemap('world-countries')
+    const mercator = { ...WORLD, projection: 'mercator' }
+    render(container, NO_DATA, mercator)
+    const worldSize = plane().innerHTML.length
+    render(container, NO_DATA, { ...mercator, center: '2.35,48.85', zoom: '14' })
+    expect(plane().innerHTML.length).toBeLessThan(worldSize)
+  })
+
+  it.each([
+    ['an empty object', {}],
+    ['null', null],
+    ['a topology without a region collection', { type: 'Topology', arcs: [], objects: { regions: {} } }],
+  ])('shows a notice when the basemap file is %s', async (_, asset) => {
+    setAssetLoader(async () => asset)
+    render(container, NO_DATA, WORLD)
+    await settle()
+    expect(notice()).toBe('Could not load world-countries.json: not a basemap')
+    expect(regions()).toHaveLength(0)
+  })
+
+  it('shows a notice when a layer throws while the map re-renders by itself', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const failure = new Error('broken layer')
+    const drawBroken = () => {
+      throw failure
+    }
+    registerMapLayer('test-broken', drawBroken, 40)
+    render(container, NO_DATA, { ...WORLD, layers: [{ kind: 'test-broken', props: {} }] })
+    await settle()
+    expect(notice()).toBe('Could not draw the map')
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('[blueprint-chart]'), failure)
+    warn.mockRestore()
+  })
+
   it('shows a notice and no regions when the basemap fails to load', async () => {
     setAssetLoader(() => Promise.reject(new Error('404')))
     render(container, NO_DATA, WORLD)
@@ -132,6 +183,16 @@ describe('map chart', () => {
     await loadBasemap('world-countries')
     render(container, NO_DATA, { ...WORLD, clip: 'Atlantis' })
     expect(notice()).toBe('Region "Atlantis" not found')
+    expect(plane().hasAttribute('clip-path')).toBe(false)
+  })
+
+  it.each([
+    ['the projection cannot draw it', { projection: 'albers-usa' }],
+    ['it is off-screen', { projection: 'mercator', center: '139.7,35.7', zoom: '6' }],
+  ])('does not clip to a region when %s', async (_, view) => {
+    await loadBasemap('world-countries')
+    render(container, NO_DATA, { ...WORLD, ...view, clip: 'FRA' })
+    expect(notice()).toBe('Region "FRA" is outside this view')
     expect(plane().hasAttribute('clip-path')).toBe(false)
   })
 
