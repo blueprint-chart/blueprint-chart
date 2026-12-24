@@ -6,7 +6,7 @@ export interface MatchResult {
   key: MatchKey
   /** One entry per input label, in the same order. */
   rows: (RegionFeature | undefined)[]
-  /** Region id to row index. The first row to claim a region wins. */
+  /** Region id to row index. The first exact match wins, then the first approximate one. */
   rowByRegion: Map<string, number>
   /** Labels with no region. */
   unmatched: string[]
@@ -174,6 +174,14 @@ function detectKey(labels: string[], features: RegionFeature[]): MatchKey {
   return bestKey
 }
 
+function claimRegions(rowByRegion: Map<string, number>, regions: (RegionFeature | undefined)[]): void {
+  regions.forEach((region, row) => {
+    if (region && !rowByRegion.has(region.properties.id)) {
+      rowByRegion.set(region.properties.id, row)
+    }
+  })
+}
+
 /**
  * Match each data label to a basemap region, by name or by code. Codes match
  * exactly; names also match through aliases and small typos. `'auto'` picks the
@@ -183,25 +191,29 @@ export function matchRegions(labels: string[], features: RegionFeature[], key: M
   const resolvedKey = key === 'auto' ? detectKey(labels, features) : key
   const findExact = exactLookup(features, resolvedKey)
   const findFuzzy = fuzzyLookup(features)
-  const result: MatchResult = { key: resolvedKey, rows: [], rowByRegion: new Map(), unmatched: [], fuzzy: [], duplicates: [] }
+  const exact = labels.map(label => findExact(label))
+  const approximate = labels.map((label, row) => {
+    const canApproximate = resolvedKey === 'name' && !exact[row]
+    return canApproximate ? findFuzzy(label) : undefined
+  })
+  const rows = labels.map((_, row) => exact[row] ?? approximate[row])
+  const result: MatchResult = { key: resolvedKey, rows, rowByRegion: new Map(), unmatched: [], fuzzy: [], duplicates: [] }
+
+  claimRegions(result.rowByRegion, exact)
+  claimRegions(result.rowByRegion, approximate)
 
   labels.forEach((label, row) => {
-    const exact = findExact(label)
-    const approximate = !exact && resolvedKey === 'name' ? findFuzzy(label) : undefined
-    const region = exact ?? approximate
-    result.rows.push(region)
+    const region = rows[row]
     if (!region) {
       result.unmatched.push(label)
       return
     }
-    if (approximate) {
+    if (approximate[row]) {
       result.fuzzy.push({ label, region: region.properties.name })
     }
-    if (result.rowByRegion.has(region.properties.id)) {
+    if (result.rowByRegion.get(region.properties.id) !== row) {
       result.duplicates.push(label)
-      return
     }
-    result.rowByRegion.set(region.properties.id, row)
   })
 
   return result
