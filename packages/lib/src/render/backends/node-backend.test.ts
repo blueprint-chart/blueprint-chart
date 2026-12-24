@@ -1,7 +1,8 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { createNodeBackend } from './node-backend'
 import { astToDefinition } from '../ast-to-definition'
 import { parse } from '../../dsl/parser'
+import { loadAsset } from '../../charts/types/map/asset-store'
 
 const BPC = `chart bar-vertical {
   title = "T"
@@ -44,5 +45,14 @@ describe('node backend', () => {
     expect(png[1]).toBe(0x50)
     expect(png[2]).toBe(0x4e)
     expect(png[3]).toBe(0x47)
+  })
+
+  it('reads map assets from disk and fetches absolute URLs', async () => {
+    const fetchStub = vi.fn(async (_url: string) => new Response('{"ok":1}'))
+    vi.stubGlobal('fetch', fetchStub)
+    await expect(loadAsset('world-countries.json')).resolves.toMatchObject({ type: 'Topology' })
+    expect(fetchStub).not.toHaveBeenCalled()
+    await expect(loadAsset('https://y/b.json')).resolves.toEqual({ ok: 1 })
+    vi.unstubAllGlobals()
   })
 })
