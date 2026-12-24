@@ -1,0 +1,196 @@
+import { levenshtein } from '../../../dsl/suggest'
+import type { MatchKey, RegionFeature } from './basemaps'
+
+export interface MatchResult {
+  /** The key actually used, with `'auto'` resolved. */
+  key: MatchKey
+  /** One entry per input label, in the same order. */
+  rows: (RegionFeature | undefined)[]
+  /** Region id to row index. The first row to claim a region wins. */
+  rowByRegion: Map<string, number>
+  /** Labels with no region. */
+  unmatched: string[]
+  /** Labels matched by approximation, with the name of the region they got. */
+  fuzzy: { label: string, region: string }[]
+  /** Labels that matched a region another row already took. */
+  duplicates: string[]
+}
+
+type RegionLookup = (label: string) => RegionFeature | undefined
+
+/** In tie-break order. */
+const KEYS_BY_PRIORITY: MatchKey[] = ['iso3', 'iso2', 'fips', 'nuts', 'name']
+const MIN_FUZZY_LENGTH = 5
+const MAX_FUZZY_DISTANCE = 2
+
+/** Normalized country names that differ from the basemap's, by ISO 3166 alpha-3 code. */
+const COUNTRY_ALIASES: Record<string, string[]> = {
+  ARE: ['uae'],
+  BHS: ['bahamas the'],
+  BIH: ['bosnia and herzegovina', 'bosnia herzegovina', 'bosnia'],
+  BOL: ['bolivia plurinational state of', 'plurinational state of bolivia'],
+  BRN: ['brunei darussalam'],
+  CAF: ['central african republic', 'car'],
+  CIV: ['ivory coast'],
+  COD: [
+    'dr congo',
+    'drc',
+    'congo dr',
+    'congo drc',
+    'congo dem rep',
+    'congo kinshasa',
+    'congo democratic republic of the',
+    'congo the democratic republic of the',
+    'democratic republic of the congo',
+    'democratic republic of congo',
+  ],
+  COG: ['republic of the congo', 'republic of congo', 'congo republic', 'congo rep', 'congo brazzaville'],
+  CYN: ['northern cyprus'],
+  CZE: ['czech republic'],
+  DOM: ['dominican republic'],
+  EGY: ['egypt arab rep'],
+  ESH: ['western sahara'],
+  FLK: ['falkland islands', 'falkland islands malvinas'],
+  GBR: ['uk', 'great britain', 'britain', 'united kingdom of great britain and northern ireland'],
+  GMB: ['gambia the'],
+  GNQ: ['equatorial guinea'],
+  IRN: ['iran islamic republic of', 'iran islamic rep', 'islamic republic of iran'],
+  KGZ: ['kyrgyz republic'],
+  KOR: ['korea rep', 'korea republic of', 'korea south', 'republic of korea'],
+  LAO: ['lao pdr', 'lao people s democratic republic'],
+  MDA: ['republic of moldova', 'moldova republic of'],
+  MKD: ['macedonia'],
+  MMR: ['burma'],
+  NLD: ['holland'],
+  PRK: [
+    'korea dem people s rep',
+    'korea democratic people s republic of',
+    'korea north',
+    'democratic people s republic of korea',
+    'dprk',
+  ],
+  PSE: ['state of palestine', 'palestine state of', 'palestinian territories'],
+  RUS: ['russian federation'],
+  SLB: ['solomon islands'],
+  SSD: ['south sudan'],
+  SVK: ['slovak republic'],
+  SWZ: ['swaziland'],
+  SYR: ['syrian arab republic'],
+  TLS: ['east timor'],
+  TUR: ['turkiye'],
+  TZA: ['united republic of tanzania', 'tanzania united republic of'],
+  USA: ['united states', 'usa', 'us'],
+  VEN: ['venezuela rb', 'venezuela bolivarian republic of'],
+  VNM: ['viet nam'],
+  YEM: ['yemen rep'],
+}
+
+function normalizeName(name: string): string {
+  return name
+    .normalize('NFD')
+    .replace(/\p{M}|\./gu, '')
+    .toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+    .replace(/^the /, '')
+}
+
+function normalizeCode(code: string, key: MatchKey): string {
+  const normalized = code.trim().toUpperCase()
+  // Spreadsheets read FIPS codes as numbers and drop their leading zeros.
+  return key === 'fips' ? normalized.replace(/^0+/, '') : normalized
+}
+
+function normalizeLabel(label: string, key: MatchKey): string {
+  return key === 'name' ? normalizeName(label) : normalizeCode(label, key)
+}
+
+function indexRegions(features: RegionFeature[], key: MatchKey): Map<string, RegionFeature> {
+  const index = new Map<string, RegionFeature>()
+  for (const feature of features) {
+    const value = normalizeLabel(feature.properties[key] ?? '', key)
+    if (value && !index.has(value)) {
+      index.set(value, feature)
+    }
+  }
+  return index
+}
+
+function addAliases(index: Map<string, RegionFeature>, features: RegionFeature[]): void {
+  for (const feature of features) {
+    const aliases = COUNTRY_ALIASES[feature.properties.iso3 ?? ''] ?? []
+    for (const alias of aliases) {
+      if (!index.has(alias)) {
+        index.set(alias, feature)
+      }
+    }
+  }
+}
+
+function exactLookup(features: RegionFeature[], key: MatchKey): RegionLookup {
+  const index = indexRegions(features, key)
+  if (key === 'name') {
+    addAliases(index, features)
+  }
+  return label => index.get(normalizeLabel(label, key))
+}
+
+function fuzzyLookup(features: RegionFeature[]): RegionLookup {
+  const candidates = features.map(feature => ({ feature, name: normalizeName(feature.properties.name) }))
+  return (label) => {
+    const name = normalizeName(label)
+    if (name.length < MIN_FUZZY_LENGTH) {
+      return undefined
+    }
+    const close = candidates.filter(candidate => levenshtein(name, candidate.name) <= MAX_FUZZY_DISTANCE)
+    return close.length === 1 ? close[0].feature : undefined
+  }
+}
+
+function detectKey(labels: string[], features: RegionFeature[]): MatchKey {
+  let bestKey: MatchKey = 'name'
+  let bestCount = 0
+  for (const key of KEYS_BY_PRIORITY) {
+    const lookup = exactLookup(features, key)
+    const count = labels.filter(lookup).length
+    if (count > bestCount) {
+      bestKey = key
+      bestCount = count
+    }
+  }
+  return bestKey
+}
+
+/**
+ * Match each data label to a basemap region, by name or by code. Codes match
+ * exactly; names also match through aliases and small typos. `'auto'` picks the
+ * key with the most exact matches, or `'name'` when nothing matches.
+ */
+export function matchRegions(labels: string[], features: RegionFeature[], key: MatchKey | 'auto' = 'auto'): MatchResult {
+  const resolvedKey = key === 'auto' ? detectKey(labels, features) : key
+  const findExact = exactLookup(features, resolvedKey)
+  const findFuzzy = fuzzyLookup(features)
+  const result: MatchResult = { key: resolvedKey, rows: [], rowByRegion: new Map(), unmatched: [], fuzzy: [], duplicates: [] }
+
+  labels.forEach((label, row) => {
+    const exact = findExact(label)
+    const approximate = !exact && resolvedKey === 'name' ? findFuzzy(label) : undefined
+    const region = exact ?? approximate
+    result.rows.push(region)
+    if (!region) {
+      result.unmatched.push(label)
+      return
+    }
+    if (approximate) {
+      result.fuzzy.push({ label, region: region.properties.name })
+    }
+    if (result.rowByRegion.has(region.properties.id)) {
+      result.duplicates.push(label)
+      return
+    }
+    result.rowByRegion.set(region.properties.id, row)
+  })
+
+  return result
+}

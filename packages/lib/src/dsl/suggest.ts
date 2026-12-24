@@ -1,5 +1,5 @@
 /** Edit distance between two strings, counting a swap of adjacent characters as one edit. */
-function levenshtein(a: string, b: string): number {
+export function levenshtein(a: string, b: string): number {
   const rows = [Array.from({ length: b.length + 1 }, (_, j) => j)]
   for (let i = 1; i <= a.length; i++) {
     rows.push([i])
