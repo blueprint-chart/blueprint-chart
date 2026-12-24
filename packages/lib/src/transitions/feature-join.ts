@@ -3,7 +3,7 @@ import type { SceneTransition } from './scene-transition'
 import { roleScan, tagsCompatible } from './role-matcher'
 import { snapshotLiveAttrs } from './snapshot'
 import { interpolatePath } from './interpolate-path'
-import type { AttrMap, FeatureJoinConfig } from './types'
+import type { AttrMap, AttrValue, FeatureJoinConfig } from './types'
 
 const DEFAULT_EXIT: AttrMap = { opacity: 0 }
 
@@ -20,9 +20,15 @@ const POINTWISE_ATTRS = new Set(['d', 'transform'])
  * interpolation mangles `stroke-dasharray` by pairing mismatched-length number
  * lists). These are set immediately at tween start rather than animated, which
  * matches the pre-orchestrator behaviour ("dash array can't be interpolated;
- * apply immediately").
+ * apply immediately"). Names cannot either: a legend key called "Red" would end
+ * up as an rgb() color.
  */
-const SNAP_ATTRS = new Set(['stroke-dasharray'])
+const SNAP_ATTRS = new Set(['stroke-dasharray', 'class', 'data-legend-key'])
+
+/** Interpolating the digits of a CSS variable's fallback paints invalid colors along the way. */
+function isCssVariable(value: AttrValue): boolean {
+  return String(value).startsWith('var(')
+}
 
 /**
  * Idempotent keyed data-join for a single visual feature.
@@ -202,7 +208,7 @@ function tweenAttrs(
         return interpolatePath(from, target)
       })
     }
-    else if (SNAP_ATTRS.has(k)) {
+    else if (SNAP_ATTRS.has(k) || isCssVariable(v)) {
       // Set on the element directly (not via the transition) so it changes at
       // once instead of being string-interpolated to a malformed intermediate.
       el.setAttribute(k, String(v))

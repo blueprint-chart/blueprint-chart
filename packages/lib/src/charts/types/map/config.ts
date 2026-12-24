@@ -90,6 +90,6 @@ export function readMapConfig(options: ChartOptions): MapConfig {
 }
 
 /** Visible layers of one kind, in document order. */
-export function layersOf(config: MapConfig, kind: string): LayerConfig[] {
+export function layersOf(config: Pick<MapConfig, 'layers'>, kind: string): LayerConfig[] {
   return config.layers.filter(layer => layer.kind === kind && layer.props.visible !== 'false')
 }

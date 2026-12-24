@@ -13,6 +13,8 @@ import { astToDefinition } from '../render/ast-to-definition'
 import { resolveScene, resolveScenes, sceneOverlays } from '../render/resolve-scene'
 import type { ResolvedChartState } from '../render/types'
 import { dotPlotIssues } from '../charts/types/dot-plot/issues'
+import { columnValues } from '../charts/types/map/columns'
+import { layersOf } from '../charts/types/map/config'
 import { TRANSFORM_TYPES } from '../transforms'
 import { SCENE_DURATION_MIN, SCENE_DURATION_MAX } from '../runtime/playback'
 
@@ -634,8 +636,53 @@ export function validateChart(ast: ChartNode): ValidationResult {
   })
 
   validateOverlays(ast, warnings)
+  validateMapCounts(ast, warnings)
 
   return { valid: errors.length === 0, errors, warnings }
+}
+
+const COUNT_THRESHOLD = 1000
+const NORMALIZED_NAME = /rate|share|percent|pct|%|per|density|index|ratio|average|mean|median/i
+
+function looksLikeCounts(name: string, values: (number | string | undefined)[]): boolean {
+  const numbers = values.filter(value => typeof value === 'number')
+  const hasLargeValue = numbers.some(value => value > COUNT_THRESHOLD)
+  return hasLargeValue && numbers.every(Number.isInteger) && !NORMALIZED_NAME.test(name)
+}
+
+/** Name of the column the regions are colored by, when it holds raw counts. */
+function mapCountsColumn({ chartType, layers, data }: ResolvedChartState): string | undefined {
+  const [regions] = layersOf({ layers }, 'regions')
+  if (chartType !== ChartType.Map || !regions) {
+    return undefined
+  }
+  const name = String(regions.props.value || data.series?.[0]?.name || '')
+  const values = columnValues(data, regions.props.value) ?? []
+  return looksLikeCounts(name, values) ? name : undefined
+}
+
+/** Large regions look important whatever their value, so coloring by totals misleads. Each column is reported once. */
+function validateMapCounts(ast: ChartNode, warnings: ValidationIssue[]): void {
+  const hasRegions = [ast, ...ast.scenes].some(({ layers }) => layers.some(layer => layer.kind === 'regions'))
+  if (!hasRegions) {
+    return
+  }
+  const definition = astToDefinition(ast)
+  const states = [resolveScene(definition, undefined), ...resolveScenes(definition)]
+  const reported = new Set<string>()
+  states.forEach((state, index) => {
+    const column = mapCountsColumn(state)
+    if (column === undefined || reported.has(column)) {
+      return
+    }
+    reported.add(column)
+    const basePath = index === 0 ? 'chart' : `scene[${index - 1}]`
+    warnings.push({
+      code: 'map-raw-counts',
+      path: `${basePath}.regions[0].value`,
+      message: 'Regions are colored by what looks like raw counts. Normalize the values (per capita, per km², share) or use a symbols layer.',
+    })
+  })
 }
 
 function validateOverlays(ast: ChartNode, warnings: ValidationIssue[]): void {
