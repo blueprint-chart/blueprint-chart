@@ -172,7 +172,17 @@ describe('matchRegions', () => {
       expect(result.fuzzy).toEqual([])
     })
 
-    it.each(['Malta', 'Aruba', 'Tokyo', 'Omaha', 'Indiana'])('does not mistake %s for a country', (label) => {
+    it.each([
+      'Malta',
+      'Aruba',
+      'Tokyo',
+      'Omaha',
+      'Indiana',
+      'Republic of Togo',
+      'North Sudan',
+      'Southern Cyprus',
+      'West Timor',
+    ])('does not mistake %s for a country', (label) => {
       expect(matchRegions([label], world, 'name').unmatched).toEqual([label])
     })
 

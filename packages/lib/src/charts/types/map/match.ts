@@ -142,7 +142,7 @@ function exactLookup(features: RegionFeature[], key: MatchKey): RegionLookup {
 function fuzzyLookup(features: RegionFeature[]): RegionLookup {
   const candidates = features.map((feature) => {
     const name = normalizeName(feature.properties.name)
-    return { feature, spellings: [name, ...aliasesOf(feature)] }
+    return { feature, name, aliases: aliasesOf(feature) }
   })
   return (label) => {
     const name = normalizeName(label)
@@ -150,8 +150,12 @@ function fuzzyLookup(features: RegionFeature[]): RegionLookup {
       return undefined
     }
     const maxDistance = name.length < MIN_TWO_EDITS_LENGTH ? 1 : 2
-    const isClose = (spelling: string) => levenshtein(name, spelling) <= maxDistance
-    const close = candidates.filter(candidate => candidate.spellings.some(isClose))
+    // Aliases get one edit only: "North Sudan" is two away from "South Sudan".
+    const isCloseAlias = (alias: string) => levenshtein(name, alias) <= 1
+    const close = candidates.filter((candidate) => {
+      const isCloseName = levenshtein(name, candidate.name) <= maxDistance
+      return isCloseName || candidate.aliases.some(isCloseAlias)
+    })
     return close.length === 1 ? close[0].feature : undefined
   }
 }
