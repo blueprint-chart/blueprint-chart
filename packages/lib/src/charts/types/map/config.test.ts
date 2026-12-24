@@ -20,8 +20,12 @@ describe('readMapConfig', () => {
     expect(readMapConfig({ zoom: '0' }).view.zoom).toBe(0)
   })
 
-  it.each(['-5000', '-1', '23', '40', '5000'])('ignores an out of range zoom of %s', (zoom) => {
+  it.each(['-5000', '-1', '21', '40', '5000'])('ignores an out of range zoom of %s', (zoom) => {
     expect(readMapConfig({ zoom }).view.zoom).toBeUndefined()
+  })
+
+  it.each(['-10', '61', '90', 'steep'])('ignores an out of range tilt of %s', (tilt) => {
+    expect(readMapConfig({ tilt }).view.tilt).toBe(0)
   })
 
   it('reads the choices and ignores unknown ones', () => {

@@ -7,11 +7,12 @@ import { createFrame } from '../../frame/frame'
 import { setRenderTransition } from '../../motion'
 import { setCachedChart } from '../../transition-cache'
 import { loadBasemap, peekBasemap, type Basemap, type RegionFeature } from './basemaps'
-import { layersOf, readMapConfig, type MapConfig } from './config'
+import { layersOf, readMapConfig, type MapConfig, type MapView } from './config'
 import { orderedMapLayers, type MapContext } from './context'
 import { resolveLegendPosition } from './legend'
-import { applyView, createProjection } from './projection'
-import { REGION_SELECTOR, regionsLegendInset } from './regions'
+import { findRegion } from './match'
+import { applyView, canFrame, createProjection, viewTarget } from './projection'
+import { matchRows, REGION_SELECTOR, regionsLegendInset } from './regions'
 
 const NO_MARGIN: Margin = { top: 0, right: 0, bottom: 0, left: 0 }
 const NOTICE_FONT_PX = 11
@@ -46,15 +47,26 @@ function appendNotice(stage: MapStage): MapContext['notice'] {
     .attr('font-size', `${NOTICE_FONT_PX}px`)
     .attr('fill', 'var(--bc-text-color, #555)')
   const bottom = stage.height - NOTICE_INSET
-  let lineCount = 0
+  const messages = new Set<string>()
   return (message) => {
+    if (messages.has(message)) {
+      return
+    }
     text.append('tspan')
       .attr('x', NOTICE_INSET)
-      .attr('dy', lineCount === 0 ? 0 : NOTICE_LINE_PX)
+      .attr('dy', messages.size === 0 ? 0 : NOTICE_LINE_PX)
       .text(message)
-    text.attr('y', bottom - lineCount * NOTICE_LINE_PX)
-    lineCount += 1
+    text.attr('y', bottom - messages.size * NOTICE_LINE_PX)
+    messages.add(message)
   }
+}
+
+function notFoundMessage(region: string): string {
+  return `Region "${region}" not found`
+}
+
+function outsideMessage(subject: string): string {
+  return `${subject} is outside this view`
 }
 
 function resetPlot(stage: MapStage): MapPlot {
@@ -77,11 +89,54 @@ function createProject(path: d3.GeoPath): MapContext['project'] {
   }
 }
 
+/** The view without the framing that resolves to nothing on this basemap. */
+function resolveView(view: MapView, basemap: Basemap, matchedIds: string[], notice: MapContext['notice']): MapView {
+  const crop = matchedIds.length > 0 ? view.crop : 'basemap'
+  if (view.fit && !findRegion(view.fit, basemap.features)) {
+    notice(notFoundMessage(view.fit))
+    return { ...view, crop, fit: undefined }
+  }
+  return { ...view, crop }
+}
+
+function framedName({ fit, crop, clip }: MapView): string {
+  if (fit) {
+    return `Region "${fit}"`
+  }
+  if (crop === 'data') {
+    return 'The data'
+  }
+  return clip ? `Region "${clip}"` : 'The basemap'
+}
+
+function croppedRegionIds({ config, data }: MapStage, basemap: Basemap): string[] {
+  if (config.view.crop !== 'data') {
+    return []
+  }
+  const [regionsLayer] = layersOf(config, 'regions')
+  const { rowByRegion } = matchRows({ data, basemap }, regionsLayer)
+  return [...rowByRegion.keys()]
+}
+
+function frameMap(projection: d3.GeoProjection, stage: MapStage, basemap: Basemap, notice: MapContext['notice']): void {
+  const { config, width, height } = stage
+  const matchedIds = croppedRegionIds(stage, basemap)
+  const view = resolveView(config.view, basemap, matchedIds, notice)
+  const target = viewTarget(basemap, view, matchedIds, [])
+  if (canFrame(projection, target)) {
+    applyView(projection, view, [width, height], target)
+    return
+  }
+  notice(outsideMessage(framedName(view)))
+  const wholeView: MapView = { ...view, fit: undefined, crop: 'basemap', clip: undefined }
+  const wholeBasemap = viewTarget(basemap, wholeView, [], [])
+  applyView(projection, wholeView, [width, height], wholeBasemap)
+}
+
 function createContext(stage: MapStage, plot: MapPlot, basemap: Basemap, transition: boolean): MapContext {
   const { container, svg, width, height, data, config, options } = stage
-  const collection: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: basemap.features }
   const projection = createProjection(config.projection, basemap.entry.planar)
-  applyView(projection, config.view, [width, height], collection)
+  frameMap(projection, stage, basemap, plot.notice)
   const path = d3.geoPath(projection)
   const project = createProject(path)
   return { container, svg, ...plot, width, height, projection, path, project, basemap, data, config, options, transition }
@@ -113,14 +168,14 @@ function clipPlane(ctx: MapContext, features: RegionFeature[]): void {
   if (!clip) {
     return
   }
-  const region = features.find(({ properties }) => properties.id === clip || properties.name === clip)
+  const region = findRegion(clip, features)
   if (!region) {
-    ctx.notice(`Region "${clip}" not found`)
+    ctx.notice(notFoundMessage(clip))
     return
   }
   const outline = ctx.path(region)
   if (!outline) {
-    ctx.notice(`Region "${clip}" is outside this view`)
+    ctx.notice(outsideMessage(`Region "${clip}"`))
     return
   }
   const id = ensureClipPath(ctx.svg, ctx.container, 'map-region', { d: outline })

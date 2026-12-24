@@ -7,8 +7,8 @@ export const MAP_CROPS = ['basemap', 'data'] as const
 export const MAP_TILES = ['none', 'light', 'dark', 'minimal', 'terrain'] as const
 
 const FALLBACK_PROJECTION: ProjectionName = 'mercator'
-const MIN_ZOOM = 0
-const MAX_ZOOM = 22
+export const ZOOM_RANGE: [number, number] = [0, 20]
+export const TILT_RANGE: [number, number] = [0, 60]
 
 export interface MapView {
   center?: [number, number]
@@ -54,22 +54,22 @@ export function parseLonLat(value: string | number | undefined): [number, number
   return onEarth ? [lon, lat] : undefined
 }
 
-function parseZoom(value: string | number | undefined): number | undefined {
-  const zoom = parseNumber(value)
-  if (zoom === undefined || zoom < MIN_ZOOM || zoom > MAX_ZOOM) {
+export function parseInRange(value: string | number | undefined, [min, max]: [number, number]): number | undefined {
+  const number = parseNumber(value)
+  if (number === undefined || number < min || number > max) {
     return undefined
   }
-  return zoom
+  return number
 }
 
 function readMapView(options: ChartOptions): MapView {
   return {
     center: parseLonLat(options.center),
-    zoom: parseZoom(options.zoom),
+    zoom: parseInRange(options.zoom, ZOOM_RANGE),
     fit: options.fit || undefined,
     crop: parseChoice(options.crop, MAP_CROPS) ?? 'basemap',
     clip: options.clip || undefined,
-    tilt: parseNumber(options.tilt) ?? 0,
+    tilt: parseInRange(options.tilt, TILT_RANGE) ?? 0,
   }
 }
 

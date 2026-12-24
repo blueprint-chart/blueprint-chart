@@ -1,31 +1,40 @@
-import { geoPath } from 'd3'
+import * as d3 from 'd3'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { loadGeoAsset } from '../../../render/backends/geo-loader'
 import { clearAssets, setAssetLoader } from './asset-store'
-import { loadBasemap, type ProjectionName } from './basemaps'
+import { loadBasemap, type Basemap, type ProjectionName } from './basemaps'
 import type { MapView } from './config'
-import { applyView, createProjection } from './projection'
+import { applyView, createProjection, currentView, viewTarget } from './projection'
 
 const DEFAULT_VIEW: MapView = { crop: 'basemap', tilt: 0 }
 const SIZE: [number, number] = [600, 400]
 const WIDE_PROJECTIONS: ProjectionName[] = ['equal-earth', 'natural-earth', 'mercator', 'orthographic']
 const MOVABLE_PROJECTIONS: ProjectionName[] = [...WIDE_PROJECTIONS, 'conic-conformal']
 const TOKYO: [number, number] = [139.7, 35.7]
+const D3_PROJECTIONS: [ProjectionName, () => d3.GeoProjection][] = [
+  ['equal-earth', d3.geoEqualEarth],
+  ['natural-earth', d3.geoNaturalEarth1],
+  ['mercator', d3.geoMercator],
+  ['albers-usa', d3.geoAlbersUsa],
+  ['conic-conformal', d3.geoConicConformal],
+  ['orthographic', d3.geoOrthographic],
+]
 
 describe('map projections', () => {
+  let basemap: Basemap
   let world: GeoJSON.FeatureCollection
 
   beforeAll(async () => {
     clearAssets()
     setAssetLoader(loadGeoAsset)
-    const basemap = await loadBasemap('world-countries')
+    basemap = await loadBasemap('world-countries')
     world = { type: 'FeatureCollection', features: basemap.features }
   })
 
   it.each(WIDE_PROJECTIONS)('fits the basemap inside the size (%s)', (name) => {
     const projection = createProjection(name)
     applyView(projection, DEFAULT_VIEW, SIZE, world)
-    const [[x0, y0], [x1, y1]] = geoPath(projection).bounds(world)
+    const [[x0, y0], [x1, y1]] = d3.geoPath(projection).bounds(world)
     expect(x0).toBeGreaterThanOrEqual(-0.01)
     expect(y0).toBeGreaterThanOrEqual(-0.01)
     expect(x1).toBeLessThanOrEqual(600.01)
@@ -75,7 +84,7 @@ describe('map projections', () => {
     const edge = Math.sign(latitude) * 85.0511287798
     const [, y] = projection([0, edge])!
     expect(y).toBeCloseTo(200)
-    expect(geoPath(projection)(world)).not.toBeNull()
+    expect(d3.geoPath(projection)(world)).not.toBeNull()
   })
 
   it('zoom alone keeps the middle of the fitted view', () => {
@@ -105,5 +114,105 @@ describe('map projections', () => {
     applyView(moved, { ...DEFAULT_VIEW, center: [10, 10], zoom: 8 }, SIZE, square)
     expect(moved.scale()).toBe(fitted.scale())
     expect(moved.translate()).toEqual(fitted.translate())
+  })
+
+  it.each(D3_PROJECTIONS)('%s maps to its d3 projection', (name, create) => {
+    const expected = create().scale(200).translate([300, 200])
+    const actual = createProjection(name).scale(200).translate([300, 200])
+    expect(actual([10, 20])).toEqual(expected([10, 20]))
+    expect(actual([-100, 40])).toEqual(expected([-100, 40]))
+  })
+
+  describe('framing', () => {
+    function frame(name: ProjectionName, options: Partial<MapView>, points: [number, number][] = []) {
+      const view = { ...DEFAULT_VIEW, ...options }
+      const target = viewTarget(basemap, view, [], points)
+      const projection = createProjection(name)
+      applyView(projection, view, SIZE, target)
+      const bounds = d3.geoPath(projection).bounds(target as d3.GeoGeometryObjects)
+      return { projection, bounds }
+    }
+
+    function framedIds(options: Partial<MapView>, matched: string[] = []): string[] {
+      const view = { ...DEFAULT_VIEW, ...options }
+      const { features } = viewTarget(basemap, view, matched, []) as GeoJSON.FeatureCollection
+      const ids = features.map(({ properties }) => properties!.id)
+      return ids.sort()
+    }
+
+    it('takes the fit region, then the data, then the clip region, then the basemap', () => {
+      const matched = ['FRA', 'DEU']
+      expect(framedIds({ fit: 'Japan', crop: 'data', clip: 'BRA' }, matched)).toEqual(['JPN'])
+      expect(framedIds({ crop: 'data', clip: 'BRA' }, matched)).toEqual(['DEU', 'FRA'])
+      expect(framedIds({ fit: 'Atlantis', crop: 'data', clip: 'BRA' })).toEqual(['BRA'])
+      expect(framedIds({}, matched)).toHaveLength(basemap.features.length)
+    })
+
+    it.each([
+      ['one point', [TOKYO]],
+      ['two identical points', [TOKYO, TOKYO]],
+      ['two cities', [TOKYO, [135.5, 34.7]]],
+    ] as [string, [number, number][]][])('frames the data points (%s)', (_, points) => {
+      const { projection } = frame('mercator', { crop: 'data' }, points)
+      for (const point of points) {
+        const [x, y] = projection(point)!
+        expect(x).toBeGreaterThanOrEqual(30)
+        expect(x).toBeLessThanOrEqual(570)
+        expect(y).toBeGreaterThanOrEqual(20)
+        expect(y).toBeLessThanOrEqual(380)
+      }
+    })
+
+    it.each(MOVABLE_PROJECTIONS)('fills the plot with a region across the antimeridian (%s)', (name) => {
+      const { bounds: [[x0, y0], [x1, y1]] } = frame(name, { fit: 'FJI' })
+      const ratio = Math.max((x1 - x0) / 600, (y1 - y0) / 400)
+      expect(ratio).toBeCloseTo(1, 3)
+    })
+
+    it.each(['JPN', 'NZL', 'ATA', 'BRA'])('turns the globe toward %s', (fit) => {
+      const { projection } = frame('orthographic', { fit })
+      const middle = projection.invert!([300, 200])!
+      const [lambda, phi] = projection.rotate()
+      expect(d3.geoDistance(middle, [-lambda, -phi])).toBeLessThan(0.3)
+    })
+
+    it('keeps the scale of the framed region when only the center moves', () => {
+      const framed = frame('orthographic', { fit: 'BRA' }).projection
+      const moved = frame('orthographic', { fit: 'BRA', center: TOKYO }).projection
+      expect(moved.scale()).toBeCloseTo(framed.scale())
+      const [x, y] = moved(TOKYO)!
+      expect(x).toBeCloseTo(300)
+      expect(y).toBeCloseTo(200)
+    })
+
+    it('conic-conformal picks parallels from the framed extent', () => {
+      const parallelsOf = (fit?: string) => {
+        const { projection } = frame('conic-conformal', { fit })
+        return (projection as d3.GeoConicProjection).parallels()
+      }
+      const [south, north] = parallelsOf('DEU')
+      expect(south).toBeGreaterThan(47)
+      expect(north).toBeLessThan(55)
+      expect(south).toBeLessThan(north)
+      const australian = parallelsOf('AUS')
+      expect(Math.max(...australian)).toBeLessThan(0)
+    })
+  })
+
+  describe('currentView', () => {
+    it.each(MOVABLE_PROJECTIONS)('round-trips center + zoom (%s)', (name) => {
+      const projection = createProjection(name)
+      applyView(projection, { ...DEFAULT_VIEW, center: TOKYO, zoom: 4.5 }, SIZE, world)
+      const { center, zoom } = currentView(projection, SIZE)
+      expect(center[0]).toBeCloseTo(139.7)
+      expect(center[1]).toBeCloseTo(35.7)
+      expect(zoom).toBeCloseTo(4.5)
+    })
+
+    it('stays finite where the middle of the plot shows nothing', () => {
+      const composite = createProjection('albers-usa').translate([-5000, -5000])
+      const { center, zoom } = currentView(composite, SIZE)
+      expect([...center, zoom].every(Number.isFinite)).toBe(true)
+    })
   })
 })

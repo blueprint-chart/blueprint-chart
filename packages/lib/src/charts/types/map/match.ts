@@ -214,3 +214,9 @@ export function matchRegions(labels: string[], features: RegionFeature[], key: M
 
   return result
 }
+
+/** One region by id, name or code. */
+export function findRegion(label: string, features: RegionFeature[]): RegionFeature | undefined {
+  const byId = features.find(({ properties }) => properties.id === label)
+  return byId ?? matchRegions([label], features).rows[0]
+}

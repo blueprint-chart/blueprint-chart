@@ -948,6 +948,72 @@ describe('map raw counts', () => {
   })
 })
 
+describe('map view validation', () => {
+  function issuesOf(properties: string, scene = '') {
+    const source = `chart map {\n  ${properties}\n  marker "A" { at = "0,0" }\n  ${scene}\n}`
+    const { errors } = validateChart(parse(source))
+    return errors.map(({ code, path }) => ({ code, path }))
+  }
+
+  it.each([
+    ['center = "abc"', 'invalid-lonlat', 'center'],
+    ['center = "200,10"', 'invalid-lonlat', 'center'],
+    ['zoom = 40', 'invalid-zoom', 'zoom'],
+    ['zoom = -1', 'invalid-zoom', 'zoom'],
+    ['zoom = "close"', 'invalid-zoom', 'zoom'],
+    ['tilt = 90', 'invalid-tilt', 'tilt'],
+  ])('rejects %s on the chart and on a scene', (property, code, key) => {
+    expect(issuesOf(property)).toEqual([{ code, path: `chart.${key}` }])
+    expect(issuesOf('', `scene "a" { ${property} }`)).toEqual([{ code, path: `scene[0].${key}` }])
+  })
+
+  it.each([
+    'center = "2.35, 48.85" zoom = 0 tilt = 0',
+    'center = "-180,90" zoom = 20 tilt = 60',
+    'center = "" zoom = "" tilt = ""',
+  ])('accepts %s', (properties) => {
+    expect(issuesOf(properties)).toEqual([])
+  })
+})
+
+describe('map area distortion', () => {
+  function distortionIssues(body: string) {
+    const data = 'data {\n    "FRA" = 1.5\n    "DEU" = 2.5\n  }'
+    const { warnings } = validateChart(parse(`chart map {\n  ${body}\n  ${data}\n}`))
+    return warnings.filter(issue => issue.code === 'map-area-distortion')
+  }
+
+  it('warns when a world choropleth uses mercator', () => {
+    expect(distortionIssues('projection = "mercator"\n  regions { }')).toEqual([{
+      code: 'map-area-distortion',
+      path: 'chart.projection',
+      message: 'Mercator inflates areas far from the equator. Use an equal-area projection such as equal-earth for a world choropleth.',
+    }])
+  })
+
+  it.each([
+    ['an equal-area projection', 'regions { }'],
+    ['a map without regions', 'projection = "mercator"'],
+    ['a hidden layer', 'projection = "mercator"\n  regions { visible = false }'],
+    ['a map framed on a region', 'projection = "mercator" fit = "FRA"\n  regions { }'],
+    ['a map cropped to its data', 'projection = "mercator" crop = "data"\n  regions { }'],
+    ['a zoomed map', 'projection = "mercator" zoom = 5\n  regions { }'],
+  ])('does not warn for %s', (_, body) => {
+    expect(distortionIssues(body)).toEqual([])
+  })
+
+  it('does not warn for regions without data', () => {
+    const { warnings } = validateChart(parse('chart map {\n  projection = "mercator"\n  regions { }\n}'))
+    expect(warnings).toEqual([])
+  })
+
+  it('points at the scene that switches to mercator, once', () => {
+    const scenes = 'scene "a" { projection = "mercator" }\n  scene "b" { title = "B" }'
+    const paths = distortionIssues(`regions { }\n  ${scenes}`).map(issue => issue.path)
+    expect(paths).toEqual(['scene[0].projection'])
+  })
+})
+
 describe('overlay repeat validation', () => {
   it('accepts repeat = true / false / positive int', () => {
     for (const r of ['true', 'false', '3']) {

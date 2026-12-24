@@ -1,9 +1,17 @@
 import * as d3 from 'd3'
-import type { ProjectionName } from './basemaps'
+import type { Basemap, ProjectionName, RegionFeature } from './basemaps'
 import type { MapView } from './config'
+import { findRegion } from './match'
 
 const TILE_SIZE = 256
 const OFF_SCREEN_PAD = 50
+const DATA_PADDING = 0.05
+/** A lone point has no extent to fit, so each one stands for its surroundings: about 11 km. */
+const POINT_RADIUS_DEGREES = 0.1
+/** Wider than this, the framed area is the world rather than a part of it. */
+const MAX_LON_SPAN = 180
+const MAX_LAT_SPAN = 90
+const STANDARD_PARALLEL_INSET = 1 / 6
 
 const PROJECTIONS: Record<ProjectionName, () => d3.GeoProjection> = {
   'equal-earth': d3.geoEqualEarth,
@@ -34,8 +42,79 @@ function rotateTo(projection: d3.GeoProjection, [lon, lat]: [number, number]): v
   projection.rotate([-lon, isHemisphere ? -lat : 0])
 }
 
+function setParallels(projection: d3.GeoProjection, south: number, north: number): void {
+  const inset = (north - south) * STANDARD_PARALLEL_INSET
+  // Whole degrees keep an extent around the equator symmetric, which d3 needs to draw it as a cylinder.
+  const parallels: [number, number] = [Math.round(south + inset), Math.round(north - inset)]
+  const conic = projection as d3.GeoConicProjection
+  conic.parallels(parallels)
+}
+
+/** Faces the framed area, which may cross the antimeridian or sit on the far side of the globe. */
+function orientTo(projection: d3.GeoProjection, target: GeoJSON.GeoJsonObject): void {
+  const [[west, south], [east, north]] = d3.geoBounds(target as d3.GeoGeometryObjects)
+  const lonSpan = east < west ? east - west + 360 : east - west
+  const latSpan = north - south
+  const lon = lonSpan > MAX_LON_SPAN ? 0 : west + lonSpan / 2
+  const lat = latSpan > MAX_LAT_SPAN ? 0 : south + latSpan / 2
+  rotateTo(projection, [lon, lat])
+  const isConic = 'parallels' in projection
+  if (isConic && latSpan <= MAX_LAT_SPAN) {
+    setParallels(projection, south, north)
+  }
+}
+
+function regionCollection(features: GeoJSON.Feature[]): GeoJSON.FeatureCollection {
+  return { type: 'FeatureCollection', features }
+}
+
+function pointArea(lonLat: [number, number]): GeoJSON.Feature {
+  const circle = d3.geoCircle().center(lonLat).radius(POINT_RADIUS_DEGREES)
+  return { type: 'Feature', properties: {}, geometry: circle() }
+}
+
+function dataAreas(features: RegionFeature[], matchedRegionIds: string[], points: [number, number][]): GeoJSON.Feature[] {
+  const matched = features.filter(({ properties }) => matchedRegionIds.includes(properties.id))
+  return [...matched, ...points.map(pointArea)]
+}
+
+/** The GeoJSON object the view should frame: explicit fit region > data extent (crop 'data') > clip region > whole basemap. */
+export function viewTarget(basemap: Basemap, view: MapView, matchedRegionIds: string[], points: [number, number][]): GeoJSON.GeoJsonObject {
+  const { features } = basemap
+  const fit = view.fit && findRegion(view.fit, features)
+  if (fit) {
+    return regionCollection([fit])
+  }
+  const areas = view.crop === 'data' ? dataAreas(features, matchedRegionIds, points) : []
+  if (areas.length > 0) {
+    return regionCollection(areas)
+  }
+  const clip = view.clip && findRegion(view.clip, features)
+  return regionCollection(clip ? [clip] : features)
+}
+
+/** The composite US projection cannot be turned toward a target it does not draw. */
+export function canFrame(projection: d3.GeoProjection, target: GeoJSON.GeoJsonObject): boolean {
+  if (isMovable(projection)) {
+    return true
+  }
+  const bounds = d3.geoPath(projection).bounds(target as d3.GeoGeometryObjects)
+  return bounds.flat().every(Number.isFinite)
+}
+
+function fitWithin(projection: d3.GeoProjection, [width, height]: [number, number], padding: number, target: GeoJSON.GeoJsonObject): void {
+  const x = width * padding
+  const y = height * padding
+  const object = target as d3.GeoGeometryObjects
+  projection.fitExtent([[x, y], [width - x, height - y]], object)
+}
+
 function worldBounds(projection: d3.GeoProjection): [[number, number], [number, number]] {
   return d3.geoPath(projection).bounds({ type: 'Sphere' })
+}
+
+function middleOf([width, height]: [number, number]): [number, number] {
+  return [width / 2, height / 2]
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -72,15 +151,21 @@ function dropOffScreen(projection: d3.GeoProjection, [width, height]: [number, n
 /** zoom follows the web-map convention: scale = 256 * 2 ** zoom / (2 * Math.PI). */
 export function applyView(projection: d3.GeoProjection, view: MapView, size: [number, number], fitTo: GeoJSON.GeoJsonObject): void {
   const movable = isMovable(projection)
-  if (movable && view.center) {
-    rotateTo(projection, view.center)
+  if (movable) {
+    orientTo(projection, fitTo)
   }
-  projection.fitSize(size, fitTo as d3.GeoGeometryObjects)
+  const framesData = view.crop === 'data' && !view.fit
+  const padding = framesData ? DATA_PADDING : 0
+  const target = canFrame(projection, fitTo) ? fitTo : { type: 'Sphere' } as unknown as GeoJSON.GeoJsonObject
+  fitWithin(projection, size, padding, target)
   if (!movable) {
     return
   }
-  const middle: [number, number] = [size[0] / 2, size[1] / 2]
+  const middle = middleOf(size)
   const center = view.center ?? projection.invert?.(middle)
+  if (view.center) {
+    rotateTo(projection, view.center)
+  }
   if (view.zoom !== undefined) {
     projection.scale(TILE_SIZE * 2 ** view.zoom / (2 * Math.PI))
   }
@@ -88,4 +173,13 @@ export function applyView(projection: d3.GeoProjection, view: MapView, size: [nu
     moveToMiddle(projection, center, middle)
   }
   dropOffScreen(projection, size)
+}
+
+/** Current view as center + zoom, whatever way it was defined. Used by scenes and the editor. */
+export function currentView(projection: d3.GeoProjection, size: [number, number]): { center: [number, number], zoom: number } {
+  const middle = middleOf(size)
+  // The composite US projection has gaps between its parts.
+  const center = projection.invert?.(middle) ?? [0, 0]
+  const worldSize = projection.scale() * 2 * Math.PI
+  return { center, zoom: Math.log2(worldSize / TILE_SIZE) }
 }
