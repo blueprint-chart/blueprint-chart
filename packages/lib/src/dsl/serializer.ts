@@ -1,4 +1,4 @@
-import type { AnnotationNode, AreaFillNode, ChartNode, DataNode, ColorizeNode, HighlightNode, OverlayNode, PropertyNode, SceneNode, SeriesNode, TransformNode } from './types'
+import type { AnnotationNode, AreaFillNode, ChartNode, DataNode, ColorizeNode, HighlightNode, LayerNode, OverlayNode, PropertyNode, SceneNode, SeriesNode, TransformNode } from './types'
 import { getChartOptions } from '../charts/registry'
 import { AnnotationKind } from '../enums'
 import { quoteDslString } from './quoting'
@@ -111,6 +111,16 @@ function serializeAreaFill(areaFill: AreaFillNode, indent: string): string {
   return lines.join('\n')
 }
 
+function serializeLayer(layer: LayerNode, indent: string): string {
+  const header = layer.target === null ? layer.kind : `${layer.kind} ${quoteDslString(layer.target)}`
+  const lines = [...commentLines(layer.leadingComments, indent), `${indent}${header} {`]
+  for (const prop of layer.properties) {
+    lines.push(serializeProperty(prop, `${indent}  `))
+  }
+  lines.push(...closingBrace(layer, indent))
+  return lines.join('\n')
+}
+
 function serializeOverlay(overlay: OverlayNode, indent: string): string {
   const columns = overlay.columns.map(quoteDslString).join(' ')
   const lines = [...commentLines(overlay.leadingComments, indent), `${indent}overlay ${columns} {`]
@@ -164,6 +174,9 @@ function serializeScene(scene: SceneNode, indent: string): string {
   for (const prop of scene.properties) {
     lines.push(serializeProperty(prop, `${indent}  `))
   }
+  for (const layer of scene.layers) {
+    lines.push(serializeLayer(layer, `${indent}  `))
+  }
   if (scene.data) {
     lines.push(serializeData(scene.data, `${indent}  `))
   }
@@ -214,6 +227,9 @@ export function serialize(ast: ChartNode): string {
   const lines = [`chart ${ast.chartType} {`]
   for (const prop of ast.properties) {
     lines.push(serializeProperty(prop, '  '))
+  }
+  for (const layer of ast.layers) {
+    lines.push(serializeLayer(layer, '  '))
   }
   if (ast.data) {
     lines.push(serializeData(ast.data, '  '))
@@ -316,6 +332,9 @@ function compactSerializeScene(
       lines.push(serializeProperty(prop, `${indent}  `))
     }
   }
+  for (const layer of scene.layers) {
+    lines.push(serializeLayer(layer, `${indent}  `))
+  }
   if (scene.data) {
     lines.push(serializeData(scene.data, `${indent}  `))
   }
@@ -351,6 +370,9 @@ export function compactSerializeDeep(ast: ChartNode): string {
     if (prop.isPercentage || !redundantInScope(prop.key, prop.value, ast.chartType, noInherit)) {
       lines.push(serializeProperty(prop, '  '))
     }
+  }
+  for (const layer of ast.layers) {
+    lines.push(serializeLayer(layer, '  '))
   }
   if (ast.data) {
     lines.push(serializeData(ast.data, '  '))
@@ -390,6 +412,9 @@ export function compactSerialize(ast: ChartNode): string {
     if (!isDefaultValue(prop.key, prop.value, ast.chartType)) {
       lines.push(serializeProperty(prop, '  '))
     }
+  }
+  for (const layer of ast.layers) {
+    lines.push(serializeLayer(layer, '  '))
   }
   if (ast.data) {
     lines.push(serializeData(ast.data, '  '))

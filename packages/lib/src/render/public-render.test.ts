@@ -1,6 +1,8 @@
-import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest'
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest'
 import { render } from './public-render'
+import { loadGeoAsset } from './backends/geo-loader'
 import { ChartParseError, PngBrowserUnsupportedError } from './errors'
+import { clearAssets, setAssetLoader } from '../charts/types/map/asset-store'
 
 beforeAll(() => {
   ;(window.SVGElement.prototype as unknown as { getBBox: () => DOMRect }).getBBox
@@ -55,6 +57,32 @@ describe('render() front door (DOM env)', () => {
     const html = await (await render(BPC)).toHtml()
     expect(typeof html).toBe('string')
     expect(html).toContain('bc-frame')
+  })
+})
+
+describe('map geometry', () => {
+  const MAP = 'chart map { basemap = "world-countries" marker "A" { at = "0,0" } scene { title = "Later" } }'
+
+  beforeEach(() => {
+    clearAssets()
+    setAssetLoader(loadGeoAsset)
+  })
+
+  it('renders a map to SVG headlessly, awaiting geometry', async () => {
+    const handle = await render(MAP)
+    expect(await handle.toSvg()).toContain('data-region-id="FRA"')
+  })
+
+  it('renders a map to HTML headlessly, awaiting geometry', async () => {
+    const handle = await render(MAP)
+    expect(await handle.toHtml()).toContain('data-region-id="FRA"')
+  })
+
+  it('keeps the scene requested when the export started', async () => {
+    const handle = await render(MAP)
+    const pending = handle.toHtml()
+    handle.scene(0)
+    expect(await pending).not.toContain('Later')
   })
 })
 

@@ -92,6 +92,18 @@ describe('renderChart', () => {
 
     expect(seen).toEqual(['12'])
   })
+
+  it('renders a map with layers and no data', () => {
+    const renderer = vi.fn()
+    registerChart(ChartType.Map, renderer)
+    const layers = [{ kind: 'marker', target: 'Paris', props: { at: '2.35,48.85' } }]
+    const data = { labels: [], values: [] }
+
+    renderChart(container, baseDef({ chartType: ChartType.Map, data, layers }))
+
+    expect(renderer).toHaveBeenCalledOnce()
+    expect(renderer.mock.calls[0][2].layers).toEqual(layers)
+  })
 })
 
 function minimalBarVerticalDefinition(values: number[]): ChartDefinition {

@@ -1,8 +1,8 @@
 import type { ChartDefinition, ResolvedChartState } from './types'
-import type { ChartTypeOptions, FrameOptions, AnnotationConfig, OverlayConfig } from '../charts/types'
+import type { ChartTypeOptions, FrameOptions, AnnotationConfig, LayerConfig, OverlayConfig } from '../charts/types'
 import type { SceneNode, ColorizeNode, HighlightNode, AreaFillNode, SeriesNode, TransformNode } from '../dsl/types'
 import { LabelPosition, SortMode } from '../enums'
-import { extractChartTypeOptions, propertyMap, dataEntriesToString, convertColorizes, convertHighlights, convertAreaFills, convertOverlays, convertAnnotations, convertSeriesOverrides } from '../dsl/converter'
+import { extractChartTypeOptions, propertyMap, dataEntriesToString, convertColorizes, convertHighlights, convertAreaFills, convertLayers, convertOverlays, convertAnnotations, convertSeriesOverrides } from '../dsl/converter'
 import { getChartTypeDefaults, resolveChartTypeOptions } from '../charts/resolve'
 import { parseData } from '../charts/chart-helpers'
 import { applyTransformNodesToChartData, TRANSFORM_TYPES } from '../transforms'
@@ -69,20 +69,40 @@ interface SceneFold {
   colorizes: ColorizeNode[]
   highlights: HighlightNode[]
   areaFills: AreaFillNode[]
+  layers: LayerConfig[]
   seriesOverrides: SeriesNode[]
   transforms: TransformNode[]
 }
 
-function emptyFold(): SceneFold {
+function initialFold(def: ChartDefinition): SceneFold {
   return {
     properties: new Map(),
     chartTypeOptions: {},
     colorizes: [],
     highlights: [],
     areaFills: [],
+    layers: def.layers ?? [],
     seriesOverrides: [],
     transforms: [],
   }
+}
+
+/**
+ * Merge a scene's layers into the inherited ones by kind and target; a layer
+ * with no match is appended. A chart may repeat a kind without a target, so the
+ * nth such scene layer overrides the nth inherited one.
+ */
+function mergeLayers(inherited: LayerConfig[], sceneLayers: LayerConfig[]): LayerConfig[] {
+  const merged = [...inherited]
+  const claimed = new Set<number>()
+  for (const layer of sceneLayers) {
+    const match = merged.findIndex((other, i) => !claimed.has(i) && other.kind === layer.kind && other.target === layer.target)
+    const index = match === -1 ? merged.length : match
+    const props = { ...merged[index]?.props, ...layer.props }
+    merged[index] = { ...layer, props }
+    claimed.add(index)
+  }
+  return merged
 }
 
 function foldScene(fold: SceneFold, s: SceneNode, baseChartType: string): void {
@@ -108,6 +128,8 @@ function foldScene(fold: SceneFold, s: SceneNode, baseChartType: string): void {
   if (s.areaFills.length > 0) {
     fold.areaFills = s.areaFills
   }
+  const sceneLayers = convertLayers(s.layers)
+  fold.layers = mergeLayers(fold.layers, sceneLayers)
   if (s.series.length > 0) {
     fold.seriesOverrides = s.series
   }
@@ -193,6 +215,7 @@ function resolveBase(def: ChartDefinition, overlayLists: OverlayConfig[][]): Res
     colorizes: def.colorizes ?? [],
     highlights: def.highlights ?? [],
     areaFills: def.areaFills ?? [],
+    layers: def.layers ?? [],
     overlays: sceneOverlays(def.overlays ?? [], overlayLists, -1),
     annotations: (def.annotations ?? []).map((config, i) => ({
       ...config,
@@ -215,7 +238,7 @@ export function resolveScene(
     return base
   }
   const scenes = def.scenes.slice(0, sceneIndex + 1)
-  const fold = emptyFold()
+  const fold = initialFold(def)
   for (const scene of scenes) {
     foldScene(fold, scene, def.chartType)
   }
@@ -231,7 +254,7 @@ export function resolveScenes(def: ChartDefinition): ResolvedChartState[] {
   const overlayLists = sceneOverlayLists(def)
   const base = resolveBase(def, overlayLists)
   const items = { annotations: anchorAnnotations(def, scenes), overlayLists }
-  const fold = emptyFold()
+  const fold = initialFold(def)
   return scenes.map((scene, i) => {
     foldScene(fold, scene, def.chartType)
     return resolveFolded(def, base, fold, items, i)
@@ -322,6 +345,7 @@ function resolveFolded(
     colorizes,
     highlights,
     areaFills,
+    layers: fold.layers,
     overlays,
     annotations,
     seriesOverrides,

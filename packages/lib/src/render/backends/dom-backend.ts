@@ -1,5 +1,6 @@
 import type { RenderBackend, BackendRenderOptions } from './types'
 import type { ChartDefinition } from '../types'
+import { settleAssets } from '../assets'
 import { renderChart } from '../render-chart'
 import { PngBrowserUnsupportedError } from '../errors'
 
@@ -22,6 +23,7 @@ export function createDomBackend(): RenderBackend {
         theme: opts.theme,
       })
     },
+    settleContainer: settleAssets,
     serializeSvg(container: HTMLElement): string {
       const frameBody = container.querySelector('.bc-frame-body')
       const svg = (frameBody ? frameBody.querySelector('svg') : container.querySelector('svg'))

@@ -13,13 +13,21 @@ export interface RasterizeOptions {
   height?: number
 }
 
+const CSS_VARIABLE = /var\(\s*--[\w-]+\s*,\s*((?:[^()]|\([^()]*\))*)\)/g
+
+/** resvg has no CSS variables and paints `var(--x, #fff)` black, so only the fallback is kept. */
+function inlineCssFallbacks(svg: string): string {
+  const inlined = svg.replace(CSS_VARIABLE, '$1')
+  return inlined === svg ? svg : inlineCssFallbacks(inlined)
+}
+
 export async function rasterizeToPng(svg: string, opts: RasterizeOptions = {}): Promise<Buffer> {
   const fitTo = opts.width
     ? ({ mode: 'width', value: opts.width } as const)
     : opts.height
       ? ({ mode: 'height', value: opts.height } as const)
       : ({ mode: 'original' } as const)
-  const resvg = new Resvg(svg, {
+  const resvg = new Resvg(inlineCssFallbacks(svg), {
     fitTo,
     font: {
       fontDirs: [FONTS_DIR],

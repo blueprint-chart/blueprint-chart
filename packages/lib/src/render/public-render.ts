@@ -32,6 +32,7 @@ export interface ChartHandle {
 
 const DEFAULT_WIDTH = 640
 const DEFAULT_HEIGHT = 400
+const MAX_RENDER_PASSES = 5
 
 function hasDom(): boolean {
   return typeof document !== 'undefined' && typeof document.createElement === 'function'
@@ -90,6 +91,17 @@ export async function render(source: string, options: RenderApiOptions = {}): Pr
     })
   }
 
+  /** Renders again as long as the last pass was waiting for assets, so an export never shows a loading state. */
+  async function renderSettled(container: HTMLElement, thumbnail: boolean, sceneIndex: number | undefined): Promise<void> {
+    for (let pass = 0; pass < MAX_RENDER_PASSES; pass++) {
+      renderInto(container, thumbnail, sceneIndex)
+      const wasPending = await backend.settleContainer(container)
+      if (!wasPending) {
+        return
+      }
+    }
+  }
+
   const mountedScenes = new Map<HTMLElement, number | undefined>()
   function onSchemeChange() {
     mountedScenes.forEach((sceneIndex, el) => {
@@ -107,16 +119,17 @@ export async function render(source: string, options: RenderApiOptions = {}): Pr
 
   /** Renders the plot into a frame laid out as SVG, so the chrome survives a
    *  bare-SVG export and rasterization. `frame: false` keeps the bare plot. */
-  function composeSvg(opts: OutputOptions): string {
+  async function composeSvg(opts: OutputOptions): Promise<string> {
     const width = opts.width ?? state.width
     const height = opts.height ?? state.height
-    const scene = resolveScene(definition, state.sceneIndex)
+    const { sceneIndex } = state
+    const scene = resolveScene(definition, sceneIndex)
     const theme = resolveTheme(scene.theme)
     if (!frame) {
       const { container, cleanup } = backend.createContainer(width, height)
       try {
         applyThemeSurface(container, theme)
-        renderInto(container, true, state.sceneIndex)
+        await renderSettled(container, true, sceneIndex)
         return backend.serializeSvg(container)
       }
       finally {
@@ -127,7 +140,7 @@ export async function render(source: string, options: RenderApiOptions = {}): Pr
     const { container, cleanup } = backend.createContainer(layout.plot.width, layout.plot.height)
     try {
       applyThemeSurface(container, theme)
-      renderInto(container, true, state.sceneIndex)
+      await renderSettled(container, true, sceneIndex)
       const a11y = buildChartAccessibility(scene.chartType, scene.frame, scene.data, scene.overlays, scene.options.stackMode)
       return buildFrameSvg(layout, backend.serializeSvg(container), a11y)
     }
@@ -143,7 +156,7 @@ export async function render(source: string, options: RenderApiOptions = {}): Pr
     async toHtml(opts: OutputOptions = {}): Promise<string> {
       const { container, cleanup } = backend.createContainer(opts.width ?? state.width, opts.height ?? state.height)
       try {
-        renderInto(container, !frame, state.sceneIndex)
+        await renderSettled(container, !frame, state.sceneIndex)
         return backend.serializeFrame(container)
       }
       finally {
@@ -151,7 +164,7 @@ export async function render(source: string, options: RenderApiOptions = {}): Pr
       }
     },
     async toPng(opts: OutputOptions = {}): Promise<Uint8Array> {
-      const svg = composeSvg(opts)
+      const svg = await composeSvg(opts)
       return backend.rasterizePng(svg, { width: opts.width ?? state.width, height: opts.height ?? state.height })
     },
     mount(target: HTMLElement | string): ChartHandle {

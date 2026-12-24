@@ -558,6 +558,19 @@
 }
 
 // ---------------------------------------------------------------------------
+// Map
+// ---------------------------------------------------------------------------
+
+// Light values are the fallbacks written in the SVG attributes by map.ts, so
+// they survive an export. A thumbnail has no frame, hence the rule on the plot.
+// Keep in sync with the mirrored block in src/runtime/chart-css.ts.
+.bc-theme-dark .bc-map,
+[data-bs-theme="dark"] .bc-map:not([data-bs-theme="dark"] [data-bs-theme="light"] *) {
+  --bc-map-land: #3a3a3a;
+  --bc-map-border: #1c1c1c;
+}
+
+// ---------------------------------------------------------------------------
 // Error state (runtime embed)
 // ---------------------------------------------------------------------------
 

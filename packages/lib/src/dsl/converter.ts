@@ -1,5 +1,5 @@
-import type { PropertyNode, DataNode, SceneNode, ColorizeNode, HighlightNode, AnnotationNode, SeriesNode, AreaFillNode, OverlayNode } from './types'
-import type { ColorizeConfig, HighlightConfig, AnnotationConfig, PointAnnotationConfig, RangeAnnotationConfig, FreeAnnotationConfig, AreaFillConfig, OverlayConfig, SeriesOverride } from '../charts/types'
+import type { PropertyNode, DataNode, SceneNode, ColorizeNode, HighlightNode, AnnotationNode, SeriesNode, AreaFillNode, LayerNode, OverlayNode } from './types'
+import type { ColorizeConfig, HighlightConfig, AnnotationConfig, PointAnnotationConfig, RangeAnnotationConfig, FreeAnnotationConfig, AreaFillConfig, LayerConfig, OverlayConfig, SeriesOverride } from '../charts/types'
 import { getChartOptions } from '../charts/registry'
 import { AnnotationKind, ChartOptionType, Orientation, RangeAnchor } from '../enums'
 import { quoteDslString, splitTopLevelCommas } from './quoting'
@@ -200,6 +200,22 @@ export function convertAreaFills(nodes: AreaFillNode[]): AreaFillConfig[] {
       opacity: p.has('opacity') ? Number(p.get('opacity')) : undefined,
       interpolation: p.has('interpolation') ? String(p.get('interpolation')) : undefined,
     }
+  })
+}
+
+function layerProp(node: PropertyNode): [string, string | number] {
+  const value = node.isPercentage ? `${node.value}%` : node.value
+  return [node.key, value]
+}
+
+/**
+ * Convert AST layer nodes to LayerConfig objects.
+ */
+export function convertLayers(nodes: LayerNode[]): LayerConfig[] {
+  return nodes.map(({ kind, target, properties }) => {
+    const entries = properties.map(layerProp)
+    const props = Object.fromEntries(entries)
+    return target === null ? { kind, props } : { kind, target, props }
   })
 }
 

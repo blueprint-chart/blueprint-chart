@@ -40,6 +40,8 @@ import { render as barSplit } from './types/bar-split/bar-split'
 import { render as barGrouped } from './types/bar-grouped/bar-grouped'
 import { render as scatter } from './types/scatter/scatter'
 import { render as dotPlot } from './types/dot-plot/dot-plot'
+import { render as map } from './types/map/map'
+import { DEFAULT_BASEMAP } from './types/map/config'
 
 interface ChartRegistryEntry {
   renderer: ChartRenderer
@@ -580,6 +582,63 @@ const dotLabelsOpt: ChartOptionDef = {
 }
 const dotPlotAxisOpts = axisOpts({ verticalGrid: GridStyle.None, horizontalGrid: GridStyle.Dashed, showVerticalTicks: false, showHorizontalTicks: false, showHorizontalAxis: false, valueAxis: 'horizontal' })
 registerChart(ChartType.DotPlot, dotPlot, [colorsOpt, paletteOpt, autoContrastOpt, allowDarkModeOpt, dotStyleOpt, ...dotPlotMappingOpts, arrowsOpt, dotPlotSortModeOpt, sortReverseOpt, legendOpt, legendPositionOpt, legendAnchorOpt, categoryLabelLineOpt, ...dotPlotAxisOpts, valueLabelsOpt, dotLabelsOpt, { ...tooltipsOpt, default: true }])
+
+const mapProjectionOpt: ChartOptionDef = {
+  key: 'projection',
+  type: ChartOptionType.Select,
+  label: 'Projection',
+  default: '',
+  choices: [
+    { value: '', text: 'Basemap default' },
+    { value: 'equal-earth', text: 'Equal Earth' },
+    { value: 'natural-earth', text: 'Natural Earth' },
+    { value: 'mercator', text: 'Mercator' },
+    { value: 'albers-usa', text: 'Albers USA' },
+    { value: 'conic-conformal', text: 'Conic conformal' },
+    { value: 'orthographic', text: 'Globe' },
+  ],
+}
+const mapCropOpt: ChartOptionDef = {
+  key: 'crop',
+  type: ChartOptionType.Select,
+  label: 'Crop to',
+  default: 'basemap',
+  choices: [
+    { value: 'basemap', text: 'Basemap' },
+    { value: 'data', text: 'Data' },
+  ],
+}
+const mapTilesOpt: ChartOptionDef = {
+  key: 'tiles',
+  type: ChartOptionType.Select,
+  label: 'Background tiles',
+  default: 'none',
+  choices: [
+    { value: 'none', text: 'None' },
+    { value: 'light', text: 'Light' },
+    { value: 'dark', text: 'Dark' },
+    { value: 'minimal', text: 'Minimal' },
+    { value: 'terrain', text: 'Terrain' },
+  ],
+}
+const mapViewOpts: ChartOptionDef[] = [
+  { key: 'basemap', type: ChartOptionType.Text, label: 'Basemap', default: DEFAULT_BASEMAP },
+  mapProjectionOpt,
+  mapCropOpt,
+  { key: 'center', type: ChartOptionType.Text, label: 'Center', default: '', placeholder: '2.35,48.85' },
+  { key: 'zoom', type: ChartOptionType.Text, label: 'Zoom', default: '', placeholder: 'auto' },
+  { key: 'fit', type: ChartOptionType.Text, label: 'Fit to region', default: '' },
+  { key: 'clip', type: ChartOptionType.Text, label: 'Clip to region', default: '' },
+  { key: 'tilt', type: ChartOptionType.Text, label: 'Tilt', default: '0', placeholder: '0' },
+]
+const mapLayerOpts: ChartOptionDef[] = [
+  mapTilesOpt,
+  { key: 'relief', type: ChartOptionType.Boolean, label: 'Relief shading', default: false },
+  { key: 'buildings', type: ChartOptionType.Boolean, label: 'Buildings', default: false },
+  { key: 'scaleBar', type: ChartOptionType.Boolean, label: 'Scale bar', default: false },
+  { key: 'interactive', type: ChartOptionType.Boolean, label: 'Zoom and pan', default: false },
+]
+registerChart(ChartType.Map, map, [colorsOpt, paletteOpt, autoContrastOpt, allowDarkModeOpt, legendOpt, legendPositionOpt, legendAnchorOpt, { ...tooltipsOpt, default: true }, ...mapViewOpts, ...mapLayerOpts])
 
 // Aliases share the same entry
 registerChart(ChartType.VerticalBar, barVertical, [colorsOpt, paletteOpt, autoContrastOpt, allowDarkModeOpt, swapLabelValueOpt, negativeColorOpt, barBackgroundOpt, barSeparatorsOpt, barGapOpt, connectedColumnsOpt, connectionsOpacityOpt, waterfallOpt, waterfallTotalOpt, categoryLabelLineOpt, ...barVerticalAxisOpts, ...barOpts])

@@ -16,6 +16,7 @@ export const CHART_TYPE_LABELS: Partial<Record<ChartType, string>> = {
   [ChartType.Pie]: 'Pie',
   [ChartType.Scatter]: 'Scatter',
   [ChartType.DotPlot]: 'Dot plot',
+  [ChartType.Map]: 'Map',
 }
 
 export function getChartTypeLabel(chartType: string): string {

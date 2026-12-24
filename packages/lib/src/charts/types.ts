@@ -111,6 +111,13 @@ export interface AreaFillConfig {
   interpolation?: string
 }
 
+/** One map layer block. A percentage value keeps its sign: `size = 25%` gives `'25%'`. */
+export interface LayerConfig {
+  kind: string
+  target?: string
+  props: Record<string, string | number>
+}
+
 export interface OverlayConfig {
   columns: string[]
   title?: string
@@ -233,6 +240,7 @@ export interface ChartOptions {
   areaFillOpacity?: number
   areaFillBaseline?: 'bottom' | 'zero'
   areaFills?: AreaFillConfig[]
+  layers?: LayerConfig[]
   overlays?: OverlayConfig[]
   stacked?: boolean
   stackPercent?: boolean
@@ -286,6 +294,19 @@ export interface ChartOptions {
   high?: string
   arrows?: ArrowDirection
   dotLabels?: 'both' | 'start' | 'end' | 'difference' | 'change'
+  basemap?: string
+  projection?: string
+  crop?: string
+  center?: string
+  zoom?: string
+  fit?: string
+  clip?: string
+  tilt?: string
+  tiles?: string
+  relief?: boolean
+  buildings?: boolean
+  scaleBar?: boolean
+  interactive?: boolean
 }
 
 export type ChartRenderer = (
@@ -401,6 +422,19 @@ export interface ChartTypeOptions {
   high: string
   arrows: ArrowDirection
   dotLabels: string
+  basemap: string
+  projection: string
+  crop: string
+  center: string
+  zoom: string
+  fit: string
+  clip: string
+  tilt: string
+  tiles: string
+  relief: boolean
+  buildings: boolean
+  scaleBar: boolean
+  interactive: boolean
 }
 
 export type ChartTypeOptionKey = keyof ChartTypeOptions

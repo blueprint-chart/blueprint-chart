@@ -60,14 +60,26 @@ function unknownBasemapMessage(id: string): string {
   return `Unknown basemap "${id}"`
 }
 
+function notABasemapMessage(entry: BasemapEntry): string {
+  return `Could not load ${entry.file}: not a basemap`
+}
+
+function readRegions(topology: Topology): RegionFeature[] {
+  const { features } = feature(topology, 'regions') as unknown as RegionCollection
+  if (!features) {
+    throw new Error('no region collection')
+  }
+  return features
+}
+
 function toBasemap(entry: BasemapEntry, asset: unknown): Basemap {
   const topology = asset as Topology
   const converted = convertedBasemaps.get(topology)
   if (converted) {
     return converted
   }
-  const collection = feature(topology, 'regions') as unknown as RegionCollection
-  const basemap: Basemap = { entry, features: collection.features }
+  const features = readRegions(topology)
+  const basemap: Basemap = { entry, features }
   convertedBasemaps.set(topology, basemap)
   return basemap
 }
@@ -78,7 +90,12 @@ export async function loadBasemap(id: string): Promise<Basemap> {
     throw new Error(unknownBasemapMessage(id))
   }
   const asset = await loadAsset(entry.file)
-  return toBasemap(entry, asset)
+  try {
+    return toBasemap(entry, asset)
+  }
+  catch (cause) {
+    throw new Error(notABasemapMessage(entry), { cause })
+  }
 }
 
 export function peekBasemap(id: string): BasemapState {
@@ -90,6 +107,11 @@ export function peekBasemap(id: string): BasemapState {
   if (state.status !== 'ready') {
     return state
   }
-  const value = toBasemap(entry, state.value)
-  return { status: 'ready', value }
+  try {
+    const value = toBasemap(entry, state.value)
+    return { status: 'ready', value }
+  }
+  catch {
+    return { status: 'error', error: notABasemapMessage(entry) }
+  }
 }

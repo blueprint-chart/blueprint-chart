@@ -11,6 +11,7 @@ import { buildChartOptions, contrastOverlayColors } from '../charts/chart-helper
 import { resolveBackgroundColor } from '../charts/contrast'
 import { getSceneTransition } from '../transitions'
 import { getDefaultTransitionMs } from '../charts/motion'
+import { ChartType } from '../enums'
 
 export function renderChart(
   container: HTMLElement,
@@ -30,18 +31,6 @@ export function renderChart(
     clearCrossTypeMarker(container)
   }
 
-  // S4: even with transition=true, an empty data set must clear stale DOM.
-  // Without this, a previous chart would linger when scenes/state cycle into
-  // an empty-data state.
-  if (definition.data.labels.length === 0) {
-    if (transition) {
-      getSceneTransition(container).interrupt()
-      container.replaceChildren()
-      clearCrossTypeMarker(container)
-    }
-    return
-  }
-
   // S8: stripColors must strip color keys from BOTH `properties` (the raw AST
   // pass-through) AND `options` (the pre-resolved chart-type options), because
   // resolveScene prefers `def.options` when present.
@@ -58,8 +47,21 @@ export function renderChart(
     filteredDef = next
   }
 
-  const layout = applyLayoutConstraints(container, filteredDef.properties, options)
   const state = resolveScene(filteredDef, options.sceneIndex)
+
+  // S4: even with transition=true, an empty data set must clear stale DOM.
+  // Without this, a previous chart would linger when scenes/state cycle into
+  // an empty-data state. A map can hold markers only, so it needs no data.
+  if (definition.data.labels.length === 0 && state.chartType !== ChartType.Map) {
+    if (transition) {
+      getSceneTransition(container).interrupt()
+      container.replaceChildren()
+      clearCrossTypeMarker(container)
+    }
+    return
+  }
+
+  const layout = applyLayoutConstraints(container, filteredDef.properties, options)
 
   const renderer = getChart(state.chartType)
   if (!renderer) {
@@ -105,6 +107,7 @@ export function renderChart(
     colorizes: state.colorizes.length > 0 ? state.colorizes : undefined,
     highlights: state.highlights.length > 0 ? state.highlights : undefined,
     areaFills: state.areaFills.length > 0 ? state.areaFills : undefined,
+    layers: state.layers,
     overlays: state.overlays.length > 0 ? contrastOverlayColors(state.overlays, state.options, bg) : undefined,
     annotations: state.annotations.length > 0 ? state.annotations : undefined,
     seriesOverrides: state.seriesOverrides.length > 0 ? state.seriesOverrides : undefined,

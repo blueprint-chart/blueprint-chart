@@ -10,11 +10,23 @@ export interface ClipRect {
   height: number
 }
 
+export interface ClipOutline {
+  d: string
+}
+
+function drawClipShape(clipPath: d3.Selection<SVGClipPathElement, unknown, null, undefined>, shape: ClipRect | ClipOutline): void {
+  const tag = 'd' in shape ? 'path' : 'rect'
+  const element = clipPath.selectAll<SVGElement, null>(tag).data([null]).join(tag)
+  for (const [name, value] of Object.entries(shape)) {
+    element.attr(name, value)
+  }
+}
+
 export function ensureClipPath(
   svg: SVGSVGElement,
   container: Element,
   key: string,
-  rect: ClipRect,
+  shape: ClipRect | ClipOutline,
 ): string {
   let perContainer = containerClipIds.get(container)
   if (!perContainer) {
@@ -30,16 +42,7 @@ export function ensureClipPath(
     ? d3.select(svg).append<SVGDefsElement>('defs')
     : d3.select(svg).select<SVGDefsElement>('defs')
   const existing = defs.select<SVGClipPathElement>(`#${id}`)
-  if (existing.empty()) {
-    defs.append('clipPath').attr('id', id)
-      .append('rect')
-      .attr('x', rect.x).attr('y', rect.y)
-      .attr('width', rect.width).attr('height', rect.height)
-  }
-  else {
-    existing.select<SVGRectElement>('rect')
-      .attr('x', rect.x).attr('y', rect.y)
-      .attr('width', rect.width).attr('height', rect.height)
-  }
+  const clipPath = existing.empty() ? defs.append('clipPath').attr('id', id) : existing
+  drawClipShape(clipPath, shape)
   return id
 }

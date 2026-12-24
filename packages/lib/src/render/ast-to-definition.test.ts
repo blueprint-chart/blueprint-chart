@@ -31,6 +31,16 @@ describe('astToDefinition', () => {
     expect(def.scenes?.length).toBe(1)
   })
 
+  it('converts layers, omitting a null target and keeping percentages', () => {
+    const ast = parse('chart map {\n  regions { value = "Rate" classes = 5 }\n  marker "Paris" { at = "2.35,48.85" }\n  inset { size = 25% }\n}')
+    const def = astToDefinition(ast)
+    expect(def.layers).toStrictEqual([
+      { kind: 'regions', props: { value: 'Rate', classes: 5 } },
+      { kind: 'marker', target: 'Paris', props: { at: '2.35,48.85' } },
+      { kind: 'inset', props: { size: '25%' } },
+    ])
+  })
+
   it('extracts frame fields from properties', () => {
     const ast = parse(`chart bar-vertical {
   title = "My Chart"
