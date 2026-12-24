@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { mount } from '@vue/test-utils'
 import LineThumb from '../src/assets/chart-thumbnails/line.bpc'
 import AreaThumb from '../src/assets/chart-thumbnails/area.bpc'
+import MapThumb from '../src/assets/chart-thumbnails/map.bpc'
 import { extractOptions, extractData, extractColors, niceTicks, renderToSvg, ID_TOKEN, THEME_COLORS, type ChartNode } from './vite-plugin-bpc-svg'
 
 function prop(key: string, value: string | number): ChartNode['properties'][0] {
@@ -411,6 +412,18 @@ describe('compact thumbnails', () => {
     expect(svg).not.toContain('filter=')
     expect(svg).toContain('fill="var(--bc-thumb-bg)"')
     expect(svg.match(/<line/g)).toHaveLength(1)
+  })
+})
+
+describe('map thumbnail', () => {
+  it('colors the regions of the data over the rest of the land', () => {
+    const html = mount(MapThumb).html()
+    expect(html.match(/class="bpc-map-region"/g)).toHaveLength(6)
+    expect(html).toContain('class="bpc-map-land"')
+  })
+
+  it('stays a small silhouette', () => {
+    expect(mount(MapThumb).html().length).toBeLessThan(12_000)
   })
 })
 

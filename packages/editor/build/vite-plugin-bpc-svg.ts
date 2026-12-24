@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve, dirname, basename } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { Plugin } from 'vite'
+import { mapSilhouette } from './map-silhouette.ts'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const libSrc = resolve(__dirname, '../../lib/src')
@@ -634,6 +635,20 @@ function renderDotPlot(data: ChartData, colors: string[], opts: ThumbnailOptions
   return svgDoc(horizontalFrame(box, labels, ys, ticks), marks.join(''))
 }
 
+function renderMap(data: ChartData, colors: string[]): string {
+  if (data.kind !== 'single') {
+    return ''
+  }
+  const outlines = mapSilhouette()
+  const max = Math.max(...data.values)
+  const land = `<path class="bpc-map-land" d="${[...outlines.values()].join('')}" fill="var(--bc-thumb-axis)" fill-opacity="0.45"/>`
+  const regions = data.labels.map((name, i) => {
+    const opacity = fmt(data.values[i] / max)
+    return `<path class="bpc-map-region" d="${outlines.get(name)}" fill="${colors[0]}" fill-opacity="${opacity}"/>`
+  })
+  return svgDoc(land, regions.join(''))
+}
+
 function compactDoc(svg: string, opts: ThumbnailOptions): string {
   const box = plotBox(opts)
   const marks = svg.split('<g class="bpc-marks">')[1].slice(0, -'</g></svg>'.length)
@@ -668,6 +683,7 @@ function renderFull(chartType: string, data: ChartData, colors: string[], opts: 
     case 'bar-grouped': return renderBarGrouped(data, colors, opts)
     case 'scatter': return renderScatter(data, colors, opts)
     case 'dot-plot': return renderDotPlot(data, colors, opts)
+    case 'map': return renderMap(data, colors)
     default: return ''
   }
 }
