@@ -29,17 +29,30 @@ function isMovable(projection: d3.GeoProjection): boolean {
 
 /** Turning the globe keeps the center away from the antimeridian; only a clipped hemisphere also needs the latitude. */
 function rotateTo(projection: d3.GeoProjection, [lon, lat]: [number, number]): void {
-  const isHemisphere = projection.clipAngle() !== null
+  // d3 reads an unset clip angle back as 0, not null.
+  const isHemisphere = Number(projection.clipAngle()) > 0
   projection.rotate([-lon, isHemisphere ? -lat : 0])
 }
 
+function worldBounds(projection: d3.GeoProjection): [[number, number], [number, number]] {
+  return d3.geoPath(projection).bounds({ type: 'Sphere' })
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), max)
+}
+
+/** Mercator pushes the poles to infinity, so the edge of the drawn world stands in for them. */
 function moveToMiddle(projection: d3.GeoProjection, center: [number, number], middle: [number, number]): void {
   const point = projection(center)
   if (!point) {
     return
   }
+  const [[west, north], [east, south]] = worldBounds(projection)
+  const pointX = clamp(point[0], west, east)
+  const pointY = clamp(point[1], north, south)
   const [x, y] = projection.translate()
-  projection.translate([x + middle[0] - point[0], y + middle[1] - point[1]])
+  projection.translate([x + middle[0] - pointX, y + middle[1] - pointY])
 }
 
 /**
@@ -48,7 +61,7 @@ function moveToMiddle(projection: d3.GeoProjection, center: [number, number], mi
  * an explicit extent replaces.
  */
 function dropOffScreen(projection: d3.GeoProjection, [width, height]: [number, number]): void {
-  const [[west, north], [east, south]] = d3.geoPath(projection).bounds({ type: 'Sphere' })
+  const [[west, north], [east, south]] = worldBounds(projection)
   const x0 = Math.max(west, -OFF_SCREEN_PAD)
   const y0 = Math.max(north, -OFF_SCREEN_PAD)
   const x1 = Math.min(east, width + OFF_SCREEN_PAD)

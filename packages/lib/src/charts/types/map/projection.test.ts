@@ -49,6 +49,35 @@ describe('map projections', () => {
     expect(y).toBeCloseTo(200)
   })
 
+  it('keeps parallels horizontal when mercator is centered', () => {
+    const projection = createProjection('mercator')
+    applyView(projection, { ...DEFAULT_VIEW, center: TOKYO, zoom: 4 }, SIZE, world)
+    const [, west] = projection([130, 50])!
+    const [, east] = projection([150, 50])!
+    expect(west).toBeCloseTo(east)
+  })
+
+  it.each([
+    ['equal-earth', 0],
+    ['natural-earth', 0],
+    ['mercator', 0],
+    ['conic-conformal', 0],
+    ['orthographic', -35.7],
+  ] as [ProjectionName, number][])('only tilts the globe toward the center (%s)', (name, tilt) => {
+    const projection = createProjection(name)
+    applyView(projection, { ...DEFAULT_VIEW, center: TOKYO, zoom: 4 }, SIZE, world)
+    expect(projection.rotate()[1]).toBeCloseTo(tilt)
+  })
+
+  it.each([90, -90])('stops at the edge of the world when mercator is centered on latitude %d', (latitude) => {
+    const projection = createProjection('mercator')
+    applyView(projection, { ...DEFAULT_VIEW, center: [0, latitude], zoom: 3 }, SIZE, world)
+    const edge = Math.sign(latitude) * 85.0511287798
+    const [, y] = projection([0, edge])!
+    expect(y).toBeCloseTo(200)
+    expect(geoPath(projection)(world)).not.toBeNull()
+  })
+
   it('zoom alone keeps the middle of the fitted view', () => {
     const fitted = createProjection('equal-earth')
     applyView(fitted, DEFAULT_VIEW, SIZE, world)
