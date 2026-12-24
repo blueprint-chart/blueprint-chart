@@ -1,9 +1,10 @@
-import type { ChartNode, DataNode, SceneNode, PropertyNode, AnnotationNode, OverlayNode, SeriesNode, TransformNode } from './types'
+import type { ChartNode, DataNode, SceneNode, PropertyNode, AnnotationNode, LayerNode, OverlayNode, SeriesNode, TransformNode } from './types'
 import type { ChartOptionDef, OverlayConfig } from '../charts/types'
 import { getChartOptions, listCharts } from '../charts/registry'
 import { listThemes } from '../charts/themes'
 import { ChartOptionType, ChartType, DotStyle, ScaleType, AnnotationKind, ANNOTATION_KIND_KEYWORD } from '../enums'
 import { nearest } from './suggest'
+import { LAYER_KEYS, LAYERS_NEEDING_TARGET, type LayerKind } from './layer-keys'
 import { convertOverlays, dataEntriesToString, propertyMap } from './converter'
 import { parseData } from '../charts/parse-data'
 import { scatterIssues } from '../charts/types/scatter/issues'
@@ -391,6 +392,47 @@ function validateOverlayRepeats(overlays: OverlayNode[], basePath: string, error
   })
 }
 
+function validateLayers(chartType: string, layers: LayerNode[], basePath: string, errors: ValidationIssue[]): void {
+  const counts = new Map<string, number>()
+  for (const layer of layers) {
+    const kind = layer.kind as LayerKind
+    const position = counts.get(kind) ?? 0
+    counts.set(kind, position + 1)
+    const path = `${basePath}.${kind}[${position}]`
+    if (chartType !== ChartType.Map) {
+      errors.push({
+        code: 'layer-not-supported',
+        path,
+        message: `${kind} is a map layer, so it has no effect on chart type "${chartType}".`,
+      })
+      continue
+    }
+    if (LAYERS_NEEDING_TARGET.has(kind) && !layer.target) {
+      errors.push({
+        code: 'layer-needs-target',
+        path,
+        message: `${kind} needs a quoted name, e.g. ${kind} "name" { ... }.`,
+      })
+    }
+    validateLayerKeys(kind, layer.properties, path, errors)
+  }
+}
+
+function validateLayerKeys(kind: LayerKind, properties: PropertyNode[], basePath: string, errors: ValidationIssue[]): void {
+  const allowed = LAYER_KEYS[kind]
+  for (const prop of properties) {
+    if (allowed.has(prop.key)) {
+      continue
+    }
+    errors.push({
+      code: 'unknown-layer-key',
+      path: `${basePath}.${prop.key}`,
+      message: `Unknown ${kind} property "${prop.key}"; it will be silently ignored.`,
+      suggestion: nearest(prop.key, allowed),
+    })
+  }
+}
+
 /**
  * Validate series override body keys against the converter's allowlist, and
  * their values against the chart-type option def that shares the enumeration.
@@ -537,6 +579,7 @@ export function validateChart(ast: ChartNode): ValidationResult {
   // 6. Annotation body keys (chart level).
   validateAnnotations(ast.annotations, 'chart', errors)
   validateOverlayRepeats(ast.overlays, 'chart', errors)
+  validateLayers(ast.chartType, ast.layers, 'chart', errors)
 
   // 6b. Series override body keys (chart level).
   if (typeKnown) {
@@ -546,7 +589,8 @@ export function validateChart(ast: ChartNode): ValidationResult {
   // 7. Data presence (chart level, unless scenes carry their own data).
   const hasChartData = !!ast.data && ast.data.entries.length > 0
   const anySceneData = ast.scenes.some(s => !!s.data && s.data.entries.length > 0)
-  if (!hasChartData && !anySceneData) {
+  const needsData = ast.chartType !== ChartType.Map
+  if (needsData && !hasChartData && !anySceneData) {
     errors.push({
       code: 'missing-data',
       path: 'data',
@@ -732,6 +776,7 @@ function validateScene(
   validateTransforms(scene.transforms, basePath, errors)
   validateAnnotations(scene.annotations, basePath, errors)
   validateOverlayRepeats(scene.overlays, basePath, errors)
+  validateLayers(effectiveType, scene.layers, basePath, errors)
 }
 
 function validateScatterData(

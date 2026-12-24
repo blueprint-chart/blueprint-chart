@@ -111,6 +111,13 @@ export interface AreaFillConfig {
   interpolation?: string
 }
 
+/** One map layer block. A percentage value keeps its sign: `size = 25%` gives `'25%'`. */
+export interface LayerConfig {
+  kind: string
+  target?: string
+  props: Record<string, string | number>
+}
+
 export interface OverlayConfig {
   columns: string[]
   title?: string
@@ -233,6 +240,7 @@ export interface ChartOptions {
   areaFillOpacity?: number
   areaFillBaseline?: 'bottom' | 'zero'
   areaFills?: AreaFillConfig[]
+  layers?: LayerConfig[]
   overlays?: OverlayConfig[]
   stacked?: boolean
   stackPercent?: boolean

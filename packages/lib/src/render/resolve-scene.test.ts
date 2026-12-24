@@ -50,7 +50,7 @@ describe('resolveScene', () => {
         name: null,
         properties: [{ type: DslNodeType.Property, key: 'type', value: ChartType.Line, isPercentage: false }],
         data: null,
-        colorizes: [], highlights: [], areaFills: [], overlays: [], annotations: [], series: [], transforms: [],
+        colorizes: [], highlights: [], areaFills: [], overlays: [], layers: [], annotations: [], series: [], transforms: [],
       }],
     })
     const state = resolveScene(def, 0)
@@ -64,12 +64,12 @@ describe('resolveScene', () => {
         {
           type: DslNodeType.Scene, name: null, properties: [], data: null,
           colorizes: [], highlights: [{ type: DslNodeType.Highlight, target: 's0' }],
-          areaFills: [], overlays: [], annotations: [], series: [], transforms: [],
+          areaFills: [], overlays: [], layers: [], annotations: [], series: [], transforms: [],
         },
         {
           type: DslNodeType.Scene, name: null, properties: [], data: null,
           colorizes: [], highlights: [],
-          areaFills: [], overlays: [], annotations: [], series: [], transforms: [],
+          areaFills: [], overlays: [], layers: [], annotations: [], series: [], transforms: [],
         },
       ],
     })
@@ -102,6 +102,7 @@ describe('resolveScene', () => {
       highlights: [],
       areaFills: [],
       overlays: [],
+      layers: [],
       annotations,
 
       series: [],
@@ -199,7 +200,7 @@ describe('resolveScene', () => {
         data: { type: DslNodeType.Data, entries: [
           { type: DslNodeType.Property, key: 'x', value: '1', isPercentage: false },
         ] },
-        colorizes: [], highlights: [], areaFills: [], overlays: [], annotations: [], series: [], transforms: [],
+        colorizes: [], highlights: [], areaFills: [], overlays: [], layers: [], annotations: [], series: [], transforms: [],
       }],
     })
     expect(resolveScene(def, 0).colorizes).toEqual([])
@@ -214,7 +215,7 @@ describe('resolveScene', () => {
         data: { type: DslNodeType.Data, entries: [
           { type: DslNodeType.Property, key: 'A', value: 99, isPercentage: false },
         ] },
-        colorizes: [], highlights: [], areaFills: [], overlays: [], annotations: [], series: [], transforms: [],
+        colorizes: [], highlights: [], areaFills: [], overlays: [], layers: [], annotations: [], series: [], transforms: [],
       }],
     })
     const state = resolveScene(def, 0)
@@ -227,7 +228,7 @@ describe('resolveScene', () => {
     const def = baseDef({
       scenes: [{
         type: DslNodeType.Scene, name: null, properties: [], data: null,
-        colorizes: [], highlights: [], areaFills: [], overlays: [], annotations: [],
+        colorizes: [], highlights: [], areaFills: [], overlays: [], layers: [], annotations: [],
         series: [],
         transforms: [{
           type: DslNodeType.Transform, transformType: 'sort',
@@ -248,7 +249,7 @@ describe('resolveScene', () => {
       scenes: [{
         type: DslNodeType.Scene, name: null, data: null,
         properties: [{ type: DslNodeType.Property, key: 'title', value: 'SceneTitle', isPercentage: false }],
-        colorizes: [], highlights: [], areaFills: [], overlays: [], annotations: [], series: [], transforms: [],
+        colorizes: [], highlights: [], areaFills: [], overlays: [], layers: [], annotations: [], series: [], transforms: [],
       }],
     })
     const state = resolveScene(def, 0)
@@ -262,7 +263,7 @@ describe('resolveScene', () => {
       scenes: [{
         type: DslNodeType.Scene, name: null, data: null,
         properties: [{ type: DslNodeType.Property, key: 'description', value: 'SceneDesc', isPercentage: false }],
-        colorizes: [], highlights: [], areaFills: [], overlays: [], annotations: [], series: [], transforms: [],
+        colorizes: [], highlights: [], areaFills: [], overlays: [], layers: [], annotations: [], series: [], transforms: [],
       }],
     })
     const state = resolveScene(def, 0)
@@ -276,7 +277,7 @@ describe('resolveScene', () => {
       scenes: [{
         type: DslNodeType.Scene, name: null, data: null,
         properties: [{ type: DslNodeType.Property, key: 'padding', value: '32px', isPercentage: false }],
-        colorizes: [], highlights: [], areaFills: [], overlays: [], annotations: [], series: [], transforms: [],
+        colorizes: [], highlights: [], areaFills: [], overlays: [], layers: [], annotations: [], series: [], transforms: [],
       }],
     })
     const state = resolveScene(def, 0)
@@ -312,7 +313,7 @@ describe('resolveScene', () => {
       scenes: [{
         type: DslNodeType.Scene, name: null, data: null,
         properties: [{ type: DslNodeType.Property, key: 'sortMode', value: SortMode.Total }],
-        colorizes: [], highlights: [], areaFills: [], overlays: [], annotations: [],
+        colorizes: [], highlights: [], areaFills: [], overlays: [], layers: [], annotations: [],
         series: [], transforms: [],
       }],
     })
@@ -325,7 +326,7 @@ describe('resolveScene', () => {
     const defWithUnknown = baseDef({
       scenes: [{
         type: DslNodeType.Scene, name: null, properties: [], data: null,
-        colorizes: [], highlights: [], areaFills: [], overlays: [], annotations: [],
+        colorizes: [], highlights: [], areaFills: [], overlays: [], layers: [], annotations: [],
         series: [],
         transforms: [{ type: DslNodeType.Transform, transformType: 'mystery', properties: [] }],
       }],
@@ -349,7 +350,7 @@ describe('resolveScene chart-type option resolution', () => {
         type: DslNodeType.Property, key, value, isPercentage: false,
       })),
       data: null,
-      colorizes: [], highlights: [], areaFills: [], overlays: [], annotations: [], series: [], transforms: [],
+      colorizes: [], highlights: [], areaFills: [], overlays: [], layers: [], annotations: [], series: [], transforms: [],
     }
   }
 
@@ -514,6 +515,49 @@ describe('resolveScene overlays', () => {
     const ast = parse('chart bar-vertical {\n  overlay "A" {\n    repeat = true\n  }\n  scene "S" {\n    overlay "B" {}\n  }\n}')
     const def = astToDefinition(ast)
     expect(resolveScene(def, 0).overlays.map(o => o.columns[0])).toEqual(['A', 'B'])
+  })
+})
+
+describe('resolveScene layers', () => {
+  function build(body: string) {
+    const ast = parse(`chart map {\n${body}\n}`)
+    return astToDefinition(ast)
+  }
+
+  it('merges a scene layer into the base layer of the same kind and target', () => {
+    const def = build('regions { value = "A" palette = "Blues" }\nscene { regions { value = "B" } }')
+    expect(resolveScene(def, 0).layers).toEqual([{ kind: 'regions', props: { value: 'B', palette: 'Blues' } }])
+    expect(resolveScene(def, undefined).layers[0].props.value).toBe('A')
+  })
+
+  it('appends a scene layer that has no base match, and scenes accumulate', () => {
+    const def = build('marker "W" { at = "0,0" }\nscene { marker "X" { at = "1,1" } }\nscene { marker "Y" { at = "2,2" } }')
+    const targetsAt = (index: number) => resolveScene(def, index).layers.map(layer => layer.target)
+    expect(targetsAt(0)).toEqual(['W', 'X'])
+    expect(targetsAt(1)).toEqual(['W', 'X', 'Y'])
+  })
+
+  it('pairs repeated layers of one kind in order instead of collapsing them', () => {
+    const def = build('area { fill = "a" }\narea { fill = "b" }\nscene { area { label = "1" }\narea { label = "2" }\narea { label = "3" } }')
+    expect(resolveScene(def, 0).layers.map(layer => layer.props)).toEqual([
+      { fill: 'a', label: '1' },
+      { fill: 'b', label: '2' },
+      { label: '3' },
+    ])
+  })
+
+  it('resolves no layers when the chart has none', () => {
+    expect(resolveScene(baseDef(), undefined).layers).toEqual([])
+  })
+
+  it('resolves the same layers in one pass as scene by scene', () => {
+    const def = build('regions { value = "A" }\nscene { regions { value = "B" } }\nscene { regions { palette = "Reds" } }')
+    const all = resolveScenes(def)
+    expect(all.map(state => state.layers)).toEqual([
+      [{ kind: 'regions', props: { value: 'B' } }],
+      [{ kind: 'regions', props: { value: 'B', palette: 'Reds' } }],
+    ])
+    expect(def.layers).toEqual([{ kind: 'regions', props: { value: 'A' } }])
   })
 })
 

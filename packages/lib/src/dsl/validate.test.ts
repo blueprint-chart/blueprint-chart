@@ -39,6 +39,7 @@ function chart(overrides: Partial<ChartNode> = {}): ChartNode {
     highlights: [],
     areaFills: [],
     overlays: [],
+    layers: [],
     annotations: [],
 
     series: [],
@@ -58,6 +59,7 @@ function scene(overrides: Partial<SceneNode> = {}): SceneNode {
     highlights: [],
     areaFills: [],
     overlays: [],
+    layers: [],
     annotations: [],
 
     series: [],
@@ -858,6 +860,50 @@ describe('overlay validation', () => {
     const ast = parse(`chart bar-stacked {\n  stackMode = "percent"\n  overlay "T" {}\n  data {\n    series = "V","W","T"\n    "A" = 1,2,3\n  }\n}`)
     const w = validateChart(ast).warnings.filter(x => x.code === 'overlay-percent-stack')
     expect(w).toHaveLength(1)
+  })
+})
+
+describe('layer validation', () => {
+  function errorsOf(source: string) {
+    const ast = parse(source)
+    return validateChart(ast).errors
+  }
+
+  it('flags an unknown layer key with a suggestion', () => {
+    const errors = errorsOf('chart map {\n  regions { valeu = "Rate" }\n}')
+    expect(errors).toContainEqual(expect.objectContaining({
+      code: 'unknown-layer-key',
+      path: 'chart.regions[0].valeu',
+      suggestion: 'value',
+    }))
+  })
+
+  it('accepts the known keys of a layer, visible included', () => {
+    const errors = errorsOf('chart map {\n  regions { value = "Rate" visible = false }\n  marker "A" { at = "0,0" }\n}')
+    expect(errors.filter(e => e.code.includes('layer'))).toEqual([])
+  })
+
+  it('flags a marker without a target', () => {
+    const errors = errorsOf('chart map {\n  regions { }\n  marker { at = "0,0" }\n}')
+    expect(errors).toContainEqual(expect.objectContaining({ code: 'layer-needs-target', path: 'chart.marker[0]' }))
+  })
+
+  it('flags layers on a non-map chart', () => {
+    const errors = errorsOf('chart line {\n  regions { }\n  data { x = 1 }\n}')
+    expect(errors.map(e => e.code)).toEqual(['layer-not-supported'])
+  })
+
+  it('applies the same checks to scene layers', () => {
+    const errors = errorsOf('chart map {\n  scene { regions { valeu = "Rate" }\n  marker { } }\n}')
+    expect(errors).toContainEqual(expect.objectContaining({ code: 'unknown-layer-key', path: 'scene[0].regions[0].valeu' }))
+    expect(errors).toContainEqual(expect.objectContaining({ code: 'layer-needs-target', path: 'scene[0].marker[0]' }))
+    const lineErrors = errorsOf('chart line {\n  data { x = 1 }\n  scene { regions { } }\n}')
+    expect(lineErrors.map(e => e.code)).toEqual(['layer-not-supported'])
+  })
+
+  it('does not require data on a map', () => {
+    const errors = errorsOf('chart map {\n  marker "A" { at = "0,0" }\n}')
+    expect(errors.map(e => e.code)).not.toContain('missing-data')
   })
 })
 

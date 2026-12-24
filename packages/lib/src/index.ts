@@ -51,6 +51,7 @@ export type {
   AxisOptions,
   FrameOptions,
   AreaFillConfig,
+  LayerConfig,
   OverlayConfig,
   AnnotationConfig,
   PointAnnotationConfig,
@@ -110,7 +111,8 @@ export { DEFAULT_SCENE_DURATION, SCENE_DURATION_MIN, SCENE_DURATION_MAX, readPla
 export type { PlaybackSettings, PlaybackOptions, Playback } from './runtime/playback'
 export { prefersReducedMotion } from './charts/motion'
 export { propertyMap, extractChartTypeOptions, dataEntriesToString, extractSceneOverrides, convertColorizes, convertHighlights, convertAreaFills, convertOverlays, convertAnnotations, convertSeriesOverrides } from './dsl/converter'
-export type { AnnotationNode, PointAnnotationNode, RangeAnnotationNode, FreeAnnotationNode, AreaFillNode, ChartNode, DataNode, ColorizeNode, HighlightNode, OverlayNode, PropertyNode, SceneNode, SeriesNode, TransformNode } from './dsl/types'
+export type { AnnotationNode, PointAnnotationNode, RangeAnnotationNode, FreeAnnotationNode, AreaFillNode, ChartNode, DataNode, ColorizeNode, HighlightNode, LayerNode, OverlayNode, PropertyNode, SceneNode, SeriesNode, TransformNode } from './dsl/types'
+export { LAYER_KINDS } from './dsl/layer-keys'
 export { validateChart } from './dsl/validate'
 export type { ValidationIssue, ValidationResult } from './dsl/validate'
 

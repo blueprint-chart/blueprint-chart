@@ -15,6 +15,7 @@ describe('serializer', () => {
       highlights: [],
       areaFills: [],
       overlays: [],
+      layers: [],
       annotations: [],
 
       series: [],
@@ -37,6 +38,7 @@ describe('serializer', () => {
       highlights: [],
       areaFills: [],
       overlays: [],
+      layers: [],
       annotations: [],
 
       series: [],
@@ -64,6 +66,7 @@ describe('serializer', () => {
       highlights: [],
       areaFills: [],
       overlays: [],
+      layers: [],
       annotations: [],
 
       series: [],
@@ -92,6 +95,7 @@ describe('serializer', () => {
       highlights: [],
       areaFills: [],
       overlays: [],
+      layers: [],
       annotations: [],
 
       series: [],
@@ -114,6 +118,7 @@ describe('serializer', () => {
       highlights: [],
       areaFills: [],
       overlays: [],
+      layers: [],
       annotations: [],
 
       series: [],
@@ -134,6 +139,7 @@ describe('serializer', () => {
         highlights: [],
         areaFills: [],
         overlays: [],
+        layers: [],
         annotations: [],
 
         series: [],
@@ -158,6 +164,7 @@ describe('serializer', () => {
       highlights: [],
       areaFills: [],
       overlays: [],
+      layers: [],
       annotations: [],
 
       series: [],
@@ -172,6 +179,7 @@ describe('serializer', () => {
         highlights: [],
         areaFills: [],
         overlays: [],
+        layers: [],
         annotations: [],
 
         series: [],
@@ -194,6 +202,7 @@ describe('serializer', () => {
       highlights: [],
       areaFills: [],
       overlays: [],
+      layers: [],
       annotations: [],
 
       series: [],
@@ -206,6 +215,7 @@ describe('serializer', () => {
         highlights: [],
         areaFills: [],
         overlays: [],
+        layers: [],
         annotations: [],
 
         series: [{
@@ -243,6 +253,7 @@ describe('serializer', () => {
       highlights: [],
       areaFills: [],
       overlays: [],
+      layers: [],
       annotations: [{
         type: DslNodeType.Annotation,
         kind: AnnotationKind.Point,
@@ -277,6 +288,7 @@ describe('serializer', () => {
       highlights: [],
       areaFills: [],
       overlays: [],
+      layers: [],
       annotations: [],
 
       series: [],
@@ -311,6 +323,7 @@ describe('serializer', () => {
       colorizes: [],
       highlights: [],
       overlays: [],
+      layers: [],
       areaFills: [{
         type: DslNodeType.AreaFill,
         from: 'Revenue',
@@ -342,6 +355,7 @@ describe('serializer', () => {
       highlights: [],
       areaFills: [],
       overlays: [],
+      layers: [],
       annotations: [{
         type: DslNodeType.Annotation,
         kind: AnnotationKind.Range,
@@ -371,6 +385,7 @@ describe('serializer', () => {
       highlights: [],
       areaFills: [],
       overlays: [],
+      layers: [],
       annotations: [{
         type: DslNodeType.Annotation,
         kind: AnnotationKind.Free,
@@ -401,6 +416,7 @@ describe('serializer', () => {
       highlights: [],
       areaFills: [],
       overlays: [],
+      layers: [],
       annotations: [],
 
       series: [
@@ -432,6 +448,7 @@ describe('serializer', () => {
       highlights: [],
       areaFills: [],
       overlays: [],
+      layers: [],
       annotations: [],
 
       series: [],
@@ -461,6 +478,7 @@ describe('serializer', () => {
       highlights: [],
       areaFills: [],
       overlays: [],
+      layers: [],
       annotations: [],
 
       series: [],
@@ -483,6 +501,7 @@ describe('serializer', () => {
       highlights: [],
       areaFills: [],
       overlays: [],
+      layers: [],
       annotations: [],
 
       series: [],
@@ -509,6 +528,7 @@ describe('serializer', () => {
       highlights: [],
       areaFills: [],
       overlays: [],
+      layers: [],
       annotations: [],
 
       series: [],
@@ -532,6 +552,7 @@ describe('serializer', () => {
       highlights: [],
       areaFills: [],
       overlays: [],
+      layers: [],
       annotations: [],
 
       series: [],
@@ -553,6 +574,7 @@ describe('serializer', () => {
       highlights: [],
       areaFills: [],
       overlays: [],
+      layers: [],
       annotations: [],
 
       series: [],
@@ -564,6 +586,7 @@ describe('serializer', () => {
         colorizes: [],
         highlights: [],
         overlays: [],
+        layers: [],
         areaFills: [{
           type: DslNodeType.AreaFill,
           from: 'A',
@@ -780,6 +803,7 @@ describe('serializer', () => {
       highlights: [{ type: DslNodeType.Highlight, target: 'Apple' }],
       areaFills: [],
       overlays: [],
+      layers: [],
       annotations: [],
 
       series: [],
@@ -800,6 +824,7 @@ describe('serializer', () => {
       highlights: [],
       areaFills: [],
       overlays: [],
+      layers: [],
       annotations: [],
 
       series: [],
@@ -812,6 +837,7 @@ describe('serializer', () => {
         highlights: [{ type: DslNodeType.Highlight, target: 'Banana' }],
         areaFills: [],
         overlays: [],
+        layers: [],
         annotations: [],
 
         series: [],
@@ -860,6 +886,7 @@ describe('serializer', () => {
         highlights: [],
         areaFills: [],
         overlays: [],
+        layers: [],
         annotations: [],
 
         series: [],
@@ -886,6 +913,7 @@ describe('serializer', () => {
         highlights: [],
         areaFills: [],
         overlays: [],
+        layers: [],
         annotations: [],
 
         series: [],
@@ -913,6 +941,7 @@ describe('serializer', () => {
         highlights: [],
         areaFills: [],
         overlays: [],
+        layers: [],
         annotations: [],
 
         series: [],
@@ -934,6 +963,7 @@ describe('serializer', () => {
         highlights: [],
         areaFills: [],
         overlays: [],
+        layers: [],
         annotations: [],
 
         series: [],
@@ -1193,6 +1223,52 @@ describe('overlay cue serialization', () => {
     ].join('\n')
     const output = serialize(parse(src))
     expect(output).toBe(src)
+  })
+})
+
+describe('layer serialization', () => {
+  const src = [
+    'chart map {',
+    '  basemap = "world-countries"',
+    '  regions { key = "iso3"  value = "Rate"  steps = "quantile" }',
+    '  symbols { size = "Population"  shape = "circle" }',
+    '  marker "Paris" { at = "2.35,48.85"  style = "pin" }',
+    '  inset { basemap = "world-countries"  position = "bottom-right"  size = 25% }',
+    '  data { FRA = 1 }',
+    '  scene "Sahel" { center = "10,15"  zoom = 4  regions { value = "Rate2020" } }',
+    '}',
+  ].join('\n')
+
+  it('round-trips layers', () => {
+    const output = serialize(parse(src))
+    expect(serialize(parse(output))).toBe(output)
+    expect(parse(output)).toEqual(parse(src))
+    expect(output).toContain('marker "Paris" {')
+  })
+
+  it.each([
+    ['serialize', serialize],
+    ['compactSerialize', compactSerialize],
+    ['compactSerializeDeep', compactSerializeDeep],
+  ])('%s writes layers in source order, after properties and before data', (_name, write) => {
+    const output = write(parse(src))
+    const blocks = ['basemap =', 'regions {', 'symbols {', 'marker "Paris" {', 'inset {', 'data {', 'scene "Sahel" {', 'zoom =', 'value = Rate2020']
+    const positions = blocks.map(block => output.indexOf(block))
+    expect(positions).not.toContain(-1)
+    expect(positions).toEqual([...positions].sort((a, b) => a - b))
+  })
+
+  it('keeps the comments of a layer', () => {
+    const commented = [
+      'chart map {',
+      '  // the capital',
+      '  marker "Paris" {',
+      '    at = "2.35,48.85" // lon,lat',
+      '    // end of marker',
+      '  } // done',
+      '}',
+    ].join('\n')
+    expect(serialize(parse(commented))).toBe(commented)
   })
 })
 

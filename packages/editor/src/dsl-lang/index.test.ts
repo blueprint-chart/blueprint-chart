@@ -1,3 +1,4 @@
+import { LAYER_KINDS } from '@blueprint-chart/lib'
 import { bpcLanguage, highlightDsl } from '.'
 
 describe('bpcLanguage', () => {
@@ -59,6 +60,13 @@ describe('highlightDsl', () => {
   it('highlights the overlay keyword', () => {
     const html = highlightDsl('chart bar-vertical {\noverlay "Min" "Max" {\n}\n}')
     expect(html).toContain('<span class="tok-keyword">overlay</span>')
+  })
+
+  it.each(LAYER_KINDS)('highlights %s as a keyword in the block form only', (kind) => {
+    const block = highlightDsl(`chart map {\n${kind} "x" {\n}\n}`)
+    const property = highlightDsl(`chart map {\n${kind} = 1\n}`)
+    expect(block).toContain(`<span class="tok-keyword">${kind}</span>`)
+    expect(property).toContain(`<span class="tok-variableName">${kind}</span>`)
   })
 
   it('highlights annotation as a keyword', () => {

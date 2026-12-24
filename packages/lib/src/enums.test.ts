@@ -39,10 +39,11 @@ function enumValues(e: Record<string, string>): string[] {
 }
 
 describe('ChartType', () => {
-  it('has 17 members', () => {
-    expect(enumValues(ChartType)).toHaveLength(17)
+  it('has 18 members', () => {
+    expect(enumValues(ChartType)).toHaveLength(18)
   })
   it('values match expected strings', () => {
+    expect(ChartType.Map).toBe('map')
     expect(ChartType.BarVertical).toBe('bar-vertical')
     expect(ChartType.DotPlot).toBe('dot-plot')
     expect(ChartType.BarHorizontal).toBe('bar-horizontal')
@@ -408,10 +409,11 @@ describe('Interpolation', () => {
 })
 
 describe('DslNodeType', () => {
-  it('has 11 members', () => {
-    expect(enumValues(DslNodeType)).toHaveLength(11)
+  it('has 12 members', () => {
+    expect(enumValues(DslNodeType)).toHaveLength(12)
   })
   it('values match', () => {
+    expect(DslNodeType.Layer).toBe('layer')
     expect(DslNodeType.Property).toBe('property')
     expect(DslNodeType.Data).toBe('data')
     expect(DslNodeType.Colorize).toBe('colorize')
