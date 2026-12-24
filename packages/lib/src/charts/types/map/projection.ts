@@ -16,8 +16,8 @@ const STANDARD_PARALLEL_INSET = 1 / 6
 const MAX_PARALLEL = 85
 /** South of every country but Antarctica. */
 const CONIC_SOUTH_LIMIT = -60
-/** Turning the globe reshapes the region, so its middle takes a few turns to settle. */
-const MAX_AIM_TURNS = 5
+/** Turning the projection reshapes the region, so its middle takes a few turns to settle. */
+const AIM_TURNS = 5
 const DEGREES_PER_RADIAN = 180 / Math.PI
 const US_REGION_ID = 'USA'
 
@@ -228,8 +228,7 @@ function centerGlobe(projection: d3.GeoProjection, size: [number, number], paddi
 /** Aims a fitted view like one set by center + zoom, so that currentView can replay it. */
 function aimAtMiddle(projection: d3.GeoProjection, size: [number, number], padding: number, target: GeoJSON.GeoJsonObject): void {
   const middle = middleOf(size)
-  const turns = isHemisphere(projection) ? MAX_AIM_TURNS : 1
-  for (let turn = 0; turn < turns; turn++) {
+  for (let turn = 0; turn < AIM_TURNS; turn++) {
     const fitted = projection.invert?.(middle)
     if (!fitted?.every(Number.isFinite)) {
       return

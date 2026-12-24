@@ -61,6 +61,8 @@ describe('map projections', () => {
       expect(y1).toBeLessThanOrEqual(400.01)
       const ratio = Math.max((x1 - x0) / 600, (y1 - y0) / 400)
       expect(ratio).toBeGreaterThan(0.8)
+      const { center } = currentView(projection, SIZE)
+      expect(Math.abs(center[1])).toBeLessThan(45)
     })
 
     it('keeps a readable scale when only the center is set', () => {
@@ -282,6 +284,7 @@ describe('map projections', () => {
       ['conic-conformal', 'DEU'],
       ['conic-conformal', 'BRA'],
       ['conic-conformal', 'CAN'],
+      ['conic-conformal', 'RUS'],
       ['orthographic', 'RUS'],
       ['orthographic', 'ATA'],
       ['orthographic', 'CAN'],
