@@ -2,7 +2,7 @@ import { parse } from '../dsl/parser'
 import { astToDefinition } from './ast-to-definition'
 import { createDomBackend } from './backends/dom-backend'
 import type { RenderBackend } from './backends/types'
-import type { FrameOptions } from '../charts/types'
+import type { ChartOptions, FrameOptions } from '../charts/types'
 import { creditFrame } from '../charts/types/map/attribution'
 import { readMapConfig } from '../charts/types/map/config'
 import type { ChartDefinition, ResolvedChartState } from './types'
@@ -42,7 +42,7 @@ function exportFrame({ chartType, frame, options }: ResolvedChartState): FrameOp
   if (chartType !== 'map') {
     return frame
   }
-  const config = readMapConfig(options)
+  const config = readMapConfig(options as ChartOptions)
   return creditFrame(frame, config)
 }
 
