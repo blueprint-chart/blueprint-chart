@@ -1,4 +1,4 @@
-import { renderChart, resolveBackgroundColor } from '@blueprint-chart/lib'
+import { renderChart, resolveBackgroundColor, settleAssets } from '@blueprint-chart/lib'
 import type { ChartDefinition } from '@blueprint-chart/lib'
 import { buildChartRender, type RenderSnapshot } from '@/utils/chart/chartRender'
 
@@ -100,22 +100,33 @@ const THUMB_CSS = [
   `#__bc_thumb .bc-frame-body { flex:1; min-height:0; }`,
 ].join('\n')
 
-export function renderThumbnailSvg(definition: ChartDefinition, theme: 'light' | 'dark'): string | null {
+async function notifySettled(container: HTMLElement, onAssets: () => void): Promise<void> {
+  const wasPending = await settleAssets(container)
+  if (wasPending) {
+    onAssets()
+  }
+}
+
+/** `onAssets` runs when the thumbnail was drawn without its map, and the map has since loaded. */
+export function renderThumbnailSvg(definition: ChartDefinition, theme: 'light' | 'dark', onAssets?: () => void): string | null {
   return withOffscreen('__bc_thumb', THUMB_W, THUMB_H, THUMB_CSS, (container) => {
     container.setAttribute('data-bs-theme', (definition.options?.allowDarkMode ?? true) ? theme : 'light')
     // Thumbnails render frameless, so no .bc-frame carries the themed surface.
     container.style.backgroundColor = 'var(--bs-card-bg)'
     renderChart(container, definition, { thumbnail: true })
+    if (onAssets) {
+      void notifySettled(container, onAssets)
+    }
     // Baked in so the thumbnail keeps its own theme wherever the tile is shown.
     container.querySelector('svg')?.style.setProperty('background', resolveBackgroundColor(container))
     return extractSvg(container)
   })
 }
 
-export function renderSceneThumbnails(snapshot: RenderSnapshot, theme: 'light' | 'dark'): (string | null)[] {
+export function renderSceneThumbnails(snapshot: RenderSnapshot, theme: 'light' | 'dark', onAssets?: () => void): (string | null)[] {
   const indexes = [-1, ...snapshot.scenes.keys()]
   return indexes.map((activeIndex) => {
     const render = buildChartRender({ ...snapshot, activeIndex })
-    return render.kind === 'chart' ? renderThumbnailSvg(render.definition, theme) : null
+    return render.kind === 'chart' ? renderThumbnailSvg(render.definition, theme, onAssets) : null
   })
 }

@@ -1,4 +1,5 @@
-import { ChartType } from '@blueprint-chart/lib'
+import { flushPromises } from '@vue/test-utils'
+import { ChartType, settleAssets } from '@blueprint-chart/lib'
 import { snapshotFromState } from '@/utils/chart/chartRender'
 import { parseChartState } from '@/utils/chart/chartState'
 import { renderSceneThumbnails, renderThumbnailSvg } from './useChartThumbnail'
@@ -7,7 +8,7 @@ const { mockRenderChart } = vi.hoisted(() => ({ mockRenderChart: vi.fn() }))
 
 vi.mock('@blueprint-chart/lib', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@blueprint-chart/lib')>()
-  return { ...actual, renderChart: mockRenderChart }
+  return { ...actual, renderChart: mockRenderChart, settleAssets: vi.fn(async () => false) }
 })
 
 const DATA = { labels: ['A'], values: [1] }
@@ -81,5 +82,18 @@ describe('renderSceneThumbnails', () => {
     const overlayColumns = definitions.map(d => d.overlays?.map((o: { columns: string[] }) => o.columns))
     expect(seriesNames).toEqual([['Value', 'Low', 'High'], ['Value', 'Low', 'High']])
     expect(overlayColumns).toEqual([[['Low', 'High']], [['Low', 'High']]])
+  })
+
+  it('tells when the assets missing from a thumbnail have arrived', async () => {
+    const snapshot = snapshotFromState(parseChartState('chart bar-vertical {\n  data {\n    "A" = 1\n  }\n}'))
+    const onAssets = vi.fn()
+    renderSceneThumbnails(snapshot, 'light', onAssets)
+    await flushPromises()
+    expect(onAssets).not.toHaveBeenCalled()
+
+    vi.mocked(settleAssets).mockResolvedValueOnce(true)
+    renderSceneThumbnails(snapshot, 'light', onAssets)
+    await flushPromises()
+    expect(onAssets).toHaveBeenCalledTimes(1)
   })
 })

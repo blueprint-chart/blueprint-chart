@@ -8,6 +8,7 @@ import { useDataTable } from './useDataTable'
 import { useDataTransforms } from './useDataTransforms'
 import { useChartTheme } from './useChartTheme'
 import { useEditorPanel } from '@/stores/editorPanel'
+import { useMapLayers } from '@/stores/mapLayers'
 import { renderChart } from '@blueprint-chart/lib'
 import { resolveScene, resolveSortFromTransforms } from '@/utils/scenes'
 import { buildChartRender, type RenderSnapshot } from '@/utils/chart/chartRender'
@@ -20,6 +21,7 @@ function snapshotFrom(source: ConfigRefs, activeIndex: number, currentOptions: P
   const config = useChartConfig()
   const { store: optionOverrides } = useChartTypeOptions()
   const { scenes } = useScenes()
+  const { layers } = useMapLayers()
   const { columns, rows, columnTypes } = useDataTable()
   const { steps } = useDataTransforms()
   const { chartTheme } = useChartTheme()
@@ -42,6 +44,7 @@ function snapshotFrom(source: ConfigRefs, activeIndex: number, currentOptions: P
     selectedColumn: source.selectedColumn.value,
     colorizes: source.colorizes.value,
     areaFills: source.areaFills.value,
+    layers: layers.value,
     overlays: config._base.overlays.value,
     seriesOverrides: source.seriesOverrides.value,
     baseHighlights: config._base.highlights.value,
@@ -82,6 +85,7 @@ export function useChartPreview(containerRef: Ref<HTMLElement | null>) {
   const { currentOptions } = useChartTypeOptions()
   const { scenes, activeScene } = useScenes()
   const { steps } = useDataTransforms()
+  const { layers } = useMapLayers()
   const { resolvedCanvasMode } = useEditorPanel()
   const { chartTheme } = useChartTheme()
 
@@ -149,7 +153,7 @@ export function useChartPreview(containerRef: Ref<HTMLElement | null>) {
   const stepsTrigger = computed(() => JSON.stringify(steps.value))
 
   watch(
-    [containerRef, config.chartType, config.title, config.data, config.sort, config.description, config.altText, config.byline, config.note, config.source, config.sourceUrl, config.selectedColumn, config.colorizes, config.highlights, config.areaFills, config.overlays, config.annotations, config.seriesOverrides, stepsTrigger, layoutTrigger, optionsTrigger, scenes, activeScene, resolvedCanvasMode, chartTheme],
+    [containerRef, config.chartType, config.title, config.data, config.sort, config.description, config.altText, config.byline, config.note, config.source, config.sourceUrl, config.selectedColumn, config.colorizes, config.highlights, config.areaFills, layers, config.overlays, config.annotations, config.seriesOverrides, stepsTrigger, layoutTrigger, optionsTrigger, scenes, activeScene, resolvedCanvasMode, chartTheme],
     render,
     // flush: 'post' ensures Vue has applied the container's style/class bindings
     // (aspect-ratio, flex-direction) before we read them via getComputedStyle.
