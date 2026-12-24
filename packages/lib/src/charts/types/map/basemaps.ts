@@ -1,5 +1,5 @@
 import { feature } from 'topojson-client'
-import { loadAsset, peekAsset } from './asset-store'
+import { loadAsset, mapSources, peekAsset } from './asset-store'
 
 export type ProjectionName = 'equal-earth' | 'natural-earth' | 'mercator' | 'albers-usa' | 'conic-conformal' | 'orthographic'
 export type MatchKey = 'name' | 'iso2' | 'iso3' | 'fips' | 'nuts'
@@ -36,7 +36,15 @@ export type BasemapState
     | { status: 'error', error: string }
 
 type Topology = Parameters<typeof feature>[0]
-type RegionCollection = GeoJSON.FeatureCollection<GeoJSON.Geometry, RegionProps>
+
+interface HostedProps {
+  shapeID: string
+  /** The source leaves a few regions unnamed. */
+  shapeName: string | null
+  shapeISO: string | null
+}
+
+const HOSTED_ID = /^gb:([A-Z]{3})-ADM([0-2])$/
 
 export const CORE_BASEMAPS: BasemapEntry[] = [
   {
@@ -100,24 +108,68 @@ export const CORE_BASEMAPS: BasemapEntry[] = [
 /** Keyed by the raw asset, so a cleared asset store drops the conversion too. */
 const convertedBasemaps = new WeakMap<object, Basemap>()
 
+function hostedEntry(id: string): BasemapEntry | undefined {
+  const [, iso3, level] = HOSTED_ID.exec(id) ?? []
+  if (!iso3) {
+    return undefined
+  }
+  const { catalogTemplate } = mapSources()
+  const countryTemplate = catalogTemplate.replaceAll('{iso3}', iso3)
+  return {
+    id,
+    label: `${iso3} ADM${level}`,
+    file: countryTemplate.replaceAll('{level}', level),
+    defaultProjection: 'mercator',
+    keys: ['name', 'iso3'],
+    attribution: 'geoBoundaries',
+  }
+}
+
+/** A core basemap, or a hosted geography such as `gb:FRA-ADM1`. */
 export function findBasemapEntry(id: string): BasemapEntry | undefined {
-  return CORE_BASEMAPS.find(entry => entry.id === id)
+  return CORE_BASEMAPS.find(entry => entry.id === id) ?? hostedEntry(id)
+}
+
+function isHosted(entry: BasemapEntry): boolean {
+  return HOSTED_ID.test(entry.id)
 }
 
 function unknownBasemapMessage(id: string): string {
   return `Unknown basemap "${id}"`
 }
 
-function notABasemapMessage(entry: BasemapEntry): string {
-  return `Could not load ${entry.file}: not a basemap`
+/** The URL of a hosted file is too long for the on-map notice. */
+function readableMessage(entry: BasemapEntry, message: string): string {
+  return isHosted(entry) ? message.replace(entry.file, entry.id) : message
 }
 
-function readRegions(topology: Topology): RegionFeature[] {
-  const { features } = feature(topology, 'regions') as unknown as RegionCollection
+function notABasemapMessage(entry: BasemapEntry): string {
+  return readableMessage(entry, `Could not load ${entry.file}: not a basemap`)
+}
+
+function readFeatures<P>(topology: Topology): GeoJSON.Feature<GeoJSON.Geometry, P>[] {
+  const [objectName] = Object.keys(topology.objects)
+  const { features } = feature(topology, objectName) as unknown as GeoJSON.FeatureCollection<GeoJSON.Geometry, P>
   if (!features) {
     throw new Error('no region collection')
   }
   return features
+}
+
+function toRegionProps({ shapeID, shapeName, shapeISO }: HostedProps): RegionProps {
+  const props: RegionProps = { id: shapeID, name: shapeName ?? '' }
+  if (shapeISO?.length === 2) {
+    props.iso2 = shapeISO
+  }
+  if (shapeISO?.length === 3) {
+    props.iso3 = shapeISO
+  }
+  return props
+}
+
+function readHostedRegions(topology: Topology): RegionFeature[] {
+  const features = readFeatures<HostedProps>(topology)
+  return features.map(hosted => ({ ...hosted, properties: toRegionProps(hosted.properties) }))
 }
 
 function toBasemap(entry: BasemapEntry, asset: unknown): Basemap {
@@ -126,10 +178,20 @@ function toBasemap(entry: BasemapEntry, asset: unknown): Basemap {
   if (converted) {
     return converted
   }
-  const features = readRegions(topology)
+  const features = isHosted(entry) ? readHostedRegions(topology) : readFeatures<RegionProps>(topology)
   const basemap: Basemap = { entry, features }
   convertedBasemaps.set(topology, basemap)
   return basemap
+}
+
+async function loadEntryAsset(entry: BasemapEntry): Promise<unknown> {
+  try {
+    return await loadAsset(entry.file)
+  }
+  catch (cause) {
+    const message = cause instanceof Error ? cause.message : String(cause)
+    throw new Error(readableMessage(entry, message), { cause })
+  }
 }
 
 export async function loadBasemap(id: string): Promise<Basemap> {
@@ -137,7 +199,7 @@ export async function loadBasemap(id: string): Promise<Basemap> {
   if (!entry) {
     throw new Error(unknownBasemapMessage(id))
   }
-  const asset = await loadAsset(entry.file)
+  const asset = await loadEntryAsset(entry)
   try {
     return toBasemap(entry, asset)
   }
@@ -152,6 +214,9 @@ export function peekBasemap(id: string): BasemapState {
     return { status: 'error', error: unknownBasemapMessage(id) }
   }
   const state = peekAsset(entry.file)
+  if (state.status === 'error') {
+    return { status: 'error', error: readableMessage(entry, state.error) }
+  }
   if (state.status !== 'ready') {
     return state
   }

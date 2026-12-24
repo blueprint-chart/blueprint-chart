@@ -88,7 +88,7 @@ const COUNTRY_ALIASES: Record<string, string[]> = {
   YEM: ['yemen rep'],
 }
 
-function normalizeName(name: string): string {
+export function normalizeName(name: string): string {
   return name
     .normalize('NFD')
     .replace(/\p{M}|\./gu, '')

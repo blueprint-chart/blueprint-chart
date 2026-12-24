@@ -144,6 +144,20 @@ describe('map chart', () => {
     expect(regions()).toHaveLength(0)
   })
 
+  it.each([
+    ['a failed download', () => Promise.reject(new Error('503')), 'Could not load gb:FRA-ADM1: 503'],
+    ['an HTML error page', async () => '<html>', 'Could not load gb:FRA-ADM1: not a basemap'],
+  ])('%s of a hosted geography leaves a notice and no crash', async (_, loader, message) => {
+    setAssetLoader(loader)
+    const options = { basemap: 'gb:FRA-ADM1', frame: { title: 'Regions' } }
+    render(container, NO_DATA, options)
+    await settle()
+    render(container, NO_DATA, options)
+    expect(notice()).toBe(message)
+    expect(container.querySelector('.bc-frame-title')!.textContent).toBe('Regions')
+    expect(regions()).toHaveLength(0)
+  })
+
   it('names an unknown basemap in the notice', () => {
     render(container, NO_DATA, { basemap: 'nope' })
     expect(notice()).toBe('Unknown basemap "nope"')
