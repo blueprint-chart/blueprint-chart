@@ -43,6 +43,41 @@ describe('map projections', () => {
     expect(y1).toBeLessThanOrEqual(400.01)
   })
 
+  describe('conic-conformal on the whole world', () => {
+    function drawWorld(options: Partial<MapView>): d3.GeoProjection {
+      const projection = createProjection('conic-conformal')
+      applyView(projection, { ...DEFAULT_VIEW, ...options }, SIZE, world)
+      return projection
+    }
+
+    it('fits every country but Antarctica inside the size', () => {
+      const projection = drawWorld({})
+      const features = basemap.features.filter(({ properties }) => properties.id !== 'ATA')
+      const path = d3.geoPath(projection)
+      const [[x0, y0], [x1, y1]] = path.bounds({ type: 'FeatureCollection', features })
+      expect(x0).toBeGreaterThanOrEqual(-0.01)
+      expect(y0).toBeGreaterThanOrEqual(-0.01)
+      expect(x1).toBeLessThanOrEqual(600.01)
+      expect(y1).toBeLessThanOrEqual(400.01)
+      const ratio = Math.max((x1 - x0) / 600, (y1 - y0) / 400)
+      expect(ratio).toBeGreaterThan(0.8)
+    })
+
+    it('keeps a readable scale when only the center is set', () => {
+      const projection = drawWorld({ center: [10, 50] })
+      const [x, y] = projection([10, 50])!
+      expect(x).toBeCloseTo(300)
+      expect(y).toBeCloseTo(200)
+      expect(projection.scale()).toBeGreaterThan(30)
+    })
+
+    it('zooms on the middle of the world, not on the pole', () => {
+      const projection = drawWorld({ zoom: 3 })
+      const [, latitude] = projection.invert!([300, 200])!
+      expect(Math.abs(latitude)).toBeLessThan(45)
+    })
+  })
+
   it('center + zoom follow the web-map scale', () => {
     const projection = createProjection('mercator')
     applyView(projection, { ...DEFAULT_VIEW, center: [0, 0], zoom: 2 }, [512, 512], world)
@@ -242,11 +277,21 @@ describe('map projections', () => {
       expect(zoom).toBeCloseTo(4.5)
     })
 
-    it.each(['AUS', 'DEU', 'BRA', 'CAN'])('replays a conic view defined by fit (%s)', (fit) => {
+    it.each([
+      ['conic-conformal', 'AUS'],
+      ['conic-conformal', 'DEU'],
+      ['conic-conformal', 'BRA'],
+      ['conic-conformal', 'CAN'],
+      ['orthographic', 'RUS'],
+      ['orthographic', 'ATA'],
+      ['orthographic', 'CAN'],
+      ['orthographic', 'AUS'],
+      ['orthographic', 'FJI'],
+    ] as [ProjectionName, string][])('replays a view defined by fit (%s, %s)', (name, fit) => {
       const view: MapView = { ...DEFAULT_VIEW, fit }
       const target = viewTarget(basemap, view, [], [])
       const drawView = (options: MapView, fitTo: GeoJSON.GeoJsonObject) => {
-        const projection = createProjection('conic-conformal')
+        const projection = createProjection(name)
         applyView(projection, options, SIZE, fitTo)
         const replay = currentView(projection, SIZE)
         const path = d3.geoPath(projection.clipExtent(null))

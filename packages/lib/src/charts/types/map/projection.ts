@@ -14,6 +14,10 @@ const MAX_LAT_SPAN = 90
 const STANDARD_PARALLEL_INSET = 1 / 6
 /** The cone degenerates at the poles. */
 const MAX_PARALLEL = 85
+/** South of every country but Antarctica. */
+const CONIC_SOUTH_LIMIT = -60
+/** Turning the globe reshapes the region, so its middle takes a few turns to settle. */
+const MAX_AIM_TURNS = 5
 const DEGREES_PER_RADIAN = 180 / Math.PI
 const US_REGION_ID = 'USA'
 
@@ -39,11 +43,14 @@ function isMovable(projection: d3.GeoProjection): boolean {
   return typeof projection.rotate === 'function'
 }
 
+function isHemisphere(projection: d3.GeoProjection): boolean {
+  // d3 reads an unset clip angle back as 0, not null.
+  return Number(projection.clipAngle()) > 0
+}
+
 /** Turning the globe keeps the center away from the antimeridian; only a clipped hemisphere also needs the latitude. */
 function rotateTo(projection: d3.GeoProjection, [lon, lat]: [number, number]): void {
-  // d3 reads an unset clip angle back as 0, not null.
-  const isHemisphere = Number(projection.clipAngle()) > 0
-  projection.rotate([-lon, isHemisphere ? -lat : 0])
+  projection.rotate([-lon, isHemisphere(projection) ? -lat : 0])
 }
 
 function setParallels(projection: d3.GeoProjection, south: number, north: number): void {
@@ -143,6 +150,32 @@ function spansWorld(target: GeoJSON.GeoJsonObject): boolean {
   return north - south > MAX_LAT_SPAN
 }
 
+/** A cone opening to the north sends the south pole to infinity, so the world is framed down to a southern limit. */
+function withoutSouthPole(target: GeoJSON.GeoJsonObject): GeoJSON.MultiPoint {
+  const coordinates: GeoJSON.Position[] = []
+  const ignore = () => {}
+  d3.geoStream(target as d3.GeoGeometryObjects, {
+    point: (lon, lat) => {
+      if (lat >= CONIC_SOUTH_LIMIT) {
+        coordinates.push([lon, lat])
+      }
+    },
+    lineStart: ignore,
+    lineEnd: ignore,
+    polygonStart: ignore,
+    polygonEnd: ignore,
+  })
+  return { type: 'MultiPoint', coordinates }
+}
+
+/** What to fit in the plot: the framed area, or what the projection can show of it. */
+function drawableTarget(projection: d3.GeoProjection, target: GeoJSON.GeoJsonObject): GeoJSON.GeoJsonObject {
+  if (isConic(projection) && spansWorld(target)) {
+    return withoutSouthPole(target)
+  }
+  return hasFiniteBounds(projection, target) ? target : { type: 'Sphere' } as unknown as GeoJSON.GeoJsonObject
+}
+
 /** Once the view has moved, the parallels follow the latitudes in sight instead of the framed area. */
 function setVisibleParallels(projection: d3.GeoProjection, latitude: number, height: number): void {
   const halfHeight = height / 2
@@ -180,6 +213,38 @@ function dropOffScreen(projection: d3.GeoProjection, [width, height]: [number, n
   projection.clipExtent([[x0, y0], [x1, y1]])
 }
 
+/** Around a pole the turns never settle, so what is left of the shift is traded for a slightly smaller scale. */
+function centerGlobe(projection: d3.GeoProjection, size: [number, number], padding: number, target: GeoJSON.GeoJsonObject): void {
+  const middle = middleOf(size)
+  const [x, y] = projection.translate()
+  const [[west, north], [east, south]] = d3.geoPath(projection).bounds(target as d3.GeoGeometryObjects)
+  const reachX = Math.max(x - west, east - x)
+  const reachY = Math.max(y - north, south - y)
+  const room = 1 - 2 * padding
+  const ratio = Math.min(middle[0] * room / reachX, middle[1] * room / reachY)
+  projection.scale(projection.scale() * ratio).translate(middle)
+}
+
+/** Aims a fitted view like one set by center + zoom, so that currentView can replay it. */
+function aimAtMiddle(projection: d3.GeoProjection, size: [number, number], padding: number, target: GeoJSON.GeoJsonObject): void {
+  const middle = middleOf(size)
+  const turns = isHemisphere(projection) ? MAX_AIM_TURNS : 1
+  for (let turn = 0; turn < turns; turn++) {
+    const fitted = projection.invert?.(middle)
+    if (!fitted?.every(Number.isFinite)) {
+      return
+    }
+    rotateTo(projection, fitted)
+    if (isConic(projection)) {
+      setVisibleParallels(projection, fitted[1], size[1])
+    }
+    fitWithin(projection, size, padding, target)
+  }
+  if (isHemisphere(projection)) {
+    centerGlobe(projection, size, padding, target)
+  }
+}
+
 /** zoom follows the web-map convention: scale = 256 * 2 ** zoom / (2 * Math.PI). */
 export function applyView(projection: d3.GeoProjection, view: MapView, size: [number, number], fitTo: GeoJSON.GeoJsonObject): void {
   const movable = isMovable(projection)
@@ -188,18 +253,15 @@ export function applyView(projection: d3.GeoProjection, view: MapView, size: [nu
   }
   const framesData = view.crop === 'data' && !view.fit
   const padding = framesData ? DATA_PADDING : 0
-  const target = hasFiniteBounds(projection, fitTo) ? fitTo : { type: 'Sphere' } as unknown as GeoJSON.GeoJsonObject
+  const target = drawableTarget(projection, fitTo)
   fitWithin(projection, size, padding, target)
   if (!movable) {
     return
   }
   const middle = middleOf(size)
-  const fitted = projection.invert?.(middle)
-  if (fitted && isConic(projection) && !spansWorld(fitTo)) {
-    // Aimed like a view set by center + zoom, so that currentView can replay it.
-    rotateTo(projection, fitted)
-    setVisibleParallels(projection, fitted[1], size[1])
-    fitWithin(projection, size, padding, target)
+  const needsAim = isConic(projection) || isHemisphere(projection)
+  if (needsAim && !spansWorld(fitTo)) {
+    aimAtMiddle(projection, size, padding, target)
   }
   const center = view.center ?? projection.invert?.(middle)
   if (view.center) {

@@ -315,6 +315,16 @@ describe('map chart', () => {
       expect(notice()).toBe('')
     })
 
+    it.each([{}, { fit: 'FR' }])('albers-usa gives way to the default projection on a basemap outside the US (%o)', async (view) => {
+      await loadBasemap('nuts-0')
+      const expected = await draw({ basemap: 'nuts-0', ...view })
+      const outline = region('FR')!.getAttribute('d')
+      const ctx = await draw({ basemap: 'nuts-0', projection: 'albers-usa', ...view })
+      expect(notice()).toBe('The basemap is outside this view')
+      expect(region('FR')!.getAttribute('d')).toBe(outline)
+      expect(ctx.projection.scale()).toBe(expected.projection.scale())
+    })
+
     it('albers-usa only reports the clip region it does not know', async () => {
       await draw({ projection: 'albers-usa', clip: 'Atlantis' })
       expect(notice()).toBe('Region "Atlantis" not found')

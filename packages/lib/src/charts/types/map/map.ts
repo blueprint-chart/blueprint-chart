@@ -139,9 +139,21 @@ function frameMap(projection: d3.GeoProjection, stage: MapStage, basemap: Basema
   applyView(projection, wholeView, [width, height], wholeBasemap)
 }
 
+/** The projection asked for, unless it cannot draw any region of the basemap. */
+function chooseProjection({ projection: name }: MapConfig, basemap: Basemap, notice: MapContext['notice']): d3.GeoProjection {
+  const { entry, features } = basemap
+  const projection = createProjection(name, entry.planar)
+  const isDrawn = features.some(feature => canDraw(projection, basemap, feature))
+  if (isDrawn) {
+    return projection
+  }
+  notice(outsideMessage('The basemap'))
+  return createProjection(entry.defaultProjection, entry.planar)
+}
+
 function createContext(stage: MapStage, plot: MapPlot, basemap: Basemap, transition: boolean): MapContext {
   const { container, svg, width, height, data, config, options } = stage
-  const projection = createProjection(config.projection, basemap.entry.planar)
+  const projection = chooseProjection(config, basemap, plot.notice)
   frameMap(projection, stage, basemap, plot.notice)
   const path = d3.geoPath(projection)
   const project = createProject(path)
