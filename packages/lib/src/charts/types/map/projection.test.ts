@@ -4,7 +4,7 @@ import { loadGeoAsset } from '../../../render/backends/geo-loader'
 import { clearAssets, setAssetLoader } from './asset-store'
 import { loadBasemap, type Basemap, type ProjectionName } from './basemaps'
 import type { MapView } from './config'
-import { applyView, createProjection, currentView, viewTarget } from './projection'
+import { applyView, canDraw, createProjection, currentView, viewTarget } from './projection'
 
 const DEFAULT_VIEW: MapView = { crop: 'basemap', tilt: 0 }
 const SIZE: [number, number] = [600, 400]
@@ -102,6 +102,13 @@ describe('map projections', () => {
 
   it('albers-usa returns null outside the US without NaN', () => {
     expect(createProjection('albers-usa')([2.35, 48.85])).toBeNull()
+  })
+
+  it.each(['us-states', 'us-counties'])('albers-usa draws every region of %s', async (id) => {
+    const usBasemap = await loadBasemap(id)
+    const projection = createProjection('albers-usa')
+    const missing = usBasemap.features.filter(region => !canDraw(projection, usBasemap, region))
+    expect(missing.map(({ properties }) => properties.name)).toEqual([])
   })
 
   it.each([
