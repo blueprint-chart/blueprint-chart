@@ -907,6 +907,47 @@ describe('layer validation', () => {
   })
 })
 
+describe('map raw counts', () => {
+  const REGIONS = 'regions { value = "Cases" }'
+
+  function countIssues(source: string) {
+    const { warnings } = validateChart(parse(source))
+    return warnings.filter(issue => issue.code === 'map-raw-counts')
+  }
+
+  function mapSource(values: [string, string], column = 'Cases', layers = `regions { value = "${column}" }`): string {
+    return `chart map {\n  ${layers}\n  data {\n    series = "${column}","Other"\n    "FRA" = ${values[0]},1\n    "DEU" = ${values[1]},2\n  }\n}`
+  }
+
+  it('warns on raw counts in a choropleth', () => {
+    expect(countIssues(mapSource(['250000', '1200']))).toEqual([{
+      code: 'map-raw-counts',
+      path: 'chart.regions[0].value',
+      message: 'Regions are colored by what looks like raw counts. Normalize the values (per capita, per km², share) or use a symbols layer.',
+    }])
+  })
+
+  it('warns when the regions layer names no column', () => {
+    expect(countIssues('chart map {\n  regions { }\n  data {\n    FRA = 250000\n    DEU = 1200\n  }\n}')).toHaveLength(1)
+  })
+
+  it.each([
+    ['decimals', mapSource(['2500.5', '1200'])],
+    ['small values', mapSource(['100', '12'])],
+    ['a normalized column name', mapSource(['250000', '1200'], 'Cases per million')],
+    ['a map without regions', mapSource(['250000', '1200'], 'Cases', '')],
+    ['a hidden layer', mapSource(['250000', '1200'], 'Cases', 'regions { value = "Cases" visible = false }')],
+  ])('does not warn for %s', (_, source) => {
+    expect(countIssues(source)).toEqual([])
+  })
+
+  it('points at the scene that switches to raw counts, once', () => {
+    const layers = `regions { value = "Other" }\n  scene "a" { ${REGIONS} }\n  scene "b" { zoom = 3 }`
+    const paths = countIssues(mapSource(['250000', '1200'], 'Cases', layers)).map(issue => issue.path)
+    expect(paths).toEqual(['scene[0].regions[0].value'])
+  })
+})
+
 describe('overlay repeat validation', () => {
   it('accepts repeat = true / false / positive int', () => {
     for (const r of ['true', 'false', '3']) {

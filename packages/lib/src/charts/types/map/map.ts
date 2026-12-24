@@ -1,7 +1,6 @@
 import * as d3 from 'd3'
 import type { ChartData, ChartOptions, Margin } from '../../types'
 import { needAsset, settleAssets } from '../../../render/assets'
-import { featureJoin, getSceneTransition } from '../../../transitions'
 import { createCanvas } from '../../canvas/canvas'
 import { ensureClipPath } from '../../clip-path-helper'
 import { createFrame } from '../../frame/frame'
@@ -10,13 +9,11 @@ import { setCachedChart } from '../../transition-cache'
 import { loadBasemap, peekBasemap, type Basemap, type RegionFeature } from './basemaps'
 import { layersOf, readMapConfig, type MapConfig } from './config'
 import { orderedMapLayers, type MapContext } from './context'
+import { resolveLegendPosition } from './legend'
 import { applyView, createProjection } from './projection'
+import { REGION_SELECTOR, regionsLegendInset } from './regions'
 
 const NO_MARGIN: Margin = { top: 0, right: 0, bottom: 0, left: 0 }
-const REGION_SELECTOR = 'path.bc-map__region'
-const LAND_FILL = 'var(--bc-map-land, #e9e9e6)'
-const BORDER_STROKE = 'var(--bc-map-border, #fff)'
-const BORDER_WIDTH = 0.5
 const NOTICE_FONT_PX = 11
 const NOTICE_LINE_PX = 15
 const NOTICE_INSET = 6
@@ -28,17 +25,14 @@ interface MapStage {
   chartArea: SVGGElement
   width: number
   height: number
+  /** What the frame already takes around the plot. */
+  margin: Margin
   data: ChartData
   config: MapConfig
   options: ChartOptions
 }
 
 type MapPlot = Pick<MapContext, 'plane' | 'overlay' | 'legend' | 'notice'>
-
-interface RegionPath {
-  id: string
-  d: string
-}
 
 function appendGroup(stage: MapStage, name: string): SVGGElement {
   const group = d3.select(stage.chartArea).append('g')
@@ -64,7 +58,9 @@ function appendNotice(stage: MapStage): MapContext['notice'] {
 }
 
 function resetPlot(stage: MapStage): MapPlot {
-  stage.chartArea.replaceChildren()
+  const { chartArea, margin } = stage
+  chartArea.replaceChildren()
+  chartArea.setAttribute('transform', `translate(${margin.left},${margin.top})`)
   return {
     plane: appendGroup(stage, 'plane'),
     overlay: appendGroup(stage, 'overlay'),
@@ -91,26 +87,25 @@ function createContext(stage: MapStage, plot: MapPlot, basemap: Basemap, transit
   return { container, svg, ...plot, width, height, projection, path, project, basemap, data, config, options, transition }
 }
 
-function drawRegions(ctx: MapContext, features: RegionFeature[]): void {
-  const regions = features.map((feature): RegionPath => {
-    const outline = ctx.path(feature)
-    return { id: feature.properties.id, d: outline ?? '' }
-  })
-  featureJoin<RegionPath>(getSceneTransition(ctx.container), {
-    role: 'mark-per-category',
-    parent: ctx.plane,
-    selector: REGION_SELECTOR,
-    data: regions,
-    key: region => region.id,
-    insert: enter => enter.append('path').attr('class', 'bc-map__region'),
-    attrs: region => ({
-      'data-region-id': region.id,
-      'd': region.d,
-      'fill': LAND_FILL,
-      'stroke': BORDER_STROKE,
-      'stroke-width': BORDER_WIDTH,
-    }),
-  })
+/** Shrinks the plot out of the way of the legend, which sits in the room left around it. */
+function makeRoomForLegend(stage: MapStage, basemap: Basemap): MapStage {
+  const inset = regionsLegendInset({ ...stage, basemap }, [stage.width, stage.height])
+  const width = stage.width - inset.left - inset.right
+  const height = stage.height - inset.top - inset.bottom
+  const left = stage.margin.left + inset.left
+  const top = stage.margin.top + inset.top
+  return { ...stage, width, height, margin: { ...stage.margin, left, top } }
+}
+
+/** A zoomed map overflows its plot, which would run under the legend. */
+function clipToPlot({ svg, container, plane, overlay, width, height }: MapContext): void {
+  const id = ensureClipPath(svg, container, 'map-plot', { x: 0, y: 0, width, height })
+  const plotClip = `url(#${id})`
+  overlay.setAttribute('clip-path', plotClip)
+  // A plane already clipped to a region needs both: the plot clips its clip path.
+  const regionClip = plane.getAttribute('clip-path')?.slice('url('.length, -1)
+  const target = regionClip ? svg.querySelector(regionClip) : plane
+  target?.setAttribute('clip-path', plotClip)
 }
 
 function clipPlane(ctx: MapContext, features: RegionFeature[]): void {
@@ -142,9 +137,10 @@ function drawLayers(ctx: MapContext): void {
 }
 
 function drawPlot(stage: MapStage, transition: boolean, priorRegions: Element[]): void {
-  const plot = resetPlot(stage)
   const { basemap: basemapId } = stage.config
   const state = peekBasemap(basemapId)
+  const plotStage = state.status === 'ready' ? makeRoomForLegend(stage, state.value) : stage
+  const plot = resetPlot(plotStage)
   if (state.status === 'error') {
     plot.notice(state.error)
     return
@@ -155,10 +151,13 @@ function drawPlot(stage: MapStage, transition: boolean, priorRegions: Element[])
     return
   }
   const { features } = state.value
-  const ctx = createContext(stage, plot, state.value, transition)
+  const hasLegendRoom = plotStage.width < stage.width || plotStage.height < stage.height
+  const ctx = createContext(plotStage, plot, state.value, transition)
   ctx.plane.append(...priorRegions)
-  drawRegions(ctx, features)
   clipPlane(ctx, features)
+  if (hasLegendRoom) {
+    clipToPlot(ctx)
+  }
   drawLayers(ctx)
 }
 
@@ -204,9 +203,11 @@ export function render(
   const priorRegions = transition ? [...container.querySelectorAll(REGION_SELECTOR)] : []
   container.replaceChildren()
   const { body } = createFrame(container, options.frame)
-  const { svg, chartArea, width, height } = createCanvas(body, NO_MARGIN)
-  svg.classList.add('bc-map')
+  const canvas = createCanvas(body, NO_MARGIN)
+  canvas.svg.classList.add('bc-map')
   const config = readMapConfig(options)
-  drawMap({ container, svg, chartArea, width, height, data, config, options }, transition, priorRegions)
+  const legendPosition = resolveLegendPosition(options.legendPosition, canvas.width)
+  const plotOptions = { ...options, legendPosition }
+  drawMap({ container, ...canvas, data, config, options: plotOptions }, transition, priorRegions)
   setCachedChart(container, { chartType: 'map' })
 }

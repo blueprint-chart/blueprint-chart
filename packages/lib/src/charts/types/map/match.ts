@@ -19,7 +19,7 @@ export interface MatchResult {
 type RegionLookup = (label: string) => RegionFeature | undefined
 
 /** In tie-break order. */
-const KEYS_BY_PRIORITY: MatchKey[] = ['iso3', 'iso2', 'fips', 'nuts', 'name']
+export const MATCH_KEYS: MatchKey[] = ['iso3', 'iso2', 'fips', 'nuts', 'name']
 const MIN_FUZZY_LENGTH = 5
 /** Two edits would match "North Africa" to South Africa. */
 const MAX_EDITS = 1
@@ -159,7 +159,7 @@ function fuzzyLookup(features: RegionFeature[]): RegionLookup {
 function detectKey(labels: string[], features: RegionFeature[]): MatchKey {
   let bestKey: MatchKey = 'name'
   let bestCount = 0
-  for (const key of KEYS_BY_PRIORITY) {
+  for (const key of MATCH_KEYS) {
     const lookup = exactLookup(features, key)
     const count = labels.filter(lookup).length
     if (count > bestCount) {
