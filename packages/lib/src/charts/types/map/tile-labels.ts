@@ -1,0 +1,40 @@
+import * as d3 from 'd3'
+import { contrastTextColor } from '../../contrast'
+import type { RegionFeature } from './basemaps'
+import type { MapContext } from './context'
+
+/** For the land and no-data fills, whose colors follow the theme. */
+const THEMED_LABEL_FILL = 'var(--bc-map-tile-label, #333)'
+/** Font size relative to the side of a square with the area of the tile. */
+const FONT_SHARE = 0.42
+
+function labelFill(tileFill: string): string {
+  return tileFill.startsWith('var(') ? THEMED_LABEL_FILL : contrastTextColor(tileFill)
+}
+
+/** Writes its code on each tile of a planar basemap. `fills` follows the order of the features. */
+export function drawTileLabels(ctx: MapContext, fills: string[]): void {
+  if (!ctx.basemap?.entry.planar) {
+    return
+  }
+  const fontSize = (tile: RegionFeature) => {
+    const side = Math.sqrt(ctx.path.area(tile))
+    return `${side * FONT_SHARE}px`
+  }
+  d3.select(ctx.overlay)
+    .append('g')
+    .attr('class', 'bc-map__tile-labels')
+    .attr('clip-path', ctx.plane.getAttribute('clip-path'))
+    .selectAll('text')
+    .data(ctx.basemap.features)
+    .join('text')
+    .attr('class', 'bc-map__tile-label')
+    .attr('x', tile => ctx.path.centroid(tile)[0])
+    .attr('y', tile => ctx.path.centroid(tile)[1])
+    .attr('dy', '0.35em')
+    .attr('text-anchor', 'middle')
+    .attr('font-size', fontSize)
+    .attr('fill', (_, index) => labelFill(fills[index]))
+    .attr('pointer-events', 'none')
+    .text(({ properties }) => properties.iso2 ?? properties.id)
+}

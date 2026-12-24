@@ -95,6 +95,33 @@ export const CORE_BASEMAPS: BasemapEntry[] = [
     keys: ['nuts', 'name'],
     attribution: '© EuroGeographics',
   },
+  {
+    id: 'us-states-hex',
+    label: 'US states, hexagons',
+    file: 'us-states-hex.json',
+    defaultProjection: 'albers-usa',
+    keys: ['name', 'iso2', 'fips'],
+    attribution: 'Blueprint Chart',
+    planar: true,
+  },
+  {
+    id: 'eu-countries-tiles',
+    label: 'Europe, tiles',
+    file: 'eu-countries-tiles.json',
+    defaultProjection: 'conic-conformal',
+    keys: ['name', 'iso2', 'iso3'],
+    attribution: 'Blueprint Chart',
+    planar: true,
+  },
+  {
+    id: 'world-countries-tiles',
+    label: 'World, tiles',
+    file: 'world-countries-tiles.json',
+    defaultProjection: 'equal-earth',
+    keys: ['name', 'iso2', 'iso3'],
+    attribution: 'Blueprint Chart',
+    planar: true,
+  },
 ]
 
 /** Keyed by the raw asset, so a cleared asset store drops the conversion too. */

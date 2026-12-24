@@ -274,6 +274,7 @@ export const CHART_CSS = `
   --bc-map-land: #3a3a3a;
   --bc-map-border: #1c1c1c;
   --bc-map-no-data: #5a5a5a;
+  --bc-map-tile-label: #fff;
 }
 
 .blueprint-chart-error {

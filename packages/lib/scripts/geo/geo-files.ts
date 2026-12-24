@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { feature } from 'topojson-client'
 import { topology } from 'topojson-server'
@@ -32,6 +32,15 @@ export async function downloadFeatures(url: string, objectName: string): Promise
 
 export function toRegion(geometry: GeoJSON.Geometry, properties: RegionProps): RegionFeature {
   return { type: 'Feature', properties, geometry }
+}
+
+/** The names and codes of a basemap that is already built. */
+export async function readBasemap(file: string): Promise<RegionProps[]> {
+  const path = resolve(GEO_DIR, file)
+  const text = await readFile(path, 'utf8')
+  const source = JSON.parse(text) as SourceTopology
+  const { features } = feature(source, 'regions') as unknown as GeoJSON.FeatureCollection<GeoJSON.Geometry, RegionProps>
+  return features.map(({ properties }) => properties)
 }
 
 export async function writeBasemap(file: string, features: RegionFeature[], quantization: number): Promise<void> {
