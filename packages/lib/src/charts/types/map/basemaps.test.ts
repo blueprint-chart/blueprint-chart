@@ -1,16 +1,27 @@
 import { statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { geoArea, geoBounds, geoContains, geoPath } from 'd3'
+import { geoArea, geoBounds, geoContains, geoPath, polygonArea, polygonCentroid } from 'd3'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { clearAssets, setAssetLoader } from './asset-store'
-import { CORE_BASEMAPS, findBasemapEntry, loadBasemap, peekBasemap } from './basemaps'
+import { CORE_BASEMAPS, findBasemapEntry, loadBasemap, peekBasemap, type RegionFeature } from './basemaps'
+import { matchRegions } from './match'
 import { createProjection } from './projection'
 
 const GEO_DIR = resolve(import.meta.dirname, '../../../../geo')
 const HEMISPHERE_AREA = 2 * Math.PI
 const MAX_FILE_BYTES = 1e6
 const FRENCH_GUIANA: [number, number] = [-53, 4]
+const TILE_BASEMAPS = [
+  ['us-states-hex', 'us-states'],
+  ['eu-countries-tiles', 'nuts-0'],
+  ['world-countries-tiles', 'world-countries'],
+]
+
+function tileRing({ geometry }: RegionFeature): [number, number][] {
+  const { coordinates } = geometry as GeoJSON.Polygon
+  return coordinates[0] as [number, number][]
+}
 
 async function readGeoFile(path: string): Promise<unknown> {
   const text = await readFile(join(GEO_DIR, path), 'utf8')
@@ -111,9 +122,64 @@ describe('basemaps', () => {
     expect(name).toBe('Ile-de-France')
   })
 
+  describe.each(TILE_BASEMAPS)('%s', (id, geographicId) => {
+    it('has tiles of the same area that do not overlap', async () => {
+      const map = await loadBasemap(id)
+      const rings = map.features.map(tileRing)
+      const areas = rings.map(ring => Math.abs(polygonArea(ring)))
+      expect(Math.max(...areas) / Math.min(...areas)).toBeCloseTo(1, 3)
+      const centers = rings.map((ring) => {
+        const center = polygonCentroid(ring)
+        return center.map(n => n.toFixed(3)).join()
+      })
+      expect(new Set(centers).size).toBe(map.features.length)
+    })
+
+    it(`has one tile per region of ${geographicId}, with the same names and codes`, async () => {
+      const tiles = await loadBasemap(id)
+      const geographic = await loadBasemap(geographicId)
+      const propertiesById = new Map(tiles.features.map(f => [f.properties.id, f.properties]))
+      expect(tiles.features).toHaveLength(geographic.features.length)
+      for (const { properties } of geographic.features) {
+        expect(propertiesById.get(properties.id)).toMatchObject(properties)
+      }
+    })
+
+    it('is planar and carries every key it announces', async () => {
+      const { entry, features } = await loadBasemap(id)
+      expect(entry.planar).toBe(true)
+      for (const key of entry.keys) {
+        expect(features.some(f => f.properties[key]), key).toBe(true)
+      }
+    })
+  })
+
+  it('us-states-hex has 50 states + DC with postal codes', async () => {
+    const map = await loadBasemap('us-states-hex')
+    const postalCodes = new Set(map.features.map(f => f.properties.iso2))
+    expect(map.features).toHaveLength(51)
+    expect(postalCodes.size).toBe(51)
+    expect(postalCodes).toContain('DC')
+    expect(postalCodes).not.toContain(undefined)
+  })
+
+  it('eu-countries-tiles has an ISO 3166 alpha-3 code for every country', async () => {
+    const map = await loadBasemap('eu-countries-tiles')
+    const codes = new Set(map.features.map(f => f.properties.iso3))
+    expect(codes.size).toBe(map.features.length)
+    expect(codes).not.toContain(undefined)
+  })
+
+  it.each(['nuts-0', 'eu-countries-tiles'])('the same data matches the geographic and the tile basemap (%s)', async (id) => {
+    const map = await loadBasemap(id)
+    const { rows, unmatched } = matchRegions(['FR', 'DE'], map.features)
+    expect(rows.map(row => row?.properties.name)).toEqual(['France', 'Deutschland'])
+    expect(unmatched).toEqual([])
+  })
+
   it('every core basemap file exists and stays under 1 MB', () => {
     const sizes = CORE_BASEMAPS.map(({ file }) => statSync(join(GEO_DIR, file)).size)
-    expect(sizes).toHaveLength(7)
+    expect(sizes).toHaveLength(10)
     expect(Math.max(...sizes)).toBeLessThan(MAX_FILE_BYTES)
   })
 

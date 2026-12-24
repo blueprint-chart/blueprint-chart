@@ -10,6 +10,7 @@ import { loadBasemap, peekBasemap, type Basemap, type RegionFeature } from './ba
 import { layersOf, readMapConfig, type MapConfig } from './config'
 import { orderedMapLayers, type MapContext } from './context'
 import { resolveLegendPosition } from './legend'
+import { toPlanarConfig } from './planar'
 import { applyView, createProjection } from './projection'
 import { REGION_SELECTOR, regionsLegendInset } from './regions'
 
@@ -136,6 +137,12 @@ function drawLayers(ctx: MapContext): void {
   }
 }
 
+function leaveOutCoordinates(stage: MapStage, { notice }: MapPlot): MapStage {
+  const { config, notices } = toPlanarConfig(stage.config)
+  notices.forEach(notice)
+  return { ...stage, config }
+}
+
 function drawPlot(stage: MapStage, transition: boolean, priorRegions: Element[]): void {
   const { basemap: basemapId } = stage.config
   const state = peekBasemap(basemapId)
@@ -150,9 +157,10 @@ function drawPlot(stage: MapStage, transition: boolean, priorRegions: Element[])
     plot.notice('Loading map…')
     return
   }
-  const { features } = state.value
+  const { entry, features } = state.value
   const hasLegendRoom = plotStage.width < stage.width || plotStage.height < stage.height
-  const ctx = createContext(plotStage, plot, state.value, transition)
+  const placeableStage = entry.planar ? leaveOutCoordinates(plotStage, plot) : plotStage
+  const ctx = createContext(placeableStage, plot, state.value, transition)
   ctx.plane.append(...priorRegions)
   clipPlane(ctx, features)
   if (hasLegendRoom) {
