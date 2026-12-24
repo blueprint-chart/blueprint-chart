@@ -81,13 +81,16 @@
     "d3-blueprint": "^0.1.7",
     "d3-transition": "^3.0.1",
     "dayjs": "^1.11.21",
-    "topojson-client": "^3.1.0"
+    "topojson-client": "^3.1.0",
+    "topojson-server": "^3.0.1",
+    "topojson-simplify": "^3.0.3"
   },
   "devDependencies": {
     "@types/chroma-js": "^3.1.2",
     "@types/topojson-client": "^3.1.5",
+    "@types/topojson-server": "^3.0.4",
+    "@types/topojson-simplify": "^3.0.3",
     "peggy": "^5.1.0",
-    "topojson-server": "^3.0.1",
     "typescript": "^5.9.3",
     "vite": "^8.2.1",
     "vite-plugin-dts": "^5.0.3",

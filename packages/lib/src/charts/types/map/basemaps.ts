@@ -1,5 +1,9 @@
 import { feature } from 'topojson-client'
 import { loadAsset, mapSources, peekAsset } from './asset-store'
+import type { MapConfig } from './config'
+import { geometryFeatures, GeometryImportError } from './upload'
+
+const GEOMETRY_PREFIX = 'geometry:'
 
 export type ProjectionName = 'equal-earth' | 'natural-earth' | 'mercator' | 'albers-usa' | 'conic-conformal' | 'orthographic'
 export type MatchKey = 'name' | 'iso2' | 'iso3' | 'fips' | 'nuts'
@@ -102,6 +106,33 @@ export const CORE_BASEMAPS: BasemapEntry[] = [
     defaultProjection: 'conic-conformal',
     keys: ['nuts', 'name'],
     attribution: '© EuroGeographics',
+  },
+  {
+    id: 'us-states-hex',
+    label: 'US states, hexagons',
+    file: 'us-states-hex.json',
+    defaultProjection: 'albers-usa',
+    keys: ['name', 'iso2', 'fips'],
+    attribution: 'Blueprint Chart',
+    planar: true,
+  },
+  {
+    id: 'eu-countries-tiles',
+    label: 'Europe, tiles',
+    file: 'eu-countries-tiles.json',
+    defaultProjection: 'conic-conformal',
+    keys: ['name', 'iso2', 'iso3'],
+    attribution: 'Blueprint Chart',
+    planar: true,
+  },
+  {
+    id: 'world-countries-tiles',
+    label: 'World, tiles',
+    file: 'world-countries-tiles.json',
+    defaultProjection: 'equal-earth',
+    keys: ['name', 'iso2', 'iso3'],
+    attribution: 'Blueprint Chart',
+    planar: true,
   },
 ]
 
@@ -227,4 +258,41 @@ export function peekBasemap(id: string): BasemapState {
   catch {
     return { status: 'error', error: notABasemapMessage(entry) }
   }
+}
+
+/** Name of the geometry block that `basemap = "geometry:name"` refers to. */
+export function geometryName(basemap: string): string | undefined {
+  return basemap.startsWith(GEOMETRY_PREFIX) ? basemap.slice(GEOMETRY_PREFIX.length) : undefined
+}
+
+/** Sync: a basemap from a geometry layer of the chart. Undefined when the name is not defined. */
+export function inlineBasemap(config: MapConfig, name: string): Basemap | undefined {
+  const layer = config.layers.find(({ kind, target }) => kind === 'geometry' && target === name)
+  if (!layer) {
+    return undefined
+  }
+  const topojson = String(layer.props.topojson ?? '')
+  const features = geometryFeatures(topojson)
+  const id = `${GEOMETRY_PREFIX}${name}`
+  const entry: BasemapEntry = { id, label: name, file: '', defaultProjection: 'mercator', keys: ['name'], attribution: '' }
+  return { entry, features }
+}
+
+function peekInlineBasemap(config: MapConfig, name: string): BasemapState {
+  try {
+    const value = inlineBasemap(config, name)
+    return value ? { status: 'ready', value } : { status: 'error', error: `Geometry "${name}" is not defined` }
+  }
+  catch (error) {
+    if (error instanceof GeometryImportError) {
+      return { status: 'error', error: `Geometry "${name}" could not be read` }
+    }
+    throw error
+  }
+}
+
+/** The basemap a map asks for, be it uploaded with the chart or from the catalog. */
+export function peekMapBasemap(config: MapConfig): BasemapState {
+  const name = geometryName(config.basemap)
+  return name === undefined ? peekBasemap(config.basemap) : peekInlineBasemap(config, name)
 }
