@@ -21,7 +21,7 @@ type RegionLookup = (label: string) => RegionFeature | undefined
 /** In tie-break order. */
 const KEYS_BY_PRIORITY: MatchKey[] = ['iso3', 'iso2', 'fips', 'nuts', 'name']
 const MIN_FUZZY_LENGTH = 5
-const MAX_FUZZY_DISTANCE = 2
+const MIN_TWO_EDITS_LENGTH = 8
 
 /** Normalized country names that differ from the basemap's, by ISO 3166 alpha-3 code. */
 const COUNTRY_ALIASES: Record<string, string[]> = {
@@ -117,10 +117,13 @@ function indexRegions(features: RegionFeature[], key: MatchKey): Map<string, Reg
   return index
 }
 
+function aliasesOf(feature: RegionFeature): string[] {
+  return COUNTRY_ALIASES[feature.properties.iso3 ?? ''] ?? []
+}
+
 function addAliases(index: Map<string, RegionFeature>, features: RegionFeature[]): void {
   for (const feature of features) {
-    const aliases = COUNTRY_ALIASES[feature.properties.iso3 ?? ''] ?? []
-    for (const alias of aliases) {
+    for (const alias of aliasesOf(feature)) {
       if (!index.has(alias)) {
         index.set(alias, feature)
       }
@@ -137,13 +140,18 @@ function exactLookup(features: RegionFeature[], key: MatchKey): RegionLookup {
 }
 
 function fuzzyLookup(features: RegionFeature[]): RegionLookup {
-  const candidates = features.map(feature => ({ feature, name: normalizeName(feature.properties.name) }))
+  const candidates = features.map((feature) => {
+    const name = normalizeName(feature.properties.name)
+    return { feature, spellings: [name, ...aliasesOf(feature)] }
+  })
   return (label) => {
     const name = normalizeName(label)
     if (name.length < MIN_FUZZY_LENGTH) {
       return undefined
     }
-    const close = candidates.filter(candidate => levenshtein(name, candidate.name) <= MAX_FUZZY_DISTANCE)
+    const maxDistance = name.length < MIN_TWO_EDITS_LENGTH ? 1 : 2
+    const isClose = (spelling: string) => levenshtein(name, spelling) <= maxDistance
+    const close = candidates.filter(candidate => candidate.spellings.some(isClose))
     return close.length === 1 ? close[0].feature : undefined
   }
 }

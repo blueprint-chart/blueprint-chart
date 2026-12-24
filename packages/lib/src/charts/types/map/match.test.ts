@@ -39,6 +39,10 @@ describe('matchRegions', () => {
     expect(matchRegions(['France', 'United States'], features).key).toBe('name')
   })
 
+  it('prefers a code over a name when both match as many labels', () => {
+    expect(matchRegions(['USA'], features).key).toBe('iso3')
+  })
+
   it('auto-detects names when no label matches exactly', () => {
     const result = matchRegions(['Frnace'], features)
     expect(result.key).toBe('name')
@@ -67,6 +71,17 @@ describe('matchRegions', () => {
     const result = matchRegions(['Slovania'], neighbours, 'name')
     expect(result.unmatched).toEqual(['Slovania'])
     expect(result.fuzzy).toEqual([])
+  })
+
+  it('allows a second edit only from eight characters', () => {
+    const candidates = [region('IND', 'India'), region('ARG', 'Argentina')]
+    expect(matchedIds(['Indiana', 'Argentyma'], candidates)).toEqual([undefined, 'ARG'])
+  })
+
+  it('fuzzy-matches a label close to several spellings of one region', () => {
+    const candidates = [region('BIH', 'Bosnia and Herzegowina')]
+    const result = matchRegions(['Bosnia and Herzegovna'], candidates, 'name')
+    expect(result.fuzzy).toEqual([{ label: 'Bosnia and Herzegovna', region: 'Bosnia and Herzegowina' }])
   })
 
   it('lists what it cannot match and never guesses on short labels', () => {
@@ -155,6 +170,21 @@ describe('matchRegions', () => {
       const result = matchRegions([label], world, 'name')
       expect(result.rows[0]?.properties.id).toBe(id)
       expect(result.fuzzy).toEqual([])
+    })
+
+    it.each(['Malta', 'Aruba', 'Tokyo', 'Omaha', 'Indiana'])('does not mistake %s for a country', (label) => {
+      expect(matchRegions([label], world, 'name').unmatched).toEqual([label])
+    })
+
+    it.each([
+      ['Untied States', 'USA'],
+      ['Ivory Cost', 'CIV'],
+      ['Czech Republik', 'CZE'],
+      ['Russian Federaton', 'RUS'],
+    ])('fuzzy-matches %s through an alias', (label, id) => {
+      const result = matchRegions([label], world, 'name')
+      expect(result.rows[0]?.properties.id).toBe(id)
+      expect(result.fuzzy).toHaveLength(1)
     })
   })
 })
