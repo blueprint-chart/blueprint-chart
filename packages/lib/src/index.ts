@@ -83,6 +83,7 @@ export { resolveDotPlotMapping, detectRangeColumn, type DotPlotMapping, type Dot
 export { matchRegions, type MatchResult } from './charts/types/map/match'
 export { columnValues } from './charts/types/map/columns'
 export { configureMapSources, type MapSources } from './charts/types/map/asset-store'
+export { importGeometry, geometryFeatures, GeometryImportError, type ImportedGeometry } from './charts/types/map/upload'
 export { OVERLAY_CHART_TYPES, OVERLAY_KEY_CHART_TYPES, OVERLAY_SERIES_CHART_TYPES } from './charts/overlays/overlays'
 
 // Recommendations

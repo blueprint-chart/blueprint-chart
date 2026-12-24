@@ -19,7 +19,7 @@ const SINGLE_ROW = new RegExp(`^${LABEL}\\s*=\\s*(.+)$`)
  * which ones were duplicated. A name already taken by a literal label is
  * skipped, so the numbering cannot collide its way back into a lost row.
  */
-function numberRepeatedLabels(labels: string[]): string[] {
+export function numberRepeatedLabels(labels: string[]): string[] {
   const used = new Set<string>()
   return labels.map((label) => {
     let unique = label
