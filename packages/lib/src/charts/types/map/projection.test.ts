@@ -275,4 +275,23 @@ describe('map projections', () => {
       expect([...center, zoom].every(Number.isFinite)).toBe(true)
     })
   })
+
+  it('fits a planar basemap inside the size without flipping it', async () => {
+    const { features } = await loadBasemap('us-states-hex')
+    const tiles: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features }
+    const projection = createProjection('mercator', true)
+    applyView(projection, DEFAULT_VIEW, SIZE, tiles)
+    const path = d3.geoPath(projection)
+    const [[x0, y0], [x1, y1]] = path.bounds(tiles)
+    expect(x0).toBeGreaterThanOrEqual(-0.01)
+    expect(y0).toBeGreaterThanOrEqual(-0.01)
+    expect(x1).toBeLessThanOrEqual(600.01)
+    expect(y1).toBeLessThanOrEqual(400.01)
+    const centerOf = (code: string) => {
+      const state = features.find(f => f.properties.iso2 === code)!
+      return path.centroid(state)
+    }
+    expect(centerOf('ME')[1]).toBeLessThan(centerOf('FL')[1])
+    expect(centerOf('CA')[0]).toBeLessThan(centerOf('NY')[0])
+  })
 })

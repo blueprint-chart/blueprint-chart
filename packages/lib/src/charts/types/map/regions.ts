@@ -13,6 +13,7 @@ import { layersOf } from './config'
 import { registerMapLayer, type MapContext } from './context'
 import { drawColorLegend, legendInset, NO_DATA_FILL, NO_DATA_KEY, NO_DATA_LABEL, type ColorLegendOptions } from './legend'
 import { MATCH_KEYS, matchRegions, type MatchResult } from './match'
+import { drawTileLabels } from './tile-labels'
 
 export const REGION_SELECTOR = 'path.bc-map__region'
 const LAND_FILL = 'var(--bc-map-land, #e9e9e6)'
@@ -162,6 +163,7 @@ function drawLand(ctx: MapContext): void {
     'stroke': BORDER_STROKE,
     'stroke-width': BORDER_WIDTH,
   }))
+  drawTileLabels(ctx, features.map(() => LAND_FILL))
 }
 
 function drawColoredRegions(ctx: MapContext, layer: LayerConfig, regions: RegionDatum[]): void {
@@ -177,6 +179,7 @@ function drawColoredRegions(ctx: MapContext, layer: LayerConfig, regions: Region
     stroke,
     'stroke-width': strokeWidth,
   }))
+  drawTileLabels(ctx, regions.map(({ color }) => color ?? noDataFill))
 }
 
 function noticeUnmatched(ctx: MapContext, unmatched: string[]): void {
