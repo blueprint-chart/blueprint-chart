@@ -2,6 +2,7 @@ import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import piniaPluginPersistedstate from 'pinia-plugin-persistedstate'
 import { createBootstrap } from 'bootstrap-vue-next'
+import { configureMapSources } from '@blueprint-chart/lib'
 import App from './App.vue'
 import router from './router'
 import { resolveSupabaseConfig, accountsEnabled } from './config/runtimeConfig'
@@ -43,6 +44,9 @@ async function bootstrap(): Promise<void> {
   pinia.use(piniaPluginPersistedstate)
 
   purgeLegacyImageCache()
+
+  const geoUrl = new URL('geo/', document.baseURI)
+  configureMapSources({ assetBase: geoUrl.href })
 
   createApp(App).use(pinia).use(router).use(createBootstrap({ components: { BDropdown: { offset: 4 } } })).mount('#app')
 }

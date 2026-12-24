@@ -25,6 +25,7 @@ import lifeExpectancyGainsBpc from './samples/life-expectancy-gains.bpc?raw'
 import householdIncomeChangeBpc from './samples/household-income-change.bpc?raw'
 import natoDefenceSpendingBpc from './samples/nato-defence-spending.bpc?raw'
 import electionMarginBpc from './samples/election-margin.bpc?raw'
+import worldLifeExpectancyBpc from './samples/world-life-expectancy.bpc?raw'
 
 export interface ChartSample {
   id: string
@@ -138,4 +139,6 @@ export const samples: ChartSample[] = [
   // Dot plot
   buildSample('election-polls', electionPollsBpc),
   buildSample('life-expectancy-gains', lifeExpectancyGainsBpc),
+  // Map
+  buildSample('world-life-expectancy', worldLifeExpectancyBpc),
 ]

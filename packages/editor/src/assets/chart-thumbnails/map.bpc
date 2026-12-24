@@ -1,0 +1,10 @@
+chart map {
+  data {
+    "United States of America" = 28
+    "Brazil" = 13
+    "Russia" = 16
+    "China" = 22
+    "Dem. Rep. Congo" = 9
+    "Australia" = 25
+  }
+}
