@@ -1,0 +1,229 @@
+import { readFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { clearAssets, setAssetLoader } from './asset-store'
+import { loadBasemap, type RegionFeature } from './basemaps'
+import { matchRegions } from './match'
+
+const GEO_DIR = resolve(import.meta.dirname, '../../../../geo')
+
+async function readGeoFile(path: string): Promise<unknown> {
+  const text = await readFile(join(GEO_DIR, path), 'utf8')
+  return JSON.parse(text)
+}
+
+function region(id: string, name: string, iso2?: string): RegionFeature {
+  return {
+    type: 'Feature',
+    geometry: { type: 'Point', coordinates: [0, 0] },
+    properties: { id, name, iso2, iso3: id },
+  }
+}
+
+const features = [
+  region('FRA', 'France', 'FR'),
+  region('USA', 'United States of America', 'US'),
+  region('CIV', 'Côte d\'Ivoire', 'CI'),
+  region('COD', 'Dem. Rep. Congo', 'CD'),
+]
+
+function matchedIds(labels: string[], candidates: RegionFeature[]): (string | undefined)[] {
+  const { rows } = matchRegions(labels, candidates, 'name')
+  return rows.map(row => row?.properties.id)
+}
+
+describe('matchRegions', () => {
+  it('auto-detects the key from the labels', () => {
+    expect(matchRegions(['FRA', 'USA'], features).key).toBe('iso3')
+    expect(matchRegions(['fr', 'us'], features).key).toBe('iso2')
+    expect(matchRegions(['France', 'United States'], features).key).toBe('name')
+  })
+
+  it('prefers a code over a name when both match as many labels', () => {
+    expect(matchRegions(['USA'], features).key).toBe('iso3')
+  })
+
+  it('auto-detects names when no label matches exactly', () => {
+    const result = matchRegions(['Frnace'], features)
+    expect(result.key).toBe('name')
+    expect(result.rows[0]?.properties.id).toBe('FRA')
+  })
+
+  it('matches names through case, accents, punctuation and common aliases', () => {
+    const r = matchRegions(['france', 'Cote d Ivoire', 'United States', 'USA', 'DR Congo'], features, 'name')
+    expect(r.rows.map(f => f?.properties.id)).toEqual(['FRA', 'CIV', 'USA', 'USA', 'COD'])
+    expect(r.duplicates).toEqual(['USA'])
+    expect(r.rowByRegion.get('USA')).toBe(2)
+  })
+
+  it('ignores dots, extra spaces and a leading "the"', () => {
+    expect(matchedIds(['U.S.A.', '  The   France ', 'D.R. Congo'], features)).toEqual(['USA', 'FRA', 'COD'])
+  })
+
+  it('fuzzy-matches a typo and reports it', () => {
+    const r = matchRegions(['Frnace'], features, 'name')
+    expect(r.rows[0]?.properties.id).toBe('FRA')
+    expect(r.fuzzy).toEqual([{ label: 'Frnace', region: 'France' }])
+  })
+
+  it('lets an exact match claim its region before an earlier approximate one', () => {
+    const result = matchRegions(['Frnace', 'France'], features, 'name')
+    expect(result.rowByRegion.get('FRA')).toBe(1)
+    expect(result.fuzzy).toEqual([{ label: 'Frnace', region: 'France' }])
+    expect(result.duplicates).toEqual(['Frnace'])
+  })
+
+  it('does not choose between two regions that are equally plausible', () => {
+    const neighbours = [region('SVK', 'Slovakia'), region('SVN', 'Slovenia')]
+    const result = matchRegions(['Slovania'], neighbours, 'name')
+    expect(result.unmatched).toEqual(['Slovania'])
+    expect(result.fuzzy).toEqual([])
+  })
+
+  it('allows a single edit, even in a long name', () => {
+    const candidates = [region('ARG', 'Argentina')]
+    expect(matchedIds(['Argentyna', 'Argentyma'], candidates)).toEqual(['ARG', undefined])
+  })
+
+  it('fuzzy-matches a label close to several spellings of one region', () => {
+    const candidates = [region('BIH', 'Bosnia and Herzegowina')]
+    const result = matchRegions(['Bosnia and Herzegoina'], candidates, 'name')
+    expect(result.fuzzy).toEqual([{ label: 'Bosnia and Herzegoina', region: 'Bosnia and Herzegowina' }])
+  })
+
+  it('lists what it cannot match and never guesses on short labels', () => {
+    const r = matchRegions(['Atlantis', 'Fr', ''], features, 'name')
+    expect(r.unmatched).toEqual(['Atlantis', 'Fr', ''])
+  })
+
+  it('codes are exact, case-insensitive, never fuzzy', () => {
+    const alabama = { ...region('US01', 'Alabama'), properties: { id: 'US01', name: 'Alabama', fips: '01' } }
+    expect(matchRegions(['FRX'], features, 'iso3').unmatched).toEqual(['FRX'])
+    expect(matchRegions([' fra '], features, 'iso3').rows[0]?.properties.id).toBe('FRA')
+    expect(matchRegions(['01', '1'], [alabama], 'fips').rows.every(Boolean)).toBe(true)
+  })
+
+  it('never matches an empty label to a region without a code', () => {
+    const uncoded = [region('SOL', 'Somaliland')]
+    expect(matchRegions([''], uncoded, 'iso2').unmatched).toEqual([''])
+  })
+
+  describe('with the world basemap', () => {
+    let world: RegionFeature[]
+
+    beforeAll(async () => {
+      clearAssets()
+      setAssetLoader(readGeoFile)
+      const basemap = await loadBasemap('world-countries')
+      world = basemap.features
+    })
+
+    it.each([
+      ['UK', 'GBR'],
+      ['Great Britain', 'GBR'],
+      ['US', 'USA'],
+      ['UAE', 'ARE'],
+      ['Russia', 'RUS'],
+      ['Russian Federation', 'RUS'],
+      ['South Korea', 'KOR'],
+      ['Korea, Rep.', 'KOR'],
+      ['Republic of Korea', 'KOR'],
+      ['North Korea', 'PRK'],
+      ['Korea, Dem. People\'s Rep.', 'PRK'],
+      ['Democratic Republic of the Congo', 'COD'],
+      ['Congo, Dem. Rep.', 'COD'],
+      ['DRC', 'COD'],
+      ['Republic of the Congo', 'COG'],
+      ['Congo, Rep.', 'COG'],
+      ['Ivory Coast', 'CIV'],
+      ['Czech Republic', 'CZE'],
+      ['Turkey', 'TUR'],
+      ['Türkiye', 'TUR'],
+      ['Swaziland', 'SWZ'],
+      ['Burma', 'MMR'],
+      ['Viet Nam', 'VNM'],
+      ['East Timor', 'TLS'],
+      ['Macedonia', 'MKD'],
+      ['Holland', 'NLD'],
+      ['Gambia, The', 'GMB'],
+      ['Bahamas, The', 'BHS'],
+      ['Iran (Islamic Republic of)', 'IRN'],
+      ['Iran, Islamic Rep.', 'IRN'],
+      ['Syrian Arab Republic', 'SYR'],
+      ['Egypt, Arab Rep.', 'EGY'],
+      ['Yemen, Rep.', 'YEM'],
+      ['Venezuela, RB', 'VEN'],
+      ['Venezuela (Bolivarian Republic of)', 'VEN'],
+      ['Bolivia (Plurinational State of)', 'BOL'],
+      ['United Republic of Tanzania', 'TZA'],
+      ['Republic of Moldova', 'MDA'],
+      ['Lao PDR', 'LAO'],
+      ['Lao People\'s Democratic Republic', 'LAO'],
+      ['Kyrgyz Republic', 'KGZ'],
+      ['Slovak Republic', 'SVK'],
+      ['Brunei Darussalam', 'BRN'],
+      ['State of Palestine', 'PSE'],
+      ['South Sudan', 'SSD'],
+      ['Western Sahara', 'ESH'],
+      ['Dominican Republic', 'DOM'],
+      ['Central African Republic', 'CAF'],
+      ['Equatorial Guinea', 'GNQ'],
+      ['Bosnia and Herzegovina', 'BIH'],
+      ['Bosnia & Herzegovina', 'BIH'],
+      ['Solomon Islands', 'SLB'],
+      ['Falkland Islands', 'FLK'],
+      ['Northern Cyprus', 'CYN'],
+    ])('matches %s to %s without guessing', (label, id) => {
+      const result = matchRegions([label], world, 'name')
+      expect(result.rows[0]?.properties.id).toBe(id)
+      expect(result.fuzzy).toEqual([])
+    })
+
+    it.each([
+      'Malta',
+      'Aruba',
+      'Tokyo',
+      'Omaha',
+      'Indiana',
+      'Republic of Togo',
+      'North Sudan',
+      'Southern Cyprus',
+      'West Timor',
+      'North Africa',
+      'South America',
+      'New Guinea',
+      'Alemania',
+      'Lettonia',
+      'Griekenland',
+    ])('does not mistake %s for a country', (label) => {
+      expect(matchRegions([label], world, 'name').unmatched).toEqual([label])
+    })
+
+    it('does not mistake a part of a continent for a country', () => {
+      const parts = ['North', 'South', 'East', 'West', 'Central', 'Northern', 'Southern', 'Eastern', 'Western', 'Middle']
+      const continents = ['Africa', 'America', 'Asia', 'Europe']
+      const labels = parts.flatMap(part => continents.map(continent => `${part} ${continent}`))
+      const { rows } = matchRegions(labels, world, 'name')
+      const matched = labels.filter((_, row) => rows[row])
+      expect(matched).toEqual(['South Africa'])
+    })
+
+    it('draws South Africa from its own row, not from a North Africa subtotal', () => {
+      const result = matchRegions(['North Africa', 'Nigeria', 'South Africa'], world, 'name')
+      expect(result.rowByRegion.get('ZAF')).toBe(2)
+      expect(result.unmatched).toEqual(['North Africa'])
+      expect(result.duplicates).toEqual([])
+    })
+
+    it.each([
+      ['Untied States', 'USA'],
+      ['Ivory Cost', 'CIV'],
+      ['Czech Republik', 'CZE'],
+      ['Russian Federaton', 'RUS'],
+    ])('fuzzy-matches %s through an alias', (label, id) => {
+      const result = matchRegions([label], world, 'name')
+      expect(result.rows[0]?.properties.id).toBe(id)
+      expect(result.fuzzy).toHaveLength(1)
+    })
+  })
+})
