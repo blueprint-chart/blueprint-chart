@@ -1,5 +1,6 @@
 import { downloadFeatures, toRegion, writeBasemap } from './geo-files'
 
+/** 2017 boundaries: Connecticut has its former counties, not the planning regions used by the Census since 2022. */
 const SOURCE_BASE = 'https://cdn.jsdelivr.net/npm/us-atlas@3.0.1'
 const QUANTIZATION = 1e5
 
