@@ -66,6 +66,13 @@ describe('matchRegions', () => {
     expect(r.fuzzy).toEqual([{ label: 'Frnace', region: 'France' }])
   })
 
+  it('lets an exact match claim its region before an earlier approximate one', () => {
+    const result = matchRegions(['Frnace', 'France'], features, 'name')
+    expect(result.rowByRegion.get('FRA')).toBe(1)
+    expect(result.fuzzy).toEqual([{ label: 'Frnace', region: 'France' }])
+    expect(result.duplicates).toEqual(['Frnace'])
+  })
+
   it('does not choose between two regions that are equally plausible', () => {
     const neighbours = [region('SVK', 'Slovakia'), region('SVN', 'Slovenia')]
     const result = matchRegions(['Slovania'], neighbours, 'name')
@@ -73,15 +80,15 @@ describe('matchRegions', () => {
     expect(result.fuzzy).toEqual([])
   })
 
-  it('allows a second edit only from eight characters', () => {
-    const candidates = [region('IND', 'India'), region('ARG', 'Argentina')]
-    expect(matchedIds(['Indiana', 'Argentyma'], candidates)).toEqual([undefined, 'ARG'])
+  it('allows a single edit, even in a long name', () => {
+    const candidates = [region('ARG', 'Argentina')]
+    expect(matchedIds(['Argentyna', 'Argentyma'], candidates)).toEqual(['ARG', undefined])
   })
 
   it('fuzzy-matches a label close to several spellings of one region', () => {
     const candidates = [region('BIH', 'Bosnia and Herzegowina')]
-    const result = matchRegions(['Bosnia and Herzegovna'], candidates, 'name')
-    expect(result.fuzzy).toEqual([{ label: 'Bosnia and Herzegovna', region: 'Bosnia and Herzegowina' }])
+    const result = matchRegions(['Bosnia and Herzegoina'], candidates, 'name')
+    expect(result.fuzzy).toEqual([{ label: 'Bosnia and Herzegoina', region: 'Bosnia and Herzegowina' }])
   })
 
   it('lists what it cannot match and never guesses on short labels', () => {
@@ -182,8 +189,30 @@ describe('matchRegions', () => {
       'North Sudan',
       'Southern Cyprus',
       'West Timor',
+      'North Africa',
+      'South America',
+      'New Guinea',
+      'Alemania',
+      'Lettonia',
+      'Griekenland',
     ])('does not mistake %s for a country', (label) => {
       expect(matchRegions([label], world, 'name').unmatched).toEqual([label])
+    })
+
+    it('does not mistake a part of a continent for a country', () => {
+      const parts = ['North', 'South', 'East', 'West', 'Central', 'Northern', 'Southern', 'Eastern', 'Western', 'Middle']
+      const continents = ['Africa', 'America', 'Asia', 'Europe']
+      const labels = parts.flatMap(part => continents.map(continent => `${part} ${continent}`))
+      const { rows } = matchRegions(labels, world, 'name')
+      const matched = labels.filter((_, row) => rows[row])
+      expect(matched).toEqual(['South Africa'])
+    })
+
+    it('draws South Africa from its own row, not from a North Africa subtotal', () => {
+      const result = matchRegions(['North Africa', 'Nigeria', 'South Africa'], world, 'name')
+      expect(result.rowByRegion.get('ZAF')).toBe(2)
+      expect(result.unmatched).toEqual(['North Africa'])
+      expect(result.duplicates).toEqual([])
     })
 
     it.each([
