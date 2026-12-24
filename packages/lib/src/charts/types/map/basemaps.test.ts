@@ -1,7 +1,7 @@
 import { statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { geoArea, geoPath } from 'd3'
+import { geoArea, geoBounds, geoContains, geoPath } from 'd3'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { clearAssets, setAssetLoader } from './asset-store'
 import { CORE_BASEMAPS, findBasemapEntry, loadBasemap, peekBasemap } from './basemaps'
@@ -10,6 +10,7 @@ import { createProjection } from './projection'
 const GEO_DIR = resolve(import.meta.dirname, '../../../../geo')
 const HEMISPHERE_AREA = 2 * Math.PI
 const MAX_FILE_BYTES = 1e6
+const FRENCH_GUIANA: [number, number] = [-53, 4]
 
 async function readGeoFile(path: string): Promise<unknown> {
   const text = await readFile(join(GEO_DIR, path), 'utf8')
@@ -69,6 +70,15 @@ describe('basemaps', () => {
     const map = await loadBasemap('continents')
     const names = map.features.map(f => f.properties.name).sort()
     expect(names).toEqual(['Africa', 'Antarctica', 'Asia', 'Europe', 'North America', 'Oceania', 'South America'])
+  })
+
+  it('continents puts French Guiana in South America, not in Europe', async () => {
+    const map = await loadBasemap('continents')
+    const europe = map.features.find(f => f.properties.id === 'europe')!
+    const southAmerica = map.features.find(f => f.properties.id === 'south-america')!
+    const [[, southernEdge]] = geoBounds(europe)
+    expect(southernEdge).toBeGreaterThan(30)
+    expect(geoContains(southAmerica, FRENCH_GUIANA)).toBe(true)
   })
 
   it('us-states carries postal codes and FIPS', async () => {
