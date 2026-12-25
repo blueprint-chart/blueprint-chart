@@ -8,10 +8,12 @@ import {
   computeAnchorPoint,
   pointAnchor,
   bboxEdgeToward,
+  confineText,
   renderTargetCircle,
   resolveCircleRadius,
   renderAnnotationText,
   renderConnectingLine,
+  renderConnectorHalo,
   scaleXValue,
 } from './shared'
 
@@ -99,7 +101,7 @@ export function renderPointAnnotation(
     ty = anchor.y + (lineConfig.textOffsetY ?? -42)
   }
 
-  const lineColor = (ann as unknown as Record<string, unknown>).circleColor as string | undefined ?? '#666'
+  const lineColor = (ann as unknown as Record<string, unknown>).circleColor as string | undefined ?? ctx.connector?.color ?? '#666'
 
   const circleConfig = ann as { showCircle?: boolean, circleSize?: number, circleStyle?: StrokeStyle }
   if (circleConfig.showCircle) {
@@ -125,6 +127,10 @@ export function renderPointAnnotation(
       backgroundColor: ctx.backgroundColor,
       textOutline: ann.textOutline,
     })
+    if (ctx.confined) {
+      const textEl = annG.select<SVGTextElement>('.bc-annotation-text').node()!
+      confineText(textEl, ctx)
+    }
   }
 
   const isLegacy = legacyAnn.dx != null || legacyAnn.dy != null
@@ -174,6 +180,11 @@ export function renderPointAnnotation(
       lineWeight: lineConfig.lineWeight,
       color: lineColor,
       departVertical,
+      markerPrefix: ctx.connector?.markerPrefix,
     })
+  }
+
+  if (ctx.connector) {
+    renderConnectorHalo(annG, ctx.connector)
   }
 }

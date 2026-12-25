@@ -10,6 +10,9 @@ import { quoteDslString, splitTopLevelCommas } from './quoting'
  */
 export const toBool = (v: unknown) => v === true || String(v).toLowerCase() === 'true'
 
+/** Kept out of `toBool`, which would also turn `repeat = 1` from a count into "always". */
+const toAnnotationFlag = (v: unknown) => toBool(v) || String(v) === '1'
+
 /**
  * Convert an array of AST property nodes into a key→value map.
  */
@@ -333,7 +336,7 @@ export function convertAnnotations(nodes: AnnotationNode[]): AnnotationConfig[] 
         result.maxWidth = maxW
       }
       if (aProps.has('textOutline')) {
-        result.textOutline = toBool(aProps.get('textOutline'))
+        result.textOutline = toAnnotationFlag(aProps.get('textOutline'))
       }
       return result
     }
@@ -354,10 +357,10 @@ export function convertAnnotations(nodes: AnnotationNode[]): AnnotationConfig[] 
       result.maxWidth = maxW
     }
     if (aProps.has('textOutline')) {
-      result.textOutline = toBool(aProps.get('textOutline'))
+      result.textOutline = toAnnotationFlag(aProps.get('textOutline'))
     }
     if (aProps.has('showLine')) {
-      result.showLine = toBool(aProps.get('showLine'))
+      result.showLine = toAnnotationFlag(aProps.get('showLine'))
     }
     if (aProps.has('anchorDirection')) {
       result.anchorDirection = String(aProps.get('anchorDirection')) as PointAnnotationConfig['anchorDirection']
@@ -375,13 +378,13 @@ export function convertAnnotations(nodes: AnnotationNode[]): AnnotationConfig[] 
       result.lineWeight = Number(aProps.get('lineWeight'))
     }
     if (aProps.has('showArrow')) {
-      result.showArrow = toBool(aProps.get('showArrow'))
+      result.showArrow = toAnnotationFlag(aProps.get('showArrow'))
     }
     if (aProps.has('lineTargetDistance')) {
       result.lineTargetDistance = Number(aProps.get('lineTargetDistance'))
     }
     if (aProps.has('showCircle')) {
-      result.showCircle = toBool(aProps.get('showCircle'))
+      result.showCircle = toAnnotationFlag(aProps.get('showCircle'))
     }
     if (aProps.has('circleSize')) {
       result.circleSize = Number(aProps.get('circleSize'))
