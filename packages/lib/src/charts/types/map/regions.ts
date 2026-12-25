@@ -5,13 +5,12 @@ import type { AttrMap } from '../../../transitions/types'
 import { formatValueLabel } from '../../format-helpers'
 import { DEFAULT_COLORS } from '../../palettes'
 import { createTooltipPlugin } from '../../plugins/tooltip'
-import type { LayerConfig, Margin } from '../../types'
+import type { LayerConfig } from '../../types'
 import type { RegionFeature } from './basemaps'
 import { buildColorScale, colorScaleSpec, type ColorScale } from './color-scale'
 import { columnValues } from './columns'
-import { layersOf } from './config'
-import { registerMapLayer, type MapContext } from './context'
-import { drawColorLegend, legendInset, NO_DATA_FILL, NO_DATA_KEY, NO_DATA_LABEL, type ColorLegendOptions } from './legend'
+import { registerMapLayer, registerMapLegend, type LegendContext, type MapContext } from './context'
+import { drawColorLegend, NO_DATA_FILL, NO_DATA_KEY, NO_DATA_LABEL, type ColorLegendOptions } from './legend'
 import { MATCH_KEYS, matchRegions, type MatchResult } from './match'
 import { drawRegionLabels, type RegionLabel } from './region-labels'
 import { drawTileLabels, tileCode } from './tile-labels'
@@ -126,14 +125,13 @@ function legendOptions(layer: LayerConfig, regions: RegionDatum[]): ColorLegendO
   }
 }
 
-/** Room to keep free around the map for the regions legend. */
-export function regionsLegendInset(source: RegionSource, size: [number, number]): Margin {
-  const [layer] = layersOf(source.config, 'regions')
-  if (!layer || source.options.legend === false || !hasColumn(source, layer)) {
-    return { top: 0, right: 0, bottom: 0, left: 0 }
+function drawRegionsLegend(ctx: LegendContext, [layer]: LayerConfig[]): void {
+  if (!hasColumn(ctx, layer)) {
+    return
   }
-  const { regions, scale } = regionData(source, layer)
-  return legendInset(scale, legendOptions(layer, regions), source.options, size)
+  const { regions, scale } = regionData(ctx, layer)
+  const options = legendOptions(layer, regions)
+  drawColorLegend(ctx, scale, options)
 }
 
 function joinRegions<D extends RegionShape>(ctx: MapContext, data: D[], styleOf: (region: D) => AttrMap): void {
@@ -147,6 +145,7 @@ function joinRegions<D extends RegionShape>(ctx: MapContext, data: D[], styleOf:
     insert: enter => enter.insert('path', '.bc-map__patterns').attr('class', 'bc-map__region'),
     attrs: region => ({
       'data-region-id': region.id,
+      'data-emphasis-id': region.id,
       'd': region.outline,
       ...styleOf(region),
     }),
@@ -245,7 +244,7 @@ function addTooltips(ctx: MapContext, regions: RegionDatum[], numberFormat?: str
 }
 
 /** During a scene change, the join only inserts the new regions when the transition commits. */
-function afterJoin(ctx: MapContext, work: () => void): void {
+export function afterJoin(ctx: MapContext, work: () => void): void {
   const scene = getSceneTransition(ctx.container)
   if (scene.state === 'committing') {
     scene.register(work)
@@ -266,12 +265,9 @@ function drawRegions(ctx: MapContext, layers: LayerConfig[]): void {
     drawLand(ctx)
     return
   }
-  const { regions, match, scale } = regionData(ctx, layer)
+  const { regions, match } = regionData(ctx, layer)
   drawColoredRegions(ctx, layer, regions)
   noticeUnmatched(ctx, match.unmatched)
-  if (ctx.options.legend !== false) {
-    drawColorLegend(ctx, scale, legendOptions(layer, regions))
-  }
   if (ctx.options.tooltips) {
     afterJoin(ctx, () => addTooltips(ctx, regions, textProp(layer, 'numberFormat')))
   }
@@ -280,3 +276,4 @@ function drawRegions(ctx: MapContext, layers: LayerConfig[]): void {
 // One join draws land and colored regions alike: a second join on the same
 // elements would cancel the outline tween of the first during a scene change.
 registerMapLayer('regions', drawRegions, REGIONS_ORDER, true)
+registerMapLegend('regions', drawRegionsLegend)

@@ -34,6 +34,7 @@ export function drawTileLabels(ctx: MapContext, fills: string[]): void {
     .data(ctx.basemap.features)
     .join('text')
     .attr('class', 'bc-map__tile-label')
+    .attr('data-emphasis-id', tile => tile.properties.id)
     .attr('x', tile => ctx.path.centroid(tile)[0])
     .attr('y', tile => ctx.path.centroid(tile)[1])
     .attr('dy', '0.35em')

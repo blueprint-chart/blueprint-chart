@@ -26,7 +26,11 @@ export interface MapContext {
   notice: (message: string) => void
 }
 
+/** What a legend can use: it is drawn first, so that the map is projected into the room it leaves. */
+export type LegendContext = Pick<MapContext, 'svg' | 'legend' | 'width' | 'height' | 'basemap' | 'data' | 'config' | 'options'>
+
 export type MapLayerRenderer = (ctx: MapContext, layers: LayerConfig[]) => void
+export type MapLegendRenderer = (ctx: LegendContext, layers: LayerConfig[]) => void
 
 export interface MapLayerEntry {
   kind: string
@@ -36,10 +40,20 @@ export interface MapLayerEntry {
 }
 
 const layerEntries = new Map<string, MapLayerEntry>()
+const legendRenderers = new Map<string, MapLegendRenderer>()
 
 /** Renderers run in ascending `order`, once per render, with all visible layers of their kind (possibly none when `always`). */
 export function registerMapLayer(kind: string, draw: MapLayerRenderer, order: number, always = false): void {
   layerEntries.set(kind, { kind, draw, order, always })
+}
+
+/** Draws the legend of the visible layers of one kind. Legends stack in the order of the layers. */
+export function registerMapLegend(kind: string, draw: MapLegendRenderer): void {
+  legendRenderers.set(kind, draw)
+}
+
+export function findMapLegend(kind: string): MapLegendRenderer | undefined {
+  return legendRenderers.get(kind)
 }
 
 export function orderedMapLayers(): MapLayerEntry[] {

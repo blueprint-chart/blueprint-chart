@@ -9,12 +9,13 @@ import { setCachedChart } from '../../transition-cache'
 import { creditFrame } from './attribution'
 import { loadBasemap, peekMapBasemap, type Basemap } from './basemaps'
 import { layersOf, readMapConfig, type MapConfig, type MapView } from './config'
-import { orderedMapLayers, type MapContext } from './context'
-import { resolveLegendPosition } from './legend'
+import { findMapLegend, orderedMapLayers, type LegendContext, type MapContext } from './context'
+import { emphasizeHighlights } from './emphasis'
+import { layoutLegends, raiseLegends } from './legend'
 import { findRegion } from './match'
 import { toPlanarConfig } from './planar'
 import { applyView, canDraw, createProjection, viewTarget } from './projection'
-import { matchRows, REGION_SELECTOR, regionsLegendInset } from './regions'
+import { afterJoin, matchRows, REGION_SELECTOR } from './regions'
 import './patterns'
 
 const NO_MARGIN: Margin = { top: 0, right: 0, bottom: 0, left: 0 }
@@ -72,16 +73,15 @@ function outsideMessage(subject: string): string {
   return `${subject} is outside this view`
 }
 
-function resetPlot(stage: MapStage): MapPlot {
+function resetPlot(stage: MapStage, drawnLegend?: SVGGElement): MapPlot {
   const { chartArea, margin } = stage
   chartArea.replaceChildren()
   chartArea.setAttribute('transform', `translate(${margin.left},${margin.top})`)
-  return {
-    plane: appendGroup(stage, 'plane'),
-    overlay: appendGroup(stage, 'overlay'),
-    legend: appendGroup(stage, 'legend'),
-    notice: appendNotice(stage),
-  }
+  const plane = appendGroup(stage, 'plane')
+  const overlay = appendGroup(stage, 'overlay')
+  const legend = drawnLegend ?? appendGroup(stage, 'legend')
+  chartArea.append(legend)
+  return { plane, overlay, legend, notice: appendNotice(stage) }
 }
 
 function createProject(path: d3.GeoPath): MapContext['project'] {
@@ -162,9 +162,21 @@ function createContext(stage: MapStage, plot: MapPlot, basemap: Basemap, transit
   return { container, svg, ...plot, width, height, projection, path, project, basemap, data, config, options, transition }
 }
 
-/** Shrinks the plot out of the way of the legend, which sits in the room left around it. */
-function makeRoomForLegend(stage: MapStage, basemap: Basemap): MapStage {
-  const inset = regionsLegendInset({ ...stage, basemap }, [stage.width, stage.height])
+function drawLegends(ctx: LegendContext): void {
+  if (ctx.options.legend === false) {
+    return
+  }
+  for (const { kind } of orderedMapLayers()) {
+    const layers = layersOf(ctx.config, kind)
+    if (layers.length > 0) {
+      findMapLegend(kind)?.(ctx, layers)
+    }
+  }
+}
+
+/** Shrinks the plot out of the way of the legends, which sit in the room left around it. */
+function makeRoomForLegends(stage: MapStage, ctx: LegendContext): MapStage {
+  const inset = layoutLegends(ctx)
   const width = stage.width - inset.left - inset.right
   const height = stage.height - inset.top - inset.bottom
   const left = stage.margin.left + inset.left
@@ -218,21 +230,32 @@ function leaveOutCoordinates(stage: MapStage, { notice }: MapPlot): MapStage {
   return { ...stage, config }
 }
 
+/** A legend floating at the bottom would cover the notice. */
+function uncoverNotice(ctx: MapContext): void {
+  const lineCount = ctx.svg.querySelectorAll('.bc-map__notice tspan').length
+  raiseLegends(ctx, lineCount * NOTICE_LINE_PX)
+}
+
 function drawPlot(stage: MapStage, transition: boolean, priorRegions: Element[]): void {
   const { basemap: basemapId } = stage.config
   const state = peekMapBasemap(stage.config)
-  const plotStage = state.status === 'ready' ? makeRoomForLegend(stage, state.value) : stage
-  const plot = resetPlot(plotStage)
   if (state.status === 'error') {
-    plot.notice(state.error)
+    const { notice } = resetPlot(stage)
+    notice(state.error)
     return
   }
   if (state.status !== 'ready') {
+    const { notice } = resetPlot(stage)
     needAsset(stage.container, loadBasemap(basemapId))
-    plot.notice('Loading map…')
+    notice('Loading map…')
     return
   }
   const { entry } = state.value
+  const legend = appendGroup(stage, 'legend')
+  const legendContext: LegendContext = { ...stage, legend, basemap: state.value }
+  drawLegends(legendContext)
+  const plotStage = makeRoomForLegends(stage, legendContext)
+  const plot = resetPlot(plotStage, legend)
   const hasLegendRoom = plotStage.width < stage.width || plotStage.height < stage.height
   const placeableStage = entry.planar ? leaveOutCoordinates(plotStage, plot) : plotStage
   const ctx = createContext(placeableStage, plot, state.value, transition)
@@ -242,6 +265,8 @@ function drawPlot(stage: MapStage, transition: boolean, priorRegions: Element[])
     clipToPlot(ctx)
   }
   drawLayers(ctx)
+  uncoverNotice(ctx)
+  afterJoin(ctx, () => emphasizeHighlights(ctx))
 }
 
 /**
@@ -290,8 +315,6 @@ export function render(
   const { body } = createFrame(container, frame)
   const canvas = createCanvas(body, NO_MARGIN)
   canvas.svg.classList.add('bc-map')
-  const legendPosition = resolveLegendPosition(options.legendPosition, canvas.width)
-  const plotOptions = { ...options, legendPosition }
-  drawMap({ container, ...canvas, data, config, options: plotOptions }, transition, priorRegions)
+  drawMap({ container, ...canvas, data, config, options }, transition, priorRegions)
   setCachedChart(container, { chartType: 'map' })
 }

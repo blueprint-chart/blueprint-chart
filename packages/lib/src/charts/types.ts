@@ -30,6 +30,7 @@ import type {
   StrokeStyle,
   RangeAnchor,
 } from '../enums'
+import type { MapLegendPosition } from './types/map/legend'
 
 // Re-export enums that were previously exported as type aliases from this module
 export {
@@ -234,7 +235,8 @@ export interface ChartOptions {
   colors?: string[]
   interpolation?: string
   legend?: boolean
-  legendPosition?: LegendPosition
+  /** Corners are for maps only. */
+  legendPosition?: LegendPosition | MapLegendPosition
   legendAnchor?: Anchor
   directLabelling?: string | boolean
   directLabelAnchor?: Anchor

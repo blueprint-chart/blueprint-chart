@@ -109,6 +109,25 @@ describe('regions layer', () => {
     expect(planeClip()).toMatch(/^url/)
   })
 
+  it.each(['bottom-left', 'bottom-right'] as const)('floats a %s legend over the whole plot, above the notice', (legendPosition) => {
+    renderMap(TWO_BINS, { legendPosition })
+    expect(plotTransform()).toBe('translate(0,0)')
+    const attribute = (selector: string, name: string) => Number(q(selector).getAttribute(name))
+    const background = '.bc-map__legend__background'
+    const shift = Number(q('.bc-map__legend').getAttribute('transform')!.match(/,(-?\d+)\)/)![1])
+    const legendBottom = attribute(background, 'y') + attribute(background, 'height') + shift
+    const noticeTop = attribute('.bc-map__notice', 'y') - 11
+    expect(legendBottom).toBeLessThanOrEqual(noticeTop)
+  })
+
+  it('floats the legend in the corner asked for in the source', () => {
+    const source = 'chart map { legendPosition = "bottom-right" regions { } data { FRA = 1 DEU = 2 } }'
+    const definition = astToDefinition(parse(source))
+    renderChart(container, definition)
+    expect(container.querySelector('.bc-map__legend__background')).not.toBeNull()
+    expect(plotTransform()).toBe('translate(0,0)')
+  })
+
   it('keeps the legend room clear when the map is also clipped to a region', () => {
     renderMap(TWO_BINS, { clip: 'FRA' })
     const id = planeClip().slice('url(#'.length, -1)
