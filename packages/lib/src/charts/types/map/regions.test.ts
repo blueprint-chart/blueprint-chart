@@ -1,8 +1,11 @@
+import * as d3 from 'd3'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { parse } from '../../../dsl/parser'
 import { astToDefinition } from '../../../render/ast-to-definition'
 import { loadGeoAsset } from '../../../render/backends/geo-loader'
 import { renderChart } from '../../../render/render-chart'
+import { contrastTextColor } from '../../contrast'
+import { measureTextWidth } from '../../text-measure'
 import type { ChartData, ChartOptions } from '../../types'
 import { clearAssets, setAssetLoader } from './asset-store'
 import { loadBasemap } from './basemaps'
@@ -145,6 +148,99 @@ describe('regions layer', () => {
     expect(document.querySelectorAll('.bc-tooltip')).toHaveLength(0)
     renderChart(container, astToDefinition(parse(source(''))))
     expect(document.querySelectorAll('.bc-tooltip')).toHaveLength(1)
+  })
+
+  describe('labels', () => {
+    type Point = [number, number]
+
+    const EUROPE: ChartOptions = { center: '5,48', zoom: '4', legend: false }
+    const labels = () => [...container.querySelectorAll('text.bc-map__label')]
+    const label = (id: string) => q(`text.bc-map__label[data-label-id="${id}"]`)
+    const linesOf = (element: Element) => [...element.querySelectorAll('tspan')].map(line => line.textContent ?? '')
+
+    function positionOf(element: Element): Point {
+      return [Number(element.getAttribute('x')), Number(element.getAttribute('y'))]
+    }
+
+    function boxOf(element: Element) {
+      const [x, y] = positionOf(element)
+      const widths = linesOf(element).map(line => measureTextWidth(line, 11))
+      const halfWidth = Math.max(...widths) / 2
+      const halfHeight = widths.length * 11 / 2
+      return { left: x - halfWidth, right: x + halfWidth, top: y - halfHeight, bottom: y + halfHeight }
+    }
+
+    function largestRing(id: string): Point[] {
+      const outline = region(id).getAttribute('d')!
+      const rings = outline.split('M').slice(1).map((subpath) => {
+        const points = subpath.replace('Z', '').split('L')
+        return points.map(point => point.split(',').map(Number) as Point)
+      })
+      const byArea = d3.sort(rings, ring => -Math.abs(d3.polygonArea(ring)))
+      return byArea[0]
+    }
+
+    it('labels regions at their visual centre and drops the ones that do not fit', () => {
+      renderMap({ ...TWO_BINS, labels: 'name' }, EUROPE)
+      expect(label('FRA').textContent).toBe('France')
+      expect(d3.polygonContains(largestRing('FRA'), positionOf(label('FRA')))).toBe(true)
+      expect(labels().length).toBeGreaterThan(3)
+      expect(labels().length).toBeLessThan(container.querySelectorAll('path.bc-map__region').length)
+      expect(label('LUX')).toBeNull()
+      const boxes = labels().map(boxOf)
+      const collisions = d3.cross(boxes, boxes).filter(([a, b]) => {
+        const overlapsAcross = a.left < b.right && b.left < a.right
+        const overlapsDown = a.top < b.bottom && b.top < a.bottom
+        return a !== b && overlapsAcross && overlapsDown
+      })
+      expect(collisions).toEqual([])
+    })
+
+    it('moves the label inside a region whose centroid falls outside it', () => {
+      renderMap({ labels: 'value' }, { center: '16.5,44.5', zoom: '7', legend: false }, { labels: ['HRV'], values: [7] })
+      const croatia = largestRing('HRV')
+      expect(d3.polygonContains(croatia, d3.polygonCentroid(croatia))).toBe(false)
+      expect(d3.polygonContains(croatia, positionOf(label('HRV')))).toBe(true)
+    })
+
+    it('labels = "value" formats with numberFormat; "both" stacks name and value', () => {
+      const props = { ...TWO_BINS, numberFormat: '|.1f|%' }
+      renderMap({ ...props, labels: 'value' }, EUROPE)
+      const values = labels().map(element => element.textContent).sort()
+      expect(values).toEqual(['10.0%', '20.0%'])
+      renderMap({ ...props, labels: 'both' }, EUROPE)
+      expect(linesOf(label('FRA'))).toEqual(['France', '10.0%'])
+      expect(linesOf(label('ESP'))).toEqual(['Spain'])
+    })
+
+    it('label color contrasts with the region fill', () => {
+      renderMap({ ...TWO_BINS, labels: 'name' }, { ...EUROPE, center: '4,46', zoom: '5' })
+      const france = label('FRA').getAttribute('fill')
+      const germany = label('DEU').getAttribute('fill')
+      expect(france).toBe(contrastTextColor(fill('FRA')!))
+      expect(germany).toBe(contrastTextColor(fill('DEU')!))
+      expect(france).not.toBe(germany)
+      expect(label('ESP').getAttribute('fill')).toContain('--bc-map-tile-label')
+    })
+
+    it('labels only the region the map is clipped to', () => {
+      renderMap({ ...TWO_BINS, labels: 'name' }, { ...EUROPE, clip: 'FRA' })
+      expect(labels().map(element => element.textContent)).toEqual(['France'])
+    })
+
+    it('has no labels unless asked', () => {
+      renderMap(TWO_BINS, EUROPE)
+      expect(labels()).toHaveLength(0)
+      renderMap({ ...TWO_BINS, labels: 'none' }, EUROPE)
+      expect(labels()).toHaveLength(0)
+    })
+
+    it('replaces the codes of a tile basemap instead of covering them', async () => {
+      await loadBasemap('us-states-hex')
+      renderMap({ labels: 'both' }, { basemap: 'us-states-hex' }, { labels: ['California', 'Texas'], values: [10, 20] })
+      expect(container.querySelectorAll('.bc-map__tile-label')).toHaveLength(0)
+      expect(labels().map(element => element.textContent)).toContain('CA10')
+    })
   })
 
   describe('between scenes', () => {

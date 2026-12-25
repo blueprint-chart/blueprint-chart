@@ -13,7 +13,8 @@ import { layersOf } from './config'
 import { registerMapLayer, type MapContext } from './context'
 import { drawColorLegend, legendInset, NO_DATA_FILL, NO_DATA_KEY, NO_DATA_LABEL, type ColorLegendOptions } from './legend'
 import { MATCH_KEYS, matchRegions, type MatchResult } from './match'
-import { drawTileLabels } from './tile-labels'
+import { drawRegionLabels, type RegionLabel } from './region-labels'
+import { drawTileLabels, tileCode } from './tile-labels'
 
 export const REGION_SELECTOR = 'path.bc-map__region'
 const LAND_FILL = 'var(--bc-map-land, #e9e9e6)'
@@ -22,6 +23,9 @@ const BORDER_WIDTH = 0.5
 const REGIONS_ORDER = 10
 const MAX_LISTED_ROWS = 3
 const CONTINUOUS_KEY = 'continuous'
+const LABEL_CONTENTS = ['name', 'value', 'both'] as const
+
+type LabelContent = typeof LABEL_CONTENTS[number]
 
 export interface RegionDatum {
   id: string
@@ -105,7 +109,7 @@ export function regionData(source: RegionSource, layer: LayerConfig): RegionLaye
   return { regions, match, scale }
 }
 
-function textProp(layer: LayerConfig, key: string): string | undefined {
+export function textProp(layer: LayerConfig, key: string): string | undefined {
   return String(layer.props[key] ?? '') || undefined
 }
 
@@ -139,7 +143,8 @@ function joinRegions<D extends RegionShape>(ctx: MapContext, data: D[], styleOf:
     selector: REGION_SELECTOR,
     data,
     key: region => region.id,
-    insert: enter => enter.append('path').attr('class', 'bc-map__region'),
+    // During a scene change, regions enter after the patterns are drawn.
+    insert: enter => enter.insert('path', '.bc-map__patterns').attr('class', 'bc-map__region'),
     attrs: region => ({
       'data-region-id': region.id,
       'd': region.outline,
@@ -166,6 +171,15 @@ function drawLand(ctx: MapContext): void {
   drawTileLabels(ctx, features.map(() => LAND_FILL))
 }
 
+/** A region without data has no value to write. */
+function labelText(region: RegionDatum, content: LabelContent, numberFormat?: string): string {
+  const name = content === 'value' ? '' : region.name
+  const hasValue = content !== 'name' && region.color !== undefined
+  const value = hasValue ? formatRegionValue(region, numberFormat) : ''
+  const lines = [name, value].filter(line => line !== '')
+  return lines.join('\n')
+}
+
 function drawColoredRegions(ctx: MapContext, layer: LayerConfig, regions: RegionDatum[]): void {
   const features = ctx.basemap?.features ?? []
   const marks = regions.map((region, index): RegionMark => ({ ...region, outline: outlineOf(ctx, features[index]) }))
@@ -179,7 +193,21 @@ function drawColoredRegions(ctx: MapContext, layer: LayerConfig, regions: Region
     stroke,
     'stroke-width': strokeWidth,
   }))
-  drawTileLabels(ctx, regions.map(({ color }) => color ?? noDataFill))
+  const fills = regions.map(({ color }) => color ?? noDataFill)
+  const content = LABEL_CONTENTS.find(name => name === layer.props.labels)
+  if (!content) {
+    drawTileLabels(ctx, fills)
+    return
+  }
+  const numberFormat = textProp(layer, 'numberFormat')
+  const labels = regions.map((region, index): RegionLabel => {
+    const feature = features[index]
+    const name = ctx.basemap?.entry.planar ? tileCode(feature) : region.name
+    const text = labelText({ ...region, name }, content, numberFormat)
+    return { feature, text, fill: fills[index] }
+  })
+  const written = labels.filter(({ text }) => text !== '')
+  drawRegionLabels(ctx, written)
 }
 
 function noticeUnmatched(ctx: MapContext, unmatched: string[]): void {
