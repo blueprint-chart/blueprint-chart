@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DslNodeType, AnnotationKind, ChartType } from '../enums'
 import {
   validateChart,
@@ -8,6 +8,9 @@ import {
 } from './validate'
 import { convertAnnotations } from './converter'
 import { listThemes } from '../charts/themes'
+import { clearAssets, setAssetLoader } from '../charts/types/map/asset-store'
+import { loadBasemap } from '../charts/types/map/basemaps'
+import { loadGeoAsset } from '../render/backends/geo-loader'
 import { parse } from './parser'
 import { TRANSFORM_TYPES } from '../transforms'
 import type { ChartNode, SceneNode, PropertyNode, DataNode, AnnotationNode, TransformNode } from './types'
@@ -962,6 +965,39 @@ describe('layer validation', () => {
     const source = `chart map {\n  ${layer}\n  highlight "${target}"\n  data { "Poland" = 1 }\n}`
     const { warnings } = validateChart(parse(source))
     expect(warnings.map(w => w.code)).not.toContain('unresolved-target')
+  })
+
+  describe('highlight of an area under another name', () => {
+    const AT_HIGHLIGHT = expect.objectContaining({ path: 'chart.highlight[0]' })
+
+    function targetIssues(target: string, area = 'area "Poland" { }') {
+      const source = `chart map {\n  ${area}\n  highlight "${target}"\n  data { "France" = 1 }\n}`
+      const { warnings } = validateChart(parse(source))
+      return warnings.filter(({ code }) => code === 'unresolved-target')
+    }
+
+    beforeEach(() => {
+      clearAssets()
+      setAssetLoader(loadGeoAsset)
+    })
+
+    afterEach(() => {
+      clearAssets()
+      setAssetLoader(null)
+    })
+
+    it('resolves codes and names to the same region', async () => {
+      await loadBasemap('world-countries')
+      expect(targetIssues('POL')).toEqual([])
+      expect(targetIssues('Poland', 'area "POL" { }')).toEqual([])
+      expect(targetIssues('DEU')).toEqual([AT_HIGHLIGHT])
+      expect(targetIssues('Nowhere')).toEqual([AT_HIGHLIGHT])
+    })
+
+    it('claims nothing until the basemap is loaded', () => {
+      expect(targetIssues('POL')).toEqual([])
+      expect(targetIssues('POL', 'area { geometry = "flood-zone" }')).toEqual([AT_HIGHLIGHT])
+    })
   })
 
   it('still warns that colorizing a marker has no effect', () => {

@@ -13,9 +13,10 @@ import { astToDefinition } from '../render/ast-to-definition'
 import { resolveScene, resolveScenes, sceneOverlays } from '../render/resolve-scene'
 import type { ResolvedChartState } from '../render/types'
 import { dotPlotIssues } from '../charts/types/dot-plot/issues'
-import { geometryName } from '../charts/types/map/basemaps'
+import { geometryName, peekMapBasemap } from '../charts/types/map/basemaps'
 import { columnValues } from '../charts/types/map/columns'
 import { DEFAULT_BASEMAP, layersOf, MARKER_STYLES, parseInRange, parseLonLat, readMapConfig, TILT_RANGE, ZOOM_RANGE } from '../charts/types/map/config'
+import { findRegion } from '../charts/types/map/match'
 import { TRANSFORM_TYPES } from '../transforms'
 import { SCENE_DURATION_MIN, SCENE_DURATION_MAX } from '../runtime/playback'
 
@@ -592,6 +593,31 @@ function mapMarkNames(ast: ChartNode): string[] {
   return names.filter(name => name !== null).map(String)
 }
 
+/** The regions that areas name, which a highlight may spell another way. */
+function areaRegionNames(ast: ChartNode): string[] {
+  const layers = [ast, ...ast.scenes].flatMap(block => block.layers)
+  const areas = layers.filter(({ kind, properties }) => kind === 'area' && !propertyMap(properties).has('geometry'))
+  return areas.map(({ target }) => target).filter(target => target !== null)
+}
+
+/** Until the basemap is loaded, any target may be another name of an area. */
+function mayHighlightArea(ast: ChartNode, target: string): boolean {
+  const names = areaRegionNames(ast)
+  if (ast.chartType !== ChartType.Map || names.length === 0) {
+    return false
+  }
+  const definition = astToDefinition(ast)
+  const { options, layers } = resolveScene(definition, undefined)
+  const config = readMapConfig({ ...options, layers } as ChartOptions)
+  const basemap = peekMapBasemap(config)
+  if (basemap.status !== 'ready') {
+    return true
+  }
+  const { features } = basemap.value
+  const region = findRegion(target, features)
+  return region !== undefined && names.some(name => findRegion(name, features) === region)
+}
+
 /**
  * Warn on a highlight or colorize naming something the data does not contain:
  * the renderer resolves the target against category and series names, so a
@@ -613,7 +639,7 @@ function validateTargets(ast: ChartNode, warnings: ValidationIssue[]): void {
   ]
   for (const { basePath, keyword, nodes, known } of blocks) {
     nodes.forEach((node, i) => {
-      if (known.has(node.target)) {
+      if (known.has(node.target) || (keyword === 'highlight' && mayHighlightArea(ast, node.target))) {
         return
       }
       warnings.push({
