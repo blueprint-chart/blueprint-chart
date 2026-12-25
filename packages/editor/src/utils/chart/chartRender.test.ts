@@ -31,6 +31,26 @@ describe('buildChartRender', () => {
     expect(buildChartRender(emptySnapshot)).toEqual({ kind: 'empty' })
   })
 
+  it.each([
+    'marker "A" { at = "0,0" }',
+    'area "FRA" { fill = "#f5d76e" }',
+    'path { geometry = "route" }',
+  ])('draws a map without data when a layer needs none: %s', (layer) => {
+    const state = parseChartState(`chart map {\n  ${layer}\n}`)
+    const render = buildChartRender(snapshotFromState(state))
+    expect(render.kind === 'chart' && render.definition.layers).toHaveLength(1)
+  })
+
+  it.each([
+    '',
+    'regions { value = "Life" }',
+    'symbols { at = "place" }',
+    'marker "A" { at = "0,0" visible = false }',
+  ])('returns empty for a map with nothing to draw without data: "%s"', (layer) => {
+    const state = parseChartState(`chart map {\n  ${layer}\n}`)
+    expect(buildChartRender(snapshotFromState(state))).toEqual({ kind: 'empty' })
+  })
+
   it('passes the getTheData flag from the DSL to the frame', () => {
     const state = parseChartState('chart bar-vertical {\n  getTheData = true\n  data {\n    "a" = 1\n  }\n}')
     const render = buildChartRender(snapshotFromState(state))

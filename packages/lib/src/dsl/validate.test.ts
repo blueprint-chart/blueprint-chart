@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DslNodeType, AnnotationKind, ChartType } from '../enums'
 import {
   validateChart,
@@ -8,6 +8,9 @@ import {
 } from './validate'
 import { convertAnnotations } from './converter'
 import { listThemes } from '../charts/themes'
+import { clearAssets, setAssetLoader } from '../charts/types/map/asset-store'
+import { loadBasemap } from '../charts/types/map/basemaps'
+import { loadGeoAsset } from '../render/backends/geo-loader'
 import { parse } from './parser'
 import { TRANSFORM_TYPES } from '../transforms'
 import type { ChartNode, SceneNode, PropertyNode, DataNode, AnnotationNode, TransformNode } from './types'
@@ -932,6 +935,75 @@ describe('layer validation', () => {
       const errors = geometryErrors(`scene { ${BASEMAP} }\n  scene { ${GEOMETRY} }`)
       expect(errors.map(e => e.path)).toEqual(['scene[0].basemap'])
     })
+  })
+
+  it('flags an invalid marker position and an unknown style', () => {
+    const errors = errorsOf('chart map {\n  marker "A" { at = "abc" style = "pim" }\n  scene { marker "A" { at = "200,0" } }\n}')
+    expect(errors).toEqual([
+      expect.objectContaining({ code: 'invalid-lonlat', path: 'chart.marker[0].at' }),
+      expect.objectContaining({ code: 'unknown-marker-style', path: 'chart.marker[0].style', suggestion: 'pin' }),
+      expect.objectContaining({ code: 'invalid-lonlat', path: 'scene[0].marker[0].at' }),
+    ])
+  })
+
+  it('accepts a scene that only restyles a marker, and the place column of symbols', () => {
+    const errors = errorsOf('chart map {\n  marker "A" { at = "2.35, 48.85" }\n  symbols { at = "place" }\n  scene { marker "A" { style = "pin" } }\n}')
+    expect(errors).toEqual([])
+  })
+
+  it('does not call the highlight of a marker unresolved', () => {
+    const source = 'chart map {\n  marker "A" { at = "0,0" }\n  highlight "A"\n  data { "FRA" = 1 }\n  scene { marker "B" { at = "0,0" }\n  highlight "B" }\n}'
+    const { warnings } = validateChart(parse(source))
+    expect(warnings.map(w => w.code)).not.toContain('unresolved-target')
+  })
+
+  it.each([
+    ['area "FRA" { }', 'FRA'],
+    ['area { geometry = "flood-zone" }', 'flood-zone'],
+    ['path { geometry = "route" }', 'route'],
+  ])('does not call the highlight of a shape unresolved: %s', (layer, target) => {
+    const source = `chart map {\n  ${layer}\n  highlight "${target}"\n  data { "Poland" = 1 }\n}`
+    const { warnings } = validateChart(parse(source))
+    expect(warnings.map(w => w.code)).not.toContain('unresolved-target')
+  })
+
+  describe('highlight of an area under another name', () => {
+    const AT_HIGHLIGHT = expect.objectContaining({ path: 'chart.highlight[0]' })
+
+    function targetIssues(target: string, area = 'area "Poland" { }') {
+      const source = `chart map {\n  ${area}\n  highlight "${target}"\n  data { "France" = 1 }\n}`
+      const { warnings } = validateChart(parse(source))
+      return warnings.filter(({ code }) => code === 'unresolved-target')
+    }
+
+    beforeEach(() => {
+      clearAssets()
+      setAssetLoader(loadGeoAsset)
+    })
+
+    afterEach(() => {
+      clearAssets()
+      setAssetLoader(null)
+    })
+
+    it('resolves codes and names to the same region', async () => {
+      await loadBasemap('world-countries')
+      expect(targetIssues('POL')).toEqual([])
+      expect(targetIssues('Poland', 'area "POL" { }')).toEqual([])
+      expect(targetIssues('DEU')).toEqual([AT_HIGHLIGHT])
+      expect(targetIssues('Nowhere')).toEqual([AT_HIGHLIGHT])
+    })
+
+    it('claims nothing until the basemap is loaded', () => {
+      expect(targetIssues('POL')).toEqual([])
+      expect(targetIssues('POL', 'area { geometry = "flood-zone" }')).toEqual([AT_HIGHLIGHT])
+    })
+  })
+
+  it('still warns that colorizing a marker has no effect', () => {
+    const source = 'chart map {\n  marker "A" { at = "0,0" }\n  colorize "A" { color = "#c0392b" }\n  data { "Poland" = 1 }\n}'
+    const { warnings } = validateChart(parse(source))
+    expect(warnings.map(w => w.code)).toContain('unresolved-target')
   })
 
   it('does not require data on a map', () => {

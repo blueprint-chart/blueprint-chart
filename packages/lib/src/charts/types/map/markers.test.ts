@@ -1,0 +1,334 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { parse } from '../../../dsl/parser'
+import { astToDefinition } from '../../../render/ast-to-definition'
+import { loadGeoAsset } from '../../../render/backends/geo-loader'
+import { renderChart } from '../../../render/render-chart'
+import { measureTextWidth } from '../../text-measure'
+import type { ChartData, ChartOptions, LayerConfig } from '../../types'
+import { clearAssets, setAssetLoader } from './asset-store'
+import { loadBasemap } from './basemaps'
+import { registerMapLayer, type MapContext } from './context'
+import { render } from './map'
+import { listMarkerIcons, MARKER_ICONS } from './marker-icons'
+import { markerData } from './markers'
+
+type Props = LayerConfig['props']
+type Point = [number, number]
+
+const NO_DATA: ChartData = { labels: [], values: [] }
+const LABEL_FONT_PX = 12
+const LABEL_HEIGHT = LABEL_FONT_PX * 1.2
+
+let lastContext: MapContext
+
+function marker(target: string, props: Props): LayerConfig {
+  return { kind: 'marker', target, props }
+}
+
+describe('marker icons', () => {
+  it('lists the icons, drawn in a 24 by 24 box', () => {
+    const names = listMarkerIcons()
+    expect(names).toHaveLength(24)
+    expect(names).toEqual(expect.arrayContaining(['map-pin', 'train', 'graduation-cap', 'check']))
+    for (const name of names) {
+      const [, x, y] = MARKER_ICONS[name].match(/^M([\d.]+) ([\d.]+)/i)!
+      expect(Number(x), name).toBeLessThanOrEqual(24)
+      expect(Number(y), name).toBeLessThanOrEqual(24)
+    }
+  })
+})
+
+describe('markers layer', () => {
+  let container: HTMLElement
+
+  const q = (selector: string) => container.querySelector(selector)!
+  const all = (selector: string) => [...container.querySelectorAll(selector)]
+  const markers = () => all('.bc-map__overlay g.bc-map__marker')
+  const markerNamed = (name: string) => q(`g.bc-map__marker[data-marker-id="${name}"]`)
+  const labels = () => all('.bc-map__marker-labels text')
+  const label = (name: string) => q(`.bc-map__marker-labels text[data-label-id="${name}"]`)
+  const callouts = () => all('.bc-map__marker-labels line.bc-map__callout')
+  const notice = () => q('.bc-map__notice').textContent
+
+  function positionOf(element: Element): Point {
+    const [x, y] = element.getAttribute('transform')!.match(/-?[\d.]+/g)!
+    return [Number(x), Number(y)]
+  }
+
+  function labelBox(text: Element) {
+    const width = measureTextWidth(text.textContent!, LABEL_FONT_PX, 600)
+    const x = Number(text.getAttribute('x'))
+    const y = Number(text.getAttribute('y'))
+    const shift = { start: 0, middle: width / 2, end: width }[text.getAttribute('text-anchor')!]!
+    return { left: x - shift, right: x - shift + width, top: y - LABEL_HEIGHT / 2, bottom: y + LABEL_HEIGHT / 2 }
+  }
+
+  function intersect(a: Element, b: Element): boolean {
+    const [boxA, boxB] = [labelBox(a), labelBox(b)]
+    return boxA.left < boxB.right && boxB.left < boxA.right && boxA.top < boxB.bottom && boxB.top < boxA.bottom
+  }
+
+  function renderMarkers(layers: LayerConfig[], options: ChartOptions = {}, data = NO_DATA): void {
+    render(container, data, { basemap: 'world-countries', layers, ...options })
+  }
+
+  /** Coordinates of a point a few pixels away from another. */
+  function lonLatBeside(lonLat: Point, dx: number): string {
+    const [x, y] = lastContext.projection(lonLat)!
+    return lastContext.projection.invert!([x + dx, y])!.join(',')
+  }
+
+  beforeEach(async () => {
+    clearAssets()
+    setAssetLoader(loadGeoAsset)
+    await loadBasemap('world-countries')
+    registerMapLayer('test-context', (ctx) => {
+      lastContext = ctx
+    }, 90, true)
+    container = document.createElement('div')
+    document.body.replaceChildren(container)
+  })
+
+  describe('shapes', () => {
+    it('draws a dot, a pin, an icon and a text-only marker at their coordinates', () => {
+      const places: Record<string, Point> = { dot: [2, 48], pin: [30, 10], icon: [-60, -10], text: [100, 60] }
+      const layers = Object.entries(places).map(([style, at]) => marker(style, { style, at: at.join(','), icon: 'train' }))
+      renderMarkers(layers)
+      for (const [style, at] of Object.entries(places)) {
+        const [x, y] = lastContext.project(at)!
+        const [markerX, markerY] = positionOf(markerNamed(style))
+        expect(markerX, style).toBeCloseTo(x, 3)
+        expect(markerY, style).toBeCloseTo(y, 3)
+        expect(markerNamed(style).getAttribute('data-emphasis-id')).toBe(style)
+      }
+      expect(markerNamed('dot').querySelector('circle')!.getAttribute('r')).toBe('6')
+      // The outline starts at the tip, on the point itself.
+      expect(markerNamed('pin').querySelector('path')!.getAttribute('d')).toMatch(/^M0,0/)
+      expect(markerNamed('icon').querySelector('circle')!.getAttribute('r')).toBe('13')
+      expect(markerNamed('icon').querySelector('path')!.getAttribute('d')).toBe(MARKER_ICONS.train)
+      expect(markerNamed('text').querySelector('circle, path')).toBeNull()
+      expect(label('text').textContent).toBe('text')
+    })
+
+    it('is a dot of the first chart color by default', () => {
+      renderMarkers([marker('A', { at: '0,0' }), marker('B', { at: '40,0', color: '#c0392b', size: 12 })], { colors: ['#123456'] })
+      const { markers: data } = markerData(lastContext)
+      expect(data[0]).toMatchObject({ id: 'A', label: 'A', lonLat: [0, 0], style: 'dot', color: '#123456', size: 6 })
+      expect(data[1]).toMatchObject({ id: 'B', color: '#c0392b', size: 12 })
+      expect(markerNamed('A').querySelector('circle')!.getAttribute('fill')).toBe('#123456')
+      expect(markerNamed('B').querySelector('.bc-map__marker__body')!.getAttribute('transform')).toBe('scale(2)')
+    })
+
+    it.each([0, -4, 'huge'])('ignores the unusable size %s', (size) => {
+      renderMarkers([marker('A', { at: '0,0', size })])
+      const { markers: data } = markerData(lastContext)
+      expect(data[0].size).toBe(6)
+    })
+
+    it('an unknown icon falls back to map-pin', () => {
+      renderMarkers([marker('A', { at: '0,0', style: 'icon', icon: 'unicorn' })])
+      expect(markerNamed('A').querySelector('path')!.getAttribute('d')).toBe(MARKER_ICONS['map-pin'])
+    })
+
+    it('stands above the symbols', () => {
+      const symbols = { kind: 'symbols', props: {} }
+      renderMarkers([marker('A', { at: '0,0' }), symbols], {}, { labels: ['FRA'], values: [1] })
+      const groups = all('.bc-map__overlay > g').map(group => group.getAttribute('class'))
+      expect(groups.indexOf('bc-map__markers')).toBeGreaterThan(groups.indexOf('bc-map__symbols'))
+      expect(groups.indexOf('bc-map__marker-labels')).toBeGreaterThan(groups.indexOf('bc-map__symbols'))
+    })
+  })
+
+  describe('position', () => {
+    it('skips a marker with a missing or invalid `at` and says which', () => {
+      renderMarkers([marker('X', {}), marker('Y', { at: '200,0' }), marker('Z', { at: '0,0' })])
+      expect(markers()).toHaveLength(1)
+      expect(markerData(lastContext).skipped).toEqual(['X', 'Y'])
+      expect(notice()).toContain('Marker "X" has no valid position')
+      expect(notice()).toContain('Marker "Y" has no valid position')
+    })
+
+    it('says which marker the projection cannot show, but not which one is out of sight', () => {
+      renderMarkers([marker('Paris', { at: '2.35,48.85' })], { projection: 'albers-usa' })
+      expect(markers()).toHaveLength(0)
+      expect(notice()).toBe('Marker "Paris" is outside this view')
+      renderMarkers([marker('Paris', { at: '2.35,48.85' })], { projection: 'orthographic', center: '-170,0' })
+      expect(markers()).toHaveLength(0)
+      expect(notice()).toBe('')
+    })
+
+    it('a markers-only map with no data block renders', () => {
+      renderChart(container, astToDefinition(parse('chart map { marker "A" { at = "0,0" } }')))
+      expect(markers()).toHaveLength(1)
+      expect(notice()).toBe('')
+    })
+
+    it('leaves nothing behind on a map without markers', () => {
+      renderMarkers([])
+      expect(q('.bc-map__markers')).toBeNull()
+      expect(q('.bc-map__marker-labels')).toBeNull()
+    })
+  })
+
+  describe('labels', () => {
+    it('labels every marker with its target, or the label prop, without overlaps', () => {
+      renderMarkers([])
+      const beside = lonLatBeside([2, 48], 3)
+      renderMarkers([marker('Notre-Dame', { at: '2,48' }), marker('Station', { at: beside, label: 'Gare du Nord' })])
+      expect(labels().map(text => text.textContent)).toEqual(['Notre-Dame', 'Gare du Nord'])
+      const [first, second] = labels()
+      expect(intersect(first, second)).toBe(false)
+    })
+
+    it('writes them semibold with a halo', () => {
+      renderMarkers([marker('A', { at: '0,0' })])
+      expect(label('A').getAttribute('font-size')).toBe('12px')
+      expect(label('A').getAttribute('font-weight')).toBe('600')
+      expect(label('A').getAttribute('stroke-width')).toBe('3')
+      expect(label('A').getAttribute('paint-order')).toBe('stroke')
+    })
+
+    it.each([['N', 0, -1], ['E', 1, 0], ['S', 0, 1], ['W', -1, 0]])('labelPosition = "%s" pins the side', (labelPosition, dx, dy) => {
+      renderMarkers([marker('A', { at: '0,0', labelPosition })])
+      const [x, y] = positionOf(markerNamed('A'))
+      const { left, right, top, bottom } = labelBox(label('A'))
+      expect(Math.sign(Math.round((left + right) / 2 - x))).toBe(dx)
+      expect(Math.sign(Math.round((top + bottom) / 2 - y))).toBe(dy)
+      expect(callouts()).toHaveLength(0)
+    })
+
+    it('callout = true forces the line, callout = false forbids it', () => {
+      renderMarkers([marker('A', { at: '0,0', callout: 'true' })])
+      expect(callouts()).toHaveLength(1)
+      const at = '0,0'
+      const crowd = ['A', 'B'].map(name => marker(name, { at, labelPosition: 'E', callout: 'false' }))
+      renderMarkers(crowd)
+      expect(labels()).toHaveLength(2)
+      expect(callouts()).toHaveLength(0)
+    })
+
+    it('keeps the label of a marker at the edge, but not of one outside the plot', () => {
+      renderMarkers([marker('Far away on the edge', { at: '0,0', labelPosition: 'E' })], { center: '-20,0', zoom: '3' })
+      const { width } = lastContext
+      const edge = lastContext.projection.invert!([width - 2, 50])!.join(',')
+      const outside = lastContext.projection.invert!([width + 20, 50])!.join(',')
+      renderMarkers([
+        marker('Edge', { at: edge, labelPosition: 'E' }),
+        marker('Outside', { at: outside }),
+      ], { center: '-20,0', zoom: '3' })
+      expect(labels().map(text => text.textContent)).toEqual(['Edge'])
+    })
+
+    it('takes priority over the labels of regions and symbols', () => {
+      const data = { labels: ['FRA'], values: [1] }
+      const regions = { kind: 'regions', props: { labels: 'name' } }
+      const view = { center: '2.5,46.5', zoom: '5' }
+      renderMarkers([regions], view, data)
+      const france = q('.bc-map__region-labels text[data-label-id="FRA"]')
+      expect(france).not.toBeNull()
+      const under = lastContext.projection.invert!([Number(france.getAttribute('x')), Number(france.getAttribute('y'))])!
+      renderMarkers([regions, marker('Here', { at: under.join(','), style: 'text' })], view, data)
+      expect(label('Here').textContent).toBe('Here')
+      expect(Number(label('Here').getAttribute('x'))).toBeCloseTo(Number(france.getAttribute('x')), 0)
+      expect(q('.bc-map__region-labels text[data-label-id="FRA"]')).toBeNull()
+    })
+
+    it('moves the count of a cluster off its label', () => {
+      const data = {
+        labels: ['Paris', 'Meaux'],
+        values: [2.35, 2.35],
+        series: [
+          { name: 'Lon', values: [2.35, 2.35] },
+          { name: 'Lat', values: [48.85, 48.85] },
+          { name: 'Size', values: [60, 30] },
+        ],
+      }
+      const symbols = { kind: 'symbols', props: { at: 'lonlat', lon: 'Lon', lat: 'Lat', size: 'Size', cluster: 20 } }
+      const count = () => q('.bc-map__cluster-labels text')
+      renderMarkers([symbols], {}, data)
+      expect(count().textContent).toBe('2')
+      const [x, y] = [count().getAttribute('x'), count().getAttribute('y')]
+      renderMarkers([symbols, marker('Here', { at: '2.35,48.85', style: 'text' })], {}, data)
+      expect(count().textContent).toBe('2')
+      expect([count().getAttribute('x'), count().getAttribute('y')]).not.toEqual([x, y])
+      expect(intersect(count(), label('Here'))).toBe(false)
+    })
+  })
+
+  it('markers respond to highlight', () => {
+    const source = 'chart map { marker "A" { at = "0,0" } marker "B" { at = "40,0" } highlight "A" }'
+    renderChart(container, astToDefinition(parse(source)))
+    expect(markerNamed('A').classList.contains('bc-map--dimmed')).toBe(false)
+    expect(markerNamed('B').classList.contains('bc-map--dimmed')).toBe(true)
+    expect(label('A').classList.contains('bc-map--dimmed')).toBe(false)
+    expect(label('B').classList.contains('bc-map--dimmed')).toBe(true)
+  })
+
+  describe('between scenes', () => {
+    const settleTween = () => new Promise(resolve => setTimeout(resolve, 800))
+    const opacityOf = (name: string) => Number(markerNamed(name).querySelector('.bc-map__marker__body')!.getAttribute('opacity'))
+
+    const labelOpacity = (name: string) => Number(label(name).parentElement!.getAttribute('opacity') ?? 1)
+
+    function goToScene(body: string, scene: string): void {
+      const definition = astToDefinition(parse(`chart map { ${body} scene "next" { ${scene} } }`))
+      renderChart(container, definition)
+      renderChart(container, definition, { sceneIndex: 0, transition: true })
+    }
+
+    it('markers enter with a fade', async () => {
+      goToScene('', 'marker "A" { at = "0,0" }')
+      expect(opacityOf('A')).toBe(0)
+      await settleTween()
+      expect(opacityOf('A')).toBe(1)
+    })
+
+    it('markers exit with a fade, and the ones that stay keep their element', async () => {
+      const definition = astToDefinition(parse(`chart map {
+        marker "A" { at = "0,0" }
+        marker "B" { at = "40,0" }
+        scene "next" { marker "A" { visible = false } marker "B" { at = "50,0" style = "pin" } }
+      }`))
+      renderChart(container, definition)
+      const staying = markerNamed('B')
+      renderChart(container, definition, { sceneIndex: 0, transition: true })
+      expect(markerNamed('A')).not.toBeNull()
+      expect(markerNamed('B')).toBe(staying)
+      await settleTween()
+      expect(markerNamed('A')).toBeNull()
+      expect(markerNamed('B').querySelector('circle, path')!.tagName).toBe('path')
+      const [x] = lastContext.project([50, 0])!
+      expect(positionOf(markerNamed('B'))[0]).toBeCloseTo(x, 3)
+    })
+
+    it('removes the last marker', async () => {
+      goToScene('marker "A" { at = "0,0" }', 'marker "A" { visible = false }')
+      await settleTween()
+      expect(markers()).toHaveLength(0)
+      expect(labels()).toHaveLength(0)
+    })
+
+    it.each(['dot', 'text'])('the label of a %s marker fades in', async (style) => {
+      goToScene('', `marker "A" { at = "0,0" style = "${style}" }`)
+      expect(labelOpacity('A')).toBe(0)
+      await settleTween()
+      expect(labelOpacity('A')).toBe(1)
+    })
+
+    it.each(['dot', 'text'])('the label of a %s marker fades out', async (style) => {
+      goToScene(`marker "A" { at = "0,0" style = "${style}" }`, 'marker "A" { visible = false }')
+      expect(label('A')).not.toBeNull()
+      await settleTween()
+      expect(label('A')).toBeNull()
+    })
+
+    it('a fading label can be dimmed by a highlight', async () => {
+      goToScene('', 'marker "A" { at = "0,0" style = "text" } marker "B" { at = "40,0" } highlight "B"')
+      expect(label('A').getAttribute('opacity')).toBe('0.25')
+      expect(labelOpacity('A')).toBe(0)
+      await settleTween()
+      expect(label('A').getAttribute('opacity')).toBe('0.25')
+      expect(labelOpacity('A')).toBe(1)
+    })
+  })
+})

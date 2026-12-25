@@ -5,6 +5,7 @@ export const DEFAULT_BASEMAP = 'world-countries'
 export const PROJECTION_NAMES = ['equal-earth', 'natural-earth', 'mercator', 'albers-usa', 'conic-conformal', 'orthographic'] as const satisfies readonly ProjectionName[]
 export const MAP_CROPS = ['basemap', 'data'] as const
 export const MAP_TILES = ['none', 'light', 'dark', 'minimal', 'terrain'] as const
+export const MARKER_STYLES = ['dot', 'pin', 'icon', 'text'] as const
 
 const FALLBACK_PROJECTION: ProjectionName = 'mercator'
 export const ZOOM_RANGE: [number, number] = [0, 20]

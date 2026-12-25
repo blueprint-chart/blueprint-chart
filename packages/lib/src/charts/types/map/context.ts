@@ -1,4 +1,4 @@
-import type * as d3 from 'd3'
+import * as d3 from 'd3'
 import type { ChartData, ChartOptions, LayerConfig } from '../../types'
 import type { Basemap } from './basemaps'
 import type { MapConfig } from './config'
@@ -53,6 +53,18 @@ export function registerMapLayer(kind: string, draw: MapLayerRenderer, order: nu
 /** Draws the legend of the visible layers of one kind. Legends stack in the order of the layers. */
 export function registerMapLegend(kind: string, draw: MapLegendRenderer): void {
   legendRenderers.set(kind, draw)
+}
+
+/** The group of a layer, new or carried over from the previous scene, above what the other layers have drawn so far. */
+export function raiseLayerGroup(parent: SVGGElement, name: string, isEmpty: boolean): SVGGElement | undefined {
+  const carried = parent.querySelector<SVGGElement>(`g.${name}`)
+  if (!carried && isEmpty) {
+    return undefined
+  }
+  const created = d3.create<SVGGElement>('svg:g').attr('class', name).attr('pointer-events', 'none')
+  const group = carried ?? created.node()!
+  parent.append(group)
+  return group
 }
 
 export function findMapLegend(kind: string): MapLegendRenderer | undefined {

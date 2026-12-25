@@ -13,7 +13,7 @@ import { isPlacedByName, layersOf, parseInRange, parseLonLat } from './config'
 import { registerMapLayer, registerMapLegend, type LegendContext, type MapContext } from './context'
 import { emphasisMembers } from './emphasis'
 import { loadGazetteer, peekGazetteer } from './gazetteer'
-import { drawLabels, labelSize, type LabelBox, type LabelCandidate, type LabelPosition } from './labels'
+import { drawLabels, labelSize, POSITIONS_AROUND, type LabelBox, type LabelCandidate } from './labels'
 import { drawColorLegend, drawSizeLegend, NO_DATA_FILL } from './legend'
 import { clippedRegion, regionCentre } from './region-labels'
 import { addTooltips, afterJoin, formatCell, legendKeyOf, matchRows, noticeRows, textProp, type RegionSource } from './regions'
@@ -38,7 +38,6 @@ const REPEAT_NUMBER = / \(\d+\)$/
 const COLLAPSED_RADIUS = 0.01
 const LABEL_GAP = 3
 const MAX_LISTED_MEMBERS = 5
-const LABEL_POSITIONS: LabelPosition[] = ['E', 'W', 'N', 'S', 'NE', 'NW', 'SE', 'SW']
 
 export interface SymbolDatum {
   /** Unique in the layer, unlike the id: rows may share a label. */
@@ -304,7 +303,7 @@ function scaleLayer(source: ScaleSource, layer: LayerConfig): ScaledLayer {
 }
 
 /** Out of the projection itself, unlike a point that is only out of sight in this view. */
-function isOutsideProjection({ projection }: MapContext, lonLat: LonLat): boolean {
+export function isOutsideProjection({ projection }: MapContext, lonLat: LonLat): boolean {
   const point = projection(lonLat)
   return !point?.every(Number.isFinite)
 }
@@ -454,7 +453,7 @@ function markMembers(group: SVGGElement): void {
     .attr('data-emphasis-members', ({ memberIds }) => emphasisMembers(memberIds))
 }
 
-function isInView({ width, height }: MapContext, { x, y }: SymbolDatum): boolean {
+export function isInView({ width, height }: MapContext, { x, y }: Pick<SymbolDatum, 'x' | 'y'>): boolean {
   return x >= 0 && x <= width && y >= 0 && y <= height
 }
 
@@ -472,7 +471,7 @@ export function spikeFitRatio(ctx: MapContext): number {
 }
 
 function labelCandidate({ id, label, x, y, r, shape, angle }: SymbolDatum, callout: boolean): LabelCandidate {
-  const candidate: LabelCandidate = { id, text: label, anchor: [x, y], priority: r, positions: LABEL_POSITIONS, callout }
+  const candidate: LabelCandidate = { id, text: label, anchor: [x, y], priority: r, positions: POSITIONS_AROUND, callout }
   // A circle reaches as far in every direction.
   if (shape === 'circle') {
     return { ...candidate, offset: r + LABEL_GAP }
@@ -509,7 +508,7 @@ function countCandidate(symbol: SymbolDatum, callout: boolean, avoid: LabelBox[]
     return beside
   }
   const { color } = symbol
-  return { ...beside, positions: ['C', ...LABEL_POSITIONS], color: labelFill(color), halo: color }
+  return { ...beside, positions: ['C', ...POSITIONS_AROUND], color: labelFill(color), halo: color }
 }
 
 function drawSymbolLabels(ctx: MapContext, { props }: LayerConfig, symbols: SymbolDatum[]): void {

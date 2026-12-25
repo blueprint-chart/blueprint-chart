@@ -13,9 +13,10 @@ import { astToDefinition } from '../render/ast-to-definition'
 import { resolveScene, resolveScenes, sceneOverlays } from '../render/resolve-scene'
 import type { ResolvedChartState } from '../render/types'
 import { dotPlotIssues } from '../charts/types/dot-plot/issues'
-import { geometryName } from '../charts/types/map/basemaps'
+import { geometryName, peekMapBasemap } from '../charts/types/map/basemaps'
 import { columnValues } from '../charts/types/map/columns'
-import { DEFAULT_BASEMAP, layersOf, parseInRange, parseLonLat, readMapConfig, TILT_RANGE, ZOOM_RANGE } from '../charts/types/map/config'
+import { DEFAULT_BASEMAP, layersOf, MARKER_STYLES, parseInRange, parseLonLat, readMapConfig, TILT_RANGE, ZOOM_RANGE } from '../charts/types/map/config'
+import { findRegion } from '../charts/types/map/match'
 import { TRANSFORM_TYPES } from '../transforms'
 import { SCENE_DURATION_MIN, SCENE_DURATION_MAX } from '../runtime/playback'
 
@@ -260,21 +261,32 @@ function rangeRule(code: string, range: [number, number]): MapViewRule {
   }
 }
 
+const LON_LAT_RULE: MapViewRule = {
+  code: 'invalid-lonlat',
+  expected: 'a longitude and a latitude, e.g. "2.35,48.85"',
+  accepts: value => parseLonLat(value) !== undefined,
+}
+
 /** The renderer ignores a view value it cannot use, which silently shows another part of the map. */
 const MAP_VIEW_RULES = new Map<string, MapViewRule>([
-  ['center', {
-    code: 'invalid-lonlat',
-    expected: 'a longitude and a latitude, e.g. "2.35,48.85"',
-    accepts: value => parseLonLat(value) !== undefined,
-  }],
+  ['center', LON_LAT_RULE],
   ['zoom', rangeRule('invalid-zoom', ZOOM_RANGE)],
   ['tilt', rangeRule('invalid-tilt', TILT_RANGE)],
 ])
 
+/** Map layers drawn one by one, each under its own name. */
+const MAP_MARK_KINDS = new Set(['marker', 'area', 'path'])
+
 function validateMapView(chartType: string, prop: PropertyNode, path: string, errors: ValidationIssue[]): void {
   const rule = MAP_VIEW_RULES.get(prop.key)
+  if (chartType === ChartType.Map && rule) {
+    validateRule(rule, prop, path, errors)
+  }
+}
+
+function validateRule(rule: MapViewRule, prop: PropertyNode, path: string, errors: ValidationIssue[]): void {
   const isUnset = String(prop.value).trim() === ''
-  if (chartType !== ChartType.Map || !rule || isUnset || rule.accepts(prop.value)) {
+  if (isUnset || rule.accepts(prop.value)) {
     return
   }
   errors.push({
@@ -457,6 +469,27 @@ function validateLayers(chartType: string, layers: LayerNode[], basePath: string
       })
     }
     validateLayerKeys(kind, layer.properties, path, errors)
+    if (kind === 'marker') {
+      validateMarker(layer.properties, path, errors)
+    }
+  }
+}
+
+/** A missing position is fine here: a scene inherits it from the chart. */
+function validateMarker(properties: PropertyNode[], basePath: string, errors: ValidationIssue[]): void {
+  const position = properties.find(prop => prop.key === 'at')
+  if (position) {
+    validateRule(LON_LAT_RULE, position, `${basePath}.at`, errors)
+  }
+  const style = String(propertyMap(properties).get('style') ?? '')
+  const isKnownStyle = MARKER_STYLES.some(name => name === style)
+  if (style && !isKnownStyle) {
+    errors.push({
+      code: 'unknown-marker-style',
+      path: `${basePath}.style`,
+      message: `Unknown marker style "${style}"; a dot is drawn instead.`,
+      suggestion: nearest(style, MARKER_STYLES),
+    })
   }
 }
 
@@ -552,6 +585,39 @@ function targetUniverse(ast: ChartNode): Set<string> {
   return names
 }
 
+/** Markers, areas and paths answer to a highlight, but take their color from their own block. */
+function mapMarkNames(ast: ChartNode): string[] {
+  const layers = [ast, ...ast.scenes].flatMap(block => block.layers)
+  const marks = layers.filter(({ kind }) => MAP_MARK_KINDS.has(kind))
+  const names = marks.map(({ target, properties }) => propertyMap(properties).get('geometry') ?? target)
+  return names.filter(name => name !== null).map(String)
+}
+
+/** The regions that areas name, which a highlight may spell another way. */
+function areaRegionNames(ast: ChartNode): string[] {
+  const layers = [ast, ...ast.scenes].flatMap(block => block.layers)
+  const areas = layers.filter(({ kind, properties }) => kind === 'area' && !propertyMap(properties).has('geometry'))
+  return areas.map(({ target }) => target).filter(target => target !== null)
+}
+
+/** Until the basemap is loaded, any target may be another name of an area. */
+function mayHighlightArea(ast: ChartNode, target: string): boolean {
+  const names = areaRegionNames(ast)
+  if (ast.chartType !== ChartType.Map || names.length === 0) {
+    return false
+  }
+  const definition = astToDefinition(ast)
+  const { options, layers } = resolveScene(definition, undefined)
+  const config = readMapConfig({ ...options, layers } as ChartOptions)
+  const basemap = peekMapBasemap(config)
+  if (basemap.status !== 'ready') {
+    return true
+  }
+  const { features } = basemap.value
+  const region = findRegion(target, features)
+  return region !== undefined && names.some(name => findRegion(name, features) === region)
+}
+
 /**
  * Warn on a highlight or colorize naming something the data does not contain:
  * the renderer resolves the target against category and series names, so a
@@ -562,24 +628,25 @@ function validateTargets(ast: ChartNode, warnings: ValidationIssue[]): void {
   if (names.size === 0) {
     return
   }
-  const blocks: Array<{ basePath: string, keyword: string, nodes: { target: string }[] }> = [
-    { basePath: 'chart', keyword: 'highlight', nodes: ast.highlights },
-    { basePath: 'chart', keyword: 'colorize', nodes: ast.colorizes },
+  const highlightNames = new Set([...names, ...mapMarkNames(ast)])
+  const blocks: Array<{ basePath: string, keyword: string, nodes: { target: string }[], known: Set<string> }> = [
+    { basePath: 'chart', keyword: 'highlight', nodes: ast.highlights, known: highlightNames },
+    { basePath: 'chart', keyword: 'colorize', nodes: ast.colorizes, known: names },
     ...ast.scenes.flatMap((s, i) => [
-      { basePath: `scene[${i}]`, keyword: 'highlight', nodes: s.highlights },
-      { basePath: `scene[${i}]`, keyword: 'colorize', nodes: s.colorizes },
+      { basePath: `scene[${i}]`, keyword: 'highlight', nodes: s.highlights, known: highlightNames },
+      { basePath: `scene[${i}]`, keyword: 'colorize', nodes: s.colorizes, known: names },
     ]),
   ]
-  for (const { basePath, keyword, nodes } of blocks) {
+  for (const { basePath, keyword, nodes, known } of blocks) {
     nodes.forEach((node, i) => {
-      if (names.has(node.target)) {
+      if (known.has(node.target) || (keyword === 'highlight' && mayHighlightArea(ast, node.target))) {
         return
       }
       warnings.push({
         code: 'unresolved-target',
         path: `${basePath}.${keyword}[${i}]`,
         message: `${keyword} "${node.target}" matches no category or series; it has no effect.`,
-        suggestion: nearest(node.target, names),
+        suggestion: nearest(node.target, known),
       })
     })
   }

@@ -16,6 +16,12 @@ function coordinateNeed({ kind, props }: LayerConfig): string | undefined {
   if (kind === 'inset') {
     return 'Insets need'
   }
+  if (kind === 'path') {
+    return 'Paths need'
+  }
+  if (kind === 'area' && props.geometry) {
+    return 'Areas with a geometry need'
+  }
   const isPlacedByCoordinates = COORDINATE_PLACEMENTS.includes(String(props.at))
   return kind === 'symbols' && isPlacedByCoordinates ? 'Symbols placed by coordinates need' : undefined
 }
