@@ -125,7 +125,7 @@ export function useDslOutput() {
         output += `  ${key} = ${val}\n`
       }
       else if (typeof val === 'string' && val !== '') {
-        output += `  ${key} = "${val}"\n`
+        output += `  ${key} = ${quoteDslString(val)}\n`
       }
     }
 
@@ -512,8 +512,9 @@ export function useDslOutput() {
           else if (typeof val === 'boolean') {
             output += `    ${key} = ${val}\n`
           }
-          else if (typeof val === 'string' && val !== '') {
-            output += `    ${key} = "${val}"\n`
+          // An empty string overrides what the scene would inherit.
+          else if (typeof val === 'string') {
+            output += `    ${key} = ${quoteDslString(val)}\n`
           }
         }
       }
