@@ -232,6 +232,27 @@ describe('markers layer', () => {
       expect(Number(label('Here').getAttribute('x'))).toBeCloseTo(Number(france.getAttribute('x')), 0)
       expect(q('.bc-map__region-labels text[data-label-id="FRA"]')).toBeNull()
     })
+
+    it('moves the count of a cluster off its label', () => {
+      const data = {
+        labels: ['Paris', 'Meaux'],
+        values: [2.35, 2.35],
+        series: [
+          { name: 'Lon', values: [2.35, 2.35] },
+          { name: 'Lat', values: [48.85, 48.85] },
+          { name: 'Size', values: [60, 30] },
+        ],
+      }
+      const symbols = { kind: 'symbols', props: { at: 'lonlat', lon: 'Lon', lat: 'Lat', size: 'Size', cluster: 20 } }
+      const count = () => q('.bc-map__cluster-labels text')
+      renderMarkers([symbols], {}, data)
+      expect(count().textContent).toBe('2')
+      const [x, y] = [count().getAttribute('x'), count().getAttribute('y')]
+      renderMarkers([symbols, marker('Here', { at: '2.35,48.85', style: 'text' })], {}, data)
+      expect(count().textContent).toBe('2')
+      expect([count().getAttribute('x'), count().getAttribute('y')]).not.toEqual([x, y])
+      expect(intersect(count(), label('Here'))).toBe(false)
+    })
   })
 
   it('markers respond to highlight', () => {
