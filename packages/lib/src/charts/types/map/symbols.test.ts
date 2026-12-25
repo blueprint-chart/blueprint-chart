@@ -14,6 +14,7 @@ import { loadGazetteer } from './gazetteer'
 import { LABEL_FONT_PX } from './labels'
 import { render } from './map'
 import { symbolExtent, symbolPath } from './symbol-shapes'
+import type { SymbolDatum } from './symbols'
 
 type Props = LayerConfig['props']
 
@@ -77,6 +78,19 @@ describe('symbols layer', () => {
   function positionOf(element: Element): [number, number] {
     const [x, y] = element.getAttribute('transform')!.match(/-?[\d.]+/g)!
     return [Number(x), Number(y)]
+  }
+
+  function numberOf(element: Element, name: string): number {
+    return Number(element.getAttribute(name))
+  }
+
+  function boxOf(label: Element) {
+    const width = measureTextWidth(label.textContent!, LABEL_FONT_PX)
+    const shares: Record<string, number> = { start: 0, middle: 0.5, end: 1 }
+    const share = shares[label.getAttribute('text-anchor')!]
+    const left = numberOf(label, 'x') - width * share
+    const top = numberOf(label, 'y') - LABEL_FONT_PX / 2
+    return { left, top, right: left + width, bottom: top + LABEL_FONT_PX }
   }
 
   function bboxOf(regionId: string) {
@@ -437,6 +451,20 @@ describe('symbols layer', () => {
       expect(highestTip()).toBeGreaterThanOrEqual(0)
     })
 
+    it.each(d3.range(5, 45, 5))('also when shrinking the map merges more of them (cluster = %d)', (cluster) => {
+      const random = d3.randomLcg(0.42)
+      const sites = d3.range(80)
+      const column = (name: string, min: number, max: number) => ({ name, values: sites.map(() => min + random() * (max - min)) })
+      const data: ChartData = {
+        labels: sites.map(index => `Site ${index}`),
+        values: sites,
+        series: [column('Lon', -5, 25), column('Lat', 38, 60), column('Magnitude', 1, 10)],
+      }
+      renderSymbols({ ...BY_LONLAT, ...SPIKES, cluster }, data, { crop: 'data' })
+      expect(symbols().length).toBeLessThan(80)
+      expect(highestTip()).toBeGreaterThanOrEqual(0)
+    })
+
     it('leaves the framing of the other shapes alone', () => {
       const props: Props = { sizeLegend: 'false' }
       const circles = scaleOf(props, VOTES, US_STATES)
@@ -472,16 +500,6 @@ describe('symbols layer', () => {
     const LABELLED: Props = { ...BY_LONLAT, maxSize: 6, labels: 'name' }
     const labels = () => all('.bc-map__symbol-labels text.bc-map__label')
     const callouts = () => all('.bc-map__symbol-labels line.bc-map__callout')
-    const numberOf = (element: Element, name: string) => Number(element.getAttribute(name))
-
-    function boxOf(label: Element) {
-      const width = measureTextWidth(label.textContent!, LABEL_FONT_PX)
-      const shares: Record<string, number> = { start: 0, middle: 0.5, end: 1 }
-      const share = shares[label.getAttribute('text-anchor')!]
-      const left = numberOf(label, 'x') - width * share
-      const top = numberOf(label, 'y') - LABEL_FONT_PX / 2
-      return { left, top, right: left + width, bottom: top + LABEL_FONT_PX }
-    }
 
     function isApart(first: Element, second: Element): boolean {
       const [a, b] = [boxOf(first), boxOf(second)]
@@ -595,6 +613,285 @@ describe('symbols layer', () => {
       const shown = labels().filter(label => !isDimmed(label))
       expect(labels()).toHaveLength(2)
       expect(shown.map(label => label.textContent)).toEqual(['Paris'])
+    })
+  })
+
+  describe('clusters', () => {
+    type Place = [label: string, lon: number, lat: number, size: number]
+
+    const CLUSTERED: Props = { ...BY_LONLAT, cluster: 20 }
+    const FAR: ChartOptions = { center: '2.5,48.8', zoom: '3' }
+    const NEAR: ChartOptions = { center: '2.5,48.8', zoom: '8' }
+    const SUBURBS: Place[] = [['Paris', 2.35, 48.85, 60], ['Meaux', 2.9, 48.95, 30], ['Melun', 2.65, 48.55, 10]]
+    const TOWNS = dataOf([...SUBURBS, ['Madrid', -3.7, 40.4, 25]])
+    const DOZEN = dataOf(d3.range(12).map((index): Place => [`Town ${index}`, 2.35, 48.85, index + 1]))
+
+    const counts = () => all('.bc-map__cluster-labels text.bc-map__label')
+    const countTexts = () => counts().map(label => label.textContent)
+
+    function dataOf(places: Place[]): ChartData {
+      return {
+        labels: places.map(([label]) => label),
+        values: places.map(([, lon]) => lon),
+        series: [
+          { name: 'Lon', values: places.map(([, lon]) => lon) },
+          { name: 'Lat', values: places.map(([, , lat]) => lat) },
+          { name: 'Magnitude', values: places.map(([, , , size]) => size) },
+        ],
+      }
+    }
+
+    function tooltipOf(id: string): string | null | undefined {
+      symbol(id).dispatchEvent(new MouseEvent('mouseenter'))
+      const tooltips = [...document.querySelectorAll<HTMLElement>('.bc-tooltip')]
+      const shown = tooltips.find(({ style }) => style.display === 'block')
+      symbol(id).dispatchEvent(new MouseEvent('mouseleave'))
+      return shown?.textContent
+    }
+
+    it('cluster = 20 draws fewer symbols, sized by the summed value', () => {
+      renderSymbols(BY_LONLAT, TOWNS, FAR)
+      expect(ids()).toEqual(['Paris', 'Meaux', 'Madrid', 'Melun'])
+      renderSymbols(CLUSTERED, TOWNS, FAR)
+      expect(ids()).toEqual(['Paris', 'Madrid'])
+      expect(radius('Paris')).toBe(30)
+      expect(radius('Madrid')).toBeCloseTo(15)
+    })
+
+    it.each(['0', '-20', 'near'])('cluster = %s leaves every symbol as it is', (cluster) => {
+      renderSymbols(BY_LONLAT, TOWNS, FAR)
+      const plain = q('g.bc-map__symbols').innerHTML
+      renderSymbols({ ...BY_LONLAT, cluster }, TOWNS, FAR)
+      expect(q('g.bc-map__symbols').innerHTML).toBe(plain)
+      expect(counts()).toHaveLength(0)
+    })
+
+    it('zooming in splits a cluster', () => {
+      renderSymbols(CLUSTERED, dataOf(SUBURBS), FAR)
+      expect(symbols()).toHaveLength(1)
+      renderSymbols(CLUSTERED, dataOf(SUBURBS), NEAR)
+      expect(symbols()).toHaveLength(3)
+      expect(counts()).toHaveLength(0)
+    })
+
+    it('leaves the rows without a size out of the clusters', () => {
+      const data = dataOf([['Paris', 2.35, 48.85, 60], ['Meaux', 2.9, 48.95, -50], ['Melun', 2.65, 48.55, 0], ['Madrid', -3.7, 40.4, 15]])
+      renderSymbols(CLUSTERED, data, FAR)
+      expect(radius('Madrid')).toBeCloseTo(15)
+      expect(counts()).toHaveLength(0)
+    })
+
+    it('merges rows that share a label', () => {
+      const data = dataOf([['Quake', 2.35, 48.85, 4], ['Quake', 2.36, 48.85, 2], ['Quake', 30, 48.85, 1]])
+      renderSymbols(CLUSTERED, data, FAR)
+      expect(ids()).toEqual(['Quake', 'Quake'])
+      expect(countTexts()).toEqual(['2'])
+    })
+
+    it('has the color of its largest member', () => {
+      const props = { ...CLUSTERED, color: 'Lon' }
+      renderSymbols({ ...props, cluster: 0 }, TOWNS, FAR)
+      const fill = shape('Paris').getAttribute('fill')
+      expect(shape('Meaux').getAttribute('fill')).not.toBe(fill)
+      renderSymbols(props, TOWNS, FAR)
+      expect(shape('Paris').getAttribute('fill')).toBe(fill)
+    })
+
+    it('a cluster tooltip lists its size and its top 5 members', () => {
+      renderSymbols(CLUSTERED, DOZEN, { ...FAR, tooltips: true })
+      const lines = tooltipOf('Town 11')?.split('\n')
+      expect(lines).toEqual(['12 places', 'Town 11', 'Town 10', 'Town 9', 'Town 8', 'Town 7', 'Magnitude: 78'])
+    })
+
+    it('names the regions of a cluster, and keeps the tooltip of a symbol on its own', () => {
+      const data = { labels: ['BEL', 'NLD', 'ESP'], values: [3, 2, 1] }
+      renderSymbols({ cluster: 40 }, data, { ...FAR, tooltips: true })
+      expect(tooltipOf('BEL')).toBe('2 places\nBelgium\nNetherlands\nTotal: 5')
+      expect(tooltipOf('ESP')).toBe('Spain: 1')
+    })
+
+    it('a cluster shows its member count as a label when it has 2 or more members', () => {
+      renderSymbols(CLUSTERED, TOWNS, FAR)
+      expect(countTexts()).toEqual(['3'])
+      const [label] = counts()
+      const [x, y] = positionOf(symbol('Paris'))
+      expect(label.getAttribute('data-emphasis-id')).toBe('Paris')
+      expect(Number(label.getAttribute('x'))).toBeCloseTo(x)
+      expect(Number(label.getAttribute('y'))).toBeCloseTo(y)
+    })
+
+    it('outlines each count with the color of its own cluster, also when two share a label', () => {
+      const data = dataOf([['Quake', 2.35, 48.85, 4], ['Quake', 2.36, 48.85, 2], ['Quake', 30, 48.85, 5], ['Quake', 30.1, 48.85, 1]])
+      renderSymbols({ ...CLUSTERED, color: 'Lon' }, data, FAR)
+      const halos = counts().map(label => label.getAttribute('stroke'))
+      const fills = symbols().map(element => element.querySelector('path')!.getAttribute('fill'))
+      expect(new Set(fills).size).toBe(2)
+      expect(d3.sort(halos)).toEqual(d3.sort(fills))
+    })
+
+    it('writes the count of a cluster instead of the name of its largest member', () => {
+      renderSymbols({ ...CLUSTERED, labels: 'name' }, TOWNS, FAR)
+      const names = all('.bc-map__symbol-labels text').map(label => label.textContent)
+      expect(names).toEqual(['Madrid'])
+      expect(countTexts()).toEqual(['3'])
+    })
+
+    it.each<[string, Props]>([
+      ['a small circle', { maxSize: 4 }],
+      ['a spike', { shape: 'spike' }],
+    ])('writes the count beside %s', (_, props) => {
+      renderSymbols({ ...CLUSTERED, ...props }, TOWNS, FAR)
+      const [x] = positionOf(symbol('Paris'))
+      expect(countTexts()).toEqual(['3'])
+      expect(Number(counts()[0].getAttribute('x'))).toBeGreaterThan(x + 3)
+    })
+
+    /** Room between a count and a symbol. Negative when they overlap. */
+    function gapBetween(count: Element, element: Element): number {
+      const { shape: name, r, angle } = d3.select<Element, SymbolDatum>(element).datum()
+      const { top, bottom, halfWidth } = symbolExtent(name, r, angle)
+      const [x, y] = positionOf(element)
+      const text = boxOf(count)
+      const across = Math.max(x - halfWidth - text.right, text.left - x - halfWidth)
+      const down = Math.max(y - top - text.bottom, text.top - y - bottom)
+      return Math.max(across, down)
+    }
+
+    it.each(['arrow', 'spike'])('writes the count of each %s beside it, clear of the others', (name) => {
+      const others: Place[] = [
+        ['Versailles', 2.13, 48.8, 22], ['Reims', 4.03, 49.26, 18], ['Rouen', 1.1, 49.44, 14], ['Orleans', 1.9, 47.9, 12],
+        ['Lille', 3.06, 50.63, 25], ['Brussels', 4.35, 50.85, 40], ['Antwerp', 4.4, 51.22, 20], ['Amsterdam', 4.9, 52.37, 35],
+        ['Rotterdam', 4.48, 51.92, 24], ['Cologne', 6.96, 50.94, 27], ['London', -0.12, 51.5, 80], ['Madrid', -3.7, 40.4, 45],
+        ['Rome', 12.5, 41.9, 38], ['Milan', 9.19, 45.46, 28], ['Turin', 7.69, 45.07, 15], ['Berlin', 13.4, 52.52, 42],
+      ]
+      const data = dataOf([...SUBURBS, ...others])
+      renderSymbols({ ...CLUSTERED, shape: name }, data, { center: '5,48', zoom: '3' })
+      expect(counts().length).toBeGreaterThan(0)
+      for (const count of counts()) {
+        const gaps = symbols().map(element => gapBetween(count, element))
+        const ownGap = gapBetween(count, symbol(count.getAttribute('data-label-id')!))
+        expect(Math.min(...gaps)).toBeGreaterThanOrEqual(0)
+        expect(ownGap).toBeLessThan(5)
+      }
+    })
+
+    it.each(['arrow', 'spike'])('keeps the count of a lone %s cluster next to it', (name) => {
+      const others: Place[] = [['Madrid', -3.7, 40.4, 45], ['Berlin', 13.4, 52.52, 30], ['Warsaw', 21, 52.23, 26]]
+      renderSymbols({ ...CLUSTERED, shape: name }, dataOf([...SUBURBS, ...others]), { center: '5,48', zoom: '3' })
+      expect(countTexts()).toEqual(['3'])
+      expect(gapBetween(counts()[0], symbol('Paris'))).toBeLessThan(5)
+    })
+
+    it('links a count to its arrow when callouts = true and there is no room beside it', () => {
+      const ring = d3.range(8).map((index): Place => {
+        const angle = index * Math.PI / 4
+        return [`Ring ${index}`, 2.35 + 7 * Math.cos(angle), 48.85 + 4.5 * Math.sin(angle), 60]
+      })
+      const data = dataOf([['Paris', 2.35, 48.85, 60], ['Meaux', 2.36, 48.85, 40], ...ring])
+      const props = { ...CLUSTERED, shape: 'arrow', cluster: 5 }
+      renderSymbols(props, data, FAR)
+      expect(counts()).toHaveLength(0)
+      renderSymbols({ ...props, callouts: 'true' }, data, FAR)
+      expect(countTexts()).toEqual(['2'])
+      expect(all('.bc-map__cluster-labels line.bc-map__callout')).toHaveLength(1)
+    })
+
+    it.each([
+      ['alone', ['Meaux']],
+      ['with another symbol', ['Meaux', 'Madrid']],
+    ])('highlights the cluster of a merged row, %s', (_, targets) => {
+      const data = dataOf([...SUBURBS, ['Madrid', -3.7, 40.4, 25], ['Warsaw', 21, 52.23, 26]])
+      const highlights = targets.map(target => ({ target }))
+      renderSymbols(CLUSTERED, data, { ...FAR, highlights })
+      expect(isDimmed(symbol('Paris'))).toBe(false)
+      expect(isDimmed(counts()[0])).toBe(false)
+      expect(isDimmed(symbol('Madrid'))).toBe(!targets.includes('Madrid'))
+      expect(isDimmed(symbol('Warsaw'))).toBe(true)
+    })
+
+    it('follows the highlight of a merged row into the next scene', async () => {
+      const source = `chart map {
+        center = "2.5,48.8"
+        zoom = 8
+        symbols { at = "lonlat" lon = "Lon" lat = "Lat" size = "A" cluster = 20 }
+        data {
+          series = "Lon","Lat","A"
+          "Paris" = 2.35,48.85,60
+          "Meaux" = 2.9,48.95,30
+          "Madrid" = -3.7,40.4,90
+        }
+        scene "far" { zoom = 3 highlight "Meaux" }
+      }`
+      const definition = astToDefinition(parse(source))
+      renderChart(container, definition)
+      renderChart(container, definition, { sceneIndex: 0, transition: true })
+      await new Promise(resolve => setTimeout(resolve, 800))
+      expect(countTexts()).toEqual(['2'])
+      expect(isDimmed(symbol('Paris'))).toBe(false)
+      expect(isDimmed(symbol('Madrid'))).toBe(true)
+    })
+
+    it.each(['Netherlands', 'NLD'])('highlights the cluster of a merged region (%s), but not the region of its largest member', (target) => {
+      const data = { labels: ['BEL', 'NLD', 'ESP'], values: [3, 2, 1] }
+      const region = (id: string) => q(`path.bc-map__region[data-region-id="${id}"]`)
+      renderSymbols({ cluster: 40 }, data, { ...FAR, highlights: [{ target }] })
+      expect(isDimmed(symbol('BEL'))).toBe(false)
+      expect(isDimmed(symbol('ESP'))).toBe(true)
+      expect(isDimmed(region('NLD'))).toBe(false)
+      expect(isDimmed(region('BEL'))).toBe(true)
+    })
+
+    it.each([
+      ['25,110', ['25']],
+      ['110', ['100', '50', '10']],
+    ])('leaves out the legend values no cluster reaches, which would outgrow the legend (%s)', (sizeLegendValues, expected) => {
+      renderSymbols({ ...CLUSTERED, sizeLegendValues }, TOWNS, FAR)
+      const values = all('.bc-map__legend__size text').map(text => text.textContent)
+      expect(values).toEqual(expected)
+    })
+
+    it.each<ChartOptions['legendPosition']>(['top', 'left', 'bottom-right'])('sizes the legend like the clusters (%s)', (legendPosition) => {
+      renderSymbols({ ...CLUSTERED, sizeLegendValues: '25,100' }, TOWNS, { ...FAR, legendPosition })
+      const [largest, smallest] = all('.bc-map__legend__size path').map(circleRadius)
+      expect(all('.bc-map__legend__block')).toHaveLength(1)
+      expect(largest).toBeCloseTo(radius('Paris'))
+      expect(smallest).toBeCloseTo(radius('Madrid'))
+    })
+
+    it('leaves room for the legend of the largest cluster', () => {
+      const data = dataOf(d3.range(10).map((index): Place => [`Town ${index}`, 2.35, 48.85, 19]))
+      const single = { ...data, labels: data.labels.slice(0, 1) }
+      const heightLeft = (chartData: ChartData, props: Props) => {
+        renderSymbols(props, chartData, FAR)
+        return lastContext.height
+      }
+      const bestRounded = dataOf([['Paris', 2.35, 48.85, 100]])
+      expect(heightLeft(single, BY_LONLAT)).toBeGreaterThan(heightLeft(bestRounded, BY_LONLAT))
+      expect(heightLeft(data, CLUSTERED)).toBe(heightLeft(bestRounded, BY_LONLAT))
+    })
+
+    it('clusters keep a stable element across scenes when the largest member is unchanged', async () => {
+      const source = `chart map {
+        center = "2.5,48.8"
+        zoom = 3
+        symbols { at = "lonlat" lon = "Lon" lat = "Lat" size = "A" cluster = 20 }
+        data {
+          series = "Lon","Lat","A","B"
+          "Paris" = 2.35,48.85,60,40
+          "Meaux" = 2.9,48.95,30,20
+          "Madrid" = -3.7,40.4,90,15
+        }
+        scene "next" { symbols { size = "B" } }
+      }`
+      const definition = astToDefinition(parse(source))
+      renderChart(container, definition)
+      const paris = symbol('Paris')
+      renderChart(container, definition, { sceneIndex: 0, transition: true })
+      await new Promise(resolve => setTimeout(resolve, 800))
+      expect(symbol('Paris')).toBe(paris)
+      expect(ids()).toEqual(['Paris', 'Madrid'])
+      expect(radius('Madrid')).toBeCloseTo(15)
+      expect(countTexts()).toEqual(['2'])
     })
   })
 
