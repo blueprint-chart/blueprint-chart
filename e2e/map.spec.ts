@@ -3,6 +3,7 @@ import { test, expect, type Page } from '@playwright/test'
 const TSV = 'Country\tLife expectancy\nFrance\t82.5\nJapan\t84.8\nNigeria\t53.9'
 const WIDE_TSV = 'Country\tRate\tTotal\nFrance\t82.5\t1\nJapan\t84.8\t50\nNigeria\t53.9\t99'
 const FRANCE = '.bc-frame-body path.bc-map__region[data-region-id="FRA"]'
+const CALIFORNIA = '.bc-frame-body path.bc-map__region[data-region-id="06"]'
 
 async function createMap(page: Page, tsv: string) {
   await page.goto('/#/new')
@@ -34,6 +35,45 @@ test('new map from pasted data', async ({ page }) => {
   await page.locator('.canvas-view-picker').getByText('BPC', { exact: true }).click()
   await expect(page.locator('.cm-content')).toContainText('chart map {')
   await expect(page.locator('.cm-content')).toContainText('regions {')
+})
+
+test('switch to US states and to a searched country', async ({ page }) => {
+  await createMap(page, TSV)
+  await page.locator('[aria-label="Style"]').click()
+  const section = page.locator('.map-basemap-section')
+  const browser = page.locator('.map-basemap-browser')
+
+  await section.getByRole('button', { name: 'Change' }).click()
+  await browser.getByRole('button', { name: 'US states', exact: true }).click()
+  await expect(browser).toBeHidden()
+  await expect(page.locator(CALIFORNIA)).toBeVisible()
+  await expect(section).toContainText('US states')
+
+  await section.getByRole('button', { name: 'Change' }).click()
+  await browser.getByRole('searchbox').fill('France')
+  await browser.getByRole('button', { name: 'France, level 1' }).click()
+  await expect(page.locator(CALIFORNIA)).toHaveCount(0)
+  const region = page.locator('.bc-frame-body path.bc-map__region').first()
+  const notice = page.locator('.bc-frame-body .bc-map__notice').filter({ hasText: 'Could not load' })
+  await expect(region.or(notice).first()).toBeVisible({ timeout: 30_000 })
+})
+
+test('upload a basemap and keep it after a reload', async ({ page }) => {
+  await createMap(page, TSV)
+  await page.locator('[aria-label="Style"]').click()
+  await page.locator('.map-basemap-section').getByRole('button', { name: 'Change' }).click()
+  const square = [[[0, 0], [0, 1], [1, 1], [1, 0], [0, 0]]]
+  const districts = { type: 'Feature', properties: { name: 'France' }, geometry: { type: 'Polygon', coordinates: square } }
+  await page.locator('.map-basemap-upload input[type="file"]').setInputFiles({
+    name: 'my districts.geojson',
+    mimeType: 'application/geo+json',
+    buffer: Buffer.from(JSON.stringify(districts)),
+  })
+  await expect(page.locator('.map-basemap-upload__result')).toContainText('1 region')
+  await expect(page.locator('.bc-frame-body path.bc-map__region')).toHaveCount(1)
+
+  await page.reload()
+  await expect(page.locator('.bc-frame-body path.bc-map__region')).toHaveCount(1)
 })
 
 test('region settings redraw the map and survive the data step', async ({ page }) => {

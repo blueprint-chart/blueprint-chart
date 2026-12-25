@@ -88,6 +88,14 @@
 
     <SettingsSection
       v-if="isMap"
+      title="Basemap"
+      :icon="IPhGlobe"
+    >
+      <MapBasemapSection />
+    </SettingsSection>
+
+    <SettingsSection
+      v-if="isMap"
       title="Regions"
       :icon="IPhMapTrifold"
     >
@@ -121,6 +129,7 @@ import IPhSortAscending from '~icons/ph/sort-ascending'
 import IPhTable from '~icons/ph/table'
 import IPhChartScatter from '~icons/ph/chart-scatter'
 import IPhStack from '~icons/ph/stack'
+import IPhGlobe from '~icons/ph/globe'
 import IPhMapTrifold from '~icons/ph/map-trifold'
 
 const { chartType, _base: baseConfig } = useChartConfig()

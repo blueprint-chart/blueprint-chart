@@ -71,6 +71,7 @@ declare global {
   const exportSvg: typeof import('./src/composables/useImageExport').exportSvg
   const extendRef: typeof import('@vueuse/core').extendRef
   const generateId: typeof import('./src/composables/useChartSession').generateId
+  const geometryBasemap: typeof import('./src/composables/useMapBasemap').geometryBasemap
   const getActivePinia: typeof import('pinia').getActivePinia
   const getCurrentInstance: typeof import('vue').getCurrentInstance
   const getCurrentScope: typeof import('vue').getCurrentScope
@@ -201,6 +202,7 @@ declare global {
   const useAsyncState: typeof import('@vueuse/core').useAsyncState
   const useAttrs: typeof import('vue').useAttrs
   const useBase64: typeof import('@vueuse/core').useBase64
+  const useBasemapCatalog: typeof import('./src/composables/useBasemapCatalog').useBasemapCatalog
   const useBattery: typeof import('@vueuse/core').useBattery
   const useBluetooth: typeof import('@vueuse/core').useBluetooth
   const useBreakpoint: typeof import('../ui/src/composables/useBreakpoint').useBreakpoint
@@ -306,6 +308,7 @@ declare global {
   const useLocalStorage: typeof import('@vueuse/core').useLocalStorage
   const useMagicKeys: typeof import('@vueuse/core').useMagicKeys
   const useManualRefHistory: typeof import('@vueuse/core').useManualRefHistory
+  const useMapBasemap: typeof import('./src/composables/useMapBasemap').useMapBasemap
   const useMediaControls: typeof import('@vueuse/core').useMediaControls
   const useMediaQuery: typeof import('@vueuse/core').useMediaQuery
   const useMemoize: typeof import('@vueuse/core').useMemoize
@@ -441,6 +444,9 @@ declare global {
   // @ts-ignore
   export type { SceneTimelineScene, SceneTimelineContext } from './src/composables/sceneTimelineContext'
   import('./src/composables/sceneTimelineContext')
+  // @ts-ignore
+  export type { BasemapItem, BasemapGroup } from './src/composables/useBasemapCatalog'
+  import('./src/composables/useBasemapCatalog')
   // @ts-ignore
   export type { BenfordResult } from './src/composables/useBenfordCheck'
   import('./src/composables/useBenfordCheck')
