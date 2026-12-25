@@ -1,3 +1,4 @@
+import * as d3 from 'd3'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { parse } from '../../../dsl/parser'
 import { serialize } from '../../../dsl/serializer'
@@ -92,7 +93,7 @@ describe('map chart', () => {
     { zoom: '5000' },
     { zoom: '-5000' },
     { zoom: '40' },
-    { zoom: '22' },
+    { zoom: '20' },
     { zoom: '3', center: '0,90' },
     { zoom: '3', center: '0,-90' },
   ])('never writes NaN into the DOM (extreme view %o)', async (view) => {
@@ -197,6 +198,150 @@ describe('map chart', () => {
     render(container, NO_DATA, { ...WORLD, ...view, clip: 'FRA' })
     expect(notice()).toBe('Region "FRA" is outside this view')
     expect(plane().hasAttribute('clip-path')).toBe(false)
+  })
+
+  describe('framing', () => {
+    const FRANCE_AND_GERMANY: ChartData = { labels: ['FRA', 'DEU'], values: [1, 2] }
+
+    async function draw(options: ChartOptions, data = NO_DATA): Promise<MapContext> {
+      await loadBasemap('world-countries')
+      const contexts: MapContext[] = []
+      registerMapLayer('test-framing', ctx => contexts.push(ctx), 5, true)
+      render(container, data, { ...WORLD, ...options })
+      return contexts[0]
+    }
+
+    function expectFramed(ctx: MapContext, ids: string[], padding = 0): void {
+      const features = ctx.basemap!.features.filter(({ properties }) => ids.includes(properties.id))
+      const path = d3.geoPath(ctx.projection.clipExtent(null))
+      const [[x0, y0], [x1, y1]] = path.bounds({ type: 'FeatureCollection', features })
+      const insetX = ctx.width * padding
+      const insetY = ctx.height * padding
+      expect(x0).toBeGreaterThanOrEqual(insetX - 0.01)
+      expect(y0).toBeGreaterThanOrEqual(insetY - 0.01)
+      expect(x1).toBeLessThanOrEqual(ctx.width - insetX + 0.01)
+      expect(y1).toBeLessThanOrEqual(ctx.height - insetY + 0.01)
+      const widthRatio = (x1 - x0) / (ctx.width - 2 * insetX)
+      const heightRatio = (y1 - y0) / (ctx.height - 2 * insetY)
+      expect(Math.max(widthRatio, heightRatio)).toBeCloseTo(1, 3)
+    }
+
+    it('crop = data frames the matched regions with 5% padding', async () => {
+      const layers = [{ kind: 'regions', props: {} }]
+      const ctx = await draw({ crop: 'data', layers }, FRANCE_AND_GERMANY)
+      expectFramed(ctx, ['FRA', 'DEU'], 0.05)
+      for (const id of ['AUS', 'CHN', 'ZAF']) {
+        expect(region(id)!.getAttribute('d'), id).toBe('')
+      }
+    })
+
+    it('crop = data matches the rows with the key of the regions layer', async () => {
+      const layers = [{ kind: 'regions', props: { key: 'iso2' } }]
+      const data = { labels: ['FRA', 'JP'], values: [1, 2] }
+      const ctx = await draw({ crop: 'data', layers }, data)
+      expectFramed(ctx, ['JPN'], 0.05)
+    })
+
+    it('crop = data shows the whole basemap when no row matches', async () => {
+      const whole = await draw({})
+      const ctx = await draw({ crop: 'data' })
+      expect(ctx.projection.scale()).toBe(whole.projection.scale())
+    })
+
+    it('fit frames one region and wins over crop', async () => {
+      const ctx = await draw({ fit: 'Japan', crop: 'data' }, FRANCE_AND_GERMANY)
+      expectFramed(ctx, ['JPN'])
+    })
+
+    it('center + zoom wins over fit', async () => {
+      const ctx = await draw({ projection: 'mercator', fit: 'JPN', center: '10,15', zoom: '4' })
+      const [x, y] = ctx.project([10, 15])!
+      expect(x).toBeCloseTo(ctx.width / 2)
+      expect(y).toBeCloseTo(ctx.height / 2)
+      expect(ctx.projection.scale()).toBeCloseTo(256 * 2 ** 4 / (2 * Math.PI))
+    })
+
+    it('clip alone frames the region', async () => {
+      const ctx = await draw({ clip: 'JPN' })
+      expect(plane().hasAttribute('clip-path')).toBe(true)
+      expectFramed(ctx, ['JPN'])
+    })
+
+    it('orthographic rotates to the view center and clips the far side', async () => {
+      const ctx = await draw({ projection: 'orthographic', center: '100,20' })
+      expect(ctx.projection.rotate()).toEqual([-100, -20, 0])
+      expect(region('BRA')!.getAttribute('d')).toBe('')
+      expect(region('CHN')!.getAttribute('d')).not.toBe('')
+      expect(container.innerHTML).not.toMatch(/NaN|Infinity/)
+    })
+
+    it.each(['fit', 'clip'])('an unknown %s region shows a notice and falls back to the basemap', async (key) => {
+      const whole = await draw({})
+      const ctx = await draw({ [key]: 'Atlantis' })
+      expect(notice()).toBe('Region "Atlantis" not found')
+      expect(ctx.projection.scale()).toBe(whole.projection.scale())
+    })
+
+    it.each([
+      ['a fit region', { fit: 'FRA' }, 'Region "FRA" is outside this view'],
+      ['the data', { crop: 'data' }, 'The data is outside this view'],
+      ['a region to fit and clip', { fit: 'FRA', clip: 'FRA' }, 'Region "FRA" is outside this view'],
+    ])('albers-usa falls back to the basemap when it cannot draw %s', async (_, view, message) => {
+      const whole = await draw({ projection: 'albers-usa' })
+      const ctx = await draw({ projection: 'albers-usa', ...view }, FRANCE_AND_GERMANY)
+      expect(notice()).toBe(message)
+      expect(ctx.projection.scale()).toBe(whole.projection.scale())
+      expect(region('USA')!.getAttribute('d')).not.toBe('')
+    })
+
+    it.each(['RUS', 'CAN', 'MEX', 'BHS'])('albers-usa does not frame a neighbour of the US (%s)', async (id) => {
+      const whole = await draw({ projection: 'albers-usa' })
+      for (const key of ['fit', 'clip']) {
+        const ctx = await draw({ projection: 'albers-usa', [key]: id })
+        expect(notice(), key).toBe(`Region "${id}" is outside this view`)
+        expect(ctx.projection.scale(), key).toBe(whole.projection.scale())
+        expect(plane().hasAttribute('clip-path'), key).toBe(false)
+      }
+    })
+
+    it('albers-usa falls back to the basemap when part of the data is outside the US', async () => {
+      const whole = await draw({ projection: 'albers-usa' })
+      const data = { labels: ['USA', 'FRA', 'DEU'], values: [1, 2, 3] }
+      const ctx = await draw({ projection: 'albers-usa', crop: 'data' }, data)
+      expect(notice()).toBe('The data is outside this view')
+      expect(ctx.projection.scale()).toBe(whole.projection.scale())
+    })
+
+    it.each([{}, { fit: 'USA' }, { clip: 'USA' }, { crop: 'data' }])('albers-usa shows no notice for %o', async (view) => {
+      await draw({ projection: 'albers-usa', ...view }, { labels: ['USA'], values: [1] })
+      expect(notice()).toBe('')
+    })
+
+    it.each([{}, { fit: 'FR' }])('albers-usa gives way to the default projection on a basemap outside the US (%o)', async (view) => {
+      await loadBasemap('nuts-0')
+      const expected = await draw({ basemap: 'nuts-0', ...view })
+      const outline = region('FR')!.getAttribute('d')
+      const ctx = await draw({ basemap: 'nuts-0', projection: 'albers-usa', ...view })
+      expect(notice()).toBe('The basemap is outside this view')
+      expect(region('FR')!.getAttribute('d')).toBe(outline)
+      expect(ctx.projection.scale()).toBe(expected.projection.scale())
+    })
+
+    it('albers-usa only reports the clip region it does not know', async () => {
+      await draw({ projection: 'albers-usa', clip: 'Atlantis' })
+      expect(notice()).toBe('Region "Atlantis" not found')
+    })
+
+    it.each(PROJECTIONS)('never writes NaN into the DOM, whatever is framed (%s)', async (projection) => {
+      for (const id of ['FJI', 'RUS', 'ATA', 'JPN', 'USA']) {
+        const views = [{ fit: id }, { clip: id }, { crop: 'data' }, { fit: id, center: '0,0' }, { fit: id, zoom: '3' }]
+        for (const view of views) {
+          await draw({ projection, ...view }, { labels: [id], values: [1] })
+          const isBroken = /NaN|Infinity/.test(container.innerHTML)
+          expect(isBroken, JSON.stringify(view)).toBe(false)
+        }
+      }
+    })
   })
 
   it('keeps the region elements across a transition', async () => {

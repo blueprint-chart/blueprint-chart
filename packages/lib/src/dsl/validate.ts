@@ -1,5 +1,5 @@
 import type { ChartNode, DataNode, SceneNode, PropertyNode, AnnotationNode, LayerNode, OverlayNode, SeriesNode, TransformNode } from './types'
-import type { ChartOptionDef, OverlayConfig } from '../charts/types'
+import type { ChartOptionDef, ChartOptions, OverlayConfig } from '../charts/types'
 import { getChartOptions, listCharts } from '../charts/registry'
 import { listThemes } from '../charts/themes'
 import { ChartOptionType, ChartType, DotStyle, ScaleType, AnnotationKind, ANNOTATION_KIND_KEYWORD } from '../enums'
@@ -15,7 +15,7 @@ import type { ResolvedChartState } from '../render/types'
 import { dotPlotIssues } from '../charts/types/dot-plot/issues'
 import { geometryName } from '../charts/types/map/basemaps'
 import { columnValues } from '../charts/types/map/columns'
-import { layersOf } from '../charts/types/map/config'
+import { DEFAULT_BASEMAP, layersOf, parseInRange, parseLonLat, readMapConfig, TILT_RANGE, ZOOM_RANGE } from '../charts/types/map/config'
 import { TRANSFORM_TYPES } from '../transforms'
 import { SCENE_DURATION_MIN, SCENE_DURATION_MAX } from '../runtime/playback'
 
@@ -246,6 +246,44 @@ function validateSceneDuration(prop: PropertyNode, path: string, errors: Validat
   })
 }
 
+interface MapViewRule {
+  code: string
+  expected: string
+  accepts: (value: string | number) => boolean
+}
+
+function rangeRule(code: string, range: [number, number]): MapViewRule {
+  return {
+    code,
+    expected: `a number from ${range[0]} to ${range[1]}`,
+    accepts: value => parseInRange(value, range) !== undefined,
+  }
+}
+
+/** The renderer ignores a view value it cannot use, which silently shows another part of the map. */
+const MAP_VIEW_RULES = new Map<string, MapViewRule>([
+  ['center', {
+    code: 'invalid-lonlat',
+    expected: 'a longitude and a latitude, e.g. "2.35,48.85"',
+    accepts: value => parseLonLat(value) !== undefined,
+  }],
+  ['zoom', rangeRule('invalid-zoom', ZOOM_RANGE)],
+  ['tilt', rangeRule('invalid-tilt', TILT_RANGE)],
+])
+
+function validateMapView(chartType: string, prop: PropertyNode, path: string, errors: ValidationIssue[]): void {
+  const rule = MAP_VIEW_RULES.get(prop.key)
+  const isUnset = String(prop.value).trim() === ''
+  if (chartType !== ChartType.Map || !rule || isUnset || rule.accepts(prop.value)) {
+    return
+  }
+  errors.push({
+    code: rule.code,
+    path,
+    message: `${prop.key} must be ${rule.expected}; got "${prop.value}".`,
+  })
+}
+
 /**
  * Validate a single property against a chart-type option def: boolean values
  * and choice membership. Pushes onto `errors`.
@@ -308,6 +346,7 @@ function validateProperties(
     const path = `${basePath}.${prop.key}`
     validateNonNegative(prop, path, errors)
     validateSceneDuration(prop, path, errors)
+    validateMapView(chartType, prop, path, errors)
     const frameChoices = FRAME_CHOICES.get(prop.key)
     // An empty value means "unset" here too: the frame drops an empty theme and
     // the editor ignores an empty player, exactly as if the key were absent.
@@ -637,7 +676,7 @@ export function validateChart(ast: ChartNode): ValidationResult {
   })
 
   validateOverlays(ast, warnings)
-  validateMapCounts(ast, warnings)
+  validateRegions(ast, warnings)
   validateGeometryBasemaps(ast, errors)
 
   return { valid: errors.length === 0, errors, warnings }
@@ -693,14 +732,46 @@ function mapCountsColumn({ chartType, layers, data }: ResolvedChartState): strin
   return looksLikeCounts(name, values) ? name : undefined
 }
 
-/** Large regions look important whatever their value, so coloring by totals misleads. Each column is reported once. */
-function validateMapCounts(ast: ChartNode, warnings: ValidationIssue[]): void {
+/** Past this zoom a map shows a part of the world, where mercator barely distorts. */
+const WORLD_MAX_ZOOM = 2
+
+function isMercatorWorldChoropleth({ chartType, layers, data, options }: ResolvedChartState): boolean {
+  const [regions] = layersOf({ layers }, 'regions')
+  const hasValues = Boolean(columnValues(data, regions?.props.value)?.length)
+  if (chartType !== ChartType.Map || !regions || !hasValues) {
+    return false
+  }
+  const { basemap, projection, view } = readMapConfig(options as ChartOptions)
+  const isFramed = Boolean(view.fit || view.clip) || view.crop === 'data' || (view.zoom ?? 0) > WORLD_MAX_ZOOM
+  return basemap === DEFAULT_BASEMAP && projection === 'mercator' && !isFramed
+}
+
+function validateMapProjection(states: ResolvedChartState[], warnings: ValidationIssue[]): void {
+  const index = states.findIndex(isMercatorWorldChoropleth)
+  if (index === -1) {
+    return
+  }
+  const basePath = index === 0 ? 'chart' : `scene[${index - 1}]`
+  warnings.push({
+    code: 'map-area-distortion',
+    path: `${basePath}.projection`,
+    message: 'Mercator inflates areas far from the equator. Use an equal-area projection such as equal-earth for a world choropleth.',
+  })
+}
+
+function validateRegions(ast: ChartNode, warnings: ValidationIssue[]): void {
   const hasRegions = [ast, ...ast.scenes].some(({ layers }) => layers.some(layer => layer.kind === 'regions'))
   if (!hasRegions) {
     return
   }
   const definition = astToDefinition(ast)
   const states = [resolveScene(definition, undefined), ...resolveScenes(definition)]
+  validateMapCounts(states, warnings)
+  validateMapProjection(states, warnings)
+}
+
+/** Large regions look important whatever their value, so coloring by totals misleads. Each column is reported once. */
+function validateMapCounts(states: ResolvedChartState[], warnings: ValidationIssue[]): void {
   const reported = new Set<string>()
   states.forEach((state, index) => {
     const column = mapCountsColumn(state)
