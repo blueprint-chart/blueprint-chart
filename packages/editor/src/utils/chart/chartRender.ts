@@ -37,7 +37,7 @@ export type ChartRender
 
 export const SINGLE_SERIES_TYPES: string[] = [ChartType.BarVertical, ChartType.BarHorizontal, ChartType.Line, ChartType.VerticalBar, ChartType.HorizontalBar]
 
-function resolveDataString(s: RenderSnapshot, scene: SceneOverride | null): string {
+export function resolveDataString(s: RenderSnapshot, scene: SceneOverride | null): string {
   // Scene data > base pipeline + scene transforms > base pipeline > base
   // config. The base pipeline always runs first: the chart's `data` block
   // holds the source table, not the pipeline's output.

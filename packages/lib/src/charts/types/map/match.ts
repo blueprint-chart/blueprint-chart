@@ -16,6 +16,13 @@ export interface MatchResult {
   duplicates: string[]
 }
 
+export interface RegionSuggestion {
+  id: string
+  name: string
+  /** What a row's label must be to match this region: its name, or its code. */
+  value: string
+}
+
 type RegionLookup = (label: string) => RegionFeature | undefined
 /** A value shared by several regions, such as a county name, maps to undefined. */
 type RegionIndex = Map<string, RegionFeature | undefined>
@@ -221,6 +228,31 @@ export function matchRegions(labels: string[], features: RegionFeature[], key: M
   })
 
   return result
+}
+
+/** Edits per character: by raw edits, short aliases such as "drc" would look close to any short label. */
+function relativeDistance(a: string, b: string): number {
+  const length = Math.max(a.length, b.length, 1)
+  return levenshtein(a, b) / length
+}
+
+/** The regions that look the most like a label, nearest first. */
+export function suggestRegions(label: string, features: RegionFeature[], key: MatchKey, limit = 5): RegionSuggestion[] {
+  const index = indexSpellings(features, key)
+  const target = normalizeName(label)
+  const candidates = features.flatMap((feature) => {
+    const { id, name, [key]: value = '' } = feature.properties
+    const isMatchable = index.get(normalizeLabel(value, key)) === feature
+    if (!isMatchable) {
+      return []
+    }
+    const spellings = [normalizeName(name), normalizeName(value), ...aliasesOf(feature)]
+    const distances = spellings.map(spelling => relativeDistance(target, spelling))
+    const distance = Math.min(...distances)
+    return [{ distance, suggestion: { id, name, value } }]
+  })
+  candidates.sort((a, b) => a.distance - b.distance)
+  return candidates.slice(0, limit).map(({ suggestion }) => suggestion)
 }
 
 /** One region by id, name or code. */

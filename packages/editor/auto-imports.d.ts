@@ -348,7 +348,9 @@ declare global {
   const usePreviewContainer: typeof import('./src/composables/usePreviewContainer').usePreviewContainer
   const usePrevious: typeof import('@vueuse/core').usePrevious
   const useRafFn: typeof import('@vueuse/core').useRafFn
+  const useRawCountsWarning: typeof import('./src/composables/useRegionMatch').useRawCountsWarning
   const useRefHistory: typeof import('@vueuse/core').useRefHistory
+  const useRegionMatch: typeof import('./src/composables/useRegionMatch').useRegionMatch
   const useResizeObserver: typeof import('@vueuse/core').useResizeObserver
   const useSSRWidth: typeof import('@vueuse/core').useSSRWidth
   const useSavedChartPreview: typeof import('./src/composables/useSavedChartPreview').useSavedChartPreview

@@ -55,9 +55,14 @@ describe('MapRegionsSection', () => {
 
   it('removes a prop set back to auto', async () => {
     const wrapper = mount(MapRegionsSection)
-    await wrapper.find('#map-regions-key').setValue('iso3')
-    expect(useMapLayers().getLayer('regions')?.props.key).toBe('iso3')
-    await wrapper.find('#map-regions-key').setValue('')
-    expect(useMapLayers().getLayer('regions')?.props).not.toHaveProperty('key')
+    await wrapper.find('#map-regions-scale').setValue('diverging')
+    expect(useMapLayers().getLayer('regions')?.props.scale).toBe('diverging')
+    await wrapper.find('#map-regions-scale').setValue('')
+    expect(useMapLayers().getLayer('regions')?.props).not.toHaveProperty('scale')
+  })
+
+  it('leaves "Match by" to the matching panel', () => {
+    const wrapper = mount(MapRegionsSection)
+    expect(wrapper.text()).not.toContain('Match by')
   })
 })
