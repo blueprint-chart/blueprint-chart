@@ -48,10 +48,24 @@ test('a map with a marker and no data', async ({ page }) => {
 test.describe('an interactive map', () => {
   const PLOT = '.bc-frame-body svg.bc-map'
   const source = 'chart map { title = "Europe" projection = "mercator" center = "10,48" zoom = 4 interactive = true marker "Paris" { at = "2.35,48.85" } }'
-  const paris = (page: Page) => page.locator('.bc-frame-body g.bc-map__marker')
+  const PARIS = '.bc-frame-body g.bc-map__marker'
+
+  /** Found and measured in one go, as a redraw may replace the element in between. */
+  function boxOf(page: Page, selector: string): Promise<{ x: number, y: number, width: number, height: number }> {
+    return page.evaluate((target) => {
+      const { x, y, width, height } = document.querySelector(target)!.getBoundingClientRect()
+      return { x, y, width, height }
+    }, selector)
+  }
+
+  async function widthOfFrance(page: Page): Promise<number> {
+    const { width } = await boxOf(page, FRANCE)
+    return width
+  }
 
   async function centerOf(page: Page): Promise<{ x: number, y: number }> {
-    const { x, y, width, height } = (await paris(page).boundingBox())!
+    await page.waitForSelector(PARIS)
+    const { x, y, width, height } = await boxOf(page, PARIS)
     return { x: x + width / 2, y: y + height / 2 }
   }
 
@@ -74,10 +88,9 @@ test.describe('an interactive map', () => {
     await page.mouse.up()
     await expectParisAt(page, start.x + 90, start.y + 40)
 
-    const region = page.locator(FRANCE)
-    const { width } = (await region.boundingBox())!
+    const width = await widthOfFrance(page)
     await page.mouse.wheel(0, -500)
-    await expect.poll(async () => (await region.boundingBox())!.width).toBeGreaterThan(width * 1.5)
+    await expect.poll(() => widthOfFrance(page)).toBeGreaterThan(width * 1.5)
     await expectParisAt(page, start.x + 90, start.y + 40)
 
     await page.getByRole('button', { name: 'Reset view' }).click()
@@ -90,9 +103,10 @@ test.describe('an interactive map', () => {
     await page.keyboard.press('Tab')
     const zoomIn = page.getByRole('button', { name: 'Zoom in' })
     await expect(zoomIn).toBeFocused()
-    const { width } = (await page.locator(FRANCE).boundingBox())!
+    await page.waitForSelector(FRANCE)
+    const width = await widthOfFrance(page)
     await page.keyboard.press('Enter')
-    await expect.poll(async () => (await page.locator(FRANCE).boundingBox())!.width).toBeGreaterThan(width * 1.5)
+    await expect.poll(() => widthOfFrance(page)).toBeGreaterThan(width * 1.5)
     await expect(zoomIn).toBeFocused()
     await expect(zoomIn.locator('rect')).toHaveCSS('stroke-width', '3px')
   })
@@ -102,7 +116,7 @@ test.describe('an interactive map', () => {
     const page = await context.newPage()
     await gotoRender(page, source)
     const { x, y } = await centerOf(page)
-    const { width } = (await page.locator(FRANCE).boundingBox())!
+    const width = await widthOfFrance(page)
     const session = await context.newCDPSession(page)
     const fingers = (type: 'touchStart' | 'touchMove', reach: number) => {
       const touchPoints = [{ x: x - reach, y, id: 1 }, { x: x + reach, y, id: 2 }]
@@ -114,7 +128,7 @@ test.describe('an interactive map', () => {
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)))
     }
     await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-    await expect.poll(async () => (await page.locator(FRANCE).boundingBox())!.width).toBeGreaterThan(width * 1.8)
+    await expect.poll(() => widthOfFrance(page)).toBeGreaterThan(width * 1.8)
     await expectParisAt(page, x, y)
     await context.close()
   })
