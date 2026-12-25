@@ -53,12 +53,12 @@ interface RegionShape {
 type RegionMark = RegionDatum & RegionShape
 
 /** Host of the tooltip plugin: the marks are drawn by featureJoin. */
-class RegionTooltips extends D3Blueprint<RegionDatum[]> {}
+class MarkTooltips extends D3Blueprint<unknown[]> {}
 
-/** Region elements outlive a render, so the listeners of the previous one must go. */
-const tooltipsByContainer = new WeakMap<HTMLElement, RegionTooltips>()
+/** Marks outlive a render, so the listeners of the previous one must go. */
+const tooltipsByContainer = new WeakMap<HTMLElement, MarkTooltips[]>()
 
-function legendKeyOf(scale: ColorScale, value: RegionDatum['value']): string {
+export function legendKeyOf(scale: ColorScale, value: RegionDatum['value']): string {
   if (scale.color(value) === undefined) {
     return NO_DATA_KEY
   }
@@ -209,38 +209,50 @@ function drawColoredRegions(ctx: MapContext, layer: LayerConfig, regions: Region
   drawRegionLabels(ctx, written)
 }
 
-function noticeUnmatched(ctx: MapContext, unmatched: string[]): void {
-  if (unmatched.length === 0) {
+/** Says which data rows are left out of the map, and why. */
+export function noticeRows(ctx: MapContext, labels: string[], problem: string): void {
+  if (labels.length === 0) {
     return
   }
-  const rows = unmatched.length === 1 ? '1 row' : `${unmatched.length} rows`
-  const listed = unmatched.slice(0, MAX_LISTED_ROWS).join(', ')
-  const hiddenCount = unmatched.length - MAX_LISTED_ROWS
+  const rows = labels.length === 1 ? '1 row' : `${labels.length} rows`
+  const listed = labels.slice(0, MAX_LISTED_ROWS).join(', ')
+  const hiddenCount = labels.length - MAX_LISTED_ROWS
   const more = hiddenCount > 0 ? ` and ${hiddenCount} more` : ''
-  ctx.notice(`${rows} not matched: ${listed}${more}`)
+  ctx.notice(`${rows} ${problem}: ${listed}${more}`)
 }
 
-function formatRegionValue({ value, color }: RegionDatum, numberFormat?: string): string {
+/** `color` is undefined for a value the scale knows nothing about. */
+export function formatCell(value: RegionDatum['value'], color: string | undefined, numberFormat = ','): string {
   if (color === undefined) {
     return NO_DATA_LABEL
   }
-  return typeof value === 'number' ? formatValueLabel(value, numberFormat ?? ',') : String(value)
+  return typeof value === 'number' ? formatValueLabel(value, numberFormat) : String(value)
+}
+
+function formatRegionValue({ value, color }: RegionDatum, numberFormat?: string): string {
+  return formatCell(value, color, numberFormat)
 }
 
 function removeTooltips(container: HTMLElement): void {
-  tooltipsByContainer.get(container)?.destroy()
+  const tooltips = tooltipsByContainer.get(container) ?? []
+  tooltips.forEach(tooltip => tooltip.destroy())
   tooltipsByContainer.delete(container)
 }
 
-function addTooltips(ctx: MapContext, regions: RegionDatum[], numberFormat?: string): void {
-  const format = (datum: unknown) => {
+/** The regions layer, which always draws first, removes the tooltips of the previous render. */
+export function addTooltips(ctx: MapContext, group: SVGGElement, marks: unknown[], format: (datum: unknown) => string): void {
+  const tooltips = new MarkTooltips(d3.select(group))
+  tooltips.use(createTooltipPlugin({ format }))
+  tooltips.draw(marks)
+  const others = tooltipsByContainer.get(ctx.container) ?? []
+  tooltipsByContainer.set(ctx.container, [...others, tooltips])
+}
+
+function addRegionTooltips(ctx: MapContext, regions: RegionDatum[], numberFormat?: string): void {
+  addTooltips(ctx, ctx.plane, regions, (datum) => {
     const region = datum as RegionDatum
     return `${region.name}: ${formatRegionValue(region, numberFormat)}`
-  }
-  const tooltips = new RegionTooltips(d3.select(ctx.plane))
-  tooltips.use(createTooltipPlugin({ format }))
-  tooltips.draw(regions)
-  tooltipsByContainer.set(ctx.container, tooltips)
+  })
 }
 
 /** During a scene change, the join only inserts the new regions when the transition commits. */
@@ -267,9 +279,9 @@ function drawRegions(ctx: MapContext, layers: LayerConfig[]): void {
   }
   const { regions, match } = regionData(ctx, layer)
   drawColoredRegions(ctx, layer, regions)
-  noticeUnmatched(ctx, match.unmatched)
+  noticeRows(ctx, match.unmatched, 'not matched')
   if (ctx.options.tooltips) {
-    afterJoin(ctx, () => addTooltips(ctx, regions, textProp(layer, 'numberFormat')))
+    afterJoin(ctx, () => addRegionTooltips(ctx, regions, textProp(layer, 'numberFormat')))
   }
 }
 

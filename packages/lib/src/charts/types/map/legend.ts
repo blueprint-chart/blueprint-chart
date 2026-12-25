@@ -31,6 +31,10 @@ const GRADIENT_BAR_HEIGHT = 10
 const GRADIENT_HEIGHT = 32
 const GRADIENT_FONT_PX = 11
 const GRADIENT_LABEL_BASELINE = 22
+const SIZE_FONT_PX = 11
+const SIZE_LINE_PX = 14
+const SIZE_LABEL_GAP = 8
+const SIZE_STROKE_WIDTH = 0.75
 /** Share of the canvas the legend may take, so that some map is always left. */
 const MAX_INSET_SHARE = 0.6
 const ROW_POSITIONS = ['top', 'bottom'] as const
@@ -52,6 +56,13 @@ export interface ColorLegendOptions {
   numberFormat?: string
   noData: boolean
   noDataColor?: string
+  /** Tells the keys of this legend from those of the other layers. */
+  keyPrefix?: string
+}
+
+export interface SizeLegendOptions {
+  title?: string
+  numberFormat?: string
 }
 
 interface Size {
@@ -68,6 +79,15 @@ interface LegendContent extends Size {
 /** One legend drawn from its own origin, waiting for its place in the stack. */
 interface LegendBlock extends Size {
   group: SVGGElement
+}
+
+interface SizeLegendEntry {
+  label: string
+  radius: number
+  /** Top of the circle. */
+  top: number
+  /** Vertical middle of the label, pushed down when it would touch the one above. */
+  labelY: number
 }
 
 interface TextAnchor {
@@ -124,7 +144,9 @@ export function colorLegendEntries(scale: ColorScale, opts: ColorLegendOptions):
   }))
   const categories = scale.categories.map(({ label, color }) => ({ key: label, label, color }))
   const noData = { key: NO_DATA_KEY, label: NO_DATA_LABEL, color: opts.noDataColor ?? NO_DATA_FILL }
-  return [...bins, ...categories, ...(opts.noData ? [noData] : [])]
+  const entries = [...bins, ...categories, ...(opts.noData ? [noData] : [])]
+  const prefix = opts.keyPrefix ?? ''
+  return entries.map(entry => ({ ...entry, key: `${prefix}${entry.key}` }))
 }
 
 function needsGradient(scale: ColorScale): boolean {
@@ -304,6 +326,81 @@ function drawEntries(ctx: LegendContext, parent: SVGGElement, entries: LegendEnt
     .each((_, index, nodes) => emphasizeFromLegend(ctx, nodes[index], entries[index].key))
 }
 
+/** Along the plot the anchor moves each row; beside it, it moves the whole stack down. */
+function rowAnchorOf(ctx: LegendContext): Anchor {
+  const isAlongPlot = isRow(positionOf(ctx))
+  return isAlongPlot ? ctx.options.legendAnchor ?? Anchor.Start : Anchor.Start
+}
+
+function sizeLegendEntries(values: number[], radius: (value: number) => number, numberFormat?: string): SizeLegendEntry[] {
+  const largestFirst = d3.sort(values, value => -value)
+  const maxRadius = radius(largestFirst[0])
+  let nextLabelY = SIZE_LINE_PX / 2
+  return largestFirst.map((value) => {
+    const circleRadius = radius(value)
+    const top = 2 * (maxRadius - circleRadius)
+    const labelY = Math.max(top, nextLabelY)
+    nextLabelY = labelY + SIZE_LINE_PX
+    return { label: formatValueLabel(value, numberFormat ?? ','), radius: circleRadius, top, labelY }
+  })
+}
+
+/** Circles resting on the same point, each with a line from its top to its value. */
+function drawNestedCircles(parent: SVGGElement, entries: SizeLegendEntry[], [left, top]: [number, number]): void {
+  const maxRadius = entries[0].radius
+  const labelX = 2 * maxRadius + SIZE_LABEL_GAP
+  const group = d3.select(parent)
+    .append('g')
+    .attr('class', 'bc-map__legend__size')
+    .attr('transform', `translate(${left},${top})`)
+    .attr('fill', 'none')
+    .attr('stroke-width', SIZE_STROKE_WIDTH)
+  group.selectAll('circle')
+    .data(entries)
+    .join('circle')
+    .attr('cx', maxRadius)
+    .attr('cy', entry => entry.top + entry.radius)
+    .attr('r', entry => entry.radius)
+    .attr('stroke', TEXT_FILL)
+  group.selectAll('line')
+    .data(entries)
+    .join('line')
+    .attr('x1', maxRadius)
+    .attr('y1', entry => entry.top)
+    .attr('x2', labelX - 2)
+    .attr('y2', entry => entry.labelY)
+    .attr('stroke', TEXT_FILL)
+  for (const { label, labelY } of entries) {
+    const text = appendText(group.node()!, label, { x: labelX, anchor: Anchor.Start }, labelY, SIZE_FONT_PX)
+    text.attr('dy', '0.35em')
+  }
+}
+
+export function drawSizeLegend(ctx: LegendContext, values: number[], radius: (value: number) => number, opts: SizeLegendOptions): void {
+  if (values.length === 0) {
+    return
+  }
+  const entries = sizeLegendEntries(values, radius, opts.numberFormat)
+  const labelWidths = entries.map(entry => measureTextWidth(entry.label, SIZE_FONT_PX))
+  const diameter = 2 * entries[0].radius
+  const circlesWidth = diameter + SIZE_LABEL_GAP + Math.max(...labelWidths)
+  const labelsHeight = entries.at(-1)!.labelY + SIZE_LINE_PX / 2
+  const title = truncateToWidth(opts.title ?? '', ctx.width, TITLE_FONT_PX)
+  const titleWidth = measureTextWidth(title, TITLE_FONT_PX, TITLE_FONT_WEIGHT)
+  const titleHeight = title ? TITLE_HEIGHT : 0
+  const block = appendBlock(ctx, {
+    width: Math.max(circlesWidth, titleWidth),
+    height: titleHeight + Math.max(diameter, labelsHeight),
+  })
+  const rowAnchor = rowAnchorOf(ctx)
+  const share = anchorShare(rowAnchor)
+  if (title) {
+    drawTitle(block, title, { x: ctx.width * share, anchor: rowAnchor }, 0)
+  }
+  const left = (ctx.width - circlesWidth) * share
+  drawNestedCircles(block, entries, [left, titleHeight])
+}
+
 export function drawColorLegend(ctx: LegendContext, scale: ColorScale, opts: ColorLegendOptions): void {
   const position = positionOf(ctx)
   const content = measureContent(scale, opts, position, ctx.width)
@@ -311,8 +408,7 @@ export function drawColorLegend(ctx: LegendContext, scale: ColorScale, opts: Col
     return
   }
   const block = appendBlock(ctx, content)
-  // Along the plot the anchor moves each row; beside it, it moves the whole stack down.
-  const rowAnchor = isRow(position) ? ctx.options.legendAnchor ?? Anchor.Start : Anchor.Start
+  const rowAnchor = rowAnchorOf(ctx)
   const share = anchorShare(rowAnchor)
   let top = 0
   if (content.title) {

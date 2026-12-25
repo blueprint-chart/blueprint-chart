@@ -5,7 +5,7 @@ import { measureTextWidth } from '../../text-measure'
 import type { ChartOptions } from '../../types'
 import { buildColorScale, type ColorScaleSpec } from './color-scale'
 import type { LegendContext } from './context'
-import { colorLegendEntries, drawColorLegend, layoutLegends, resolveLegendPosition, type ColorLegendOptions } from './legend'
+import { colorLegendEntries, drawColorLegend, drawSizeLegend, layoutLegends, resolveLegendPosition, type ColorLegendOptions } from './legend'
 
 // The canvas stub of the test setup gives bold text the width of regular text.
 vi.mock('../../text-measure', async (importOriginal) => {
@@ -48,6 +48,11 @@ describe('colorLegendEntries', () => {
   it('writes a bin holding a single value once', () => {
     const [only] = colorLegendEntries(scaleOf([5]), { noData: false })
     expect(only.label).toBe('5')
+  })
+
+  it('prefixes the keys, so that each legend covers its own marks', () => {
+    const entries = colorLegendEntries(scaleOf(VALUES), { noData: true, keyPrefix: 'symbols-0-' })
+    expect(entries.map(entry => entry.key)).toEqual(['symbols-0-0', 'symbols-0-1', 'symbols-0-no-data'])
   })
 
   it('lists the categories', () => {
@@ -161,6 +166,48 @@ describe('layoutLegends', () => {
     const title = 'Life expectancy'
     const inset = layout({ legendPosition: 'right' }, [{ title }])
     expect(inset.right).toBeGreaterThanOrEqual(measureTextWidth(title, 12, 600))
+  })
+
+  describe('size legend', () => {
+    const sizeLegends = () => [...svg.querySelectorAll('.bc-map__legend__size')]
+    const labelYs = () => [...svg.querySelectorAll('.bc-map__legend__size text')].map(text => Number(text.getAttribute('y')))
+
+    function layoutSizes(options: ChartOptions, maxRadius: number, title?: string) {
+      const ctx = legendContext(options)
+      const radius = (value: number) => maxRadius * Math.sqrt(value / 8)
+      drawSizeLegend(ctx, [1, 4, 8], radius, { title })
+      return layoutLegends(ctx)
+    }
+
+    it('reserves room for the largest circle and its title', () => {
+      expect(layoutSizes({}, 30).top).toBeGreaterThanOrEqual(60)
+      expect(layoutSizes({}, 30, 'People').top).toBeGreaterThanOrEqual(80)
+    })
+
+    it('keeps the values readable when the circles are small', () => {
+      const inset = layoutSizes({}, 4)
+      const [first, second, third] = labelYs()
+      expect(second - first).toBeGreaterThanOrEqual(12)
+      expect(third - second).toBeGreaterThanOrEqual(12)
+      expect(inset.top).toBeGreaterThan(third - first)
+    })
+
+    it('follows the anchor along the map', () => {
+      layoutSizes({ legendAnchor: Anchor.Start }, 30)
+      layoutSizes({ legendAnchor: Anchor.End }, 30)
+      const lefts = sizeLegends().map((group) => {
+        const [x] = group.getAttribute('transform')!.match(/-?[\d.]+/g)!
+        return Number(x)
+      })
+      expect(lefts[0]).toBe(0)
+      expect(lefts[1]).toBeGreaterThan(WIDTH / 2)
+    })
+
+    it('draws nothing without a value', () => {
+      const ctx = legendContext({})
+      drawSizeLegend(ctx, [], () => 0, { title: 'People' })
+      expect(layoutLegends(ctx)).toEqual(NO_INSET)
+    })
   })
 
   it('reserves nothing when there is nothing to explain', () => {

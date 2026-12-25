@@ -14,7 +14,7 @@ export interface RegionLabel {
   fill: string
 }
 
-function largestPolygon({ path }: MapContext, { geometry }: RegionFeature): GeoJSON.Polygon | undefined {
+function largestPolygon({ path }: Pick<MapContext, 'path'>, { geometry }: RegionFeature): GeoJSON.Polygon | undefined {
   if (geometry.type === 'Polygon') {
     return geometry
   }
@@ -62,6 +62,18 @@ function middleOfLongestSpan(rings: Point[][], y: number): Point | undefined {
   return longest && [d3.mean(longest)!, y]
 }
 
+/** A point inside the largest part of the region, in its own coordinates: it stays put when the view moves. */
+export function regionCentre(feature: RegionFeature): Point | undefined {
+  const path = d3.geoPath()
+  const polygon = largestPolygon({ path }, feature)
+  if (!polygon) {
+    return undefined
+  }
+  const rings = polygon.coordinates as Point[][]
+  const centroid = path.centroid(polygon)
+  return contains(rings, centroid) ? centroid : middleOfLongestSpan(rings, centroid[1])
+}
+
 function holdsLabel(rings: Point[][], centre: Point, text: string): boolean {
   const [x, y] = centre
   const { width, height } = labelSize(text)
@@ -100,14 +112,14 @@ function toCandidate(ctx: MapContext, { feature, text, fill }: RegionLabel): Lab
 }
 
 /** On a map clipped to one region, the others are out of sight. */
-function isShown({ basemap, config }: MapContext): (label: RegionLabel) => boolean {
+export function clippedRegion({ basemap, config }: Pick<MapContext, 'basemap' | 'config'>): RegionFeature | undefined {
   const { clip } = config.view
-  const clipRegion = clip && findRegion(clip, basemap?.features ?? [])
-  return ({ feature }) => !clipRegion || feature === clipRegion
+  return clip ? findRegion(clip, basemap?.features ?? []) : undefined
 }
 
 export function drawRegionLabels(ctx: MapContext, labels: RegionLabel[]): void {
-  const shown = labels.filter(isShown(ctx))
+  const clipRegion = clippedRegion(ctx)
+  const shown = labels.filter(({ feature }) => !clipRegion || feature === clipRegion)
   const candidates = shown.map(label => toCandidate(ctx, label))
   const fitting = candidates.filter(candidate => candidate !== undefined)
   drawLabels(ctx, 'bc-map__region-labels', fitting)

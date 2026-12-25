@@ -16,6 +16,7 @@ import { findRegion } from './match'
 import { toPlanarConfig } from './planar'
 import { applyView, canDraw, createProjection, viewTarget } from './projection'
 import { afterJoin, matchRows, REGION_SELECTOR } from './regions'
+import { isPlacedByLonLat, SYMBOL_GROUP_SELECTOR, symbolPoints } from './symbols'
 import './patterns'
 
 const NO_MARGIN: Margin = { top: 0, right: 0, bottom: 0, left: 0 }
@@ -38,6 +39,19 @@ interface MapStage {
 }
 
 type MapPlot = Pick<MapContext, 'plane' | 'overlay' | 'legend' | 'notice'>
+
+/** Elements of the previous scene, which move to the new plot to be animated. */
+interface PriorMarks {
+  regions: Element[]
+  symbolGroups: Element[]
+}
+
+interface DataExtent {
+  regionIds: string[]
+  points: [number, number][]
+}
+
+const NO_PRIOR_MARKS: PriorMarks = { regions: [], symbolGroups: [] }
 
 function appendGroup(stage: MapStage, name: string): SVGGElement {
   const group = d3.select(stage.chartArea).append('g')
@@ -93,8 +107,9 @@ function createProject(path: d3.GeoPath): MapContext['project'] {
 }
 
 /** The view without the framing that resolves to nothing on this basemap. */
-function resolveView(view: MapView, basemap: Basemap, matchedIds: string[], notice: MapContext['notice']): MapView {
-  const crop = matchedIds.length > 0 ? view.crop : 'basemap'
+function resolveView(view: MapView, basemap: Basemap, { regionIds, points }: DataExtent, notice: MapContext['notice']): MapView {
+  const hasExtent = regionIds.length > 0 || points.length > 0
+  const crop = hasExtent ? view.crop : 'basemap'
   const clipRegion = view.clip && findRegion(view.clip, basemap.features)
   const clip = clipRegion ? view.clip : undefined
   if (view.fit && !findRegion(view.fit, basemap.features)) {
@@ -115,20 +130,29 @@ function framedName({ fit, crop, clip }: MapView): string | undefined {
   return clip && `Region "${clip}"`
 }
 
-function croppedRegionIds({ config, data }: MapStage, basemap: Basemap): string[] {
+/** What `crop = "data"` frames. */
+function croppedExtent(stage: MapStage, basemap: Basemap): DataExtent {
+  const { config } = stage
   if (config.view.crop !== 'data') {
-    return []
+    return { regionIds: [], points: [] }
   }
-  const [regionsLayer] = layersOf(config, 'regions')
-  const { rowByRegion } = matchRows({ data, basemap }, regionsLayer)
-  return [...rowByRegion.keys()]
+  const source = { ...stage, basemap }
+  const symbolLayers = layersOf(config, 'symbols')
+  const points = symbolLayers.flatMap(layer => symbolPoints(source, layer))
+  const regionLayers = [...layersOf(config, 'regions'), ...symbolLayers.filter(layer => !isPlacedByLonLat(layer))]
+  // The rows of a map with nothing but coordinates name places, not regions.
+  if (points.length > 0 && regionLayers.length === 0) {
+    return { regionIds: [], points }
+  }
+  const { rowByRegion } = matchRows(source, regionLayers[0])
+  return { regionIds: [...rowByRegion.keys()], points }
 }
 
 function frameMap(projection: d3.GeoProjection, stage: MapStage, basemap: Basemap, notice: MapContext['notice']): void {
   const { config, width, height } = stage
-  const matchedIds = croppedRegionIds(stage, basemap)
-  const view = resolveView(config.view, basemap, matchedIds, notice)
-  const target = viewTarget(basemap, view, matchedIds, [])
+  const extent = croppedExtent(stage, basemap)
+  const view = resolveView(config.view, basemap, extent, notice)
+  const target = viewTarget(basemap, view, extent.regionIds, extent.points)
   const subject = framedName(view)
   const isDrawn = target.features.every(feature => canDraw(projection, basemap, feature))
   if (!subject || isDrawn) {
@@ -224,19 +248,13 @@ function drawLayers(ctx: MapContext): void {
   }
 }
 
-function leaveOutCoordinates(stage: MapStage, { notice }: MapPlot): MapStage {
-  const { config, notices } = toPlanarConfig(stage.config)
-  notices.forEach(notice)
-  return { ...stage, config }
-}
-
 /** A legend floating at the bottom would cover the notice. */
 function uncoverNotice(ctx: MapContext): void {
   const lineCount = ctx.svg.querySelectorAll('.bc-map__notice tspan').length
   raiseLegends(ctx, lineCount * NOTICE_LINE_PX)
 }
 
-function drawPlot(stage: MapStage, transition: boolean, priorRegions: Element[]): void {
+function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void {
   const { basemap: basemapId } = stage.config
   const state = peekMapBasemap(stage.config)
   if (state.status === 'error') {
@@ -251,15 +269,18 @@ function drawPlot(stage: MapStage, transition: boolean, priorRegions: Element[])
     return
   }
   const { entry } = state.value
+  const { config, notices } = entry.planar ? toPlanarConfig(stage.config) : { config: stage.config, notices: [] }
+  const placeableStage = { ...stage, config }
   const legend = appendGroup(stage, 'legend')
-  const legendContext: LegendContext = { ...stage, legend, basemap: state.value }
+  const legendContext: LegendContext = { ...placeableStage, legend, basemap: state.value }
   drawLegends(legendContext)
-  const plotStage = makeRoomForLegends(stage, legendContext)
+  const plotStage = makeRoomForLegends(placeableStage, legendContext)
   const plot = resetPlot(plotStage, legend)
+  notices.forEach(plot.notice)
   const hasLegendRoom = plotStage.width < stage.width || plotStage.height < stage.height
-  const placeableStage = entry.planar ? leaveOutCoordinates(plotStage, plot) : plotStage
-  const ctx = createContext(placeableStage, plot, state.value, transition)
-  ctx.plane.append(...priorRegions)
+  const ctx = createContext(plotStage, plot, state.value, transition)
+  ctx.plane.append(...prior.regions)
+  ctx.overlay.append(...prior.symbolGroups)
   clipPlane(ctx, state.value)
   if (hasLegendRoom) {
     clipToPlot(ctx)
@@ -296,10 +317,16 @@ async function redrawWhenSettled(stage: MapStage): Promise<void> {
   }
 }
 
-function drawMap(stage: MapStage, transition = false, priorRegions: Element[] = []): void {
+function drawMap(stage: MapStage, transition = false, prior = NO_PRIOR_MARKS): void {
   setRenderTransition(transition)
-  drawPlot(stage, transition, priorRegions)
+  drawPlot(stage, transition, prior)
   void redrawWhenSettled(stage)
+}
+
+function findMarks(container: HTMLElement): PriorMarks {
+  const regions = [...container.querySelectorAll(REGION_SELECTOR)]
+  const symbolGroups = [...container.querySelectorAll(SYMBOL_GROUP_SELECTOR)]
+  return { regions, symbolGroups }
 }
 
 export function render(
@@ -308,13 +335,13 @@ export function render(
   options: ChartOptions = {},
   transition = false,
 ): void {
-  const priorRegions = transition ? [...container.querySelectorAll(REGION_SELECTOR)] : []
+  const prior = transition ? findMarks(container) : NO_PRIOR_MARKS
   container.replaceChildren()
   const config = readMapConfig(options)
   const frame = creditFrame(options.frame, config)
   const { body } = createFrame(container, frame)
   const canvas = createCanvas(body, NO_MARGIN)
   canvas.svg.classList.add('bc-map')
-  drawMap({ container, ...canvas, data, config, options }, transition, priorRegions)
+  drawMap({ container, ...canvas, data, config, options }, transition, prior)
   setCachedChart(container, { chartType: 'map' })
 }

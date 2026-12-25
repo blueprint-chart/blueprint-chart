@@ -561,9 +561,10 @@
 // Map
 // ---------------------------------------------------------------------------
 
-// Light values are the fallbacks written in the SVG attributes by regions.ts and
-// legend.ts, so they survive an export. A thumbnail has no frame, hence the rule
-// on the plot. Keep in sync with the mirrored block in src/runtime/chart-css.ts.
+// Light values are the fallbacks written in the SVG attributes by regions.ts,
+// symbols.ts and legend.ts, so they survive an export. A thumbnail has no frame,
+// hence the rule on the plot. Keep in sync with the mirrored block in
+// src/runtime/chart-css.ts.
 .bc-theme-dark .bc-map,
 [data-bs-theme="dark"] .bc-map:not([data-bs-theme="dark"] [data-bs-theme="light"] *) {
   --bc-map-land: #3a3a3a;
@@ -571,6 +572,7 @@
   --bc-map-no-data: #5a5a5a;
   --bc-map-tile-label: #fff;
   --bc-map-legend-background: #1c1c1c;
+  --bc-map-symbol-stroke: #fff;
 }
 
 .bc-map--dimmed {
