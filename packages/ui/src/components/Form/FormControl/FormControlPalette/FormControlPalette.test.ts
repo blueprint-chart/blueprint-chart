@@ -16,6 +16,13 @@ describe('FormControlPalette', () => {
     expect(wrapper.find('.form-control-palette__preview__name').text()).toBe('Cool')
   })
 
+  it('names its button after the label and the selected palette', () => {
+    const wrapper = mount(FormControlPalette, {
+      props: { modelValue: 'cool', palettes, label: 'Palette' },
+    })
+    expect(wrapper.find('.dropdown-toggle').text()).toMatch(/^Palette:\s*Cool$/)
+  })
+
   it('renders selected palette swatches in preview', () => {
     const wrapper = mount(FormControlPalette, {
       props: { modelValue: 'warm', palettes },

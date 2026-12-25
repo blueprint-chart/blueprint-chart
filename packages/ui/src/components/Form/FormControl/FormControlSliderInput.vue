@@ -21,6 +21,7 @@
         size="sm"
         :aria-label="label"
         @update:model-value="model = String($event)"
+        @blur="showModel"
       />
       <slot name="suffix">
         <small
@@ -48,6 +49,12 @@ withDefaults(defineProps<{
   step: '1',
   suffix: undefined,
 })
+
+/** The parent may refuse or limit what is typed, which leaves the text as it was. */
+function showModel(event: globalThis.FocusEvent) {
+  const box = event.target as HTMLInputElement
+  box.value = String(model.value)
+}
 </script>
 
 <style scoped lang="scss">
