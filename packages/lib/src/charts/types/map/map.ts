@@ -19,7 +19,7 @@ import { MARKER_GROUPS_SELECTOR } from './markers'
 import { findRegion } from './match'
 import { toPlanarConfig } from './planar'
 import { applyView, canDraw, createProjection, hasFixedView, shrinkView, viewTarget, zoomOf } from './projection'
-import { applyReaderView, forgetReader, readerTransform, trackReader } from './interaction'
+import { applyReaderView, forgetReader, getReaderView, readerTransform, trackReader } from './interaction'
 import { afterJoin, matchRows, REGION_SELECTOR } from './regions'
 import { raiseScaleBar } from './scale-bar'
 import { SHAPE_GROUPS_SELECTOR } from './shapes'
@@ -327,11 +327,12 @@ function clipPlane(ctx: MapContext, basemap: Basemap): void {
   }
   const isDrawn = canDraw(ctx.projection, basemap, region)
   const outline = isDrawn && ctx.path(region)
-  if (!outline) {
+  const isLeftByReader = isDrawn && getReaderView(ctx.container) !== undefined
+  if (!outline && !isLeftByReader) {
     ctx.notice(outsideMessage(`Region "${clip}"`))
     return
   }
-  const id = ensureClipPath(ctx.svg, ctx.container, 'map-region', { d: outline })
+  const id = ensureClipPath(ctx.svg, ctx.container, 'map-region', { d: outline || '' })
   ctx.plane.setAttribute('clip-path', `url(#${id})`)
 }
 

@@ -474,6 +474,16 @@ describe('interactive map', () => {
       expect(viewOf(latest()).zoom).toBeCloseTo(7)
     })
 
+    it.each(['mercator', 'orthographic'])('stays clipped once the region is out of sight (%s)', async (projection) => {
+      draw({ ...EUROPE, projection, clip: 'FRA' })
+      setReaderView(container, { center: [150, -30], zoom: 4 })
+      await nextFrame()
+      const clip = container.querySelector('.bc-map__plane')!.getAttribute('clip-path')!
+      const outline = container.querySelector(`clipPath[id="${clip.slice('url(#'.length, -1)}"] path`)!
+      expect(outline.getAttribute('d')).toBe('')
+      expect(container.querySelector('.bc-map__notice')!.textContent).toBe('')
+    })
+
     it('a move still waiting for its frame does not redraw a map rendered since', async () => {
       draw()
       click('zoom-in')
