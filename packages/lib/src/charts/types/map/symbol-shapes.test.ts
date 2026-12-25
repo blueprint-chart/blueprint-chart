@@ -83,6 +83,14 @@ describe('symbolExtent', () => {
     expect(symbolTop(shape, 10)).toBe(extent.top)
   })
 
+  it.each([90, 180, 200])('is the box around an arrow turned by %d°', (angle) => {
+    const { left, right, top, bottom } = pathBox(symbolPath('arrow', 10, angle))
+    const extent = symbolExtent('arrow', 10, angle)
+    expect(extent.top).toBeCloseTo(-top, 2)
+    expect(extent.bottom).toBeCloseTo(bottom, 2)
+    expect(extent.halfWidth).toBeCloseTo(Math.max(-left, right), 2)
+  })
+
   it('is the radius for a circle', () => {
     expect(symbolExtent('circle', 10)).toEqual({ top: 10, bottom: 10, halfWidth: 10 })
   })

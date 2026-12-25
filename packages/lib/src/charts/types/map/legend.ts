@@ -264,6 +264,11 @@ export function raiseLegends(ctx: LegendContext, distance: number): void {
   }
 }
 
+export function clearLegends({ legend }: Pick<LegendContext, 'legend'>): void {
+  legend.replaceChildren()
+  blocksByLegend.delete(legend)
+}
+
 /** Adds a group for one legend, which `layoutLegends` puts in its place. */
 function appendBlock({ legend }: LegendContext, { width, height }: Size): SVGGElement {
   const group = d3.select(legend).append('g').attr('class', 'bc-map__legend__block').node()!

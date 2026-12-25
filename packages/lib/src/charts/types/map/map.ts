@@ -11,18 +11,22 @@ import { loadBasemap, peekMapBasemap, type Basemap } from './basemaps'
 import { layersOf, readMapConfig, type MapConfig, type MapView } from './config'
 import { findMapLegend, orderedMapLayers, type LegendContext, type MapContext } from './context'
 import { emphasizeHighlights } from './emphasis'
-import { layoutLegends, raiseLegends } from './legend'
+import { clearLegends, layoutLegends, raiseLegends } from './legend'
 import { findRegion } from './match'
 import { toPlanarConfig } from './planar'
 import { applyView, canDraw, createProjection, hasFixedView, shrinkView, viewTarget } from './projection'
 import { afterJoin, matchRows, REGION_SELECTOR } from './regions'
-import { isPlacedByCoordinates, spikeFitRatio, SYMBOL_GROUP_SELECTOR, symbolPoints } from './symbols'
+import { clusterTolerance, isPlacedByCoordinates, spikeFitRatio, SYMBOL_GROUP_SELECTOR, symbolPoints } from './symbols'
 import './patterns'
 
 const NO_MARGIN: Margin = { top: 0, right: 0, bottom: 0, left: 0 }
 const NOTICE_FONT_PX = 11
 const NOTICE_LINE_PX = 15
 const NOTICE_INSET = 6
+/** On a very small map, cut spikes are better than hardly any map. */
+const MIN_SPIKE_FIT_RATIO = 0.5
+/** Shrinking the map merges more symbols, whose spike may then need more room. */
+const MAX_CLUSTER_PASSES = 5
 
 /** What it takes to draw the plot again in place once an asset has arrived. */
 interface MapStage {
@@ -177,14 +181,25 @@ function chooseProjection({ projection: name }: MapConfig, basemap: Basemap, not
   return createProjection(entry.defaultProjection, entry.planar)
 }
 
+function hasClusters(config: MapConfig): boolean {
+  const symbolLayers = layersOf(config, 'symbols')
+  return symbolLayers.some(layer => clusterTolerance(layer) > 0)
+}
+
 function makeRoomForSpikes(ctx: MapContext): void {
   const { projection, config, width, height } = ctx
   if (hasFixedView(projection, config.view)) {
     return
   }
-  const ratio = spikeFitRatio(ctx)
-  if (ratio < 1) {
+  const passCount = hasClusters(config) ? MAX_CLUSTER_PASSES : 1
+  let shrunk = 1
+  for (let pass = 0; pass < passCount; pass += 1) {
+    const ratio = Math.max(spikeFitRatio(ctx), MIN_SPIKE_FIT_RATIO / shrunk)
+    if (ratio >= 1) {
+      return
+    }
     shrinkView(projection, ratio, [width, height])
+    shrunk *= ratio
   }
 }
 
@@ -209,6 +224,16 @@ function drawLegends(ctx: LegendContext): void {
       findMapLegend(kind)?.(ctx, layers)
     }
   }
+}
+
+/** How large the clusters are depends on the projection, which itself depends on the room the legends take. */
+function redrawClusterLegends(ctx: LegendContext): void {
+  if (!hasClusters(ctx.config)) {
+    return
+  }
+  clearLegends(ctx)
+  drawLegends(ctx)
+  layoutLegends(ctx)
 }
 
 /** Shrinks the plot out of the way of the legends, which sit in the room left around it. */
@@ -292,6 +317,7 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
   notices.forEach(plot.notice)
   const hasLegendRoom = plotStage.width < stage.width || plotStage.height < stage.height
   const ctx = createContext(plotStage, plot, state.value, transition)
+  redrawClusterLegends({ ...legendContext, project: ctx.project })
   ctx.plane.append(...prior.regions)
   ctx.overlay.append(...prior.symbolGroups)
   clipPlane(ctx, state.value)

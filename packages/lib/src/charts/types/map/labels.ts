@@ -1,6 +1,7 @@
 import * as d3 from 'd3'
 import { measureMaxTextWidth } from '../../text-measure'
 import type { MapContext } from './context'
+import { emphasisMembers } from './emphasis'
 import type { SymbolExtent } from './symbol-shapes'
 
 export type LabelPosition = 'C' | 'N' | 'NE' | 'E' | 'SE' | 'S' | 'SW' | 'W' | 'NW'
@@ -20,6 +21,10 @@ export interface LabelCandidate {
   offset?: number
   /** Room a mark that is not round takes around the anchor. The offset then starts from its edges. */
   extent?: SymbolExtent
+  /** Boxes the label must stay clear of, unless the position is the center. */
+  avoid?: LabelBox[]
+  /** Ids of the rows the labelled mark stands for, when there are several. */
+  memberIds?: string[]
   /** False drops the label rather than moving it away from its anchor, linked by a line. */
   callout?: boolean
   color?: string
@@ -47,6 +52,7 @@ export interface LabelBox {
 }
 
 interface Placement {
+  candidate: LabelCandidate
   label: PlacedLabel
   box: LabelBox
 }
@@ -133,7 +139,7 @@ function placeAt(candidate: LabelCandidate, position: LabelPosition, displacemen
     const end = moveBy(nearest, direction, displacement - CALLOUT_GAP)
     label.callout = [anchor, end]
   }
-  return { label, box }
+  return { candidate, label, box }
 }
 
 function* placementsOf(candidate: LabelCandidate): Generator<Placement> {
@@ -148,9 +154,14 @@ function* placementsOf(candidate: LabelCandidate): Generator<Placement> {
   }
 }
 
+function isClearOfMarks({ candidate, label, box }: Placement): boolean {
+  const { avoid = [] } = candidate
+  return label.position === 'C' || !avoid.some(other => overlaps(box, other))
+}
+
 function findPlacement(candidate: LabelCandidate, isFree: (box: LabelBox) => boolean): Placement | undefined {
   for (const placement of placementsOf(candidate)) {
-    if (isFree(placement.box)) {
+    if (isFree(placement.box) && isClearOfMarks(placement)) {
       return placement
     }
   }
@@ -178,7 +189,7 @@ export function placeLabels(candidates: LabelCandidate[], bounds: { width: numbe
   return placements.map(({ label }) => label)
 }
 
-function drawCallout(group: SVGGElement, { id, callout }: PlacedLabel, color: string): void {
+function drawCallout(group: SVGGElement, { id, callout }: PlacedLabel, { memberIds }: LabelCandidate, color: string): void {
   if (!callout) {
     return
   }
@@ -188,6 +199,7 @@ function drawCallout(group: SVGGElement, { id, callout }: PlacedLabel, color: st
     .attr('class', 'bc-map__callout')
     .attr('data-label-id', id)
     .attr('data-emphasis-id', id)
+    .attr('data-emphasis-members', emphasisMembers(memberIds))
     .attr('x1', x1)
     .attr('y1', y1)
     .attr('x2', x2)
@@ -195,7 +207,7 @@ function drawCallout(group: SVGGElement, { id, callout }: PlacedLabel, color: st
     .attr('stroke', color)
 }
 
-function drawText(group: SVGGElement, { id, text, x, y, textAnchor }: PlacedLabel, { fontSize, halo }: LabelCandidate, color: string): void {
+function drawText(group: SVGGElement, { id, text, x, y, textAnchor }: PlacedLabel, { fontSize, halo, memberIds }: LabelCandidate, color: string): void {
   const lines = text.split('\n')
   const firstLineShift = 0.35 - (lines.length - 1) / 2 * LINE_HEIGHT
   const element = d3.select(group)
@@ -203,6 +215,7 @@ function drawText(group: SVGGElement, { id, text, x, y, textAnchor }: PlacedLabe
     .attr('class', 'bc-map__label')
     .attr('data-label-id', id)
     .attr('data-emphasis-id', id)
+    .attr('data-emphasis-members', emphasisMembers(memberIds))
     .attr('x', x)
     .attr('y', y)
     .attr('text-anchor', textAnchor)
@@ -236,13 +249,10 @@ export function drawLabels(ctx: MapContext, layerClass: string, candidates: Labe
     .attr('class', layerClass)
     .attr('pointer-events', 'none')
     .node()!
-  const candidateById = new Map(candidates.map(candidate => [candidate.id, candidate]))
-  const labels = placements.map(({ label }) => label)
-  for (const label of labels) {
-    const candidate = candidateById.get(label.id)!
+  for (const { candidate, label } of placements) {
     const color = candidate.color ?? TEXT_FILL
-    drawCallout(group, label, color)
+    drawCallout(group, label, candidate, color)
     drawText(group, label, candidate, color)
   }
-  return labels
+  return placements.map(({ label }) => label)
 }

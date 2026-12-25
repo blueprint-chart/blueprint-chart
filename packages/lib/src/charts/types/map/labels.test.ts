@@ -33,6 +33,14 @@ describe('placeLabels', () => {
     expect(label.callout).toBeUndefined()
   })
 
+  it('keeps a label off the boxes to avoid, unless it is in the center', () => {
+    const avoid = [{ x: 90, y: 0, width: 110, height: 100 }]
+    const [beside] = placeLabels([candidate({ positions: ['E', 'W'], offset: 12, avoid })], BOUNDS)
+    const [centred] = placeLabels([candidate({ positions: ['C', 'W'], avoid })], BOUNDS)
+    expect(beside.position).toBe('W')
+    expect(centred.position).toBe('C')
+  })
+
   it('never places a label outside the bounds', () => {
     const corners: [number, number][] = [[1, 1], [199, 1], [1, 99], [199, 99]]
     const centred = corners.map((anchor, index) => candidate({ id: String(index), anchor }))

@@ -6,17 +6,20 @@ import { parseNumericCell } from '../../number-parse'
 import { DEFAULT_COLORS } from '../../palettes'
 import { numberRepeatedLabels } from '../../parse-data'
 import type { ChartData, LayerConfig } from '../../types'
+import { clusterPoints } from './cluster'
 import { buildColorScale, colorScaleSpec, type ColorScale } from './color-scale'
 import { columnValues } from './columns'
 import { isPlacedByName, layersOf, parseInRange, parseLonLat } from './config'
 import { registerMapLayer, registerMapLegend, type LegendContext, type MapContext } from './context'
+import { emphasisMembers } from './emphasis'
 import { loadGazetteer, peekGazetteer } from './gazetteer'
-import { drawLabels, type LabelCandidate, type LabelPosition } from './labels'
+import { drawLabels, labelSize, type LabelBox, type LabelCandidate, type LabelPosition } from './labels'
 import { drawColorLegend, drawSizeLegend, NO_DATA_FILL } from './legend'
 import { clippedRegion, regionCentre } from './region-labels'
 import { addTooltips, afterJoin, formatCell, legendKeyOf, matchRows, noticeRows, textProp, type RegionSource } from './regions'
 import { buildSizeScale, sizeLegendValues, type SizeScale } from './size-scale'
 import { resolveShape, symbolExtent, symbolPath, symbolTop, type SymbolShapeName } from './symbol-shapes'
+import { labelFill } from './tile-labels'
 
 type Cell = number | string | undefined
 type LonLat = [number, number]
@@ -33,9 +36,8 @@ const SINGLE_COLOR_KEY = 'single'
 const REPEAT_NUMBER = / \(\d+\)$/
 /** An empty path has nothing to interpolate from. */
 const COLLAPSED_RADIUS = 0.01
-/** On a very small map, cut spikes are better than hardly any map. */
-const MIN_SPIKE_FIT_RATIO = 0.5
 const LABEL_GAP = 3
+const MAX_LISTED_MEMBERS = 5
 const LABEL_POSITIONS: LabelPosition[] = ['E', 'W', 'N', 'S', 'NE', 'NW', 'SE', 'SW']
 
 export interface SymbolDatum {
@@ -55,8 +57,10 @@ export interface SymbolDatum {
   shape: SymbolShapeName
   /** In degrees. */
   angle: number
-  /** Labels of the data rows the symbol stands for. */
+  /** Labels of the rows the symbol stands for, largest first. */
   members: string[]
+  /** Ids of the same rows. */
+  memberIds: string[]
 }
 
 interface PlacedRow {
@@ -78,9 +82,22 @@ interface Placement {
 
 type SizedRow = PlacedRow & { value: number | undefined }
 
-/** What the marks and their legend share, before the map is projected. */
+/** One symbol on the screen: a row, or the largest one of a cluster. */
+interface ProjectedRow extends SizedRow {
+  x: number
+  y: number
+  members: string[]
+  memberIds: string[]
+}
+
+/** The project function is missing before the map is projected. */
+type ScaleSource = RegionSource & Partial<Pick<MapContext, 'project'>>
+
+/** What the marks and their legend share. */
 interface ScaledLayer extends Placement {
   placed: SizedRow[]
+  /** None before the map is projected. */
+  projected: ProjectedRow[]
   sizeScale: SizeScale
   colorColumn?: Cell[]
   colorScale?: ColorScale
@@ -218,25 +235,72 @@ function numberIn(column: Cell[] | undefined, row: number): number | undefined {
   return parseNumericCell(String(column?.[row] ?? ''))
 }
 
-function scaleLayer(source: RegionSource, layer: LayerConfig): ScaledLayer {
+/** In px on the screen. Zero leaves every symbol on its own. */
+export function clusterTolerance({ props }: LayerConfig): number {
+  return parseInRange(props.cluster, [0, Infinity]) ?? 0
+}
+
+function projectRows(project: MapContext['project'], rows: SizedRow[]): ProjectedRow[] {
+  return rows.flatMap((row) => {
+    const point = project(row.lonLat)
+    return point ? [{ ...row, x: point[0], y: point[1], members: [row.label], memberIds: [row.id] }] : []
+  })
+}
+
+function clusterRows(rows: ProjectedRow[], tolerance: number): ProjectedRow[] {
+  const rowByKey = new Map(rows.map(row => [row.key, row]))
+  const points = rows.map(({ key, x, y, value }) => ({ id: key, x, y, value: value ?? 0 }))
+  const clusters = clusterPoints(points, tolerance)
+  return clusters.map(({ id, x, y, value, members }) => {
+    const largest = rowByKey.get(id)!
+    const merged = members.map(key => rowByKey.get(key)!)
+    const labels = merged.map(({ label }) => label)
+    const memberIds = merged.map(row => row.id)
+    return { ...largest, x, y, value, members: labels, memberIds }
+  })
+}
+
+/** Any cluster may turn out to be the largest, so the legend gets the most room it can need. */
+function widestSizeScale(rows: SizedRow[], maxRadius: number): SizeScale {
+  const max = d3.sum(rows, ({ value }) => value)
+  return { radius: () => maxRadius, max }
+}
+
+function sizeRows({ project }: ScaleSource, layer: LayerConfig, rows: SizedRow[]): Pick<ScaledLayer, 'placed' | 'projected' | 'sizeScale'> {
+  const maxRadius = parseInRange(layer.props.maxSize, [0, Infinity]) ?? DEFAULT_MAX_RADIUS
+  // A row that is not on the map, such as a "World" total, must not stretch the scales.
+  const rowScale = buildSizeScale(rows.map(({ value }) => value), maxRadius)
+  const placed = rows.filter(({ value }) => rowScale.radius(value) > 0)
+  const tolerance = clusterTolerance(layer)
+  if (!project) {
+    const sizeScale = tolerance > 0 ? widestSizeScale(placed, maxRadius) : rowScale
+    return { placed, projected: [], sizeScale }
+  }
+  const projected = projectRows(project, placed)
+  if (tolerance === 0 || projected.length === 0) {
+    return { placed, projected, sizeScale: rowScale }
+  }
+  const clusters = clusterRows(projected, tolerance)
+  const sizeScale = buildSizeScale(clusters.map(({ value }) => value), maxRadius)
+  return { placed, projected: clusters, sizeScale }
+}
+
+function scaleLayer(source: ScaleSource, layer: LayerConfig): ScaledLayer {
   const { data, options } = source
   const { props } = layer
   const placement = placeRows(source, layer)
   const sizes = columnValues(data, props.size)
   const rows = placement.placed.map((placedRow): SizedRow => ({ ...placedRow, value: numberIn(sizes, placedRow.row) }))
-  const maxRadius = parseInRange(props.maxSize, [0, Infinity]) ?? DEFAULT_MAX_RADIUS
-  // A row that is not on the map, such as a "World" total, must not stretch the scales.
-  const sizeScale = buildSizeScale(rows.map(({ value }) => value), maxRadius)
-  const placed = rows.filter(({ value }) => sizeScale.radius(value) > 0)
+  const sized = sizeRows(source, layer, rows)
   const colorName = textProp(layer, 'color')
   const colorColumn = colorName ? columnValues(data, colorName) : undefined
   if (!colorColumn) {
-    return { ...placement, placed, sizeScale }
+    return { ...placement, ...sized }
   }
-  const colorValues = placed.map(({ row }) => colorColumn[row])
+  const colorValues = sized.placed.map(({ row }) => colorColumn[row])
   const spec = colorScaleSpec(props, options.colors ?? DEFAULT_COLORS, colorValues)
   const colorScale = buildColorScale(colorValues, spec)
-  return { ...placement, placed, sizeScale, colorColumn, colorScale }
+  return { ...placement, ...sized, colorColumn, colorScale }
 }
 
 /** Out of the projection itself, unlike a point that is only out of sight in this view. */
@@ -258,42 +322,26 @@ function depthOrder(shape: SymbolShapeName): SymbolOrder {
 }
 
 export function symbolData(ctx: MapContext, layer: LayerConfig): SymbolLayerData {
-  const { placed, skipped, unmatched, sizeScale, colorColumn, colorScale } = scaleLayer(ctx, layer)
+  const { placed, projected, skipped, unmatched, sizeScale, colorColumn, colorScale } = scaleLayer(ctx, layer)
   const [singleColor] = ctx.options.colors ?? DEFAULT_COLORS
   const angleName = textProp(layer, 'angle')
   const angles = angleName ? columnValues(ctx.data, angleName) : undefined
   const shape = layerShape(layer)
-  const outside: string[] = []
-  const symbols: SymbolDatum[] = []
-  for (const { key, id, label, row, lonLat, value } of placed) {
-    const rowLabel = ctx.data.labels[row]
-    const point = ctx.project(lonLat)
-    if (!point) {
-      if (isOutsideProjection(ctx, lonLat)) {
-        outside.push(rowLabel)
-      }
-      continue
-    }
-    const [x, y] = point
+  const outsideRows = placed.filter(({ lonLat }) => isOutsideProjection(ctx, lonLat))
+  const outside = outsideRows.map(({ row }) => ctx.data.labels[row])
+  const symbols = projected.map(({ row, ...mark }): SymbolDatum => {
     const colorValue = colorColumn?.[row]
     const scaledColor = colorScale?.color(colorValue) ?? NO_DATA_FILL
-    symbols.push({
-      key,
-      id,
-      label,
-      lonLat,
-      x,
-      y,
-      r: sizeScale.radius(value),
-      value,
+    return {
+      ...mark,
+      r: sizeScale.radius(mark.value),
       color: colorScale ? scaledColor : singleColor,
       colorValue,
       legendKey: colorScale ? legendKeyOf(colorScale, colorValue) : SINGLE_COLOR_KEY,
       shape,
       angle: numberIn(angles, row) ?? 0,
-      members: [rowLabel],
-    })
-  }
+    }
+  })
   return {
     symbols: d3.sort(symbols, depthOrder(shape)),
     skipped: [...skipped, ...outside],
@@ -301,6 +349,17 @@ export function symbolData(ctx: MapContext, layer: LayerConfig): SymbolLayerData
     colorScale,
     sizeMax: sizeScale.max,
   }
+}
+
+/** A cluster gets smaller as the map zooms in. A value none reaches would be drawn larger than the room left for the legend. */
+function layerLegendValues(layer: LayerConfig, max: number): number[] {
+  const custom = textProp(layer, 'sizeLegendValues')
+  const values = sizeLegendValues(max, custom)
+  if (clusterTolerance(layer) === 0) {
+    return values
+  }
+  const reached = values.filter(value => value <= max)
+  return reached.length > 0 ? reached : sizeLegendValues(max)
 }
 
 /** Regions and other symbol layers number their bins the same way. */
@@ -316,7 +375,7 @@ function drawLayerLegend(ctx: LegendContext, layer: LayerConfig, index: number):
   const legendTitle = textProp(layer, 'legendTitle')
   const hasSizeLegend = String(layer.props.sizeLegend) !== 'false'
   if (hasSizeLegend && placed.length > 0) {
-    const values = sizeLegendValues(sizeScale.max, textProp(layer, 'sizeLegendValues'))
+    const values = layerLegendValues(layer, sizeScale.max)
     const title = legendTitle ?? textProp(layer, 'size')
     const numberFormat = textProp(layer, 'numberFormat')
     drawSizeLegend(ctx, values, sizeScale.radius, { title, numberFormat, shape: layerShape(layer) })
@@ -388,6 +447,13 @@ function sortSymbols(group: SVGGElement, order: SymbolOrder): void {
     .sort(order)
 }
 
+/** Out of the join, which would interpolate the ids between two scenes. */
+function markMembers(group: SVGGElement): void {
+  d3.select(group)
+    .selectAll<SVGGElement, SymbolDatum>(SYMBOL_SELECTOR)
+    .attr('data-emphasis-members', ({ memberIds }) => emphasisMembers(memberIds))
+}
+
 function isInView({ width, height }: MapContext, { x, y }: SymbolDatum): boolean {
   return x >= 0 && x <= width && y >= 0 && y <= height
 }
@@ -402,27 +468,71 @@ export function spikeFitRatio(ctx: MapContext): number {
     const top = symbolTop('spike', r) + SYMBOL_STROKE_WIDTH
     return top > y ? (ctx.height - top) / (ctx.height - y) : 1
   })
-  const ratio = d3.min(ratios) ?? 1
-  return Math.max(ratio, MIN_SPIKE_FIT_RATIO)
+  return d3.min(ratios) ?? 1
 }
 
-function labelCandidate({ id, label, x, y, r, shape }: SymbolDatum, callout: boolean): LabelCandidate {
+function labelCandidate({ id, label, x, y, r, shape, angle }: SymbolDatum, callout: boolean): LabelCandidate {
   const candidate: LabelCandidate = { id, text: label, anchor: [x, y], priority: r, positions: LABEL_POSITIONS, callout }
-  // A circle reaches as far in every direction, and so may an arrow, which turns.
-  if (shape === 'circle' || shape === 'arrow') {
-    return { ...candidate, offset: symbolTop(shape, r) + LABEL_GAP }
+  // A circle reaches as far in every direction.
+  if (shape === 'circle') {
+    return { ...candidate, offset: r + LABEL_GAP }
   }
-  return { ...candidate, offset: LABEL_GAP, extent: symbolExtent(shape, r) }
+  return { ...candidate, offset: LABEL_GAP, extent: symbolExtent(shape, r, angle) }
+}
+
+function symbolBox({ x, y, r, shape, angle }: SymbolDatum): LabelBox {
+  const { top, bottom, halfWidth } = symbolExtent(shape, r, angle)
+  return { x: x - halfWidth, y: y - top, width: 2 * halfWidth, height: top + bottom }
+}
+
+function isCluster({ members }: SymbolDatum): boolean {
+  return members.length > 1
+}
+
+/** Spikes and arrows are too thin to be written on. */
+function holdsText({ shape, r }: SymbolDatum, text: string): boolean {
+  if (shape === 'spike' || shape === 'arrow') {
+    return false
+  }
+  const { top, bottom, halfWidth } = symbolExtent(shape, r)
+  const { width, height } = labelSize(text)
+  return width / 2 <= halfWidth && height / 2 <= Math.min(top, bottom)
+}
+
+/** How many rows a cluster stands for, inside its symbol when there is room. Over another symbol, it would seem to count that one. */
+function countCandidate(symbol: SymbolDatum, callout: boolean, avoid: LabelBox[]): LabelCandidate {
+  const { shape, r, angle, memberIds } = symbol
+  const text = String(memberIds.length)
+  const extent = symbolExtent(shape, r, angle)
+  const beside = { ...labelCandidate(symbol, callout), text, offset: LABEL_GAP, extent, avoid, memberIds }
+  if (!holdsText(symbol, text)) {
+    return beside
+  }
+  const { color } = symbol
+  return { ...beside, positions: ['C', ...LABEL_POSITIONS], color: labelFill(color), halo: color }
 }
 
 function drawSymbolLabels(ctx: MapContext, { props }: LayerConfig, symbols: SymbolDatum[]): void {
-  if (props.labels !== 'name') {
-    return
-  }
   const hasCallouts = String(props.callouts) === 'true'
   const shown = symbols.filter(symbol => isInView(ctx, symbol))
-  const candidates = shown.map(symbol => labelCandidate(symbol, hasCallouts))
-  drawLabels(ctx, 'bc-map__symbol-labels', candidates)
+  const clusters = shown.filter(isCluster)
+  const singles = shown.filter(symbol => !isCluster(symbol))
+  if (clusters.length > 0) {
+    const boxes = symbols.map(symbolBox)
+    const counts = clusters.map(symbol => countCandidate(symbol, hasCallouts, boxes))
+    drawLabels(ctx, 'bc-map__cluster-labels', counts)
+  }
+  if (props.labels === 'name') {
+    const names = singles.map(symbol => labelCandidate(symbol, hasCallouts))
+    drawLabels(ctx, 'bc-map__symbol-labels', names)
+  }
+}
+
+function clusterTooltip({ members, value }: SymbolDatum, sizeName: string | undefined, numberFormat: string): string {
+  const largest = members.slice(0, MAX_LISTED_MEMBERS)
+  const size = formatValueLabel(value ?? 0, numberFormat)
+  const lines = [`${members.length} places`, ...largest, `${sizeName ?? 'Total'}: ${size}`]
+  return lines.join('\n')
 }
 
 function tooltipFormat(layer: LayerConfig, colorScale: ColorScale | undefined): (datum: unknown) => string {
@@ -430,7 +540,11 @@ function tooltipFormat(layer: LayerConfig, colorScale: ColorScale | undefined): 
   const colorName = textProp(layer, 'color')
   const numberFormat = textProp(layer, 'numberFormat') ?? ','
   return (datum) => {
-    const { label, value, colorValue } = datum as SymbolDatum
+    const symbol = datum as SymbolDatum
+    if (isCluster(symbol)) {
+      return clusterTooltip(symbol, sizeName, numberFormat)
+    }
+    const { label, value, colorValue } = symbol
     const size = formatValueLabel(value ?? 0, numberFormat)
     if (!sizeName && !colorScale) {
       return `${label}: ${size}`
@@ -450,7 +564,10 @@ function drawLayer(ctx: MapContext, group: SVGGElement, layer: LayerConfig, inde
   joinSymbols(ctx, group, symbols, opacity, legendKeyPrefix(index))
   const shape = layerShape(layer)
   const order = depthOrder(shape)
-  afterJoin(ctx, () => sortSymbols(group, order))
+  afterJoin(ctx, () => {
+    sortSymbols(group, order)
+    markMembers(group)
+  })
   drawSymbolLabels(ctx, layer, symbols)
   if (isPlacedByName(layer)) {
     noticeRows(ctx, unmatched, 'not found', 'place')
