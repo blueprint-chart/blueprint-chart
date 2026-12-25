@@ -22,6 +22,14 @@ describe('SettingsSection', () => {
     expect(wrapper.find('.settings-section-icon').exists()).toBe(false)
   })
 
+  it('renders the badge slot in the header', () => {
+    const wrapper = mount(SettingsSection, {
+      props: { title: 'Test' },
+      slots: { badge: '<span>3</span>' },
+    })
+    expect(wrapper.find('.settings-section__header').text()).toBe('Test3')
+  })
+
   it('renders default slot content', () => {
     const wrapper = mount(SettingsSection, {
       props: { title: 'Test' },

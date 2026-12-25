@@ -9,12 +9,6 @@ type PropValue = string | number
 const DEFAULT_STEPS = 'quantile'
 const DEFAULT_CLASSES = 5
 
-const KEY_OPTIONS = [
-  { value: '', text: 'Auto' },
-  { value: 'name', text: 'Name' },
-  { value: 'iso2', text: 'ISO 2' },
-  { value: 'iso3', text: 'ISO 3' },
-]
 const SCALE_OPTIONS = [
   { value: '', text: 'Auto' },
   { value: 'sequential', text: 'Sequential' },
@@ -66,7 +60,6 @@ function setProp(key: string, value: PropValue) {
 
 const selects = computed(() => [
   { key: 'value', label: 'Value column', value: textProp('value'), options: valueOptions.value },
-  { key: 'key', label: 'Match by', value: textProp('key'), options: KEY_OPTIONS },
   { key: 'scale', label: 'Scale', value: textProp('scale'), options: SCALE_OPTIONS },
   ...(isCategorical.value ? [] : [{ key: 'steps', label: 'Steps', value: steps.value, options: STEPS_OPTIONS }]),
   ...(hasClasses.value ? [{ key: 'classes', label: 'Classes', value: props.value.classes ?? DEFAULT_CLASSES, options: CLASSES_OPTIONS }] : []),

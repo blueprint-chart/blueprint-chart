@@ -266,7 +266,7 @@ export function geometryName(basemap: string): string | undefined {
 }
 
 /** Sync: a basemap from a geometry layer of the chart. Undefined when the name is not defined. */
-export function inlineBasemap(config: MapConfig, name: string): Basemap | undefined {
+export function inlineBasemap(config: Pick<MapConfig, 'layers'>, name: string): Basemap | undefined {
   const layer = config.layers.find(({ kind, target }) => kind === 'geometry' && target === name)
   if (!layer) {
     return undefined

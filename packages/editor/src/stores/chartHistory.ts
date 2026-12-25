@@ -1,8 +1,10 @@
 import { useChartConfig, type ChartConfig, layoutDefaults } from '@/stores/chartConfig'
 import { useChartTypeOptions, type ChartTypeOptions } from '@/stores/chartTypeOptions'
 import { useChartSession } from '@/stores/chartSession'
+import { useDataTable } from '@/stores/dataTable'
 import { useMapLayers } from '@/stores/mapLayers'
 import { useScenes } from '@/stores/scenes'
+import { parseBpcData } from '@blueprint-chart/lib'
 import type { LayerConfig } from '@blueprint-chart/lib'
 
 export interface StateSnapshot {
@@ -88,8 +90,9 @@ export const useChartHistoryStore = defineStore('chartHistory', () => {
     const chartConfig = useChartConfig()
     const { store, hydrate: hydrateOptions } = useChartTypeOptions()
     const { sessionId } = useChartSession()
-    const { playing, activeIndex } = useScenes()
+    const { playing, activeIndex, scenes } = useScenes()
     const { layers, reset: resetLayers } = useMapLayers()
+    const dataTable = useDataTable()
 
     function currentSnap(): string {
       return takeSnapshot({
@@ -171,10 +174,24 @@ export const useChartHistoryStore = defineStore('chartHistory', () => {
       })
     }
 
+    /**
+     * The data step and the transforms read the table, so an undone rename must leave it too.
+     * A snapshot does not say whether its data came from a scene, so any scene with data rules it out.
+     */
+    function restoreRows(data: string) {
+      const { columns, rows } = parseBpcData(data)
+      const isSameTable = columns.length === dataTable.columns.value.length
+      const isBaseData = scenes.value.every(scene => scene.data === undefined)
+      if (isSameTable && isBaseData && data !== dataTable.serialize()) {
+        dataTable.rows.value = rows
+      }
+    }
+
     function restoreSnapshot(json: string) {
       isRestoring = true
       const state: StateSnapshot = JSON.parse(json)
       chartConfig.hydrate(state.config)
+      restoreRows(state.config.data)
       resetLayers(state.layers)
       hydrateOptions(state.typeOptions)
       nextTick(() => {

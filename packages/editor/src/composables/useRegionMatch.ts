@@ -1,0 +1,155 @@
+import { geometryName, inlineBasemap, loadBasemap, matchRows, parse, quoteDslString, serializeTableData, suggestRegions, validateChart } from '@blueprint-chart/lib'
+import type { Basemap, MatchKey, MatchResult, RegionSuggestion } from '@blueprint-chart/lib'
+import { parseBpcData } from '@/composables/useDataParser'
+import { readRenderSnapshot } from '@/composables/useChartPreview'
+import { useMapBasemap } from '@/composables/useMapBasemap'
+import { useChartConfig } from '@/stores/chartConfig'
+import { useDataTable } from '@/stores/dataTable'
+import { useMapLayers } from '@/stores/mapLayers'
+import { useScenes } from '@/stores/scenes'
+import { resolveDataString } from '@/utils/chart/chartRender'
+import { findDataSourceSceneIndex, resolveScene } from '@/utils/scenes'
+
+type MatchStatus = 'loading' | 'ready' | 'error'
+
+class MissingGeometryError extends Error {
+  override name = 'MissingGeometryError'
+
+  constructor(readonly geometry: string) {
+    super(`Geometry "${geometry}" is not defined`)
+  }
+}
+
+/** The data on the map: the active scene's, with the transforms applied. */
+function useMappedData() {
+  return computed(() => {
+    const snapshot = readRenderSnapshot()
+    const scene = resolveScene(snapshot.scenes, snapshot.activeIndex)
+    return resolveDataString(snapshot, scene)
+  })
+}
+
+function useLoadedBasemap() {
+  const { basemap: basemapId } = useMapBasemap()
+  const { layers, getLayer } = useMapLayers()
+  const status = shallowRef<MatchStatus>('loading')
+  const basemap = shallowRef<Basemap>()
+  const topojson = computed(() => getLayer('geometry', geometryName(basemapId.value))?.props.topojson)
+
+  async function load(id: string): Promise<Basemap> {
+    const name = geometryName(id)
+    if (name === undefined) {
+      return loadBasemap(id)
+    }
+    const inline = inlineBasemap({ layers: layers.value }, name)
+    if (!inline) {
+      throw new MissingGeometryError(name)
+    }
+    return inline
+  }
+
+  watch([basemapId, topojson], async ([id], _previous, onCleanup) => {
+    let isStale = false
+    onCleanup(() => {
+      isStale = true
+    })
+    status.value = 'loading'
+    basemap.value = undefined
+    const loaded = await load(id).catch(() => undefined)
+    if (!isStale) {
+      basemap.value = loaded
+      status.value = loaded ? 'ready' : 'error'
+    }
+  }, { immediate: true })
+
+  return { status, basemap }
+}
+
+/** Renames rows where their labels are written: in the scene that brings the data, or in the data table. */
+function useRowLabels() {
+  const { scenes, activeIndex, update: updateScene } = useScenes()
+  const { _base } = useChartConfig()
+  const dataTable = useDataTable()
+
+  const sceneIndex = computed(() => findDataSourceSceneIndex(scenes.value, activeIndex.value))
+  const source = computed(() => {
+    const sceneData = scenes.value[sceneIndex.value]?.data
+    return sceneData === undefined
+      ? { columns: dataTable.columns.value, rows: dataTable.rows.value }
+      : parseBpcData(sceneData)
+  })
+
+  /** A transform can make another column the label, or write a label that is in no column. */
+  function labelColumn(label: string): number {
+    const { columns, rows } = source.value
+    return columns.findIndex((_, column) => rows.some(row => row[column] === label))
+  }
+
+  function canRename(label: string): boolean {
+    return labelColumn(label) !== -1
+  }
+
+  function renameRow(label: string, regionName: string) {
+    const { columns, rows } = source.value
+    const column = labelColumn(label)
+    if (column === -1) {
+      return
+    }
+    const renameCell = (cell: string, index: number) => index === column && cell === label ? regionName : cell
+    const renamed = rows.map(row => row.map(renameCell))
+    if (sceneIndex.value !== -1) {
+      updateScene(sceneIndex.value, { data: serializeTableData(columns, renamed) })
+      return
+    }
+    dataTable.rows.value = renamed
+    _base.data.value = dataTable.serialize()
+  }
+
+  return { canRename, renameRow }
+}
+
+export function useRegionMatch() {
+  const { getLayer } = useMapLayers()
+  const { status, basemap } = useLoadedBasemap()
+  const { canRename, renameRow } = useRowLabels()
+  const mappedData = useMappedData()
+
+  // The renderer numbers repeated labels ("France (2)"). Here they must stay what the data says.
+  const labels = computed(() => parseBpcData(mappedData.value).rows.map(([label]) => label))
+
+  const result = computed<MatchResult | undefined>(() => {
+    if (!basemap.value) {
+      return undefined
+    }
+    const data = { labels: labels.value, values: [] }
+    return matchRows({ data, basemap: basemap.value }, getLayer('regions'))
+  })
+  const matchedCount = computed(() => result.value?.rows.filter(Boolean).length ?? 0)
+  const availableKeys = computed<MatchKey[]>(() => basemap.value?.entry.keys ?? [])
+
+  function suggestions(label: string): RegionSuggestion[] {
+    if (!basemap.value || !result.value || !canRename(label)) {
+      return []
+    }
+    return suggestRegions(label, basemap.value.features, result.value.key)
+  }
+
+  return { status, result, matchedCount, availableKeys, suggestions, canRename, renameRow }
+}
+
+/** What validation says when the regions on the map are colored by totals. */
+export function useRawCountsWarning() {
+  const { getLayer } = useMapLayers()
+  const mappedData = useMappedData()
+  const valueColumn = computed(() => String(getLayer('regions')?.props.value ?? ''))
+
+  return computed(() => {
+    if (!mappedData.value || !getLayer('regions')) {
+      return undefined
+    }
+    const regions = `regions {\nvalue = ${quoteDslString(valueColumn.value)}\n}`
+    const chart = parse(`chart map {\n${regions}\ndata {\n${mappedData.value}\n}\n}`)
+    const { warnings } = validateChart(chart)
+    return warnings.find(({ code }) => code === 'map-raw-counts')?.message
+  })
+}
