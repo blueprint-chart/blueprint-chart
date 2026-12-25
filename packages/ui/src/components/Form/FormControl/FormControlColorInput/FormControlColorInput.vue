@@ -9,6 +9,7 @@
         ref="swatchRef"
         type="button"
         class="form-control-color-input__wrapper__swatch"
+        :aria-label="`Pick ${label}`"
         :style="{ backgroundColor: model }"
       />
       <input
@@ -31,14 +32,16 @@ import { useHexColorField } from '../../../../composables/useHexColorField'
 
 const model = defineModel<string>({ required: true })
 
-defineProps<{
+const { clearable = false } = defineProps<{
   label: string
   id: string
+  /** Whether emptying the field empties the value, for a color that has a default. */
+  clearable?: boolean
 }>()
 
 const swatchRef = useTemplateRef<HTMLElement>('swatchRef')
 
-const { onHexInput, onHexChange } = useHexColorField(model)
+const { onHexInput, onHexChange } = useHexColorField(model, () => clearable)
 </script>
 
 <style scoped lang="scss">

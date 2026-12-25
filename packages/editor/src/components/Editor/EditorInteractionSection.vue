@@ -8,6 +8,13 @@
     />
 
     <FormControlCheckbox
+      v-if="hasZoom"
+      :model-value="currentOptions.interactive ?? false"
+      label="Zoom and pan"
+      @update:model-value="(v) => setOption('interactive', v)"
+    />
+
+    <FormControlCheckbox
       v-if="hasCrosshair"
       :model-value="currentOptions.crosshair ?? false"
       label="Crosshair"
@@ -98,6 +105,7 @@ const { layout } = useChartConfig()
 const { scenes } = useScenes()
 
 const hasTooltips = computed(() => availableOptionKeys.value.includes('tooltips'))
+const hasZoom = computed(() => availableOptionKeys.value.includes('interactive'))
 const hasCrosshair = computed(() => availableOptionKeys.value.includes('crosshair'))
 const hasScenes = computed(() => scenes.value.length >= 1)
 

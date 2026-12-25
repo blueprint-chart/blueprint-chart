@@ -23,6 +23,10 @@
       @shown="matchMenuWidth"
     >
       <template #button-content>
+        <span
+          v-if="label"
+          class="form-control-dropdown__toggle__label visually-hidden"
+        >{{ label }}: </span>
         <slot name="button-content">
           <span
             v-if="selectedOption?.icon"

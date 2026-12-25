@@ -21,7 +21,7 @@ import { applyView, canDraw, createProjection, hasFixedView, shrinkView, viewTar
 import { afterJoin, matchRows, REGION_SELECTOR } from './regions'
 import { raiseScaleBar } from './scale-bar'
 import { SHAPE_GROUPS_SELECTOR } from './shapes'
-import { clusterTolerance, isPlacedByCoordinates, spikeFitRatio, SYMBOL_GROUP_SELECTOR, symbolPoints } from './symbols'
+import { clusterTolerance, isPlacedByCoordinates, limitSymbolSizes, spikeFitRatio, SYMBOL_GROUP_SELECTOR, symbolPoints } from './symbols'
 import { groundRect, tiltMatrix, tiltPoint } from './tilt'
 import './inset'
 import './patterns'
@@ -332,7 +332,8 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
   }
   const { entry } = state.value
   const { config, notices } = entry.planar ? toPlanarConfig(stage.config) : { config: stage.config, notices: [] }
-  const placeableStage = { ...stage, config }
+  const drawableConfig = limitSymbolSizes(config, stage.width, stage.height)
+  const placeableStage = { ...stage, config: drawableConfig }
   const legend = appendGroup(stage, 'legend')
   const legendContext: LegendContext = { ...placeableStage, legend, basemap: state.value }
   drawLegends(legendContext)

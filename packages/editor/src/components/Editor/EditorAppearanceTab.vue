@@ -87,24 +87,6 @@
     </SettingsSection>
 
     <SettingsSection
-      v-if="isMap"
-      title="Basemap"
-      :icon="IPhGlobe"
-    >
-      <MapBasemapSection />
-    </SettingsSection>
-
-    <MapMatchSection v-if="isMap" />
-
-    <SettingsSection
-      v-if="isMap"
-      title="Regions"
-      :icon="IPhMapTrifold"
-    >
-      <MapRegionsSection />
-    </SettingsSection>
-
-    <SettingsSection
       title="Sort"
       :icon="IPhSortAscending"
     >
@@ -131,10 +113,8 @@ import IPhSortAscending from '~icons/ph/sort-ascending'
 import IPhTable from '~icons/ph/table'
 import IPhChartScatter from '~icons/ph/chart-scatter'
 import IPhStack from '~icons/ph/stack'
-import IPhGlobe from '~icons/ph/globe'
-import IPhMapTrifold from '~icons/ph/map-trifold'
 
-const { chartType, _base: baseConfig } = useChartConfig()
+const { chartType } = useChartConfig()
 const { availableOptionKeys } = useChartTypeOptions()
 const dataTable = useDataTable()
 
@@ -168,8 +148,6 @@ const hasBarStyle = computed(() =>
 
 const hasScatter = computed(() => availableOptionKeys.value.includes('trend'))
 const hasDotPlot = computed(() => availableOptionKeys.value.includes('arrows'))
-// Regions belong to the base chart, so a scene that turns another chart into a map has none to edit.
-const isMap = computed(() => chartType.value === ChartType.Map && baseConfig.chartType.value === ChartType.Map)
 
 const hasSlice = computed(() => availableOptionKeys.value.includes('displayAsPercentage'))
 </script>

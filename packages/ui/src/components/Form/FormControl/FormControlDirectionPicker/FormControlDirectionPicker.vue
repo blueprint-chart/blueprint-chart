@@ -12,7 +12,7 @@
         :y="activeDir.y"
       />
       <FormControlDirectionPickerHandle
-        v-for="dir in directions"
+        v-for="dir in offeredDirections"
         :key="dir.value"
         :pos="dir.pos"
         :label="dir.label"
@@ -44,8 +44,10 @@ const props = withDefaults(
   defineProps<{
     label: string
     size?: 'xs' | 'sm' | 'md' | 'lg'
+    /** Directions to offer. All of them by default. */
+    only?: CompassDirection[]
   }>(),
-  { size: 'sm' },
+  { size: 'sm', only: undefined },
 )
 
 const directions: DirEntry[] = [
@@ -59,6 +61,8 @@ const directions: DirEntry[] = [
   { value: 'S', pos: 's', label: 'Bottom', shape: 'edge-h', x: 0.5, y: 1 },
   { value: 'SE', pos: 'se', label: 'Bottom right', shape: 'corner', x: 1, y: 1 },
 ]
+
+const offeredDirections = computed(() => directions.filter(({ value }) => props.only?.includes(value) ?? true))
 
 const activeDir = computed(() => directions.find(d => d.value === model.value) ?? directions[4])
 

@@ -10,7 +10,7 @@
       aria-modal="true"
       :aria-label="title ?? 'Panel'"
       tabindex="-1"
-      @keydown="onKeydown"
+      @keydown.capture="onKeydown"
     >
       <div
         class="layout-bottom-drawer__handle"
@@ -68,6 +68,8 @@ let previouslyFocused: HTMLElement | null = null
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
+const OPEN_MENU_TOGGLE = '[aria-haspopup][aria-expanded="true"]'
+
 function focusable(): HTMLElement[] {
   return [...(drawerRef.value?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])]
     .filter(el => el.offsetParent !== null || el === closeRef.value)
@@ -77,9 +79,15 @@ function focusable(): HTMLElement[] {
  * The drawer covers the page with an opaque backdrop, so without this the Tab
  * order still walked the page behind it and Escape did nothing: a keyboard user
  * could neither dismiss the drawer nor reach anything else.
+ *
+ * It listens in the capture phase to see an open menu before Escape closes it.
  */
 function onKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape') {
+    const target = event.target as HTMLElement
+    if (target.closest(OPEN_MENU_TOGGLE)) {
+      return
+    }
     event.preventDefault()
     open.value = false
     return

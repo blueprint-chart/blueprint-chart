@@ -1,4 +1,4 @@
-import { shallowMount } from '@vue/test-utils'
+import { enableAutoUnmount, shallowMount } from '@vue/test-utils'
 import ChartEditPanel from './ChartEditPanel.vue'
 import FloatingSceneTimeline from '@/components/Scene/FloatingSceneTimeline.vue'
 import PreviewChart from '@/components/Preview/PreviewChart.vue'
@@ -45,8 +45,9 @@ vi.mock('@/composables/useCanvasCardStyle', () => ({
   useCanvasCardStyle: () => ({ cardClass: ref(''), cardStyle: ref({}) }),
 }))
 
+const sections = ref<object[]>([])
 vi.mock('@/composables/useChartEditSections', () => ({
-  useChartEditSections: () => ({ sections: ref([]) }),
+  useChartEditSections: () => ({ sections }),
 }))
 
 const isNarrowRef = ref(false)
@@ -65,6 +66,8 @@ function mountPanel() {
     global: { plugins: [createPinia()], stubs: { ChartCard: false } },
   })
 }
+
+enableAutoUnmount(afterEach)
 
 describe('ChartEditPanel', () => {
   beforeEach(() => {
@@ -90,6 +93,34 @@ describe('ChartEditPanel', () => {
     // chart card and dimension rulers (z-order follows DOM order).
     const canvas = w.find('.chart-edit-panel__canvas')
     expect(canvas.element.lastElementChild).toBe(timeline.element)
+  })
+})
+
+describe('ChartEditPanel sections', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    editorPanelState.activeTab.value = 'layers'
+    editorPanelState.selectTab.mockClear()
+  })
+
+  afterEach(() => {
+    editorPanelState.activeTab.value = ''
+    sections.value = []
+  })
+
+  it('goes back to the chart type when the open section does not apply any more', async () => {
+    sections.value = [{ key: 'type', label: 'Type' }, { key: 'layers', label: 'Layers' }]
+    mountPanel()
+    expect(editorPanelState.selectTab).not.toHaveBeenCalled()
+    sections.value = [{ key: 'type', label: 'Type' }]
+    await nextTick()
+    expect(editorPanelState.selectTab).toHaveBeenCalledWith('type')
+  })
+
+  it('opens on the chart type when the last chart was left on a section this one does not have', () => {
+    sections.value = [{ key: 'type', label: 'Type' }]
+    mountPanel()
+    expect(editorPanelState.selectTab).toHaveBeenCalledWith('type')
   })
 })
 

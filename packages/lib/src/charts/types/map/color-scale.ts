@@ -261,13 +261,13 @@ export function buildColorScale(values: Cell[], spec: ColorScaleSpec): ColorScal
     : buildNumericScale(values, spec)
 }
 
-function defaultKind(values: Cell[]): ScaleKind {
-  const numbers = values.filter(isNumeric)
+function isTextOnly(values: Cell[]): boolean {
   const hasText = values.some(value => typeof value === 'string' && value !== '')
-  if (numbers.length === 0 && hasText) {
-    return 'categorical'
-  }
-  const [min, max] = numericDomain(numbers)
+  return hasText && !values.some(isNumeric)
+}
+
+function defaultKind(values: Cell[]): ScaleKind {
+  const [min, max] = numericDomain(values.filter(isNumeric))
   return min < 0 && max > 0 ? 'diverging' : 'sequential'
 }
 
@@ -304,14 +304,15 @@ function specColors(kind: ScaleKind, candidates: string[]): string[] {
 /**
  * Builds the spec from layer props (`scale`, `steps`, `classes`, `breaks`,
  * `midpoint`, `palette`) and the chart colors. Defaults: sequential, quantile,
- * 5 classes.
+ * 5 classes. Text has no order, so its scale is always categorical.
  */
 export function colorScaleSpec(
   props: Record<string, string | number>,
   chartColors: string[],
   values: Cell[],
 ): ColorScaleSpec {
-  const kind = SCALE_KINDS.find(name => name === props.scale) ?? defaultKind(values)
+  const requestedKind = SCALE_KINDS.find(name => name === props.scale) ?? defaultKind(values)
+  const kind = isTextOnly(values) ? 'categorical' : requestedKind
   const steps = STEPS_KINDS.find(name => name === props.steps) ?? 'quantile'
   const palette = resolvePalette(String(props.palette ?? ''))
   const spec: ColorScaleSpec = {

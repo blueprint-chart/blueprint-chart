@@ -5,7 +5,7 @@ import { useMapBasemap } from '@/composables/useMapBasemap'
 
 const open = defineModel<boolean>('open', { required: true })
 
-const { basemap, selectBasemap, addGeometry, removeGeometry } = useMapBasemap()
+const { basemap, selectBasemap, addGeometry, removeGeometry, isGeometryDrawn } = useMapBasemap()
 const { query, groups, status } = useBasemapCatalog()
 
 const message = computed(() => {
@@ -19,11 +19,11 @@ const message = computed(() => {
 })
 
 const sections = computed(() => groups.value.map(({ title, items }) => {
-  const cards = items.map(item => ({
-    ...item,
-    selected: item.id === basemap.value,
-    geometry: geometryName(item.id),
-  }))
+  const cards = items.map((item) => {
+    const geometry = geometryName(item.id)
+    const removable = geometry !== undefined && !isGeometryDrawn(geometry)
+    return { ...item, selected: item.id === basemap.value, geometry, removable }
+  })
   return { title, cards }
 }))
 
@@ -82,7 +82,7 @@ watch(open, () => {
             :label="card.label"
             :hint="card.hint"
             :selected="card.selected"
-            :removable="card.geometry !== undefined"
+            :removable="card.removable"
             @select="pick(card.id)"
             @remove="remove(card.geometry)"
           />

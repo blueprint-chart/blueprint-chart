@@ -1,4 +1,4 @@
-import { ChartType, loadCatalog } from '@blueprint-chart/lib'
+import { ChartType, importGeometry, loadCatalog } from '@blueprint-chart/lib'
 import type { CatalogEntry } from '@blueprint-chart/lib'
 import { useChartConfig } from '@/stores/chartConfig'
 import { useMapLayers } from '@/stores/mapLayers'
@@ -19,6 +19,11 @@ const CATALOG = [
   hosted('Kenya', 'KEN', 2),
   hosted('Côte d\'Ivoire', 'CIV', 1),
 ]
+
+const SQUARE = { type: 'Polygon', coordinates: [[[0, 0], [0, 1], [1, 1], [1, 0], [0, 0]]] }
+const DIAGONAL = { type: 'LineString', coordinates: [[0, 0], [10, 10]] }
+const AREA = importGeometry(JSON.stringify(SQUARE)).topojson
+const LINE = importGeometry(JSON.stringify(DIAGONAL)).topojson
 
 describe('useBasemapCatalog', () => {
   let scope: ReturnType<typeof effectScope>
@@ -89,9 +94,19 @@ describe('useBasemapCatalog', () => {
 
   it('lists the geometries uploaded with the chart first', () => {
     useChartConfig().chartType.value = ChartType.Map
-    useMapLayers().addLayer('geometry', 'communes', { topojson: '{}' })
+    useMapLayers().addLayer('geometry', 'communes', { topojson: AREA })
     const catalog = open()
     expect(titlesOf(catalog)[0]).toBe('In this chart')
     expect(catalog.groups.value[0].items).toEqual([{ id: 'geometry:communes', label: 'communes' }])
+  })
+
+  it('leaves out the geometries without areas, and those that a layer draws', () => {
+    useChartConfig().chartType.value = ChartType.Map
+    const { addLayer } = useMapLayers()
+    addLayer('geometry', 'river', { topojson: LINE })
+    addLayer('geometry', 'broken', { topojson: 'nope' })
+    addLayer('geometry', 'zone', { topojson: AREA })
+    addLayer('area', undefined, { geometry: 'zone' })
+    expect(titlesOf(open())).toEqual(['Core', 'Cartograms'])
   })
 })
