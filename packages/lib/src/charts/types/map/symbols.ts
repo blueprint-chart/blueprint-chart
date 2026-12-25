@@ -11,8 +11,9 @@ import { buildColorScale, colorScaleSpec, type ColorScale } from './color-scale'
 import { columnValues } from './columns'
 import { isPlacedByName, layersOf, parseInRange, parseLonLat } from './config'
 import { registerMapLayer, registerMapLegend, type LegendContext, type MapContext } from './context'
+import { emphasisMembers } from './emphasis'
 import { loadGazetteer, peekGazetteer } from './gazetteer'
-import { drawLabels, labelSize, type LabelCandidate, type LabelPosition } from './labels'
+import { drawLabels, labelSize, type LabelBox, type LabelCandidate, type LabelPosition } from './labels'
 import { drawColorLegend, drawSizeLegend, NO_DATA_FILL } from './legend'
 import { clippedRegion, regionCentre } from './region-labels'
 import { addTooltips, afterJoin, formatCell, legendKeyOf, matchRows, noticeRows, textProp, type RegionSource } from './regions'
@@ -58,6 +59,8 @@ export interface SymbolDatum {
   angle: number
   /** Labels of the rows the symbol stands for, largest first. */
   members: string[]
+  /** Ids of the same rows. */
+  memberIds: string[]
 }
 
 interface PlacedRow {
@@ -84,6 +87,7 @@ interface ProjectedRow extends SizedRow {
   x: number
   y: number
   members: string[]
+  memberIds: string[]
 }
 
 /** The project function is missing before the map is projected. */
@@ -239,7 +243,7 @@ export function clusterTolerance({ props }: LayerConfig): number {
 function projectRows(project: MapContext['project'], rows: SizedRow[]): ProjectedRow[] {
   return rows.flatMap((row) => {
     const point = project(row.lonLat)
-    return point ? [{ ...row, x: point[0], y: point[1], members: [row.label] }] : []
+    return point ? [{ ...row, x: point[0], y: point[1], members: [row.label], memberIds: [row.id] }] : []
   })
 }
 
@@ -249,8 +253,10 @@ function clusterRows(rows: ProjectedRow[], tolerance: number): ProjectedRow[] {
   const clusters = clusterPoints(points, tolerance)
   return clusters.map(({ id, x, y, value, members }) => {
     const largest = rowByKey.get(id)!
-    const labels = members.map(key => rowByKey.get(key)!.label)
-    return { ...largest, x, y, value, members: labels }
+    const merged = members.map(key => rowByKey.get(key)!)
+    const labels = merged.map(({ label }) => label)
+    const memberIds = merged.map(row => row.id)
+    return { ...largest, x, y, value, members: labels, memberIds }
   })
 }
 
@@ -345,6 +351,17 @@ export function symbolData(ctx: MapContext, layer: LayerConfig): SymbolLayerData
   }
 }
 
+/** A cluster gets smaller as the map zooms in. A value none reaches would be drawn larger than the room left for the legend. */
+function layerLegendValues(layer: LayerConfig, max: number): number[] {
+  const custom = textProp(layer, 'sizeLegendValues')
+  const values = sizeLegendValues(max, custom)
+  if (clusterTolerance(layer) === 0) {
+    return values
+  }
+  const reached = values.filter(value => value <= max)
+  return reached.length > 0 ? reached : sizeLegendValues(max)
+}
+
 /** Regions and other symbol layers number their bins the same way. */
 function legendKeyPrefix(layerIndex: number): string {
   return `symbols-${layerIndex}-`
@@ -358,7 +375,7 @@ function drawLayerLegend(ctx: LegendContext, layer: LayerConfig, index: number):
   const legendTitle = textProp(layer, 'legendTitle')
   const hasSizeLegend = String(layer.props.sizeLegend) !== 'false'
   if (hasSizeLegend && placed.length > 0) {
-    const values = sizeLegendValues(sizeScale.max, textProp(layer, 'sizeLegendValues'))
+    const values = layerLegendValues(layer, sizeScale.max)
     const title = legendTitle ?? textProp(layer, 'size')
     const numberFormat = textProp(layer, 'numberFormat')
     drawSizeLegend(ctx, values, sizeScale.radius, { title, numberFormat, shape: layerShape(layer) })
@@ -430,6 +447,13 @@ function sortSymbols(group: SVGGElement, order: SymbolOrder): void {
     .sort(order)
 }
 
+/** Out of the join, which would interpolate the ids between two scenes. */
+function markMembers(group: SVGGElement): void {
+  d3.select(group)
+    .selectAll<SVGGElement, SymbolDatum>(SYMBOL_SELECTOR)
+    .attr('data-emphasis-members', ({ memberIds }) => emphasisMembers(memberIds))
+}
+
 function isInView({ width, height }: MapContext, { x, y }: SymbolDatum): boolean {
   return x >= 0 && x <= width && y >= 0 && y <= height
 }
@@ -447,13 +471,18 @@ export function spikeFitRatio(ctx: MapContext): number {
   return d3.min(ratios) ?? 1
 }
 
-function labelCandidate({ id, label, x, y, r, shape }: SymbolDatum, callout: boolean): LabelCandidate {
+function labelCandidate({ id, label, x, y, r, shape, angle }: SymbolDatum, callout: boolean): LabelCandidate {
   const candidate: LabelCandidate = { id, text: label, anchor: [x, y], priority: r, positions: LABEL_POSITIONS, callout }
-  // A circle reaches as far in every direction, and so may an arrow, which turns.
-  if (shape === 'circle' || shape === 'arrow') {
-    return { ...candidate, offset: symbolTop(shape, r) + LABEL_GAP }
+  // A circle reaches as far in every direction.
+  if (shape === 'circle') {
+    return { ...candidate, offset: r + LABEL_GAP }
   }
-  return { ...candidate, offset: LABEL_GAP, extent: symbolExtent(shape, r) }
+  return { ...candidate, offset: LABEL_GAP, extent: symbolExtent(shape, r, angle) }
+}
+
+function symbolBox({ x, y, r, shape, angle }: SymbolDatum): LabelBox {
+  const { top, bottom, halfWidth } = symbolExtent(shape, r, angle)
+  return { x: x - halfWidth, y: y - top, width: 2 * halfWidth, height: top + bottom }
 }
 
 function isCluster({ members }: SymbolDatum): boolean {
@@ -470,10 +499,12 @@ function holdsText({ shape, r }: SymbolDatum, text: string): boolean {
   return width / 2 <= halfWidth && height / 2 <= Math.min(top, bottom)
 }
 
-/** How many rows a cluster stands for, inside its symbol when there is room. */
-function countCandidate(symbol: SymbolDatum, callout: boolean): LabelCandidate {
-  const text = String(symbol.members.length)
-  const beside = { ...labelCandidate(symbol, callout), text }
+/** How many rows a cluster stands for, inside its symbol when there is room. Over another symbol, it would seem to count that one. */
+function countCandidate(symbol: SymbolDatum, callout: boolean, avoid: LabelBox[]): LabelCandidate {
+  const { shape, r, angle, memberIds } = symbol
+  const text = String(memberIds.length)
+  const extent = symbolExtent(shape, r, angle)
+  const beside = { ...labelCandidate(symbol, callout), text, offset: LABEL_GAP, extent, avoid, memberIds }
   if (!holdsText(symbol, text)) {
     return beside
   }
@@ -487,7 +518,8 @@ function drawSymbolLabels(ctx: MapContext, { props }: LayerConfig, symbols: Symb
   const clusters = shown.filter(isCluster)
   const singles = shown.filter(symbol => !isCluster(symbol))
   if (clusters.length > 0) {
-    const counts = clusters.map(symbol => countCandidate(symbol, hasCallouts))
+    const boxes = symbols.map(symbolBox)
+    const counts = clusters.map(symbol => countCandidate(symbol, hasCallouts, boxes))
     drawLabels(ctx, 'bc-map__cluster-labels', counts)
   }
   if (props.labels === 'name') {
@@ -532,7 +564,10 @@ function drawLayer(ctx: MapContext, group: SVGGElement, layer: LayerConfig, inde
   joinSymbols(ctx, group, symbols, opacity, legendKeyPrefix(index))
   const shape = layerShape(layer)
   const order = depthOrder(shape)
-  afterJoin(ctx, () => sortSymbols(group, order))
+  afterJoin(ctx, () => {
+    sortSymbols(group, order)
+    markMembers(group)
+  })
   drawSymbolLabels(ctx, layer, symbols)
   if (isPlacedByName(layer)) {
     noticeRows(ctx, unmatched, 'not found', 'place')

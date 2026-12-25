@@ -14,9 +14,21 @@ function emphasisIds(marks: Iterable<SVGElement>): Set<string> {
   return new Set(ids)
 }
 
-/** Dims every element with [data-emphasis-id] whose id is not in `ids`. Empty set clears. */
+/** Value of [data-emphasis-members], for a mark that stands for several rows. */
+export function emphasisMembers(ids: string[] = []): string | null {
+  return ids.length > 1 ? JSON.stringify(ids) : null
+}
+
+/** Its own id, or those of all the rows merged into it. */
+function representedIds({ dataset }: SVGElement): string[] {
+  const { emphasisId, emphasisMembers: members } = dataset
+  return members ? JSON.parse(members) : [emphasisId!]
+}
+
+/** Dims every element with [data-emphasis-id] that stands for none of the `ids`. Empty set clears. */
 export function setEmphasis({ svg }: Pick<MapContext, 'svg'>, ids: Set<string>): void {
-  const isDimmed = (mark: SVGElement) => ids.size > 0 && !ids.has(mark.dataset.emphasisId!)
+  const isTargeted = (mark: SVGElement) => representedIds(mark).some(id => ids.has(id))
+  const isDimmed = (mark: SVGElement) => ids.size > 0 && !isTargeted(mark)
   d3.select(svg)
     .selectAll<SVGElement, unknown>(MARK_SELECTOR)
     .classed(DIMMED_CLASS, (_, index, marks) => isDimmed(marks[index]))
@@ -33,7 +45,8 @@ export function emphasizeHighlights(ctx: EmphasisContext): void {
     // A symbol placed by coordinates may have the name of a region.
     return region ? [{ target }, { target: region.properties.id }] : [{ target }]
   })
-  const ids = highlightTargetSet(targets, emphasisIds(marks))
+  const knownIds = [...marks].flatMap(representedIds)
+  const ids = highlightTargetSet(targets, knownIds)
   setEmphasis(ctx, ids)
 }
 

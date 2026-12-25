@@ -31,13 +31,12 @@ const TRIANGLE_BOTTOM = Math.sqrt(Math.PI / (3 * Math.sqrt(3)))
 const DIAMOND_TOP = Math.sqrt(Math.PI * Math.sqrt(3) / 2)
 
 /** For a radius of 1. The width of a spike does not depend on the radius. */
-const UNIT_EXTENTS: Record<SymbolShapeName, SymbolExtent> = {
+const UNIT_EXTENTS: Record<Exclude<SymbolShapeName, 'arrow'>, SymbolExtent> = {
   circle: { top: 1, bottom: 1, halfWidth: 1 },
   square: { top: SQUARE_HALF_SIDE, bottom: SQUARE_HALF_SIDE, halfWidth: SQUARE_HALF_SIDE },
   triangle: { top: 2 * TRIANGLE_BOTTOM, bottom: TRIANGLE_BOTTOM, halfWidth: Math.sqrt(3) * TRIANGLE_BOTTOM },
   diamond: { top: DIAMOND_TOP, bottom: DIAMOND_TOP, halfWidth: DIAMOND_TOP / Math.sqrt(3) },
   spike: { top: 4, bottom: 0, halfWidth: 0 },
-  arrow: { top: 1.5, bottom: 1.5, halfWidth: 0.75 },
 }
 
 /** Unknown shapes are drawn as circles. */
@@ -61,14 +60,24 @@ function spikePath(r: number): string {
   return polygonPath([[-SPIKE_HALF_WIDTH, 0], [0, -top], [SPIKE_HALF_WIDTH, 0]])
 }
 
-function arrowPath(r: number, angleDeg: number): string {
+function arrowPoints(r: number, angleDeg: number): Point[] {
   const angle = angleDeg * Math.PI / 180
   const [cos, sin] = [Math.cos(angle), Math.sin(angle)]
-  const points = ARROW_OUTLINE.map(([x, y]): Point => [
+  return ARROW_OUTLINE.map(([x, y]): Point => [
     r * (x * cos - y * sin),
     r * (x * sin + y * cos),
   ])
-  return polygonPath(points)
+}
+
+function arrowExtent(r: number, angleDeg: number): SymbolExtent {
+  const points = arrowPoints(r, angleDeg)
+  const reaches = points.map(([x]) => Math.abs(x))
+  const ys = points.map(([, y]) => y)
+  return {
+    top: -Math.min(...ys),
+    bottom: Math.max(...ys),
+    halfWidth: Math.max(...reaches),
+  }
 }
 
 /** SVG path centred on 0,0. For circle/square/triangle/diamond the path AREA equals PI * r * r. For spike, height = 4 * r and base width is fixed at 7 px. For arrow, length = 3 * r, rotated by angleDeg (0 = up, clockwise). */
@@ -80,15 +89,19 @@ export function symbolPath(shape: SymbolShapeName, r: number, angleDeg = 0): str
     return spikePath(r)
   }
   if (shape === 'arrow') {
-    return arrowPath(r, angleDeg)
+    const points = arrowPoints(r, angleDeg)
+    return polygonPath(points)
   }
   const type = AREA_SHAPES[shape] ?? d3.symbolCircle
   const area = Math.PI * r * r
   return d3.symbol(type, area)() ?? ''
 }
 
-/** Room an upright symbol takes around its anchor. */
-export function symbolExtent(shape: SymbolShapeName, r: number): SymbolExtent {
+/** Room a symbol takes around its anchor. Only arrows turn. */
+export function symbolExtent(shape: SymbolShapeName, r: number, angleDeg = 0): SymbolExtent {
+  if (shape === 'arrow') {
+    return arrowExtent(r, angleDeg)
+  }
   const { top, bottom, halfWidth } = UNIT_EXTENTS[shape]
   return {
     top: top * r,

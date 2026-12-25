@@ -14,6 +14,7 @@ import { loadGazetteer } from './gazetteer'
 import { LABEL_FONT_PX } from './labels'
 import { render } from './map'
 import { symbolExtent, symbolPath } from './symbol-shapes'
+import type { SymbolDatum } from './symbols'
 
 type Props = LayerConfig['props']
 
@@ -77,6 +78,19 @@ describe('symbols layer', () => {
   function positionOf(element: Element): [number, number] {
     const [x, y] = element.getAttribute('transform')!.match(/-?[\d.]+/g)!
     return [Number(x), Number(y)]
+  }
+
+  function numberOf(element: Element, name: string): number {
+    return Number(element.getAttribute(name))
+  }
+
+  function boxOf(label: Element) {
+    const width = measureTextWidth(label.textContent!, LABEL_FONT_PX)
+    const shares: Record<string, number> = { start: 0, middle: 0.5, end: 1 }
+    const share = shares[label.getAttribute('text-anchor')!]
+    const left = numberOf(label, 'x') - width * share
+    const top = numberOf(label, 'y') - LABEL_FONT_PX / 2
+    return { left, top, right: left + width, bottom: top + LABEL_FONT_PX }
   }
 
   function bboxOf(regionId: string) {
@@ -486,16 +500,6 @@ describe('symbols layer', () => {
     const LABELLED: Props = { ...BY_LONLAT, maxSize: 6, labels: 'name' }
     const labels = () => all('.bc-map__symbol-labels text.bc-map__label')
     const callouts = () => all('.bc-map__symbol-labels line.bc-map__callout')
-    const numberOf = (element: Element, name: string) => Number(element.getAttribute(name))
-
-    function boxOf(label: Element) {
-      const width = measureTextWidth(label.textContent!, LABEL_FONT_PX)
-      const shares: Record<string, number> = { start: 0, middle: 0.5, end: 1 }
-      const share = shares[label.getAttribute('text-anchor')!]
-      const left = numberOf(label, 'x') - width * share
-      const top = numberOf(label, 'y') - LABEL_FONT_PX / 2
-      return { left, top, right: left + width, bottom: top + LABEL_FONT_PX }
-    }
 
     function isApart(first: Element, second: Element): boolean {
       const [a, b] = [boxOf(first), boxOf(second)]
@@ -740,6 +744,110 @@ describe('symbols layer', () => {
       const [x] = positionOf(symbol('Paris'))
       expect(countTexts()).toEqual(['3'])
       expect(Number(counts()[0].getAttribute('x'))).toBeGreaterThan(x + 3)
+    })
+
+    /** Room between a count and a symbol. Negative when they overlap. */
+    function gapBetween(count: Element, element: Element): number {
+      const { shape: name, r, angle } = d3.select<Element, SymbolDatum>(element).datum()
+      const { top, bottom, halfWidth } = symbolExtent(name, r, angle)
+      const [x, y] = positionOf(element)
+      const text = boxOf(count)
+      const across = Math.max(x - halfWidth - text.right, text.left - x - halfWidth)
+      const down = Math.max(y - top - text.bottom, text.top - y - bottom)
+      return Math.max(across, down)
+    }
+
+    it.each(['arrow', 'spike'])('writes the count of each %s beside it, clear of the others', (name) => {
+      const others: Place[] = [
+        ['Versailles', 2.13, 48.8, 22], ['Reims', 4.03, 49.26, 18], ['Rouen', 1.1, 49.44, 14], ['Orleans', 1.9, 47.9, 12],
+        ['Lille', 3.06, 50.63, 25], ['Brussels', 4.35, 50.85, 40], ['Antwerp', 4.4, 51.22, 20], ['Amsterdam', 4.9, 52.37, 35],
+        ['Rotterdam', 4.48, 51.92, 24], ['Cologne', 6.96, 50.94, 27], ['London', -0.12, 51.5, 80], ['Madrid', -3.7, 40.4, 45],
+        ['Rome', 12.5, 41.9, 38], ['Milan', 9.19, 45.46, 28], ['Turin', 7.69, 45.07, 15], ['Berlin', 13.4, 52.52, 42],
+      ]
+      const data = dataOf([...SUBURBS, ...others])
+      renderSymbols({ ...CLUSTERED, shape: name }, data, { center: '5,48', zoom: '3' })
+      expect(counts().length).toBeGreaterThan(0)
+      for (const count of counts()) {
+        const gaps = symbols().map(element => gapBetween(count, element))
+        const ownGap = gapBetween(count, symbol(count.getAttribute('data-label-id')!))
+        expect(Math.min(...gaps)).toBeGreaterThanOrEqual(0)
+        expect(ownGap).toBeLessThan(5)
+      }
+    })
+
+    it.each(['arrow', 'spike'])('keeps the count of a lone %s cluster next to it', (name) => {
+      const others: Place[] = [['Madrid', -3.7, 40.4, 45], ['Berlin', 13.4, 52.52, 30], ['Warsaw', 21, 52.23, 26]]
+      renderSymbols({ ...CLUSTERED, shape: name }, dataOf([...SUBURBS, ...others]), { center: '5,48', zoom: '3' })
+      expect(countTexts()).toEqual(['3'])
+      expect(gapBetween(counts()[0], symbol('Paris'))).toBeLessThan(5)
+    })
+
+    it('links a count to its arrow when callouts = true and there is no room beside it', () => {
+      const ring = d3.range(8).map((index): Place => {
+        const angle = index * Math.PI / 4
+        return [`Ring ${index}`, 2.35 + 7 * Math.cos(angle), 48.85 + 4.5 * Math.sin(angle), 60]
+      })
+      const data = dataOf([['Paris', 2.35, 48.85, 60], ['Meaux', 2.36, 48.85, 40], ...ring])
+      const props = { ...CLUSTERED, shape: 'arrow', cluster: 5 }
+      renderSymbols(props, data, FAR)
+      expect(counts()).toHaveLength(0)
+      renderSymbols({ ...props, callouts: 'true' }, data, FAR)
+      expect(countTexts()).toEqual(['2'])
+      expect(all('.bc-map__cluster-labels line.bc-map__callout')).toHaveLength(1)
+    })
+
+    it.each([
+      ['alone', ['Meaux']],
+      ['with another symbol', ['Meaux', 'Madrid']],
+    ])('highlights the cluster of a merged row, %s', (_, targets) => {
+      const data = dataOf([...SUBURBS, ['Madrid', -3.7, 40.4, 25], ['Warsaw', 21, 52.23, 26]])
+      const highlights = targets.map(target => ({ target }))
+      renderSymbols(CLUSTERED, data, { ...FAR, highlights })
+      expect(isDimmed(symbol('Paris'))).toBe(false)
+      expect(isDimmed(counts()[0])).toBe(false)
+      expect(isDimmed(symbol('Madrid'))).toBe(!targets.includes('Madrid'))
+      expect(isDimmed(symbol('Warsaw'))).toBe(true)
+    })
+
+    it('follows the highlight of a merged row into the next scene', async () => {
+      const source = `chart map {
+        center = "2.5,48.8"
+        zoom = 8
+        symbols { at = "lonlat" lon = "Lon" lat = "Lat" size = "A" cluster = 20 }
+        data {
+          series = "Lon","Lat","A"
+          "Paris" = 2.35,48.85,60
+          "Meaux" = 2.9,48.95,30
+          "Madrid" = -3.7,40.4,90
+        }
+        scene "far" { zoom = 3 highlight "Meaux" }
+      }`
+      const definition = astToDefinition(parse(source))
+      renderChart(container, definition)
+      renderChart(container, definition, { sceneIndex: 0, transition: true })
+      await new Promise(resolve => setTimeout(resolve, 800))
+      expect(countTexts()).toEqual(['2'])
+      expect(isDimmed(symbol('Paris'))).toBe(false)
+      expect(isDimmed(symbol('Madrid'))).toBe(true)
+    })
+
+    it.each(['Netherlands', 'NLD'])('highlights the cluster of a merged region (%s), but not the region of its largest member', (target) => {
+      const data = { labels: ['BEL', 'NLD', 'ESP'], values: [3, 2, 1] }
+      const region = (id: string) => q(`path.bc-map__region[data-region-id="${id}"]`)
+      renderSymbols({ cluster: 40 }, data, { ...FAR, highlights: [{ target }] })
+      expect(isDimmed(symbol('BEL'))).toBe(false)
+      expect(isDimmed(symbol('ESP'))).toBe(true)
+      expect(isDimmed(region('NLD'))).toBe(false)
+      expect(isDimmed(region('BEL'))).toBe(true)
+    })
+
+    it.each([
+      ['25,110', ['25']],
+      ['110', ['100', '50', '10']],
+    ])('leaves out the legend values no cluster reaches, which would outgrow the legend (%s)', (sizeLegendValues, expected) => {
+      renderSymbols({ ...CLUSTERED, sizeLegendValues }, TOWNS, FAR)
+      const values = all('.bc-map__legend__size text').map(text => text.textContent)
+      expect(values).toEqual(expected)
     })
 
     it.each<ChartOptions['legendPosition']>(['top', 'left', 'bottom-right'])('sizes the legend like the clusters (%s)', (legendPosition) => {
