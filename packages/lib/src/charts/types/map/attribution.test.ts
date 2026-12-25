@@ -4,7 +4,7 @@ import { render as renderSource } from '../../../render/public-render'
 import type { ChartData, FrameOptions } from '../../types'
 import { clearAssets, setAssetLoader } from './asset-store'
 import { mapAttribution, withAttribution } from './attribution'
-import { loadBasemap } from './basemaps'
+import { inlineBasemap, loadBasemap } from './basemaps'
 import { readMapConfig } from './config'
 import { render } from './map'
 
@@ -50,6 +50,14 @@ describe('map attribution', () => {
 
   it('the rendered source line includes the basemap credit from the first render', () => {
     expect(renderedSource('world-countries', { source: 'WHO' })).toBe('Source: WHO · Map: Natural Earth')
+  })
+
+  it('credits nothing for a geometry uploaded with the chart', () => {
+    const topojson = '{"type":"Topology","arcs":[],"objects":{"a":{"type":"Point","coordinates":[2,48]}}}'
+    const layers = [{ kind: 'geometry', target: 'stops', props: { topojson } }]
+    const config = readMapConfig({ basemap: 'geometry:stops', layers })
+    const basemap = inlineBasemap(config, 'stops')
+    expect(mapAttribution(config, basemap)).toEqual([])
   })
 
   it('credits a hosted geography, without a source prefix when there is no source', () => {
