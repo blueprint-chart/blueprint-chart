@@ -9,7 +9,7 @@ import type { ChartData, LayerConfig } from '../../types'
 import { clusterPoints } from './cluster'
 import { buildColorScale, colorScaleSpec, type ColorScale } from './color-scale'
 import { columnValues } from './columns'
-import { isPlacedByName, layersOf, parseInRange, parseLonLat } from './config'
+import { isPlacedByName, layersOf, parseInRange, parseLonLat, type MapConfig } from './config'
 import { registerMapLayer, registerMapLegend, type LegendContext, type MapContext } from './context'
 import { emphasisMembers } from './emphasis'
 import { loadGazetteer, peekGazetteer } from './gazetteer'
@@ -29,6 +29,8 @@ const SYMBOL_SELECTOR = 'g.bc-map__symbol'
 const SHAPE_SELECTOR = 'path.bc-map__symbol__shape'
 const SYMBOLS_ORDER = 40
 const DEFAULT_MAX_RADIUS = 30
+/** Of the shortest side of the canvas. */
+const MAX_SYMBOL_SHARE = 1 / 4
 const DEFAULT_OPACITY = 0.75
 const SYMBOL_STROKE = 'var(--bc-map-symbol-stroke, #333)'
 const SYMBOL_STROKE_WIDTH = 1
@@ -265,8 +267,28 @@ function widestSizeScale(rows: SizedRow[], maxRadius: number): SizeScale {
   return { radius: () => maxRadius, max }
 }
 
+function layerMaxRadius({ props }: LayerConfig): number {
+  return parseInRange(props.maxSize, [0, Infinity]) ?? DEFAULT_MAX_RADIUS
+}
+
+/** Keeps the largest symbol, which the size legend repeats above the map, from taking the place of the map. */
+export function limitSymbolSizes(config: MapConfig, width: number, height: number): MapConfig {
+  const maxExtent = Math.min(width, height) * MAX_SYMBOL_SHARE
+  const layers = config.layers.map((layer) => {
+    if (layer.kind !== 'symbols') {
+      return layer
+    }
+    const shape = layerShape(layer)
+    const { top, bottom } = symbolExtent(shape, 1)
+    const largestRadius = maxExtent / (top + bottom)
+    const maxSize = Math.min(layerMaxRadius(layer), largestRadius)
+    return { ...layer, props: { ...layer.props, maxSize } }
+  })
+  return { ...config, layers }
+}
+
 function sizeRows({ project }: ScaleSource, layer: LayerConfig, rows: SizedRow[]): Pick<ScaledLayer, 'placed' | 'projected' | 'sizeScale'> {
-  const maxRadius = parseInRange(layer.props.maxSize, [0, Infinity]) ?? DEFAULT_MAX_RADIUS
+  const maxRadius = layerMaxRadius(layer)
   // A row that is not on the map, such as a "World" total, must not stretch the scales.
   const rowScale = buildSizeScale(rows.map(({ value }) => value), maxRadius)
   const placed = rows.filter(({ value }) => rowScale.radius(value) > 0)

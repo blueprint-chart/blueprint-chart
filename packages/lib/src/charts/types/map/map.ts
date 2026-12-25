@@ -19,7 +19,7 @@ import { toPlanarConfig } from './planar'
 import { applyView, canDraw, createProjection, hasFixedView, shrinkView, viewTarget } from './projection'
 import { afterJoin, matchRows, REGION_SELECTOR } from './regions'
 import { SHAPE_GROUPS_SELECTOR } from './shapes'
-import { clusterTolerance, isPlacedByCoordinates, spikeFitRatio, SYMBOL_GROUP_SELECTOR, symbolPoints } from './symbols'
+import { clusterTolerance, isPlacedByCoordinates, limitSymbolSizes, spikeFitRatio, SYMBOL_GROUP_SELECTOR, symbolPoints } from './symbols'
 import './inset'
 import './patterns'
 import './tiles/tile-layer'
@@ -320,7 +320,8 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
   }
   const { entry } = state.value
   const { config, notices } = entry.planar ? toPlanarConfig(stage.config) : { config: stage.config, notices: [] }
-  const placeableStage = { ...stage, config }
+  const drawableConfig = limitSymbolSizes(config, stage.width, stage.height)
+  const placeableStage = { ...stage, config: drawableConfig }
   const legend = appendGroup(stage, 'legend')
   const legendContext: LegendContext = { ...placeableStage, legend, basemap: state.value }
   drawLegends(legendContext)
