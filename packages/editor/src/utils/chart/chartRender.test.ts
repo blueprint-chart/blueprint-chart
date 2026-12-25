@@ -41,7 +41,12 @@ describe('buildChartRender', () => {
     expect(render.kind === 'chart' && render.definition.layers).toHaveLength(1)
   })
 
-  it.each(['', 'regions { value = "Life" }', 'symbols { at = "place" }'])('returns empty for a map whose layers miss their data: "%s"', (layer) => {
+  it.each([
+    '',
+    'regions { value = "Life" }',
+    'symbols { at = "place" }',
+    'marker "A" { at = "0,0" visible = false }',
+  ])('returns empty for a map with nothing to draw without data: "%s"', (layer) => {
     const state = parseChartState(`chart map {\n  ${layer}\n}`)
     expect(buildChartRender(snapshotFromState(state))).toEqual({ kind: 'empty' })
   })

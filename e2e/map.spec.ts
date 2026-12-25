@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { urlSafeB64Encode } from './support/bpc64'
 import { gotoRender } from './support/render'
 
 const TSV = 'Country\tLife expectancy\nFrance\t82.5\nJapan\t84.8\nNigeria\t53.9'
@@ -42,6 +43,27 @@ test('a map with a marker and no data', async ({ page }) => {
   await gotoRender(page, 'chart map { marker "Paris" { at = "2.35,48.85" } }')
   await expect(page.locator('.bc-frame-body g.bc-map__marker')).toHaveCount(1)
   await expect(page.locator('.bc-map__marker-labels text')).toHaveText('Paris')
+})
+
+test('every step stays open for a map without data', async ({ page }) => {
+  const marker = page.locator('.bc-frame-body g.bc-map__marker')
+  const step = (name: string) => page.locator('.navigation-stepper-tabs__step', { hasText: name })
+  const encoded = urlSafeB64Encode('chart map { marker "Paris" { at = "2.35,48.85" } }')
+  await page.goto(`/#/copy?bpc64=${encoded}`)
+  await expect(marker).toHaveCount(1)
+  await page.reload()
+  await expect(marker).toHaveCount(1)
+  await expect(page.locator('.scene-timeline-item svg g.bc-map__marker')).toHaveCount(1)
+
+  await step('Data').click()
+  await expect(page).toHaveURL(/\/data$/)
+  await step('Visualize').click()
+  await expect(marker).toHaveCount(1)
+  await step('Export').click()
+  await expect(page).toHaveURL(/\/export$/)
+
+  await page.goto('/#/new')
+  await expect(step('Visualize')).toHaveAttribute('aria-disabled', 'true')
 })
 
 test('switch to US states and to a searched country',async ({ page }) => {

@@ -60,8 +60,9 @@ export function resolveDataString(s: RenderSnapshot, scene: SceneOverride | null
   return s.data
 }
 
-function drawsWithoutData(chartType: string, layers: LayerConfig[]): boolean {
-  return chartType === ChartType.Map && layers.some(({ kind }) => DATALESS_LAYERS.includes(kind))
+export function drawsWithoutData(chartType: string, layers: LayerConfig[]): boolean {
+  const shown = layers.filter(({ props }) => props.visible !== 'false')
+  return chartType === ChartType.Map && shown.some(({ kind }) => DATALESS_LAYERS.includes(kind))
 }
 
 export function buildChartRender(s: RenderSnapshot): ChartRender {
