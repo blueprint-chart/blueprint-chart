@@ -155,9 +155,9 @@ function toRegions(features: ShapedFeature[], nameProperty = ''): RegionFeature[
   }))
 }
 
-function kindsOf(geometry: GeoJSON.Geometry): ImportedGeometry['kind'][] {
+export function geometryKinds(geometry: GeoJSON.Geometry): ImportedGeometry['kind'][] {
   if (geometry.type === 'GeometryCollection') {
-    return geometry.geometries.flatMap(kindsOf)
+    return geometry.geometries.flatMap(geometryKinds)
   }
   if (geometry.type.endsWith('Polygon')) {
     return ['polygons']
@@ -166,7 +166,7 @@ function kindsOf(geometry: GeoJSON.Geometry): ImportedGeometry['kind'][] {
 }
 
 function commonKind(features: ShapedFeature[]): ImportedGeometry['kind'] {
-  const kinds = new Set(features.flatMap(({ geometry }) => kindsOf(geometry)))
+  const kinds = new Set(features.flatMap(({ geometry }) => geometryKinds(geometry)))
   const [kind] = kinds
   return kinds.size === 1 ? kind : 'mixed'
 }

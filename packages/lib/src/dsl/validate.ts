@@ -15,7 +15,7 @@ import type { ResolvedChartState } from '../render/types'
 import { dotPlotIssues } from '../charts/types/dot-plot/issues'
 import { geometryName } from '../charts/types/map/basemaps'
 import { columnValues } from '../charts/types/map/columns'
-import { DEFAULT_BASEMAP, layersOf, parseInRange, parseLonLat, readMapConfig, TILT_RANGE, ZOOM_RANGE } from '../charts/types/map/config'
+import { DEFAULT_BASEMAP, layersOf, MARKER_STYLES, parseInRange, parseLonLat, readMapConfig, TILT_RANGE, ZOOM_RANGE } from '../charts/types/map/config'
 import { TRANSFORM_TYPES } from '../transforms'
 import { SCENE_DURATION_MIN, SCENE_DURATION_MAX } from '../runtime/playback'
 
@@ -260,21 +260,29 @@ function rangeRule(code: string, range: [number, number]): MapViewRule {
   }
 }
 
+const LON_LAT_RULE: MapViewRule = {
+  code: 'invalid-lonlat',
+  expected: 'a longitude and a latitude, e.g. "2.35,48.85"',
+  accepts: value => parseLonLat(value) !== undefined,
+}
+
 /** The renderer ignores a view value it cannot use, which silently shows another part of the map. */
 const MAP_VIEW_RULES = new Map<string, MapViewRule>([
-  ['center', {
-    code: 'invalid-lonlat',
-    expected: 'a longitude and a latitude, e.g. "2.35,48.85"',
-    accepts: value => parseLonLat(value) !== undefined,
-  }],
+  ['center', LON_LAT_RULE],
   ['zoom', rangeRule('invalid-zoom', ZOOM_RANGE)],
   ['tilt', rangeRule('invalid-tilt', TILT_RANGE)],
 ])
 
 function validateMapView(chartType: string, prop: PropertyNode, path: string, errors: ValidationIssue[]): void {
   const rule = MAP_VIEW_RULES.get(prop.key)
+  if (chartType === ChartType.Map && rule) {
+    validateRule(rule, prop, path, errors)
+  }
+}
+
+function validateRule(rule: MapViewRule, prop: PropertyNode, path: string, errors: ValidationIssue[]): void {
   const isUnset = String(prop.value).trim() === ''
-  if (chartType !== ChartType.Map || !rule || isUnset || rule.accepts(prop.value)) {
+  if (isUnset || rule.accepts(prop.value)) {
     return
   }
   errors.push({
@@ -457,6 +465,27 @@ function validateLayers(chartType: string, layers: LayerNode[], basePath: string
       })
     }
     validateLayerKeys(kind, layer.properties, path, errors)
+    if (kind === 'marker') {
+      validateMarker(layer.properties, path, errors)
+    }
+  }
+}
+
+/** A missing position is fine here: a scene inherits it from the chart. */
+function validateMarker(properties: PropertyNode[], basePath: string, errors: ValidationIssue[]): void {
+  const position = properties.find(prop => prop.key === 'at')
+  if (position) {
+    validateRule(LON_LAT_RULE, position, `${basePath}.at`, errors)
+  }
+  const style = String(propertyMap(properties).get('style') ?? '')
+  const isKnownStyle = MARKER_STYLES.some(name => name === style)
+  if (style && !isKnownStyle) {
+    errors.push({
+      code: 'unknown-marker-style',
+      path: `${basePath}.style`,
+      message: `Unknown marker style "${style}"; a dot is drawn instead.`,
+      suggestion: nearest(style, MARKER_STYLES),
+    })
   }
 }
 
@@ -562,6 +591,9 @@ function validateTargets(ast: ChartNode, warnings: ValidationIssue[]): void {
   if (names.size === 0) {
     return
   }
+  const layers = [ast, ...ast.scenes].flatMap(block => block.layers)
+  const markers = layers.filter(({ kind }) => kind === 'marker')
+  markers.forEach(({ target }) => names.add(target ?? ''))
   const blocks: Array<{ basePath: string, keyword: string, nodes: { target: string }[] }> = [
     { basePath: 'chart', keyword: 'highlight', nodes: ast.highlights },
     { basePath: 'chart', keyword: 'colorize', nodes: ast.colorizes },

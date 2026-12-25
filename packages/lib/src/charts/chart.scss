@@ -562,7 +562,7 @@
 // ---------------------------------------------------------------------------
 
 // Light values are the fallbacks written in the SVG attributes by regions.ts,
-// symbols.ts and legend.ts, so they survive an export. A thumbnail has no frame,
+// symbols.ts, labels.ts and legend.ts, so they survive an export. A thumbnail has no frame,
 // hence the rule on the plot. Keep in sync with the mirrored block in
 // src/runtime/chart-css.ts.
 .bc-theme-dark .bc-map,
@@ -572,6 +572,7 @@
   --bc-map-no-data: #5a5a5a;
   --bc-map-tile-label: #fff;
   --bc-map-legend-background: #1c1c1c;
+  --bc-map-halo: #1c1c1c;
   --bc-map-symbol-stroke: #fff;
 }
 

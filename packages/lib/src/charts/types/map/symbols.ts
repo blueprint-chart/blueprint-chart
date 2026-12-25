@@ -11,7 +11,7 @@ import { columnValues } from './columns'
 import { isPlacedByName, layersOf, parseInRange, parseLonLat } from './config'
 import { registerMapLayer, registerMapLegend, type LegendContext, type MapContext } from './context'
 import { loadGazetteer, peekGazetteer } from './gazetteer'
-import { drawLabels, type LabelCandidate, type LabelPosition } from './labels'
+import { drawLabels, POSITIONS_AROUND, type LabelCandidate } from './labels'
 import { drawColorLegend, drawSizeLegend, NO_DATA_FILL } from './legend'
 import { clippedRegion, regionCentre } from './region-labels'
 import { addTooltips, afterJoin, formatCell, legendKeyOf, matchRows, noticeRows, textProp, type RegionSource } from './regions'
@@ -36,7 +36,6 @@ const COLLAPSED_RADIUS = 0.01
 /** On a very small map, cut spikes are better than hardly any map. */
 const MIN_SPIKE_FIT_RATIO = 0.5
 const LABEL_GAP = 3
-const LABEL_POSITIONS: LabelPosition[] = ['E', 'W', 'N', 'S', 'NE', 'NW', 'SE', 'SW']
 
 export interface SymbolDatum {
   /** Unique in the layer, unlike the id: rows may share a label. */
@@ -240,7 +239,7 @@ function scaleLayer(source: RegionSource, layer: LayerConfig): ScaledLayer {
 }
 
 /** Out of the projection itself, unlike a point that is only out of sight in this view. */
-function isOutsideProjection({ projection }: MapContext, lonLat: LonLat): boolean {
+export function isOutsideProjection({ projection }: MapContext, lonLat: LonLat): boolean {
   const point = projection(lonLat)
   return !point?.every(Number.isFinite)
 }
@@ -388,7 +387,7 @@ function sortSymbols(group: SVGGElement, order: SymbolOrder): void {
     .sort(order)
 }
 
-function isInView({ width, height }: MapContext, { x, y }: SymbolDatum): boolean {
+export function isInView({ width, height }: MapContext, { x, y }: Pick<SymbolDatum, 'x' | 'y'>): boolean {
   return x >= 0 && x <= width && y >= 0 && y <= height
 }
 
@@ -407,7 +406,7 @@ export function spikeFitRatio(ctx: MapContext): number {
 }
 
 function labelCandidate({ id, label, x, y, r, shape }: SymbolDatum, callout: boolean): LabelCandidate {
-  const candidate: LabelCandidate = { id, text: label, anchor: [x, y], priority: r, positions: LABEL_POSITIONS, callout }
+  const candidate: LabelCandidate = { id, text: label, anchor: [x, y], priority: r, positions: POSITIONS_AROUND, callout }
   // A circle reaches as far in every direction, and so may an arrow, which turns.
   if (shape === 'circle' || shape === 'arrow') {
     return { ...candidate, offset: symbolTop(shape, r) + LABEL_GAP }

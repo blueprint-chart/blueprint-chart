@@ -12,10 +12,12 @@ import { layersOf, readMapConfig, type MapConfig, type MapView } from './config'
 import { findMapLegend, orderedMapLayers, type LegendContext, type MapContext } from './context'
 import { emphasizeHighlights } from './emphasis'
 import { layoutLegends, raiseLegends } from './legend'
+import { MARKER_GROUP_SELECTOR } from './markers'
 import { findRegion } from './match'
 import { toPlanarConfig } from './planar'
 import { applyView, canDraw, createProjection, hasFixedView, shrinkView, viewTarget } from './projection'
 import { afterJoin, matchRows, REGION_SELECTOR } from './regions'
+import { SHAPE_GROUPS_SELECTOR } from './shapes'
 import { isPlacedByCoordinates, spikeFitRatio, SYMBOL_GROUP_SELECTOR, symbolPoints } from './symbols'
 import './patterns'
 
@@ -23,6 +25,8 @@ const NO_MARGIN: Margin = { top: 0, right: 0, bottom: 0, left: 0 }
 const NOTICE_FONT_PX = 11
 const NOTICE_LINE_PX = 15
 const NOTICE_INSET = 6
+const PLANE_MARKS_SELECTOR = `${REGION_SELECTOR}, ${SHAPE_GROUPS_SELECTOR}`
+const OVERLAY_MARKS_SELECTOR = `${SYMBOL_GROUP_SELECTOR}, ${MARKER_GROUP_SELECTOR}`
 
 /** What it takes to draw the plot again in place once an asset has arrived. */
 interface MapStage {
@@ -42,8 +46,8 @@ type MapPlot = Pick<MapContext, 'plane' | 'overlay' | 'legend' | 'notice'>
 
 /** Elements of the previous scene, which move to the new plot to be animated. */
 interface PriorMarks {
-  regions: Element[]
-  symbolGroups: Element[]
+  plane: Element[]
+  overlay: Element[]
 }
 
 interface DataExtent {
@@ -51,7 +55,7 @@ interface DataExtent {
   points: [number, number][]
 }
 
-const NO_PRIOR_MARKS: PriorMarks = { regions: [], symbolGroups: [] }
+const NO_PRIOR_MARKS: PriorMarks = { plane: [], overlay: [] }
 
 function appendGroup(stage: MapStage, name: string): SVGGElement {
   const group = d3.select(stage.chartArea).append('g')
@@ -292,8 +296,8 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
   notices.forEach(plot.notice)
   const hasLegendRoom = plotStage.width < stage.width || plotStage.height < stage.height
   const ctx = createContext(plotStage, plot, state.value, transition)
-  ctx.plane.append(...prior.regions)
-  ctx.overlay.append(...prior.symbolGroups)
+  ctx.plane.append(...prior.plane)
+  ctx.overlay.append(...prior.overlay)
   clipPlane(ctx, state.value)
   if (hasLegendRoom) {
     clipToPlot(ctx)
@@ -337,9 +341,9 @@ function drawMap(stage: MapStage, transition = false, prior = NO_PRIOR_MARKS): v
 }
 
 function findMarks(container: HTMLElement): PriorMarks {
-  const regions = [...container.querySelectorAll(REGION_SELECTOR)]
-  const symbolGroups = [...container.querySelectorAll(SYMBOL_GROUP_SELECTOR)]
-  return { regions, symbolGroups }
+  const plane = [...container.querySelectorAll(PLANE_MARKS_SELECTOR)]
+  const overlay = [...container.querySelectorAll(OVERLAY_MARKS_SELECTOR)]
+  return { plane, overlay }
 }
 
 export function render(

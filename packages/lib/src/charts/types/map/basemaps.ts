@@ -278,7 +278,7 @@ export function inlineBasemap(config: Pick<MapConfig, 'layers'>, name: string): 
   return { entry, features }
 }
 
-function peekInlineBasemap(config: MapConfig, name: string): BasemapState {
+export function peekInlineBasemap(config: Pick<MapConfig, 'layers'>, name: string): BasemapState {
   try {
     const value = inlineBasemap(config, name)
     return value ? { status: 'ready', value } : { status: 'error', error: `Geometry "${name}" is not defined` }

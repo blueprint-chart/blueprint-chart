@@ -934,6 +934,26 @@ describe('layer validation', () => {
     })
   })
 
+  it('flags an invalid marker position and an unknown style', () => {
+    const errors = errorsOf('chart map {\n  marker "A" { at = "abc" style = "pim" }\n  scene { marker "A" { at = "200,0" } }\n}')
+    expect(errors).toEqual([
+      expect.objectContaining({ code: 'invalid-lonlat', path: 'chart.marker[0].at' }),
+      expect.objectContaining({ code: 'unknown-marker-style', path: 'chart.marker[0].style', suggestion: 'pin' }),
+      expect.objectContaining({ code: 'invalid-lonlat', path: 'scene[0].marker[0].at' }),
+    ])
+  })
+
+  it('accepts a scene that only restyles a marker, and the place column of symbols', () => {
+    const errors = errorsOf('chart map {\n  marker "A" { at = "2.35, 48.85" }\n  symbols { at = "place" }\n  scene { marker "A" { style = "pin" } }\n}')
+    expect(errors).toEqual([])
+  })
+
+  it('does not call the highlight of a marker unresolved', () => {
+    const source = 'chart map {\n  marker "A" { at = "0,0" }\n  highlight "A"\n  data { "FRA" = 1 }\n  scene { marker "B" { at = "0,0" }\n  highlight "B" }\n}'
+    const { warnings } = validateChart(parse(source))
+    expect(warnings.map(w => w.code)).not.toContain('unresolved-target')
+  })
+
   it('does not require data on a map', () => {
     const errors = errorsOf('chart map {\n  marker "A" { at = "0,0" }\n}')
     expect(errors.map(e => e.code)).not.toContain('missing-data')

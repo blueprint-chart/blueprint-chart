@@ -14,6 +14,7 @@ export interface LabelCandidate {
   anchor: Point
   priority: number
   fontSize?: number
+  fontWeight?: number
   /** In order of preference. Only the center by default. */
   positions?: LabelPosition[]
   /** Distance in px between the anchor and the label, unless the position is the center. */
@@ -22,9 +23,14 @@ export interface LabelCandidate {
   extent?: SymbolExtent
   /** False drops the label rather than moving it away from its anchor, linked by a line. */
   callout?: boolean
+  /** Moves the label away and links it by a line even when there is room beside the anchor. */
+  alwaysCallout?: boolean
+  /** Draws the label at its first position, over whatever is there, when it fits nowhere. */
+  required?: boolean
   color?: string
   /** Color of an outline that keeps the text readable over a busy ground. */
   halo?: string
+  haloWidth?: number
 }
 
 export interface PlacedLabel {
@@ -47,6 +53,7 @@ export interface LabelBox {
 }
 
 interface Placement {
+  candidate: LabelCandidate
   label: PlacedLabel
   box: LabelBox
 }
@@ -59,6 +66,11 @@ const DISPLACEMENTS = [0, 12, 24, 36, 48]
 const CALLOUT_GAP = 2
 const HALO_WIDTH = 5
 const TEXT_FILL = 'var(--bc-text-color, #555)'
+/** Color of the ground of the map, opaque even when the chart is transparent. */
+export const MAP_BACKGROUND = 'var(--bc-map-halo, #fff)'
+/** Look of the labels an author places one by one. */
+export const AUTHORED_LABEL = { fontSize: 12, fontWeight: 600, halo: MAP_BACKGROUND, haloWidth: 3, required: true }
+export const POSITIONS_AROUND: LabelPosition[] = ['E', 'W', 'N', 'S', 'NE', 'NW', 'SE', 'SW']
 
 const DIRECTIONS: Record<LabelPosition, Point> = {
   C: [0, 0],
@@ -75,9 +87,9 @@ const DIRECTIONS: Record<LabelPosition, Point> = {
 /** The overlay is new on each render, so its obstacles never outlive it. */
 const obstaclesByOverlay = new WeakMap<SVGGElement, LabelBox[]>()
 
-export function labelSize(text: string, fontSize = LABEL_FONT_PX): { width: number, height: number } {
+export function labelSize(text: string, fontSize = LABEL_FONT_PX, fontWeight?: number): { width: number, height: number } {
   const lines = text.split('\n')
-  const width = measureMaxTextWidth(lines, fontSize)
+  const width = measureMaxTextWidth(lines, fontSize, fontWeight)
   const height = lines.length * fontSize * LINE_HEIGHT
   return { width, height }
 }
@@ -116,10 +128,10 @@ function nearestPoint({ anchor, offset = DEFAULT_OFFSET, extent }: LabelCandidat
 }
 
 function placeAt(candidate: LabelCandidate, position: LabelPosition, displacement: number): Placement {
-  const { id, text, anchor, fontSize } = candidate
+  const { id, text, anchor, fontSize, fontWeight } = candidate
   const direction = DIRECTIONS[position]
   const [dx, dy] = direction
-  const { width, height } = labelSize(text, fontSize)
+  const { width, height } = labelSize(text, fontSize, fontWeight)
   const nearest = nearestPoint(candidate, direction)
   const [x, edgeY] = moveBy(nearest, direction, displacement)
   const box = {
@@ -133,13 +145,19 @@ function placeAt(candidate: LabelCandidate, position: LabelPosition, displacemen
     const end = moveBy(nearest, direction, displacement - CALLOUT_GAP)
     label.callout = [anchor, end]
   }
-  return { label, box }
+  return { candidate, label, box }
+}
+
+function displacementsOf({ callout, alwaysCallout }: LabelCandidate): number[] {
+  if (alwaysCallout) {
+    return DISPLACEMENTS.slice(1)
+  }
+  return callout === false ? [0] : DISPLACEMENTS
 }
 
 function* placementsOf(candidate: LabelCandidate): Generator<Placement> {
   const positions = candidate.positions ?? ['C']
-  const displacements = candidate.callout === false ? [0] : DISPLACEMENTS
-  for (const displacement of displacements) {
+  for (const displacement of displacementsOf(candidate)) {
     for (const position of positions) {
       if (position !== 'C' || displacement === 0) {
         yield placeAt(candidate, position, displacement)
@@ -154,7 +172,8 @@ function findPlacement(candidate: LabelCandidate, isFree: (box: LabelBox) => boo
       return placement
     }
   }
-  return undefined
+  const [first] = placementsOf(candidate)
+  return candidate.required ? first : undefined
 }
 
 function arrangeLabels(candidates: LabelCandidate[], bounds: { width: number, height: number }, obstacles: LabelBox[]): Placement[] {
@@ -195,7 +214,7 @@ function drawCallout(group: SVGGElement, { id, callout }: PlacedLabel, color: st
     .attr('stroke', color)
 }
 
-function drawText(group: SVGGElement, { id, text, x, y, textAnchor }: PlacedLabel, { fontSize, halo }: LabelCandidate, color: string): void {
+function drawText(group: SVGGElement, { id, text, x, y, textAnchor }: PlacedLabel, { fontSize, fontWeight, halo, haloWidth }: LabelCandidate, color: string): void {
   const lines = text.split('\n')
   const firstLineShift = 0.35 - (lines.length - 1) / 2 * LINE_HEIGHT
   const element = d3.select(group)
@@ -207,11 +226,12 @@ function drawText(group: SVGGElement, { id, text, x, y, textAnchor }: PlacedLabe
     .attr('y', y)
     .attr('text-anchor', textAnchor)
     .attr('font-size', `${fontSize ?? LABEL_FONT_PX}px`)
+    .attr('font-weight', fontWeight ?? null)
     .attr('fill', color)
   if (halo) {
     element
       .attr('stroke', halo)
-      .attr('stroke-width', HALO_WIDTH)
+      .attr('stroke-width', haloWidth ?? HALO_WIDTH)
       .attr('stroke-linejoin', 'round')
       .attr('paint-order', 'stroke')
   }
@@ -223,26 +243,29 @@ function drawText(group: SVGGElement, { id, text, x, y, textAnchor }: PlacedLabe
     .text(line => line)
 }
 
+/** Keeps the labels drawn from now on off these boxes. */
+export function reserveBoxes({ overlay }: Pick<MapContext, 'overlay'>, boxes: LabelBox[]): void {
+  const obstacles = obstaclesByOverlay.get(overlay) ?? []
+  obstaclesByOverlay.set(overlay, [...obstacles, ...boxes])
+}
+
 /** Draws the labels that fit into the overlay. The layers of one render share their obstacles, so their labels never overlap. */
 export function drawLabels(ctx: MapContext, layerClass: string, candidates: LabelCandidate[]): PlacedLabel[] {
   const { overlay, width, height } = ctx
   const obstacles = obstaclesByOverlay.get(overlay) ?? []
   const placements = arrangeLabels(candidates, { width, height }, obstacles)
   const boxes = placements.map(({ box }) => box)
-  obstaclesByOverlay.set(overlay, [...obstacles, ...boxes])
+  reserveBoxes(ctx, boxes)
 
   const group = d3.select(overlay)
     .append('g')
     .attr('class', layerClass)
     .attr('pointer-events', 'none')
     .node()!
-  const candidateById = new Map(candidates.map(candidate => [candidate.id, candidate]))
-  const labels = placements.map(({ label }) => label)
-  for (const label of labels) {
-    const candidate = candidateById.get(label.id)!
+  for (const { candidate, label } of placements) {
     const color = candidate.color ?? TEXT_FILL
     drawCallout(group, label, color)
     drawText(group, label, candidate, color)
   }
-  return labels
+  return placements.map(({ label }) => label)
 }

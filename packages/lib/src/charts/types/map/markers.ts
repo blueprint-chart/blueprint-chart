@@ -1,0 +1,271 @@
+import * as d3 from 'd3'
+import { featureJoin, getSceneTransition } from '../../../transitions'
+import { DEFAULT_COLORS } from '../../palettes'
+import { numberRepeatedLabels } from '../../parse-data'
+import type { LayerConfig } from '../../types'
+import { layersOf, MARKER_STYLES, parseInRange, parseLonLat } from './config'
+import { raiseLayerGroup, registerMapLayer, type MapContext } from './context'
+import { AUTHORED_LABEL, drawLabels, MAP_BACKGROUND, POSITIONS_AROUND, reserveBoxes, type LabelBox, type LabelCandidate, type LabelPosition } from './labels'
+import { MARKER_ICONS } from './marker-icons'
+import { afterJoin, textProp } from './regions'
+import { isInView, isOutsideProjection } from './symbols'
+import { labelFill } from './tile-labels'
+
+type MarkerStyle = typeof MARKER_STYLES[number]
+
+export interface MarkerDatum {
+  /** Unique, unlike the id: two blocks may share a target. */
+  key: string
+  id: string
+  label: string
+  lonLat: [number, number]
+  x: number
+  y: number
+  style: MarkerStyle
+  icon?: string
+  color: string
+  /** Radius of a dot. The other styles grow in the same proportion. */
+  size: number
+  layer: LayerConfig
+}
+
+interface MarkerData {
+  markers: MarkerDatum[]
+  /** Without a usable position. */
+  skipped: string[]
+  /** Where the projection cannot draw. */
+  outside: string[]
+}
+
+interface MarkerRoom {
+  /** From the position up to the middle of the marker. */
+  rise: number
+  halfWidth: number
+  halfHeight: number
+}
+
+const GROUP_CLASS = 'bc-map__markers'
+const LABELS_CLASS = 'bc-map__marker-labels'
+export const MARKER_GROUP_SELECTOR = `g.${GROUP_CLASS}`
+const MARKER_SELECTOR = 'g.bc-map__marker'
+const BODY_SELECTOR = 'g.bc-map__marker__body'
+/** Before the regions and the symbols, whose labels then make room. */
+const MARKER_LABELS_ORDER = 5
+const MARKERS_ORDER = 60
+const DEFAULT_SIZE = 6
+const DEFAULT_ICON = 'map-pin'
+const OUTLINE_WIDTH = 1.5
+const LABEL_GAP = 3
+/** 22 px tall, from its tip. */
+const PIN_OUTLINE = 'M0,0C-1.5,-4 -8,-8.5 -8,-14A8,8 0 1 1 8,-14C8,-8.5 1.5,-4 0,0Z'
+const PIN_HEAD_Y = -14
+const PIN_HOLE_RADIUS = 3
+const DISC_RADIUS = 13
+const ICON_BOX = 24
+const ICON_SIZE = 18
+
+/** At the default size. */
+const ROOM: Record<MarkerStyle, MarkerRoom> = {
+  dot: { rise: 0, halfWidth: DEFAULT_SIZE, halfHeight: DEFAULT_SIZE },
+  pin: { rise: 11, halfWidth: 8, halfHeight: 11 },
+  icon: { rise: 0, halfWidth: DISC_RADIUS, halfHeight: DISC_RADIUS },
+  text: { rise: 0, halfWidth: 0, halfHeight: 0 },
+}
+
+export function markerData(ctx: MapContext): MarkerData {
+  const layers = layersOf(ctx.config, 'marker')
+  const keys = numberRepeatedLabels(layers.map(({ target }) => target ?? ''))
+  const [defaultColor] = ctx.options.colors ?? DEFAULT_COLORS
+  const result: MarkerData = { markers: [], skipped: [], outside: [] }
+  layers.forEach((layer, index) => {
+    const { target: id = '', props } = layer
+    const lonLat = parseLonLat(props.at)
+    if (!lonLat) {
+      result.skipped.push(id)
+      return
+    }
+    const point = ctx.project(lonLat)
+    if (!point) {
+      if (isOutsideProjection(ctx, lonLat)) {
+        result.outside.push(id)
+      }
+      return
+    }
+    const [x, y] = point
+    result.markers.push({
+      key: keys[index],
+      id,
+      label: textProp(layer, 'label') ?? id,
+      lonLat,
+      x,
+      y,
+      style: MARKER_STYLES.find(style => style === props.style) ?? 'dot',
+      icon: textProp(layer, 'icon'),
+      color: textProp(layer, 'color') ?? defaultColor,
+      size: parseInRange(props.size, [0, Infinity]) ?? DEFAULT_SIZE,
+      layer,
+    })
+  })
+  return result
+}
+
+function roomOf({ style, size }: MarkerDatum): MarkerRoom {
+  const scale = size / DEFAULT_SIZE
+  const { rise, halfWidth, halfHeight } = ROOM[style]
+  return { rise: rise * scale, halfWidth: halfWidth * scale, halfHeight: halfHeight * scale }
+}
+
+function markerBox(marker: MarkerDatum): LabelBox {
+  const { rise, halfWidth, halfHeight } = roomOf(marker)
+  return {
+    x: marker.x - halfWidth,
+    y: marker.y - rise - halfHeight,
+    width: halfWidth * 2,
+    height: halfHeight * 2,
+  }
+}
+
+function labelPositions({ style, layer }: MarkerDatum): LabelPosition[] {
+  const known: LabelPosition[] = ['C', ...POSITIONS_AROUND]
+  const pinned = known.find(position => position === layer.props.labelPosition)
+  if (pinned) {
+    return [pinned]
+  }
+  return style === 'text' ? known : POSITIONS_AROUND
+}
+
+function labelCandidate(marker: MarkerDatum): LabelCandidate {
+  const { id, label, x, y, style, layer } = marker
+  const { rise, halfWidth, halfHeight } = roomOf(marker)
+  const positions = labelPositions(marker)
+  const callout = String(layer.props.callout)
+  const canMoveAway = positions.some(position => position !== 'C')
+  return {
+    ...AUTHORED_LABEL,
+    id,
+    text: label,
+    anchor: [x, y - rise],
+    priority: 0,
+    positions,
+    offset: LABEL_GAP,
+    extent: { top: halfHeight, bottom: halfHeight, halfWidth },
+    callout: callout !== 'false',
+    alwaysCallout: callout === 'true' && canMoveAway,
+    color: style === 'text' ? textProp(layer, 'color') : undefined,
+  }
+}
+
+function drawMarkerLabels(ctx: MapContext): void {
+  const { markers } = markerData(ctx)
+  const shown = markers.filter(marker => isInView(ctx, marker))
+  if (shown.length === 0) {
+    return
+  }
+  const shaped = shown.filter(({ style }) => style !== 'text')
+  reserveBoxes(ctx, shaped.map(markerBox))
+  const named = shown.filter(({ label }) => label !== '')
+  drawLabels(ctx, LABELS_CLASS, named.map(labelCandidate))
+}
+
+function drawDisc(body: SVGGElement, color: string, radius: number): void {
+  d3.select(body)
+    .append('circle')
+    .attr('r', radius)
+    .attr('fill', color)
+    .attr('stroke', MAP_BACKGROUND)
+    .attr('stroke-width', OUTLINE_WIDTH)
+}
+
+function drawPin(body: SVGGElement, color: string): void {
+  d3.select(body)
+    .append('path')
+    .attr('d', PIN_OUTLINE)
+    .attr('fill', color)
+    .attr('stroke', MAP_BACKGROUND)
+    .attr('stroke-width', OUTLINE_WIDTH)
+  d3.select(body)
+    .append('circle')
+    .attr('cy', PIN_HEAD_Y)
+    .attr('r', PIN_HOLE_RADIUS)
+    .attr('fill', MAP_BACKGROUND)
+}
+
+function drawIcon(body: SVGGElement, color: string, icon = DEFAULT_ICON): void {
+  const name = Object.hasOwn(MARKER_ICONS, icon) ? icon : DEFAULT_ICON
+  const corner = -ICON_SIZE / 2
+  const scale = ICON_SIZE / ICON_BOX
+  drawDisc(body, color, DISC_RADIUS)
+  d3.select(body)
+    .append('path')
+    .attr('d', MARKER_ICONS[name])
+    .attr('transform', `translate(${corner},${corner}) scale(${scale})`)
+    .attr('fill', labelFill(color))
+}
+
+/** Drawn anew each time: a scene may change the style of a marker. */
+function drawBody(body: SVGGElement, { style, color, icon }: MarkerDatum): void {
+  body.replaceChildren()
+  switch (style) {
+    case 'dot': return drawDisc(body, color, DEFAULT_SIZE)
+    case 'pin': return drawPin(body, color)
+    case 'icon': return drawIcon(body, color, icon)
+  }
+}
+
+function joinMarkers(ctx: MapContext, group: SVGGElement, markers: MarkerDatum[]): void {
+  const scene = getSceneTransition(ctx.container)
+  featureJoin<MarkerDatum>(scene, {
+    role: 'mark-per-category',
+    parent: group,
+    selector: MARKER_SELECTOR,
+    data: markers,
+    key: ({ key }) => `marker-${key}`,
+    insert: (enter) => {
+      const entered = enter.append('g').attr('class', 'bc-map__marker')
+      entered.append('g').attr('class', 'bc-map__marker__body').attr('opacity', 0)
+      return entered
+    },
+    attrs: ({ id, x, y }) => ({
+      'data-marker-id': id,
+      'data-emphasis-id': id,
+      'transform': `translate(${x},${y})`,
+    }),
+    // Its body fades instead: the emphasis owns the opacity.
+    exitTo: () => ({}),
+  })
+  featureJoin<MarkerDatum>(scene, {
+    role: 'mark-per-category',
+    parent: group,
+    selector: BODY_SELECTOR,
+    data: markers,
+    key: ({ key }) => `marker-body-${key}`,
+    // Each body enters with its marker, in the join above.
+    insert: enter => enter.append('g'),
+    attrs: ({ size }) => ({
+      opacity: 1,
+      transform: `scale(${size / DEFAULT_SIZE})`,
+    }),
+  })
+  afterJoin(ctx, () => {
+    d3.select(group)
+      .selectAll<SVGGElement, MarkerDatum>(BODY_SELECTOR)
+      // The markers on their way out keep their shape.
+      .filter(marker => markers.includes(marker))
+      .each((marker, index, bodies) => drawBody(bodies[index], marker))
+  })
+}
+
+function drawMarkers(ctx: MapContext): void {
+  const { markers, skipped, outside } = markerData(ctx)
+  skipped.forEach(id => ctx.notice(`Marker "${id}" has no valid position`))
+  outside.forEach(id => ctx.notice(`Marker "${id}" is outside this view`))
+  raiseLayerGroup(ctx.overlay, LABELS_CLASS, true)
+  const group = raiseLayerGroup(ctx.overlay, GROUP_CLASS, markers.length === 0)
+  if (group) {
+    joinMarkers(ctx, group, markers)
+  }
+}
+
+registerMapLayer('marker-labels', drawMarkerLabels, MARKER_LABELS_ORDER, true)
+// Also called without a layer, so that the markers of the previous scene leave.
+registerMapLayer('marker', drawMarkers, MARKERS_ORDER, true)
