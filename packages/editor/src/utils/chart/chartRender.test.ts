@@ -46,9 +46,26 @@ describe('buildChartRender', () => {
     'regions { value = "Life" }',
     'symbols { at = "place" }',
     'marker "A" { at = "0,0" visible = false }',
+    'tiles = "none"',
   ])('returns empty for a map with nothing to draw without data: "%s"', (layer) => {
     const state = parseChartState(`chart map {\n  ${layer}\n}`)
     expect(buildChartRender(snapshotFromState(state))).toEqual({ kind: 'empty' })
+  })
+
+  it('draws a map of background tiles without data', () => {
+    const state = parseChartState('chart map {\n  basemap = "none"\n  tiles = "light"\n}')
+    expect(buildChartRender(snapshotFromState(state)).kind).toBe('chart')
+  })
+
+  it('draws a map without data in the scene that turns its tiles on', () => {
+    const scenes = [{ id: 's0', name: null, chartTypeOptions: { tiles: 'light' } }]
+    const map = { ...emptySnapshot, chartType: 'map', scenes }
+    expect(buildChartRender(map).kind).toBe('empty')
+    expect(buildChartRender({ ...map, activeIndex: 0 }).kind).toBe('chart')
+  })
+
+  it('returns empty for another chart type with a leftover tiles option', () => {
+    expect(buildChartRender({ ...emptySnapshot, currentOptions: { tiles: 'light' } })).toEqual({ kind: 'empty' })
   })
 
   it('passes the getTheData flag from the DSL to the frame', () => {
