@@ -4,6 +4,7 @@ import { useMapLayers } from '@/stores/mapLayers'
 import { useScenes } from '@/stores/scenes'
 
 const US_PROJECTION = 'albers-usa'
+const NO_BASEMAP = 'none'
 
 export function geometryBasemap(name: string): string {
   return `geometry:${name}`
@@ -33,6 +34,7 @@ export function useMapBasemap() {
   const basemap = computed(() => currentOptions.value.basemap || DEFAULT_BASEMAP)
   const projection = computed(() => currentOptions.value.projection ?? '')
   const hasProjection = computed(() => !findBasemapEntry(basemap.value)?.planar)
+  const hasRegions = computed(() => basemap.value !== NO_BASEMAP)
 
   function setProjection(name: string) {
     setOption('projection', name)
@@ -45,12 +47,19 @@ export function useMapBasemap() {
     }
   }
 
-  function addGeometry(name: string, topojson: string) {
+  /** Keeps the geometry in the chart and returns the name it got. */
+  function storeGeometry(name: string, topojson: string): string {
     const geometries = layers.value.filter(layer => layer.kind === 'geometry')
     const taken = geometries.map(layer => layer.target)
     const target = uniqueName(name, taken)
     addLayer('geometry', target, { topojson })
-    selectBasemap(geometryBasemap(target))
+    return target
+  }
+
+  function addGeometry(name: string, topojson: string) {
+    const target = storeGeometry(name, topojson)
+    const id = geometryBasemap(target)
+    selectBasemap(id)
   }
 
   function withoutBasemap(options: Partial<ChartTypeOptions>, id: string): Partial<ChartTypeOptions> {
@@ -73,5 +82,5 @@ export function useMapBasemap() {
     })
   }
 
-  return { basemap, projection, hasProjection, selectBasemap, setProjection, addGeometry, removeGeometry }
+  return { basemap, projection, hasProjection, hasRegions, selectBasemap, setProjection, storeGeometry, addGeometry, removeGeometry }
 }

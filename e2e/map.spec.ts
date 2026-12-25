@@ -68,7 +68,7 @@ test('every step stays open for a map without data', async ({ page }) => {
 
 test('switch to US states and to a searched country',async ({ page }) => {
   await createMap(page, TSV)
-  await page.locator('[aria-label="Style"]').click()
+  await page.locator('[aria-label="Layers"]').click()
   const section = page.locator('.map-basemap-section')
   const browser = page.locator('.map-basemap-browser')
 
@@ -89,7 +89,7 @@ test('switch to US states and to a searched country',async ({ page }) => {
 
 test('upload a basemap and keep it after a reload', async ({ page }) => {
   await createMap(page, TSV)
-  await page.locator('[aria-label="Style"]').click()
+  await page.locator('[aria-label="Layers"]').click()
   await page.locator('.map-basemap-section').getByRole('button', { name: 'Change' }).click()
   const square = [[[0, 0], [0, 1], [1, 1], [1, 0], [0, 0]]]
   const districts = { type: 'Feature', properties: { name: 'France' }, geometry: { type: 'Polygon', coordinates: square } }
@@ -107,7 +107,7 @@ test('upload a basemap and keep it after a reload', async ({ page }) => {
 
 test('fix an unmatched row', async ({ page }) => {
   await createMap(page, TSV.replace('France', 'Frnc'))
-  await page.locator('[aria-label="Style"]').click()
+  await page.locator('[aria-label="Layers"]').click()
   const section = page.locator('.map-match-section')
   await expect(page.locator(FRANCE)).toHaveClass(/bc-map__region--no-data/)
   await expect(section).toContainText('2 of 3 rows matched by name')
@@ -122,9 +122,36 @@ test('fix an unmatched row', async ({ page }) => {
   await expect(page.locator(FRANCE)).not.toHaveClass(/bc-map__region--no-data/)
 })
 
+test('combine regions and symbols', async ({ page }) => {
+  await createMap(page, WIDE_TSV)
+  await page.locator('[aria-label="Layers"]').click()
+  const rateFill = await fillOf(page)
+  await page.getByRole('button', { name: 'Add layer' }).click()
+  await page.getByRole('menuitem', { name: 'Symbols' }).click()
+  await page.locator('#map-symbols-size').selectOption('Total')
+  await expect(page.locator('.bc-frame-body .bc-map__symbol')).toHaveCount(3)
+  expect(await fillOf(page)).toBe(rateFill)
+
+  await page.locator('.chart-edit-toolbar [aria-label="View options"]').click()
+  await page.locator('.canvas-view-picker').getByText('BPC', { exact: true }).click()
+  await expect(page.locator('.cm-content')).toContainText('regions {')
+  await expect(page.locator('.cm-content')).toContainText('symbols {')
+})
+
+test('add a layer on a narrow screen', async ({ page }) => {
+  await createMap(page, WIDE_TSV)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: 'Edit panel' }).click()
+  const drawer = page.locator('.layout-bottom-drawer')
+  await drawer.getByText('Layers', { exact: true }).click()
+  await drawer.getByRole('button', { name: 'Add layer' }).click()
+  await page.getByRole('menuitem', { name: 'Line' }).click()
+  await expect(drawer.locator('.map-layer-row')).toHaveText(['Regions', 'Line'])
+})
+
 test('region settings redraw the map and survive the data step', async ({ page }) => {
   await createMap(page, WIDE_TSV)
-  await page.locator('[aria-label="Style"]').click()
+  await page.locator('[aria-label="Layers"]').click()
   await expect(page.locator('#map-regions-value')).toHaveValue('Rate')
   const rateFill = await fillOf(page)
   await page.locator('#map-regions-value').selectOption('Total')

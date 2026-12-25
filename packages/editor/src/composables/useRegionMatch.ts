@@ -29,7 +29,7 @@ function useMappedData() {
   })
 }
 
-function useLoadedBasemap() {
+export function useLoadedBasemap() {
   const { basemap: basemapId } = useMapBasemap()
   const { layers, getLayer } = useMapLayers()
   const status = shallowRef<MatchStatus>('loading')

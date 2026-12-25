@@ -61,6 +61,15 @@ describe('MapRegionsSection', () => {
     expect(useMapLayers().getLayer('regions')?.props).not.toHaveProperty('scale')
   })
 
+  it('writes the outline, the labels and the pattern column', async () => {
+    const wrapper = mount(MapRegionsSection)
+    await wrapper.find('#map-regions-labels').setValue('both')
+    await wrapper.find('#map-regions-pattern').setValue('Total')
+    await wrapper.find('#map-regions-stroke').setValue('#ff0000')
+    await wrapper.find('#map-regions-stroke-width').setValue('2')
+    expect(useMapLayers().getLayer('regions')?.props).toMatchObject({ labels: 'both', pattern: 'Total', stroke: '#ff0000', strokeWidth: 2 })
+  })
+
   it('leaves "Match by" to the matching panel', () => {
     const wrapper = mount(MapRegionsSection)
     expect(wrapper.text()).not.toContain('Match by')

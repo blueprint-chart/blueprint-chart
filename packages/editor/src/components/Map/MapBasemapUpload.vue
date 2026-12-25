@@ -1,15 +1,13 @@
 <script setup lang="ts">
-import { geometryFeatures, GeometryImportError, importGeometry } from '@blueprint-chart/lib'
+import { geometryFeatures, importGeometry } from '@blueprint-chart/lib'
 import type { ImportedGeometry } from '@blueprint-chart/lib'
+import { GEOMETRY_FILE_TYPES, geometryErrorMessage, geometryFileName, MAX_FILE_BYTES, TOO_LARGE } from '@/utils/map/geometryFile'
 
 interface UploadResult {
   summary: string
   warnings: string[]
 }
 
-const MAX_FILE_BYTES = 25_000_000
-const TOO_LARGE = 'This file is larger than 25 MB. Simplify it first.'
-const UNREADABLE = 'This file could not be read.'
 const NO_AREAS = 'This file only has points or lines. A basemap needs areas, such as countries or districts.'
 
 const emit = defineEmits<{
@@ -35,11 +33,6 @@ function hasAreas({ kind, topojson }: ImportedGeometry): boolean {
   return geometryFeatures(topojson).some(({ geometry }) => geometry.type.endsWith('Polygon'))
 }
 
-function baseName(fileName: string): string {
-  const name = fileName.replace(/\.[^.]*$/, '').trim()
-  return name || 'map'
-}
-
 function summarize({ featureCount, bytes, warnings }: ImportedGeometry): UploadResult {
   const regions = featureCount === 1 ? '1 region' : `${featureCount} regions`
   const size = `${(bytes / 1000).toFixed(1)} KB`
@@ -63,10 +56,11 @@ async function readFile(file: globalThis.File) {
     // A frame callback runs before its own paint, so the busy state shows from the second one.
     await nextFrame()
     await nextFrame()
-    importText(text, baseName(file.name))
+    const name = geometryFileName(file.name)
+    importText(text, name)
   }
   catch (cause) {
-    error.value = cause instanceof GeometryImportError ? cause.message : UNREADABLE
+    error.value = geometryErrorMessage(cause)
   }
   finally {
     isBusy.value = false
@@ -109,7 +103,7 @@ function onPick(event: Event) {
     >
       <input
         type="file"
-        accept=".json,.geojson,.topojson"
+        :accept="GEOMETRY_FILE_TYPES"
         class="map-basemap-upload__zone__input visually-hidden"
         :disabled="isBusy"
         @change="onPick"

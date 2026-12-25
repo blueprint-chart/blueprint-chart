@@ -1,0 +1,103 @@
+<script setup lang="ts">
+import { FormControlPalette, FormControlTextInput } from '@blueprint-chart/ui'
+import { LAYER_KEYS, listPalettes } from '@blueprint-chart/lib'
+import { withProp } from '@/utils/map/layers'
+
+const DEFAULT_STEPS = 'quantile'
+const DEFAULT_CLASSES = 5
+
+const SCALE_OPTIONS = [
+  { value: '', text: 'Auto' },
+  { value: 'sequential', text: 'Sequential' },
+  { value: 'diverging', text: 'Diverging' },
+  { value: 'categorical', text: 'Categorical' },
+]
+const STEPS_OPTIONS = [
+  { value: 'continuous', text: 'Continuous' },
+  { value: 'quantize', text: 'Equal intervals' },
+  { value: 'quantile', text: 'Quantiles' },
+  { value: 'natural', text: 'Natural breaks' },
+  { value: 'custom', text: 'Custom' },
+]
+const CLASSES_OPTIONS = [2, 3, 4, 5, 6, 7, 8, 9]
+const PALETTE_OPTIONS = [
+  { value: '', label: 'Chart colors', colors: [] },
+  ...listPalettes().map(({ name, label, colors }) => ({ value: name, label, colors: [...colors] })),
+]
+
+/** The props of the layer, of which only the color scale is edited here. */
+const model = defineModel<Record<string, string | number>>({ required: true })
+
+const { kind, isText = false } = defineProps<{
+  kind: 'regions' | 'symbols'
+  /** Whether the colored column holds text, which has no steps. */
+  isText?: boolean
+}>()
+
+const scale = computed(() => textProp('scale'))
+const steps = computed(() => textProp('steps') || DEFAULT_STEPS)
+const classes = computed(() => model.value.classes ?? DEFAULT_CLASSES)
+const isCategorical = computed(() => scale.value ? scale.value === 'categorical' : isText)
+const hasClasses = computed(() => !isCategorical.value && !['continuous', 'custom'].includes(steps.value))
+const hasBreaks = computed(() => !isCategorical.value && steps.value === 'custom')
+const hasMidpoint = computed(() => scale.value === 'diverging' && LAYER_KEYS[kind].has('midpoint'))
+
+function textProp(key: string): string {
+  return String(model.value[key] ?? '')
+}
+
+function setProp(key: string, value: string | number) {
+  model.value = withProp(model.value, key, value)
+}
+</script>
+
+<template>
+  <div class="map-color-scale-fields d-flex flex-column gap-3">
+    <MapSelectField
+      :id="`map-${kind}-scale`"
+      label="Scale"
+      :model-value="scale"
+      :options="SCALE_OPTIONS"
+      @update:model-value="(value) => setProp('scale', value)"
+    />
+    <FormControlTextInput
+      v-if="hasMidpoint"
+      :id="`map-${kind}-midpoint`"
+      label="Midpoint"
+      placeholder="auto"
+      :model-value="textProp('midpoint')"
+      @update:model-value="(value) => setProp('midpoint', value)"
+    />
+    <MapSelectField
+      v-if="!isCategorical"
+      :id="`map-${kind}-steps`"
+      label="Steps"
+      :model-value="steps"
+      :options="STEPS_OPTIONS"
+      @update:model-value="(value) => setProp('steps', value)"
+    />
+    <MapSelectField
+      v-if="hasClasses"
+      :id="`map-${kind}-classes`"
+      label="Classes"
+      :model-value="classes"
+      :options="CLASSES_OPTIONS"
+      @update:model-value="(value) => setProp('classes', value)"
+    />
+    <FormControlTextInput
+      v-if="hasBreaks"
+      :id="`map-${kind}-breaks`"
+      label="Custom breaks"
+      placeholder="10, 20, 50"
+      :model-value="textProp('breaks')"
+      @update:model-value="(value) => setProp('breaks', value)"
+    />
+    <FormControlPalette
+      :id="`map-${kind}-palette`"
+      label="Palette"
+      :model-value="textProp('palette')"
+      :palettes="PALETTE_OPTIONS"
+      @update:model-value="(value) => setProp('palette', value)"
+    />
+  </div>
+</template>

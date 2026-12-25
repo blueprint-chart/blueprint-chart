@@ -1,0 +1,38 @@
+import { mount } from '@vue/test-utils'
+import MapColorScaleFields from './MapColorScaleFields.vue'
+
+type LayerProps = Record<string, string | number>
+
+function open(modelValue: LayerProps, kind: 'regions' | 'symbols' = 'regions', isText = false) {
+  const update = (next: LayerProps) => wrapper.setProps({ modelValue: next })
+  const wrapper = mount(MapColorScaleFields, {
+    props: { modelValue, kind, isText, 'onUpdate:modelValue': update },
+  })
+  return wrapper
+}
+
+describe('MapColorScaleFields', () => {
+  it('writes its keys next to the other props of the layer, and drops the ones set back to auto', async () => {
+    const wrapper = open({ value: 'Rate' })
+    await wrapper.find('#map-regions-scale').setValue('sequential')
+    await wrapper.find('#map-regions-classes').setValue(7)
+    expect(wrapper.props('modelValue')).toEqual({ value: 'Rate', scale: 'sequential', classes: 7 })
+    await wrapper.find('#map-regions-scale').setValue('')
+    expect(wrapper.props('modelValue')).toEqual({ value: 'Rate', classes: 7 })
+  })
+
+  it('asks for the midpoint of a diverging scale, for regions only', async () => {
+    const wrapper = open({ scale: 'sequential' })
+    expect(wrapper.find('#map-regions-midpoint').exists()).toBe(false)
+    await wrapper.find('#map-regions-scale').setValue('diverging')
+    await wrapper.find('#map-regions-midpoint').setValue('50')
+    expect(wrapper.props('modelValue')).toEqual({ scale: 'diverging', midpoint: '50' })
+    const symbols = open({ scale: 'diverging' }, 'symbols')
+    expect(symbols.find('#map-symbols-midpoint').exists()).toBe(false)
+  })
+
+  it('has no steps for a column of text', () => {
+    const wrapper = open({}, 'regions', true)
+    expect(wrapper.find('#map-regions-steps').exists()).toBe(false)
+  })
+})
