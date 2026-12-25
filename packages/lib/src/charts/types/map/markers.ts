@@ -5,7 +5,7 @@ import { numberRepeatedLabels } from '../../parse-data'
 import type { LayerConfig } from '../../types'
 import { layersOf, MARKER_STYLES, parseInRange, parseLonLat } from './config'
 import { raiseLayerGroup, registerMapLayer, type MapContext } from './context'
-import { AUTHORED_LABEL, drawLabels, MAP_BACKGROUND, POSITIONS_AROUND, reserveBoxes, type LabelBox, type LabelCandidate, type LabelPosition } from './labels'
+import { arrangeInOverlay, AUTHORED_LABEL, drawPlacement, MAP_BACKGROUND, POSITIONS_AROUND, reserveBoxes, type LabelBox, type LabelCandidate, type LabelPosition, type Placement } from './labels'
 import { MARKER_ICONS } from './marker-icons'
 import { afterJoin, textProp } from './regions'
 import { isInView, isOutsideProjection } from './symbols'
@@ -46,7 +46,8 @@ interface MarkerRoom {
 
 const GROUP_CLASS = 'bc-map__markers'
 const LABELS_CLASS = 'bc-map__marker-labels'
-export const MARKER_GROUP_SELECTOR = `g.${GROUP_CLASS}`
+export const MARKER_GROUPS_SELECTOR = `g.${GROUP_CLASS}, g.${LABELS_CLASS}`
+const LABEL_SELECTOR = 'g.bc-map__marker-label'
 const MARKER_SELECTOR = 'g.bc-map__marker'
 const BODY_SELECTOR = 'g.bc-map__marker__body'
 /** Before the regions and the symbols, whose labels then make room. */
@@ -102,7 +103,7 @@ export function markerData(ctx: MapContext): MarkerData {
       style: MARKER_STYLES.find(style => style === props.style) ?? 'dot',
       icon: textProp(layer, 'icon'),
       color: textProp(layer, 'color') ?? defaultColor,
-      size: parseInRange(props.size, [0, Infinity]) ?? DEFAULT_SIZE,
+      size: parseInRange(props.size, [0, Infinity]) || DEFAULT_SIZE,
       layer,
     })
   })
@@ -135,13 +136,14 @@ function labelPositions({ style, layer }: MarkerDatum): LabelPosition[] {
 }
 
 function labelCandidate(marker: MarkerDatum): LabelCandidate {
-  const { id, label, x, y, style, layer } = marker
+  const { key, id, label, x, y, style, layer } = marker
   const { rise, halfWidth, halfHeight } = roomOf(marker)
   const positions = labelPositions(marker)
   const callout = String(layer.props.callout)
   const canMoveAway = positions.some(position => position !== 'C')
   return {
     ...AUTHORED_LABEL,
+    key,
     id,
     text: label,
     anchor: [x, y - rise],
@@ -155,16 +157,41 @@ function labelCandidate(marker: MarkerDatum): LabelCandidate {
   }
 }
 
+function joinLabels(ctx: MapContext, group: SVGGElement, placements: Placement[]): void {
+  const scene = getSceneTransition(ctx.container)
+  featureJoin<Placement>(scene, {
+    role: 'value-label',
+    parent: group,
+    selector: LABEL_SELECTOR,
+    data: placements,
+    key: ({ candidate }) => `marker-label-${candidate.key}`,
+    insert: enter => enter.append('g').attr('class', 'bc-map__marker-label'),
+    attrs: () => ({ opacity: 1 }),
+    enterFrom: () => ({ opacity: 0 }),
+  })
+  afterJoin(ctx, () => {
+    d3.select(group)
+      .selectAll<SVGGElement, Placement>(LABEL_SELECTOR)
+      // The labels on their way out keep their text.
+      .filter(placement => placements.includes(placement))
+      .each((placement, index, labels) => {
+        labels[index].replaceChildren()
+        drawPlacement(labels[index], placement)
+      })
+  })
+}
+
 function drawMarkerLabels(ctx: MapContext): void {
   const { markers } = markerData(ctx)
   const shown = markers.filter(marker => isInView(ctx, marker))
-  if (shown.length === 0) {
-    return
-  }
   const shaped = shown.filter(({ style }) => style !== 'text')
   reserveBoxes(ctx, shaped.map(markerBox))
   const named = shown.filter(({ label }) => label !== '')
-  drawLabels(ctx, LABELS_CLASS, named.map(labelCandidate))
+  const placements = arrangeInOverlay(ctx, named.map(labelCandidate))
+  const group = raiseLayerGroup(ctx.overlay, LABELS_CLASS, placements.length === 0)
+  if (group) {
+    joinLabels(ctx, group, placements)
+  }
 }
 
 function drawDisc(body: SVGGElement, color: string, radius: number): void {

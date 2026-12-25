@@ -12,7 +12,7 @@ import { layersOf, readMapConfig, type MapConfig, type MapView } from './config'
 import { findMapLegend, orderedMapLayers, type LegendContext, type MapContext } from './context'
 import { emphasizeHighlights } from './emphasis'
 import { layoutLegends, raiseLegends } from './legend'
-import { MARKER_GROUP_SELECTOR } from './markers'
+import { MARKER_GROUPS_SELECTOR } from './markers'
 import { findRegion } from './match'
 import { toPlanarConfig } from './planar'
 import { applyView, canDraw, createProjection, hasFixedView, shrinkView, viewTarget } from './projection'
@@ -26,7 +26,7 @@ const NOTICE_FONT_PX = 11
 const NOTICE_LINE_PX = 15
 const NOTICE_INSET = 6
 const PLANE_MARKS_SELECTOR = `${REGION_SELECTOR}, ${SHAPE_GROUPS_SELECTOR}`
-const OVERLAY_MARKS_SELECTOR = `${SYMBOL_GROUP_SELECTOR}, ${MARKER_GROUP_SELECTOR}`
+const OVERLAY_MARKS_SELECTOR = `${SYMBOL_GROUP_SELECTOR}, ${MARKER_GROUPS_SELECTOR}`
 
 /** What it takes to draw the plot again in place once an asset has arrived. */
 interface MapStage {

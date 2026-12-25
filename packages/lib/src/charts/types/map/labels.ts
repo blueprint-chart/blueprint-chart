@@ -9,6 +9,8 @@ type Point = [number, number]
 
 export interface LabelCandidate {
   id: string
+  /** Follows a label from scene to scene. Unique, unlike the id. */
+  key?: string
   /** A line break stacks lines. */
   text: string
   anchor: Point
@@ -52,7 +54,7 @@ export interface LabelBox {
   height: number
 }
 
-interface Placement {
+export interface Placement {
   candidate: LabelCandidate
   label: PlacedLabel
   box: LabelBox
@@ -249,23 +251,29 @@ export function reserveBoxes({ overlay }: Pick<MapContext, 'overlay'>, boxes: La
   obstaclesByOverlay.set(overlay, [...obstacles, ...boxes])
 }
 
-/** Draws the labels that fit into the overlay. The layers of one render share their obstacles, so their labels never overlap. */
-export function drawLabels(ctx: MapContext, layerClass: string, candidates: LabelCandidate[]): PlacedLabel[] {
+/** Places the labels that fit into the overlay. The layers of one render share their obstacles, so their labels never overlap. */
+export function arrangeInOverlay(ctx: MapContext, candidates: LabelCandidate[]): Placement[] {
   const { overlay, width, height } = ctx
   const obstacles = obstaclesByOverlay.get(overlay) ?? []
   const placements = arrangeLabels(candidates, { width, height }, obstacles)
   const boxes = placements.map(({ box }) => box)
   reserveBoxes(ctx, boxes)
+  return placements
+}
 
-  const group = d3.select(overlay)
+export function drawPlacement(group: SVGGElement, { candidate, label }: Placement): void {
+  const color = candidate.color ?? TEXT_FILL
+  drawCallout(group, label, color)
+  drawText(group, label, candidate, color)
+}
+
+export function drawLabels(ctx: MapContext, layerClass: string, candidates: LabelCandidate[]): PlacedLabel[] {
+  const placements = arrangeInOverlay(ctx, candidates)
+  const group = d3.select(ctx.overlay)
     .append('g')
     .attr('class', layerClass)
     .attr('pointer-events', 'none')
     .node()!
-  for (const { candidate, label } of placements) {
-    const color = candidate.color ?? TEXT_FILL
-    drawCallout(group, label, color)
-    drawText(group, label, candidate, color)
-  }
+  placements.forEach(placement => drawPlacement(group, placement))
   return placements.map(({ label }) => label)
 }

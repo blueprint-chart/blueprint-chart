@@ -119,6 +119,12 @@ describe('markers layer', () => {
       expect(markerNamed('B').querySelector('.bc-map__marker__body')!.getAttribute('transform')).toBe('scale(2)')
     })
 
+    it.each([0, -4, 'huge'])('ignores the unusable size %s', (size) => {
+      renderMarkers([marker('A', { at: '0,0', size })])
+      const { markers: data } = markerData(lastContext)
+      expect(data[0].size).toBe(6)
+    })
+
     it('an unknown icon falls back to map-pin', () => {
       renderMarkers([marker('A', { at: '0,0', style: 'icon', icon: 'unicorn' })])
       expect(markerNamed('A').querySelector('path')!.getAttribute('d')).toBe(MARKER_ICONS['map-pin'])
@@ -241,6 +247,8 @@ describe('markers layer', () => {
     const settleTween = () => new Promise(resolve => setTimeout(resolve, 800))
     const opacityOf = (name: string) => Number(markerNamed(name).querySelector('.bc-map__marker__body')!.getAttribute('opacity'))
 
+    const labelOpacity = (name: string) => Number(label(name).parentElement!.getAttribute('opacity') ?? 1)
+
     function goToScene(body: string, scene: string): void {
       const definition = astToDefinition(parse(`chart map { ${body} scene "next" { ${scene} } }`))
       renderChart(container, definition)
@@ -276,6 +284,30 @@ describe('markers layer', () => {
       goToScene('marker "A" { at = "0,0" }', 'marker "A" { visible = false }')
       await settleTween()
       expect(markers()).toHaveLength(0)
+      expect(labels()).toHaveLength(0)
+    })
+
+    it.each(['dot', 'text'])('the label of a %s marker fades in', async (style) => {
+      goToScene('', `marker "A" { at = "0,0" style = "${style}" }`)
+      expect(labelOpacity('A')).toBe(0)
+      await settleTween()
+      expect(labelOpacity('A')).toBe(1)
+    })
+
+    it.each(['dot', 'text'])('the label of a %s marker fades out', async (style) => {
+      goToScene(`marker "A" { at = "0,0" style = "${style}" }`, 'marker "A" { visible = false }')
+      expect(label('A')).not.toBeNull()
+      await settleTween()
+      expect(label('A')).toBeNull()
+    })
+
+    it('a fading label can be dimmed by a highlight', async () => {
+      goToScene('', 'marker "A" { at = "0,0" style = "text" } marker "B" { at = "40,0" } highlight "B"')
+      expect(label('A').getAttribute('opacity')).toBe('0.25')
+      expect(labelOpacity('A')).toBe(0)
+      await settleTween()
+      expect(label('A').getAttribute('opacity')).toBe('0.25')
+      expect(labelOpacity('A')).toBe(1)
     })
   })
 })
