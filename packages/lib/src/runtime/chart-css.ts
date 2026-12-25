@@ -277,6 +277,7 @@ export const CHART_CSS = `
   --bc-map-tile-label: #fff;
   --bc-map-legend-background: #1c1c1c;
   --bc-map-halo: #1c1c1c;
+  --bc-map-inset-frame: #6b6b6b;
   --bc-map-symbol-stroke: #fff;
 }
 

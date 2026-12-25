@@ -1,0 +1,356 @@
+import * as d3 from 'd3'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { settleAssets } from '../../../render/assets'
+import { loadGeoAsset } from '../../../render/backends/geo-loader'
+import { render as renderSource } from '../../../render/public-render'
+import type { ChartData, ChartOptions, LayerConfig } from '../../types'
+import { clearAssets, setAssetLoader } from './asset-store'
+import { loadBasemap } from './basemaps'
+import { registerMapLayer, type MapContext } from './context'
+import { viewExtent } from './inset'
+import { render } from './map'
+import { importGeometry } from './upload'
+
+type Props = LayerConfig['props']
+type Point = [number, number]
+
+interface Box {
+  left: number
+  right: number
+  top: number
+  bottom: number
+}
+
+const NO_DATA: ChartData = { labels: [], values: [] }
+const MARGIN = 12
+const PARIS: Point = [2.35, 48.85]
+const BRASILIA: Point = [-47.9, -15.8]
+const SYDNEY: Point = [151.2, -33.9]
+const CLOSE_VIEW = { projection: 'mercator', center: PARIS.join(','), zoom: '5' }
+const NOT_FINITE = /NaN|Infinity/
+
+let lastContext: MapContext
+
+describe('inset map', () => {
+  let container: HTMLElement
+
+  const q = (selector: string) => container.querySelector(selector)!
+  const inset = () => container.querySelector('.bc-map__overlay g.bc-map__inset')
+  const frame = () => q('.bc-map__inset rect.bc-map__inset__frame')
+  const land = () => q('.bc-map__inset path.bc-map__inset__land')
+  const extent = () => q('.bc-map__inset path.bc-map__inset__extent')
+  const notice = () => q('.bc-map__notice').textContent
+
+  function setSize(width: number, height: number): void {
+    const rect = { width, height } as DOMRect
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(rect)
+  }
+
+  function renderInset(props: Props = {}, options: ChartOptions = {}, others: LayerConfig[] = []): void {
+    const layers = [{ kind: 'inset', props }, ...others]
+    render(container, NO_DATA, { basemap: 'world-countries', frame: null, layers, ...options })
+  }
+
+  function frameBox(): Box {
+    const [x, y, width, height] = ['x', 'y', 'width', 'height'].map(name => Number(frame().getAttribute(name)))
+    return { left: x, right: x + width, top: y, bottom: y + height }
+  }
+
+  function pathBox(path: Element): Box {
+    const pairs = path.getAttribute('d')!.match(/-?[\d.]+(?:e-?\d+)?,-?[\d.]+(?:e-?\d+)?/g)!
+    const points = pairs.map(pair => pair.split(',').map(Number))
+    const [shiftX, shiftY] = path.parentElement!.getAttribute('transform')!.match(/-?[\d.]+/g)!.map(Number)
+    const [left, right] = d3.extent(points, ([x]) => x + shiftX) as Point
+    const [top, bottom] = d3.extent(points, ([, y]) => y + shiftY) as Point
+    return { left, right, top, bottom }
+  }
+
+  const widthOf = ({ left, right }: Box) => right - left
+  const heightOf = ({ top, bottom }: Box) => bottom - top
+
+  beforeEach(async () => {
+    clearAssets()
+    setAssetLoader(loadGeoAsset)
+    await loadBasemap('world-countries')
+    registerMapLayer('test-context', (ctx) => {
+      lastContext = ctx
+    }, 90, true)
+    container = document.createElement('div')
+    document.body.replaceChildren(container)
+    setSize(800, 500)
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it.each([
+    ['bottom-right', 'right', 'bottom'],
+    ['bottom-left', 'left', 'bottom'],
+    ['top-right', 'right', 'top'],
+    ['top-left', 'left', 'top'],
+  ])('draws the inset in the requested corner at the requested size: %s', (position, side, edge) => {
+    renderInset({ position, size: 25 })
+    const box = frameBox()
+    expect(widthOf(box)).toBe(200)
+    expect(side === 'right' ? 800 - box.right : box.left).toBeCloseTo(MARGIN)
+    expect(edge === 'bottom' ? 500 - box.bottom : box.top).toBeCloseTo(MARGIN)
+  })
+
+  it('defaults: world-countries, bottom-right, 25%, equal-earth', () => {
+    renderInset()
+    const markup = inset()!.outerHTML
+    renderInset({ basemap: 'world-countries', position: 'bottom-right', size: 25, projection: 'equal-earth' })
+    const withoutIds = (text: string) => text.replaceAll(/bc-clip-\d+/g, '')
+    expect(withoutIds(inset()!.outerHTML)).toBe(withoutIds(markup))
+    renderInset({ projection: 'mercator' })
+    expect(withoutIds(inset()!.outerHTML)).not.toBe(withoutIds(markup))
+  })
+
+  it.each<Props>([{ position: 'middle' }, { size: 'huge' }, { size: -10 }, { size: 0 }, { projection: 'flat' }])('ignores the unusable value %o', (props) => {
+    renderInset()
+    const box = frameBox()
+    const outline = land().getAttribute('d')
+    renderInset(props)
+    expect(frameBox()).toEqual(box)
+    expect(land().getAttribute('d')).toBe(outline)
+  })
+
+  it('uses the surface color, a muted land and the first color of the chart', () => {
+    renderInset({}, { ...CLOSE_VIEW, colors: ['#123456'] })
+    expect(frame().getAttribute('fill')).toContain('--bc-map-halo')
+    expect(frame().getAttribute('stroke-width')).toBe('1')
+    expect(land().getAttribute('fill')).toContain('--bc-map-land')
+    expect(extent().getAttribute('stroke')).toBe('#123456')
+  })
+
+  it('only draws the first visible inset', () => {
+    renderInset({ visible: 'false' }, {}, [{ kind: 'inset', props: { size: 50 } }, { kind: 'inset', props: {} }])
+    expect(container.querySelectorAll('.bc-map__inset')).toHaveLength(1)
+    expect(widthOf(frameBox())).toBe(400)
+  })
+
+  it('stands above the other layers and is clipped to its frame', () => {
+    renderInset({}, {}, [{ kind: 'marker', target: 'A', props: { at: '0,0' } }])
+    expect(q('.bc-map__overlay').lastElementChild).toBe(inset())
+    const clipId = land().closest('[clip-path]')!.getAttribute('clip-path')!.slice('url('.length, -1)
+    const clipWidth = Number(q(`${clipId} rect`).getAttribute('width'))
+    expect(clipWidth).toBeLessThanOrEqual(200)
+  })
+
+  it('leaves out the regions the emphasis and the tooltips look for', () => {
+    renderInset()
+    expect(inset()!.querySelector('.bc-map__region, [data-emphasis-id]')).toBeNull()
+  })
+
+  it('the extent rectangle covers the main view', () => {
+    renderInset({}, CLOSE_VIEW)
+    const closeBox = pathBox(extent())
+    renderInset({}, { fit: 'FRA' })
+    const { left, right, top, bottom } = pathBox(extent())
+    const { left: landLeft, right: landRight, top: landTop, bottom: landBottom } = pathBox(land())
+    expect(widthOf(closeBox)).toBeLessThan(right - left)
+    // Where the same projection, framing the same land, puts both countries.
+    const overview = d3.geoEqualEarth()
+    const world = lastContext.basemap!.features
+    const collection = { type: 'FeatureCollection' as const, features: world }
+    overview.fitExtent([[landLeft, landTop], [landRight, landBottom]], collection)
+    const [parisX, parisY] = overview(d3.geoCentroid(world.find(({ properties }) => properties.id === 'FRA')!))!
+    const [, brazilY] = overview(d3.geoCentroid(world.find(({ properties }) => properties.id === 'BRA')!))!
+    expect(parisX).toBeGreaterThan(left)
+    expect(parisX).toBeLessThan(right)
+    expect(parisY).toBeGreaterThan(top)
+    expect(parisY).toBeLessThan(bottom)
+    expect(brazilY).toBeGreaterThan(bottom)
+  })
+
+  it('a very small extent is drawn as a 6 px marker so it stays visible', () => {
+    for (const zoom of ['10', '20']) {
+      renderInset({}, { ...CLOSE_VIEW, zoom })
+      const box = pathBox(extent())
+      expect(widthOf(box), zoom).toBeCloseTo(6)
+      expect(heightOf(box), zoom).toBeCloseTo(6)
+    }
+  })
+
+  it('a very small extent on the antimeridian is one marker too', () => {
+    renderInset({}, { ...CLOSE_VIEW, center: '180,-17', zoom: '10' })
+    expect(widthOf(pathBox(extent()))).toBeCloseTo(6)
+  })
+
+  it('uses its own basemap and projection, loaded on demand', async () => {
+    await loadBasemap('nuts-2')
+    renderInset({ basemap: 'continents', projection: 'natural-earth' }, { basemap: 'nuts-2' })
+    expect(inset()).toBeNull()
+    expect(container.querySelectorAll('.bc-map__region').length).toBeGreaterThan(200)
+    expect(await settleAssets(container)).toBe(true)
+    renderInset({ basemap: 'continents', projection: 'natural-earth' }, { basemap: 'nuts-2' })
+    expect(inset()).not.toBeNull()
+    expect(await settleAssets(container)).toBe(false)
+  })
+
+  it('draws a geometry uploaded with the chart', () => {
+    const square = { type: 'Polygon', coordinates: [[[0, 40], [0, 50], [10, 50], [10, 40], [0, 40]]] }
+    const { topojson } = importGeometry(JSON.stringify({ type: 'Feature', properties: { name: 'Zone' }, geometry: square }))
+    const geometry = { kind: 'geometry', target: 'zone', props: { topojson } }
+    renderInset({ basemap: 'geometry:zone' }, CLOSE_VIEW, [geometry])
+    expect(land().getAttribute('d')).toMatch(/^M/)
+    expect(notice()).toBe('')
+  })
+
+  it('orthographic insets rotate to the main centre', () => {
+    renderInset({ projection: 'orthographic' }, { ...CLOSE_VIEW, center: SYDNEY.join(','), zoom: '4' })
+    const { left, right, top, bottom } = frameBox()
+    const box = pathBox(extent())
+    expect((box.left + box.right) / 2).toBeCloseTo((left + right) / 2, 0)
+    expect(Math.abs((box.top + box.bottom) / 2 - (top + bottom) / 2)).toBeLessThan(6)
+    // The globe fits in the frame, whichever side it shows.
+    const globe = pathBox(land())
+    expect(globe.left).toBeGreaterThanOrEqual(left)
+    expect(globe.right).toBeLessThanOrEqual(right)
+  })
+
+  it('fit frames the inset on a region', () => {
+    renderInset({}, CLOSE_VIEW)
+    const onWorld = pathBox(extent())
+    renderInset({ fit: 'Germany' }, CLOSE_VIEW)
+    const onGermany = pathBox(extent())
+    expect(widthOf(onGermany)).toBeGreaterThan(widthOf(onWorld) * 4)
+    expect(widthOf(frameBox())).toBe(200)
+    expect(notice()).toBe('')
+  })
+
+  it('names an unknown fit region and shows the whole basemap', () => {
+    renderInset()
+    const outline = land().getAttribute('d')
+    renderInset({ fit: 'Atlantis' })
+    expect(notice()).toBe('Region "Atlantis" not found')
+    expect(land().getAttribute('d')).toBe(outline)
+  })
+
+  it('falls back to its default projection when the requested one cannot draw the basemap', () => {
+    renderInset({ fit: 'FRA' })
+    const outline = land().getAttribute('d')
+    renderInset({ fit: 'FRA', projection: 'albers-usa' })
+    expect(land().getAttribute('d')).toBe(outline)
+  })
+
+  it('a failed inset basemap leaves the main map intact, with a notice', async () => {
+    setAssetLoader(() => Promise.reject(new Error('404')))
+    renderInset({ basemap: 'continents' })
+    await settleAssets(container)
+    renderInset({ basemap: 'continents' })
+    expect(inset()).toBeNull()
+    expect(container.querySelectorAll('.bc-map__region').length).toBeGreaterThan(170)
+    expect(notice()).toBe('Could not load continents.json: 404')
+    expect(await settleAssets(container)).toBe(false)
+  })
+
+  it('labels and markers avoid the inset', () => {
+    renderInset()
+    const { left, top, bottom } = frameBox()
+    const beside = lastContext.projection.invert!([left - 12, (top + bottom) / 2])!
+    const marker = { kind: 'marker', target: 'Beside', props: { at: beside.join(',') } }
+    const label = () => q('.bc-map__marker-labels text[data-label-id="Beside"]')
+    render(container, NO_DATA, { basemap: 'world-countries', frame: null, layers: [marker] })
+    expect(label().getAttribute('text-anchor')).toBe('start')
+    renderInset({}, {}, [marker])
+    expect(label().getAttribute('text-anchor')).toBe('end')
+    expect(Number(label().getAttribute('x'))).toBeLessThan(left)
+  })
+
+  it('region labels leave the room of the inset', () => {
+    const data = { labels: ['AUS'], values: [1] }
+    const regions = { kind: 'regions', props: { labels: 'name' } }
+    const view = { basemap: 'world-countries', frame: null, center: '110,0', zoom: '3', projection: 'mercator' }
+    render(container, data, { ...view, layers: [regions] })
+    expect(container.querySelector('.bc-map__region-labels [data-label-id="AUS"]')).not.toBeNull()
+    render(container, data, { ...view, layers: [regions, { kind: 'inset', props: { size: 60 } }] })
+    expect(container.querySelector('.bc-map__region-labels [data-label-id="AUS"]')).toBeNull()
+  })
+
+  it.each([[479, 25, 119.75], [320, 25, 96], [90, 25, 66]])('on a container %i px wide the inset shrinks to at least 96 px and stays', (width, size, expected) => {
+    setSize(width, 400)
+    renderInset({ size })
+    expect(widthOf(frameBox())).toBeCloseTo(expected)
+  })
+
+  it('stays within a short plot', () => {
+    setSize(800, 100)
+    renderInset({ projection: 'orthographic', size: 50 })
+    expect(frameBox().top).toBeGreaterThanOrEqual(MARGIN)
+    expect(frameBox().bottom).toBeLessThanOrEqual(100 - MARGIN)
+  })
+
+  it('is not drawn on planar basemaps', async () => {
+    await loadBasemap('us-states-hex')
+    renderInset({}, { basemap: 'us-states-hex' })
+    expect(inset()).toBeNull()
+    expect(notice()).toBe('Insets need a geographic basemap')
+    renderInset({ basemap: 'us-states-hex' })
+    expect(inset()).toBeNull()
+    expect(notice()).toBe('Insets need a geographic basemap')
+  })
+
+  it.each(['equal-earth', 'natural-earth', 'mercator', 'albers-usa', 'conic-conformal', 'orthographic'])('never writes NaN into the DOM (%s)', (projection) => {
+    for (const view of [{}, { center: '180,-17', zoom: '3' }, { center: '0,90', zoom: '2' }, { zoom: '20' }]) {
+      renderInset({}, { projection, ...view })
+      expect(NOT_FINITE.test(container.innerHTML)).toBe(false)
+      renderInset({ projection }, view)
+      expect(NOT_FINITE.test(container.innerHTML)).toBe(false)
+    }
+  })
+
+  it('is drawn in an SVG export, once its own basemap is loaded', async () => {
+    const handle = await renderSource('chart map { inset { basemap = "continents" } marker "A" { at = "0,0" } }')
+    const svg = await handle.toSvg()
+    expect(svg).toContain('bc-map__inset__land')
+    expect(svg).toContain('bc-map__inset__extent')
+  })
+})
+
+describe('viewExtent', () => {
+  const SIZE: Point = [800, 450]
+  const WHOLE_WORLD = { type: 'Sphere' } as const
+
+  function contains(projection: d3.GeoProjection, point: Point): boolean {
+    return d3.geoContains(viewExtent(projection, SIZE), point)
+  }
+
+  it('is a closed ring that follows the edges of the plot', () => {
+    const projection = d3.geoMercator().center(PARIS).scale(2000).translate([400, 225])
+    const { coordinates: [ring] } = viewExtent(projection, SIZE)
+    expect(ring.at(-1)).toEqual(ring[0])
+    for (const point of ring) {
+      const [x, y] = projection(point as Point)!
+      const edgeDistance = Math.min(Math.abs(x), Math.abs(x - 800), Math.abs(y), Math.abs(y - 450))
+      expect(edgeDistance).toBeLessThan(0.01)
+    }
+    expect(contains(projection, PARIS)).toBe(true)
+    expect(contains(projection, BRASILIA)).toBe(false)
+  })
+
+  it.each([
+    ['equal-earth', d3.geoEqualEarth()],
+    ['natural-earth', d3.geoNaturalEarth1()],
+    ['mercator', d3.geoMercator()],
+  ])('is the whole world when all of it is in sight (%s)', (_, projection) => {
+    projection.fitSize(SIZE, WHOLE_WORLD)
+    for (const point of [PARIS, BRASILIA, SYDNEY]) {
+      expect(contains(projection, point)).toBe(true)
+    }
+  })
+
+  it('stops at the edge of the globe', () => {
+    const projection = d3.geoOrthographic().rotate([0, -20]).fitSize(SIZE, WHOLE_WORLD)
+    expect(contains(projection, PARIS)).toBe(true)
+    expect(contains(projection, SYDNEY)).toBe(false)
+  })
+
+  it('surrounds the mainland on the composite US projection', () => {
+    const projection = d3.geoAlbersUsa().scale(900).translate([400, 225])
+    expect(contains(projection, [-98, 39])).toBe(true)
+    expect(contains(projection, [-157, 21])).toBe(false)
+    expect(contains(projection, PARIS)).toBe(false)
+  })
+})
