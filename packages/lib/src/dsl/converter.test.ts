@@ -810,6 +810,12 @@ describe('convertAnnotations boolean casing', () => {
     expect(a).toMatchObject({ showLine: true, showArrow: true, textOutline: true })
   })
 
+  it('reads 1 and 0 for annotation booleans, but still as a count for the repeat lifespan', () => {
+    const source = 'chart map { annotation "FRA" { showArrow = 1 showLine = 1 showCircle = 0 textOutline = 0 repeat = 1 } }'
+    const [a] = convertAnnotations(parse(source).annotations)
+    expect(a).toMatchObject({ showArrow: true, showLine: true, showCircle: false, textOutline: false, repeat: 1 })
+  })
+
   it('reads TRUE for the repeat lifespan', () => {
     const nodes: AnnotationNode[] = [{
       type: DslNodeType.Annotation,
