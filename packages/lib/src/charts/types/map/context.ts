@@ -27,7 +27,10 @@ export interface MapContext {
 }
 
 /** What a legend can use: it is drawn first, so that the map is projected into the room it leaves. */
-export type LegendContext = Pick<MapContext, 'svg' | 'legend' | 'width' | 'height' | 'basemap' | 'data' | 'config' | 'options'>
+export type LegendContext = Pick<MapContext, 'svg' | 'legend' | 'width' | 'height' | 'basemap' | 'data' | 'config' | 'options'> & {
+  /** Only known when a legend that depends on where the marks are is drawn again. */
+  project?: MapContext['project']
+}
 
 export type MapLayerRenderer = (ctx: MapContext, layers: LayerConfig[]) => void
 export type MapLegendRenderer = (ctx: LegendContext, layers: LayerConfig[]) => void

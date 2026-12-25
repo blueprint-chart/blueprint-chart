@@ -47,6 +47,7 @@ export interface LabelBox {
 }
 
 interface Placement {
+  candidate: LabelCandidate
   label: PlacedLabel
   box: LabelBox
 }
@@ -133,7 +134,7 @@ function placeAt(candidate: LabelCandidate, position: LabelPosition, displacemen
     const end = moveBy(nearest, direction, displacement - CALLOUT_GAP)
     label.callout = [anchor, end]
   }
-  return { label, box }
+  return { candidate, label, box }
 }
 
 function* placementsOf(candidate: LabelCandidate): Generator<Placement> {
@@ -236,13 +237,10 @@ export function drawLabels(ctx: MapContext, layerClass: string, candidates: Labe
     .attr('class', layerClass)
     .attr('pointer-events', 'none')
     .node()!
-  const candidateById = new Map(candidates.map(candidate => [candidate.id, candidate]))
-  const labels = placements.map(({ label }) => label)
-  for (const label of labels) {
-    const candidate = candidateById.get(label.id)!
+  for (const { candidate, label } of placements) {
     const color = candidate.color ?? TEXT_FILL
     drawCallout(group, label, color)
     drawText(group, label, candidate, color)
   }
-  return labels
+  return placements.map(({ label }) => label)
 }
