@@ -9,6 +9,7 @@
         ref="swatchRef"
         type="button"
         class="form-control-color-input__wrapper__swatch"
+        :aria-label="`Pick ${label}`"
         :style="{ backgroundColor: model }"
       />
       <input

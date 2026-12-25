@@ -19,6 +19,7 @@
         :model-value="model"
         class="form-control-slider-input__row__number"
         size="sm"
+        :aria-label="label"
         @update:model-value="model = String($event)"
       />
       <slot name="suffix">
