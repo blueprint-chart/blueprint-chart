@@ -102,6 +102,17 @@ const legendPositionOpt: ChartOptionDef = {
   ],
 }
 
+const mapLegendPositionOpt: ChartOptionDef = {
+  ...legendPositionOpt,
+  choices: [
+    ...legendPositionOpt.choices!,
+    { value: 'top-left', text: 'Top left' },
+    { value: 'top-right', text: 'Top right' },
+    { value: 'bottom-left', text: 'Bottom left' },
+    { value: 'bottom-right', text: 'Bottom right' },
+  ],
+}
+
 const legendAnchorOpt: ChartOptionDef = {
   key: 'legendAnchor',
   type: ChartOptionType.Select,
@@ -638,7 +649,7 @@ const mapLayerOpts: ChartOptionDef[] = [
   { key: 'scaleBar', type: ChartOptionType.Boolean, label: 'Scale bar', default: false },
   { key: 'interactive', type: ChartOptionType.Boolean, label: 'Zoom and pan', default: false },
 ]
-registerChart(ChartType.Map, map, [colorsOpt, paletteOpt, autoContrastOpt, allowDarkModeOpt, legendOpt, legendPositionOpt, legendAnchorOpt, { ...tooltipsOpt, default: true }, ...mapViewOpts, ...mapLayerOpts])
+registerChart(ChartType.Map, map, [colorsOpt, paletteOpt, autoContrastOpt, allowDarkModeOpt, legendOpt, mapLegendPositionOpt, legendAnchorOpt, { ...tooltipsOpt, default: true }, ...mapViewOpts, ...mapLayerOpts])
 
 // Aliases share the same entry
 registerChart(ChartType.VerticalBar, barVertical, [colorsOpt, paletteOpt, autoContrastOpt, allowDarkModeOpt, swapLabelValueOpt, negativeColorOpt, barBackgroundOpt, barSeparatorsOpt, barGapOpt, connectedColumnsOpt, connectionsOpacityOpt, waterfallOpt, waterfallTotalOpt, categoryLabelLineOpt, ...barVerticalAxisOpts, ...barOpts])

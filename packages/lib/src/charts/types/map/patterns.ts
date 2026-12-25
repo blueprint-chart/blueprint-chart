@@ -135,6 +135,7 @@ function drawPatterns(ctx: MapContext, layers: LayerConfig[]): void {
     .join('path')
     .attr('class', 'bc-map__region-pattern')
     .attr('data-region-id', ({ properties }) => properties.id)
+    .attr('data-emphasis-id', ({ properties }) => properties.id)
     .attr('d', feature => ctx.path(feature))
     .attr('fill', patternFill)
 }

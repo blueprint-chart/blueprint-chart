@@ -198,6 +198,16 @@ describe('registry', () => {
     expect(byKey.tooltips.default).toBe(true)
   })
 
+  it('only a map can float its legend in a corner', () => {
+    const positionsOf = (type: string) => {
+      const def = getChartOptions(type).find(d => d.key === 'legendPosition')!
+      return def.choices!.map(c => c.value)
+    }
+    const sides = ['top', 'bottom', 'left', 'right']
+    expect(positionsOf('map')).toEqual([...sides, 'top-left', 'top-right', 'bottom-left', 'bottom-right'])
+    expect(positionsOf('donut')).toEqual(sides)
+  })
+
   it('registers map with its view, basemap and layer options', () => {
     const defs = getChartOptions('map')
     const defaults = Object.fromEntries(defs.map(d => [d.key, d.default]))

@@ -26,6 +26,13 @@ describe('CHART_CSS blueprint-bold theme', () => {
   })
 })
 
+describe('CHART_CSS map emphasis', () => {
+  it('dims the marks left out, and only fades them when motion is welcome', () => {
+    expect(CHART_CSS).toMatch(/\.bc-map--dimmed\s*\{[^}]*opacity:\s*0\.25/)
+    expect(CHART_CSS).toMatch(/@media \(prefers-reduced-motion: no-preference\)\s*\{\s*\.bc-map \[data-emphasis-id\]\s*\{[^}]*opacity 150ms/)
+  })
+})
+
 describe('CHART_CSS frame text colour', () => {
   it('ties .bc-frame color to --bc-text-color so currentColor value labels follow the theme', () => {
     expect(CHART_CSS).toMatch(/\.bc-frame\s*\{[^}]*\bcolor:\s*var\(--bc-text-color/)

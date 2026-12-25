@@ -275,6 +275,17 @@ export const CHART_CSS = `
   --bc-map-border: #1c1c1c;
   --bc-map-no-data: #5a5a5a;
   --bc-map-tile-label: #fff;
+  --bc-map-legend-background: #1c1c1c;
+}
+
+.bc-map--dimmed {
+  opacity: 0.25;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bc-map [data-emphasis-id] {
+    transition: opacity 150ms;
+  }
 }
 
 .blueprint-chart-error {

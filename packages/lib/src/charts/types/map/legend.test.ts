@@ -1,11 +1,27 @@
-import { describe, expect, it } from 'vitest'
-import { Anchor, LegendPosition } from '../../../enums'
+import * as d3 from 'd3'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { Anchor } from '../../../enums'
+import { measureTextWidth } from '../../text-measure'
+import type { ChartOptions } from '../../types'
 import { buildColorScale, type ColorScaleSpec } from './color-scale'
-import { colorLegendEntries, legendInset, resolveLegendPosition } from './legend'
+import type { LegendContext } from './context'
+import { colorLegendEntries, drawColorLegend, layoutLegends, resolveLegendPosition, type ColorLegendOptions } from './legend'
+
+// The canvas stub of the test setup gives bold text the width of regular text.
+vi.mock('../../text-measure', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../text-measure')>()
+  const weightAware: typeof measureTextWidth = (text, fontSizePx, fontWeight) => {
+    const width = original.measureTextWidth(text, fontSizePx)
+    return fontWeight === 600 ? width * 1.5 : width
+  }
+  return { ...original, measureTextWidth: weightAware }
+})
 
 const COLORS = ['#ffffff', '#000000']
 const VALUES = [10, 20, 30]
-const SIZE: [number, number] = [600, 400]
+const WIDTH = 600
+const HEIGHT = 400
+const NO_INSET = { top: 0, right: 0, bottom: 0, left: 0 }
 
 function scaleOf(values: (number | string)[], spec: Partial<ColorScaleSpec> = {}) {
   return buildColorScale(values, { kind: 'sequential', steps: 'quantize', classes: 2, colors: COLORS, ...spec })
@@ -43,32 +59,135 @@ describe('colorLegendEntries', () => {
   })
 })
 
-describe('legendInset', () => {
-  it.each(Object.values(LegendPosition))('reserves room on the %s side only', (legendPosition) => {
-    const options = { legendPosition, legendAnchor: Anchor.Start }
-    const inset = legendInset(scaleOf(VALUES), { noData: true }, options, SIZE)
-    const { [legendPosition]: reserved, ...others } = inset
+describe('layoutLegends', () => {
+  let svg: SVGSVGElement
+
+  beforeEach(() => {
+    document.body.replaceChildren()
+    svg = d3.select(document.body).append('svg').node()!
+  })
+
+  function legendContext(options: ChartOptions, width = WIDTH): LegendContext {
+    const legend = d3.select(svg).append('g').node()!
+    const config = { layers: [] } as unknown as LegendContext['config']
+    const data = { labels: [], values: [] }
+    return { svg, legend, width, height: HEIGHT, basemap: undefined, data, config, options }
+  }
+
+  function layout(options: ChartOptions, legends: Partial<ColorLegendOptions>[] = [{}], width?: number) {
+    const ctx = legendContext(options, width)
+    for (const legendOptions of legends) {
+      drawColorLegend(ctx, scaleOf(VALUES), { noData: true, ...legendOptions })
+    }
+    return layoutLegends(ctx)
+  }
+
+  const background = () => svg.querySelector('rect.bc-map__legend__background')
+
+  function origins(): [number, number][] {
+    const blocks = [...svg.querySelectorAll('.bc-map__legend__block')]
+    return blocks.map((block) => {
+      const [x, y] = block.getAttribute('transform')!.match(/-?[\d.]+/g)!
+      return [Number(x), Number(y)]
+    })
+  }
+
+  function backgroundBox() {
+    const [x, y, width, height] = ['x', 'y', 'width', 'height'].map(name => Number(background()!.getAttribute(name)))
+    return { left: x, top: y, right: x + width, bottom: y + height }
+  }
+
+  it.each(['top', 'bottom', 'left', 'right'] as const)('reserves room on the %s side only', (legendPosition) => {
+    const { [legendPosition]: reserved, ...others } = layout({ legendPosition })
     expect(reserved).toBeGreaterThanOrEqual(20)
     expect(Object.values(others)).toEqual([0, 0, 0])
+    expect(background()).toBeNull()
+  })
+
+  it('side positions reserve space so the legend never overlaps the map', () => {
+    const left = layout({ legendPosition: 'left' })
+    const right = layout({ legendPosition: 'right' })
+    const [[leftX], [rightX]] = origins()
+    expect(leftX).toBeLessThan(0)
+    expect(leftX).toBeGreaterThanOrEqual(-left.left)
+    expect(rightX).toBeGreaterThan(WIDTH - right.right)
+  })
+
+  it.each([
+    ['top-left', [0, WIDTH / 2], [0, HEIGHT / 2]],
+    ['top-right', [WIDTH / 2, WIDTH], [0, HEIGHT / 2]],
+    ['bottom-left', [0, WIDTH / 2], [HEIGHT / 2, HEIGHT]],
+    ['bottom-right', [WIDTH / 2, WIDTH], [HEIGHT / 2, HEIGHT]],
+  ] as const)('%s floats the legend over the map with a background', (legendPosition, [minX, maxX], [minY, maxY]) => {
+    expect(layout({ legendPosition }, [{ title: 'Rate' }])).toEqual(NO_INSET)
+    const box = backgroundBox()
+    expect(box.left).toBeGreaterThan(minX)
+    expect(box.right).toBeLessThan(maxX)
+    expect(box.top).toBeGreaterThan(minY)
+    expect(box.bottom).toBeLessThan(maxY)
+    const [[x, y]] = origins()
+    expect(x).toBeGreaterThan(box.left)
+    expect(y).toBeGreaterThan(box.top)
+  })
+
+  it.each(['top', 'bottom', 'left', 'right', 'top-left', 'bottom-right'] as const)('several legends stack without overlapping (%s)', (legendPosition) => {
+    layout({ legendPosition }, [{ title: 'First' }, { title: 'Second' }])
+    const [first, second] = origins()
+    expect(second[0]).toBe(first[0])
+    expect(second[1]).toBeGreaterThanOrEqual(first[1] + 40)
+  })
+
+  it('reserves room for every legend of the stack', () => {
+    const single = layout({}, [{ title: 'First' }])
+    const stacked = layout({}, [{ title: 'First' }, { title: 'Second' }])
+    expect(stacked.top).toBeGreaterThanOrEqual(single.top + 40)
+  })
+
+  it('the anchor moves a side legend along the map', () => {
+    layout({ legendPosition: 'left', legendAnchor: Anchor.Start })
+    layout({ legendPosition: 'left', legendAnchor: Anchor.End })
+    const [start, end] = origins()
+    expect(start[1]).toBe(0)
+    expect(end[1]).toBe(HEIGHT - 60)
   })
 
   it('reserves an extra row for the title', () => {
-    const plain = legendInset(scaleOf(VALUES), { noData: true }, {}, SIZE)
-    const titled = legendInset(scaleOf(VALUES), { title: 'Rate', noData: true }, {}, SIZE)
+    const plain = layout({})
+    const titled = layout({}, [{ title: 'Rate' }])
     expect(titled.top).toBeGreaterThan(plain.top)
   })
 
+  it('reserves the bold width of the title beside the map', () => {
+    const title = 'Life expectancy'
+    const inset = layout({ legendPosition: 'right' }, [{ title }])
+    expect(inset.right).toBeGreaterThanOrEqual(measureTextWidth(title, 12, 600))
+  })
+
   it('reserves nothing when there is nothing to explain', () => {
-    const inset = legendInset(scaleOf([]), { title: 'Rate', noData: false }, {}, SIZE)
-    expect(inset).toEqual({ top: 0, right: 0, bottom: 0, left: 0 })
+    const ctx = legendContext({ legendPosition: 'top-left' })
+    drawColorLegend(ctx, scaleOf([]), { title: 'Rate', noData: false })
+    expect(layoutLegends(ctx)).toEqual(NO_INSET)
+    expect(ctx.legend.childElementCount).toBe(0)
+  })
+
+  it.each(['left', 'right', 'top-left', 'bottom-right'] as const)('on a container narrower than 480 px a %s legend reflows above the map', (legendPosition) => {
+    const inset = layout({ legendPosition }, [{}], 479)
+    expect(inset.top).toBeGreaterThan(0)
+    expect({ ...inset, top: 0 }).toEqual(NO_INSET)
+    expect(background()).toBeNull()
   })
 })
 
 describe('resolveLegendPosition', () => {
-  it('moves a side legend above the map on a narrow container', () => {
-    expect(resolveLegendPosition(LegendPosition.Right, 300)).toBe('top')
-    expect(resolveLegendPosition(LegendPosition.Right, 600)).toBe('right')
-    expect(resolveLegendPosition(LegendPosition.Bottom, 300)).toBe('bottom')
+  it('only keeps top and bottom on a narrow container', () => {
+    expect(resolveLegendPosition('right', 479)).toBe('top')
+    expect(resolveLegendPosition('right', 480)).toBe('right')
+    expect(resolveLegendPosition('bottom-left', 479)).toBe('top')
+    expect(resolveLegendPosition('bottom', 300)).toBe('bottom')
+  })
+
+  it('falls back to the top', () => {
     expect(resolveLegendPosition(undefined, 600)).toBe('top')
+    expect(resolveLegendPosition('middle', 600)).toBe('top')
   })
 })
