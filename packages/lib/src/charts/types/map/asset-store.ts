@@ -14,7 +14,10 @@ export interface MapSources {
   tileJsonUrl: string
   /** Who to credit for the tiles of `tileJsonUrl`. */
   tileAttribution: string
+  /** Elevation tiles, in the terrarium encoding. `{z}`, `{x}` and `{y}` are replaced. */
   reliefTemplate: string
+  /** Who to credit for the tiles of `reliefTemplate`. */
+  reliefAttribution: string
 }
 
 interface AssetEntry<T> {
@@ -34,7 +37,8 @@ let sources: MapSources = {
   catalogTemplate: 'https://www.geoboundaries.org/data/snapshots/1c423398df24ddf6e730b116567d2181c9782778d0459c3f3b76ca2f9f12b6bc/gbOpen/{iso3}/ADM{level}/geoBoundaries-{iso3}-ADM{level}_simplified.topojson',
   tileJsonUrl: 'https://tiles.openfreemap.org/planet',
   tileAttribution: 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap',
-  reliefTemplate: '',
+  reliefTemplate: 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png',
+  reliefAttribution: 'USGS, NOAA, Copernicus terrain data',
 }
 
 let assetLoader: AssetLoader = fetchAsset

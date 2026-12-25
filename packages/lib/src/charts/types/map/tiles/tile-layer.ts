@@ -3,7 +3,7 @@ import { needAsset } from '../../../../render/assets'
 import { loadBinaryAsset, mapSources, peekAsset, peekBinaryAsset } from '../asset-store'
 import { registerMapLayer, type MapContext } from '../context'
 import { drawLabels, type LabelCandidate } from '../labels'
-import { currentView, isMovable } from '../projection'
+import { isMovable, reachesZoom } from '../projection'
 import { clippedRegion } from '../region-labels'
 import { coveringTiles, tileZoom, type LonLatBounds, type TileId } from './tile-math'
 import { decodeTile, loadTileSource, sourceMaxZoom, tileUrl, type TileFeatures } from './tile-source'
@@ -24,9 +24,7 @@ const TILES_ORDER = 0
 /** After every other label, which places then make room for. */
 const PLACES_ORDER = 50
 /** Below, the regions of a basemap say more than the tiles. */
-const MIN_ZOOM = 3
-/** A zoom read back from the projection is not exact. */
-const ZOOM_TOLERANCE = 1e-6
+export const MIN_ZOOM = 3
 /** The view is probed at the corners of a grid of so many cells a side. */
 const PROBE_CELLS = 16
 const PROBE_TOLERANCE_PX = 0.5
@@ -41,7 +39,7 @@ const NO_TILES: DrawnTiles = { zoom: 0, tiles: [] }
 /** Keyed by the raw asset, so a cleared asset store drops the features too. Null for a tile that cannot be read. */
 const decodedTiles = new WeakMap<ArrayBuffer, TileFeatures | null>()
 
-function tileStyle({ config }: MapContext): TileStyle | undefined {
+export function tileStyle({ config }: MapContext): TileStyle | undefined {
   return config.tiles === 'none' ? undefined : TILE_STYLES[config.tiles]
 }
 
@@ -56,7 +54,7 @@ function placeAt(projection: d3.GeoProjection, point: Point): Point | undefined 
   return drift < PROBE_TOLERANCE_PX ? lonLat : undefined
 }
 
-function visibleBounds({ projection, width, height }: MapContext): LonLatBounds | undefined {
+export function visibleBounds({ projection, width, height }: MapContext): LonLatBounds | undefined {
   const steps = d3.range(PROBE_CELLS + 1).map(step => step / PROBE_CELLS)
   const probes = d3.cross(steps, steps, (x, y): Point => [x * width, y * height])
   const places = probes.map(probe => placeAt(projection, probe))
@@ -71,8 +69,7 @@ function visibleTiles(ctx: MapContext): TileId[] {
     ctx.notice('Background tiles cannot be drawn with the albers-usa projection')
     return []
   }
-  const { zoom } = currentView(projection, [width, height])
-  if (zoom < MIN_ZOOM - ZOOM_TOLERANCE) {
+  if (!reachesZoom(projection, [width, height], MIN_ZOOM)) {
     if (basemap?.features.length === 0) {
       ctx.notice(`Background tiles need a zoom of ${MIN_ZOOM} or more`)
     }

@@ -116,7 +116,7 @@ export function resolveLegendPosition(position: string | undefined, width: numbe
   return isRow(requested) || width >= NARROW_WIDTH ? requested : 'top'
 }
 
-function positionOf({ options, width }: LegendContext): MapLegendPosition {
+export function positionOf({ options, width }: LegendContext): MapLegendPosition {
   return resolveLegendPosition(options.legendPosition, width)
 }
 

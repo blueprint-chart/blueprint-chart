@@ -45,6 +45,20 @@ test('a map with a marker and no data', async ({ page }) => {
   await expect(page.locator('.bc-map__marker-labels text')).toHaveText('Paris')
 })
 
+test('relief is shaded by the browser itself', async ({ page }) => {
+  const picture = await page.screenshot()
+  await page.route('https://s3.amazonaws.com/elevation-tiles-prod/**', route => route.fulfill({
+    contentType: 'image/png',
+    headers: { 'Access-Control-Allow-Origin': '*' },
+    body: picture,
+  }))
+  await gotoRender(page, 'chart map { basemap = "none" relief = true scaleBar = true center = "7.03,45.09" zoom = 11 }')
+  const image = page.locator('.bc-frame-body g.bc-map__relief image').first()
+  await expect(image).toHaveAttribute('href', /^data:image\/png;base64,/)
+  await expect(page.locator('.bc-frame-body .bc-map__notice')).toHaveText('')
+  await expect(page.locator('.bc-frame-body g.bc-map__scale-bar text')).toHaveText('5 km')
+})
+
 test('every step stays open for a map of background tiles only', async ({ page }) => {
   const step = (name: string) => page.locator('.navigation-stepper-tabs__step', { hasText: name })
   await page.route('https://tiles.openfreemap.org/**', route => route.abort())
