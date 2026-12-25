@@ -1,8 +1,9 @@
 import type { FrameOptions } from '../../types'
 import { findBasemapEntry, type Basemap } from './basemaps'
-import type { MapConfig } from './config'
+import { isPlacedByName, layersOf, type MapConfig } from './config'
 
 const SOURCE_SEPARATOR = ' · '
+const GAZETTEER_ATTRIBUTION = 'GeoNames'
 
 /**
  * Who to credit for the map itself, in order of use. A basemap that is not
@@ -10,7 +11,9 @@ const SOURCE_SEPARATOR = ' · '
  */
 export function mapAttribution(config: MapConfig, basemap: Basemap | undefined): string[] {
   const entry = basemap?.entry ?? findBasemapEntry(config.basemap)
-  return entry?.attribution ? [entry.attribution] : []
+  const credits = entry?.attribution ? [entry.attribution] : []
+  const hasPlaces = !entry?.planar && layersOf(config, 'symbols').some(isPlacedByName)
+  return hasPlaces ? [...credits, GAZETTEER_ATTRIBUTION] : credits
 }
 
 export function withAttribution(source: string | undefined, credits: string[]): string {

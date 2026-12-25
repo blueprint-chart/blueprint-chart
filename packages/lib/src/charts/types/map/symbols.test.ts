@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { parse } from '../../../dsl/parser'
+import { settleAssets } from '../../../render/assets'
 import { astToDefinition } from '../../../render/ast-to-definition'
 import { loadGeoAsset } from '../../../render/backends/geo-loader'
 import { renderChart } from '../../../render/render-chart'
@@ -7,6 +8,7 @@ import type { ChartData, ChartOptions, LayerConfig } from '../../types'
 import { clearAssets, setAssetLoader } from './asset-store'
 import { loadBasemap } from './basemaps'
 import { registerMapLayer, type MapContext } from './context'
+import { loadGazetteer } from './gazetteer'
 import { render } from './map'
 
 type Props = LayerConfig['props']
@@ -193,6 +195,95 @@ describe('symbols layer', () => {
       const [paris] = positionOf(symbol('Paris'))
       const [berlin] = positionOf(symbol('Berlin'))
       expect(berlin - paris).toBeGreaterThan(lastContext.width / 3)
+    })
+  })
+
+  describe('placement by name', () => {
+    const VISITORS: ChartData = {
+      labels: ['Louvre', 'Skytree', 'Lost'],
+      values: [30, 10, 5],
+      series: [{ name: 'Visitors', values: [30, 10, 5] }],
+      textColumns: [{ name: 'City', values: ['Paris', 'Tokyo', 'Xyzzyville'] }],
+    }
+    const BY_PLACE: Props = { at: 'place', place: 'City', size: 'Visitors' }
+    const PLACES: ChartData = { labels: ['Paris', 'Berlin'], values: [10, 5] }
+
+    function expectAt(id: string, lonLat: [number, number]): void {
+      const [x, y] = positionOf(symbol(id))
+      const [expectedX, expectedY] = lastContext.projection(lonLat)!
+      expect(Math.abs(x - expectedX)).toBeLessThan(2)
+      expect(Math.abs(y - expectedY)).toBeLessThan(2)
+    }
+
+    it('places symbols by place name after the gazetteer loads', async () => {
+      renderSymbols(BY_PLACE, VISITORS)
+      expect(notice()).toBe('Loading places…')
+      expect(symbols()).toHaveLength(0)
+      expect(await settleAssets(container)).toBe(true)
+      renderSymbols(BY_PLACE, VISITORS)
+      expect(ids()).toEqual(['Louvre', 'Skytree'])
+      expectAt('Louvre', [2.35, 48.85])
+      expect(all('.bc-map__legend__size circle')).not.toHaveLength(0)
+      expect(await settleAssets(container)).toBe(false)
+    })
+
+    it('draws the map again by itself once the gazetteer has loaded', async () => {
+      renderSymbols(BY_PLACE, VISITORS)
+      await vi.waitFor(() => expect(symbols()).toHaveLength(2))
+    })
+
+    it('lists unresolved places in the notice', async () => {
+      await loadGazetteer()
+      renderSymbols(BY_PLACE, VISITORS)
+      expect(notice()).toBe('1 place not found: Xyzzyville')
+    })
+
+    it('reads the row label without a place column, also when rows share one', async () => {
+      await loadGazetteer()
+      const source = `chart map {
+        symbols { at = "place" }
+        data { "Paris" = 10 "Paris" = 5 "Paris, US" = 3 }
+      }`
+      renderChart(container, astToDefinition(parse(source)))
+      expect(ids()).toEqual(['Paris', 'Paris (2)', 'Paris, US'])
+      expect(positionOf(symbol('Paris (2)'))).toEqual(positionOf(symbol('Paris')))
+      expect(positionOf(symbol('Paris, US'))).not.toEqual(positionOf(symbol('Paris')))
+      expect(notice()).toBe('')
+    })
+
+    it('says when the place column does not exist', () => {
+      renderSymbols({ ...BY_PLACE, place: 'Nope' }, VISITORS)
+      expect(notice()).toBe('Column "Nope" not found')
+    })
+
+    it('crop = data frames the places', async () => {
+      await loadGazetteer()
+      renderSymbols({ at: 'place' }, PLACES, { crop: 'data' })
+      const [paris] = positionOf(symbol('Paris'))
+      const [berlin] = positionOf(symbol('Berlin'))
+      expect(berlin - paris).toBeGreaterThan(lastContext.width / 3)
+    })
+
+    it('a failed gazetteer load leaves the rest of the map intact', async () => {
+      setAssetLoader(() => Promise.reject(new Error('404')))
+      const regions = { kind: 'regions', props: {} }
+      renderLayers([regions, { kind: 'symbols', props: { at: 'place' } }], COUNTRIES)
+      await vi.waitFor(() => expect(notice()).toBe('Could not load gazetteer.json: 404'))
+      expect(q('path.bc-map__region[data-region-id="FRA"]').getAttribute('fill')).toMatch(/^#/)
+      expect(symbols()).toHaveLength(0)
+      expect(await settleAssets(container)).toBe(false)
+    })
+
+    it('never calls fetch for anything but gazetteer.json', async () => {
+      const gazetteer = await loadGeoAsset('gazetteer.json')
+      const fetchStub = vi.fn(async (_url: string) => new Response(JSON.stringify(gazetteer)))
+      vi.stubGlobal('fetch', fetchStub)
+      setAssetLoader(null)
+      renderSymbols(BY_PLACE, VISITORS)
+      await vi.waitFor(() => expect(symbols()).toHaveLength(2))
+      vi.unstubAllGlobals()
+      const urls = fetchStub.mock.calls.map(([url]) => url)
+      expect(urls).toEqual([expect.stringMatching(/\/geo\/gazetteer\.json$/)])
     })
   })
 

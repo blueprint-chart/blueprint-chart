@@ -38,11 +38,12 @@ const DEFAULT_HEIGHT = 400
 const MAX_RENDER_PASSES = 5
 
 /** The plot of an SVG export is frameless, so the map cannot credit its sources itself. */
-function exportFrame({ chartType, frame, options }: ResolvedChartState): FrameOptions | null | undefined {
+function exportFrame({ chartType, frame, options, layers }: ResolvedChartState): FrameOptions | null | undefined {
   if (chartType !== 'map') {
     return frame
   }
-  const config = readMapConfig(options as ChartOptions)
+  const mapOptions = { ...options, layers } as ChartOptions
+  const config = readMapConfig(mapOptions)
   return creditFrame(frame, config)
 }
 
