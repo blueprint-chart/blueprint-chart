@@ -173,6 +173,13 @@ function croppedExtent(stage: MapStage, basemap: Basemap): DataExtent {
   return { regionIds: [...rowByRegion.keys()], points }
 }
 
+/** The same for the same places, in any order. */
+function nameExtent(stage: MapStage, basemap: Basemap): string {
+  const { regionIds, points } = croppedExtent(stage, basemap)
+  const places = [...regionIds, ...points.map(String)]
+  return JSON.stringify(places.sort())
+}
+
 function frameMap(projection: d3.GeoProjection, stage: MapStage, basemap: Basemap, notice: MapContext['notice']): void {
   const { config, width, height } = stage
   const extent = croppedExtent(stage, basemap)
@@ -261,6 +268,7 @@ function createContext(stage: MapStage, plot: MapPlot, basemap: Basemap, transit
   applyReaderView(ctx, {
     origin: [margin.left, margin.top],
     fitZoom: () => findFitZoom(projection, stage, basemap),
+    framedData: () => nameExtent(stage, basemap),
   })
   zoomPlot(ctx)
   return ctx
@@ -426,6 +434,9 @@ async function redrawWhenSettled(stage: MapStage): Promise<void> {
 }
 
 function redrawForReader(stage: MapStage): void {
+  if (!isOnPage(stage.svg)) {
+    return
+  }
   getSceneTransition(stage.container).interrupt()
   redraw(stage)
 }
@@ -444,8 +455,8 @@ function findMarks(container: HTMLElement): PriorMarks {
 }
 
 /** A thumbnail and an export are pictures: nobody can move them. */
-function isInteractive({ container, config, options }: MapStage): boolean {
-  const isPicture = options.frame === null || container.dataset.bcStatic !== undefined
+function isInteractive({ container, config }: MapStage): boolean {
+  const isPicture = container.dataset.bcStatic !== undefined
   return config.interactive && !isPicture
 }
 

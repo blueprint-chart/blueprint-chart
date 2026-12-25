@@ -4,10 +4,12 @@ import * as d3 from 'd3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parse } from '../../../dsl/parser'
 import { astToDefinition } from '../../../render/ast-to-definition'
+import { needAsset, settleAssets } from '../../../render/assets'
 import { loadGeoAsset } from '../../../render/backends/geo-loader'
 import { render as renderSource } from '../../../render/public-render'
 import { renderChart } from '../../../render/render-chart'
 import { CHART_CSS } from '../../../runtime/chart-css'
+import { getSceneTransition } from '../../../transitions'
 import type { ChartData, ChartOptions } from '../../types'
 import { clearAssets, setAssetLoader } from './asset-store'
 import { loadBasemap } from './basemaps'
@@ -74,8 +76,8 @@ describe('interactive map', () => {
       await nextFrame()
     }
     mouse('mouseup', window, stops.at(-1)!)
-    // The click that ends a drag is ignored.
-    await nextFrame()
+    // Clicks are ignored until a timer of the zoom has run, which a frame may come before.
+    await new Promise(resolve => setTimeout(resolve))
   }
 
   function press(key: string, init: KeyboardEventInit = {}): KeyboardEvent {
@@ -438,6 +440,55 @@ describe('interactive map', () => {
       await nextFrame()
       expect(viewOf(latest()).zoom).toBeCloseTo(18)
     })
+
+    it.each<[string, Point, number]>([
+      ['longitude', [Number.NaN, 48], 5],
+      ['latitude', [2, Number.POSITIVE_INFINITY], 5],
+      ['zoom', [2, 48], Number.NaN],
+    ])('setReaderView ignores a %s that is not finite', async (_, center, zoom) => {
+      draw()
+      click('zoom-in')
+      await nextFrame()
+      const view = getReaderView(container)
+      setReaderView(container, { center, zoom })
+      await nextFrame()
+      expect(getReaderView(container)).toEqual(view)
+      expect(events).toHaveLength(1)
+      expect(regionOutline('FRA')).not.toContain('NaN')
+    })
+  })
+
+  describe('while the basemap loads', () => {
+    beforeEach(() => {
+      clearAssets()
+      render(container, NO_DATA, EUROPE)
+    })
+
+    async function settle(): Promise<void> {
+      await settleAssets(container)
+      await nextFrame()
+    }
+
+    it('setReaderView applies to the first draw, within the limits', async () => {
+      setReaderView(container, { center: [2, 48], zoom: 40 })
+      await settle()
+      expect(getReaderView(container)).toEqual({ center: [2, 48], zoom: 18 })
+      expect(viewOf(latest()).zoom).toBeCloseTo(18)
+    })
+
+    it('setReaderView can be undone', async () => {
+      setReaderView(container, { center: [2, 48], zoom: 7 })
+      setReaderView(container, undefined)
+      await settle()
+      expect(getReaderView(container)).toBeUndefined()
+      expect(viewOf(latest()).zoom).toBeCloseTo(4)
+    })
+
+    it('setReaderView ignores a view that is not finite', async () => {
+      setReaderView(container, { center: [2, 48], zoom: Number.NaN })
+      await settle()
+      expect(getReaderView(container)).toBeUndefined()
+    })
   })
 
   describe('re-render', () => {
@@ -474,6 +525,29 @@ describe('interactive map', () => {
       expect(viewOf(latest()).zoom).toBeCloseTo(7)
     })
 
+    describe('framed on the data', () => {
+      const ON_DATA: ChartOptions = { ...EUROPE, center: undefined, zoom: undefined, crop: 'data', layers: [{ kind: 'regions', props: {} }] }
+
+      beforeEach(async () => {
+        draw(ON_DATA, { labels: ['FRA', 'DEU'], values: [1, 2] })
+        click('zoom-in')
+        await nextFrame()
+      })
+
+      it('new regions clear the reader view', () => {
+        const { center } = viewOf(draw(ON_DATA, { labels: ['BRA', 'ARG'], values: [1, 2] }))
+        expect(getReaderView(container)).toBeUndefined()
+        expect(center[1]).toBeLessThan(0)
+      })
+
+      it('new values keep the reader view', () => {
+        const view = getReaderView(container)
+        draw(ON_DATA, { labels: ['DEU', 'FRA'], values: [3, 4] })
+        expect(view).toBeDefined()
+        expect(getReaderView(container)).toEqual(view)
+      })
+    })
+
     it.each(['mercator', 'orthographic'])('stays clipped once the region is out of sight (%s)', async (projection) => {
       draw({ ...EUROPE, projection, clip: 'FRA' })
       setReaderView(container, { center: [150, -30], zoom: 4 })
@@ -493,10 +567,20 @@ describe('interactive map', () => {
       expect(contexts).toHaveLength(drawCount)
     })
 
+    it('a move still waiting for its frame does not stop the transition to the next scene', async () => {
+      draw()
+      click('zoom-in')
+      const transition = getSceneTransition(container)
+      transition.run(() => draw({ ...EUROPE, zoom: '7' }, NO_DATA, true), { duration: 5000 })
+      expect(transition.state).toBe('animating')
+      await nextFrame()
+      expect(transition.state).toBe('animating')
+      transition.interrupt()
+    })
+
     it('draws once when assets arrive after several moves', async () => {
       let arrive = () => {}
       const arrival = new Promise<void>(resolve => arrive = resolve)
-      const { needAsset, settleAssets } = await import('../../../render/assets')
       let isReady = false
       registerMapLayer('test-late', (ctx) => {
         if (!isReady) {
@@ -541,9 +625,18 @@ describe('interactive map', () => {
       expect(await handle.toHtml()).not.toContain('tabindex')
     })
 
-    it('a thumbnail has no controls', () => {
-      renderChart(container, astToDefinition(parse(SOURCE)), { thumbnail: true })
+    it('a map drawn as a picture has no controls', () => {
+      container.dataset.bcStatic = ''
+      renderChart(container, astToDefinition(parse(SOURCE)))
       expect(container.querySelector('.bc-map__controls')).toBeNull()
+    })
+
+    it('a live map without a frame keeps its controls, unlike its export', async () => {
+      const handle = await renderSource(SOURCE, { frame: false })
+      handle.mount(container)
+      expect(container.querySelector('.bc-frame')).toBeNull()
+      expect(container.querySelector('.bc-map__controls')).not.toBeNull()
+      expect(await handle.toSvg()).not.toContain('bc-map__controls')
     })
   })
 

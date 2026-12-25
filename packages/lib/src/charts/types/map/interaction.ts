@@ -23,6 +23,8 @@ export interface AuthoredFrame {
   origin: Point
   /** Zoom of the view without the zoom set by the author. */
   fitZoom: () => number
+  /** Names the part of the data the view is framed on, if any. */
+  framedData: () => string
 }
 
 interface DrawnMap {
@@ -35,6 +37,8 @@ interface DrawnMap {
 interface Reader {
   /** Tells whether two renders share the same authored view. */
   authoredKey: string
+  /** Completes the key, once the map has been drawn. */
+  framedData?: string
   redraw: () => void
   view?: ReaderView
   drawn?: DrawnMap
@@ -111,8 +115,8 @@ function middleOf({ width, height }: MapContext): Point {
 /** Starts to follow the reader of a container. The view they moved to is kept as long as the authored one stays the same. */
 export function trackReader(container: HTMLElement, authoredKey: string, redraw: () => void): void {
   const previous = readers.get(container)
-  const view = previous?.authoredKey === authoredKey ? previous.view : undefined
-  readers.set(container, { authoredKey, redraw, view, isWaitingForFrame: false, touched: [] })
+  const kept = previous?.authoredKey === authoredKey ? previous : undefined
+  readers.set(container, { authoredKey, redraw, view: kept?.view, framedData: kept?.framedData, isWaitingForFrame: false, touched: [] })
 }
 
 export function forgetReader(container: HTMLElement): void {
@@ -174,10 +178,21 @@ function resetView(container: HTMLElement, reader: Reader, { authored }: DrawnMa
   redrawNow(reader)
 }
 
-/** Moves an interactive map that is drawn. Undefined resets it to the authored view, at once; a move waits for the next frame. */
+function isFiniteView({ center, zoom }: ReaderView): boolean {
+  return [...center, zoom].every(Number.isFinite)
+}
+
+/**
+ * Moves an interactive map. Undefined resets it to the authored view, at once; a move waits for the next frame.
+ * A map that is still loading starts from the view, without an event. A view that is not finite is ignored.
+ */
 export function setReaderView(container: HTMLElement, view: ReaderView | undefined): void {
   const reader = readers.get(container)
-  if (!reader?.drawn) {
+  if (!reader || (view && !isFiniteView(view))) {
+    return
+  }
+  if (!reader.drawn) {
+    reader.view = view
     return
   }
   const { drawn } = reader
@@ -236,16 +251,29 @@ function readAuthoredView(ctx: MapContext): ReaderView {
   return { center: [lon, lat], zoom }
 }
 
+/** Within a render, only assets that arrive late change the framed data: the reader keeps their view then. */
+function followData(reader: Reader, framedData: string): void {
+  const isNewRender = !reader.drawn && reader.framedData !== undefined
+  if (isNewRender && reader.framedData !== framedData) {
+    reader.view = undefined
+  }
+  reader.framedData = framedData
+}
+
 /** Takes the authored view just framed as the one to reset to, then moves the map to where the reader left it. */
-export function applyReaderView(ctx: MapContext, { origin, fitZoom }: AuthoredFrame): void {
+export function applyReaderView(ctx: MapContext, { origin, fitZoom, framedData }: AuthoredFrame): void {
   const reader = readers.get(ctx.container)
   if (!reader) {
     return
   }
+  followData(reader, framedData())
   const authored = readAuthoredView(ctx)
   const fittedZoom = reader.drawn?.fittedZoom ?? fitZoom()
-  reader.drawn = { ctx, origin, authored, fittedZoom }
+  const drawn: DrawnMap = { ctx, origin, authored, fittedZoom }
+  reader.drawn = drawn
   if (reader.view) {
+    const { center, zoom } = reader.view
+    reader.view = { center, zoom: clampZoom(drawn, zoom) }
     followView(ctx, reader.view)
   }
 }
