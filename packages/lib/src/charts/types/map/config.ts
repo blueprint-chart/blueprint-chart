@@ -7,6 +7,7 @@ export const MAP_CROPS = ['basemap', 'data'] as const
 export const MAP_TILES = ['none', 'light', 'dark', 'minimal', 'terrain'] as const
 export const MARKER_STYLES = ['dot', 'pin', 'icon', 'text'] as const
 
+export const DEFAULT_INSET_PROJECTION: ProjectionName = 'equal-earth'
 const FALLBACK_PROJECTION: ProjectionName = 'mercator'
 export const ZOOM_RANGE: [number, number] = [0, 20]
 export const TILT_RANGE: [number, number] = [0, 60]
@@ -102,4 +103,20 @@ export function isPlacedByName(layer: LayerConfig): boolean {
 /** Visible layers of one kind, in document order. */
 export function layersOf(config: Pick<MapConfig, 'layers'>, kind: string): LayerConfig[] {
   return config.layers.filter(layer => layer.kind === kind && isVisible(layer))
+}
+
+/** The first visible inset, read like a small map of its own. */
+export function readInsetConfig({ layers }: Pick<MapConfig, 'layers'>): MapConfig | undefined {
+  const [inset] = layersOf({ layers }, 'inset')
+  if (!inset) {
+    return undefined
+  }
+  const { basemap, projection, fit } = inset.props
+  const knownProjection = PROJECTION_NAMES.find(name => name === projection)
+  return readMapConfig({
+    basemap: String(basemap ?? ''),
+    projection: knownProjection ?? DEFAULT_INSET_PROJECTION,
+    fit: String(fit ?? ''),
+    layers,
+  })
 }
