@@ -11,7 +11,7 @@ import { loadBasemap } from './basemaps'
 import { registerMapLayer, type MapContext } from './context'
 import { LABEL_FONT_PX } from './labels'
 import { render } from './map'
-import { symbolPath } from './symbol-shapes'
+import { symbolExtent, symbolPath } from './symbol-shapes'
 
 type Props = LayerConfig['props']
 
@@ -361,6 +361,21 @@ describe('symbols layer', () => {
       expect(numberOf(callout, 'y1')).toBeCloseTo(y)
     })
 
+    it.each(['diamond', 'spike'] as const)('keeps the labels above and below a %s off it', (name) => {
+      renderSymbols({ ...LABELLED, maxSize: 20, shape: name }, CROWD)
+      const centred = labels().filter(label => label.getAttribute('text-anchor') === 'middle')
+      expect(centred.length).toBeGreaterThanOrEqual(2)
+      for (const label of centred) {
+        const id = label.textContent!
+        const [, y] = positionOf(symbol(id))
+        const size = 20 * Math.sqrt((Number(id.slice('Place '.length)) + 1) / COUNT)
+        const { top, bottom } = symbolExtent(name, size)
+        const box = boxOf(label)
+        const isClear = box.bottom <= y - top || box.top >= y + bottom
+        expect(isClear).toBe(true)
+      }
+    })
+
     it('does not label a symbol centred outside the map', () => {
       const props: Props = { ...LABELLED, callouts: 'true', sizeLegend: 'false' }
       const zoomed: ChartOptions = { center: '10,20', zoom: '4' }
@@ -555,6 +570,24 @@ describe('symbols layer', () => {
       goToScene()
       await settleTween()
       expect(ids()).toEqual(['DEU', 'ITA', 'FRA'])
+    })
+
+    it('sorts spikes north to south when a scene turns circles into spikes', async () => {
+      const source = `chart map {
+        symbols { size = "A" sizeLegend = false }
+        data {
+          series = "A","B"
+          "ESP" = 100,100
+          "DEU" = 50,""
+          "FRA" = 25,50
+        }
+        scene "next" { symbols { size = "B" shape = "spike" } }
+      }`
+      const definition = astToDefinition(parse(source))
+      renderChart(container, definition)
+      renderChart(container, definition, { sceneIndex: 0, transition: true })
+      await settleTween()
+      expect(ids()).toEqual(['FRA', 'ESP'])
     })
 
     it('removes the symbols and their tooltips when a scene hides the layer', async () => {

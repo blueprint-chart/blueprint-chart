@@ -63,10 +63,12 @@ describe('placeLabels', () => {
   })
 
   it('clears a mark taller than it is wide', () => {
-    const tall = candidate({ offset: 5, topOffset: 30 })
+    const tall = candidate({ offset: 5, topOffset: 30, bottomOffset: 20 })
     const [above] = placeLabels([{ ...tall, positions: ['N'] }], BOUNDS)
+    const [below] = placeLabels([{ ...tall, positions: ['S'] }], BOUNDS)
     const [beside] = placeLabels([{ ...tall, positions: ['E'] }], BOUNDS)
     expect(above.y).toBeLessThan(50 - 30)
+    expect(below.y).toBeGreaterThan(50 + 20)
     expect(beside.x).toBe(105)
   })
 

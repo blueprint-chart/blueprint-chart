@@ -14,7 +14,7 @@ import { drawColorLegend, drawSizeLegend, NO_DATA_FILL } from './legend'
 import { clippedRegion, regionCentre } from './region-labels'
 import { addTooltips, afterJoin, formatCell, legendKeyOf, matchRows, noticeRows, textProp, type RegionSource } from './regions'
 import { buildSizeScale, sizeLegendValues, type SizeScale } from './size-scale'
-import { resolveShape, symbolPath, symbolTop, type SymbolShapeName } from './symbol-shapes'
+import { resolveShape, symbolExtent, symbolPath, symbolTop, type SymbolShapeName } from './symbol-shapes'
 
 type Cell = number | string | undefined
 type LonLat = [number, number]
@@ -201,9 +201,11 @@ function layerShape(layer: LayerConfig): SymbolShapeName {
   return resolveShape(name)
 }
 
+type SymbolOrder = (a: SymbolDatum, b: SymbolDatum) => number
+
 /** Large symbols go behind small ones, and spikes behind those standing in front of them. */
-function compareDepth(a: SymbolDatum, b: SymbolDatum): number {
-  return a.shape === 'spike' ? a.y - b.y : b.r - a.r
+function depthOrder(shape: SymbolShapeName): SymbolOrder {
+  return shape === 'spike' ? (a, b) => a.y - b.y : (a, b) => b.r - a.r
 }
 
 export function symbolData(ctx: MapContext, layer: LayerConfig): SymbolLayerData {
@@ -244,7 +246,7 @@ export function symbolData(ctx: MapContext, layer: LayerConfig): SymbolLayerData
     })
   }
   return {
-    symbols: d3.sort(symbols, compareDepth),
+    symbols: d3.sort(symbols, depthOrder(shape)),
     skipped: [...skipped, ...outside],
     unmatched,
     colorScale,
@@ -331,10 +333,10 @@ function joinSymbols(ctx: MapContext, group: SVGGElement, symbols: SymbolDatum[]
 }
 
 /** The join leaves the symbols of the previous scene where they were in the stack. */
-function sortSymbols(group: SVGGElement): void {
+function sortSymbols(group: SVGGElement, order: SymbolOrder): void {
   d3.select(group)
     .selectAll<SVGGElement, SymbolDatum>(SYMBOL_SELECTOR)
-    .sort(compareDepth)
+    .sort(order)
 }
 
 function isInView({ width, height }: MapContext, { x, y }: SymbolDatum): boolean {
@@ -343,6 +345,7 @@ function isInView({ width, height }: MapContext, { x, y }: SymbolDatum): boolean
 
 function labelCandidate({ id, label, x, y, r, shape }: SymbolDatum, callout: boolean): LabelCandidate {
   const top = symbolTop(shape, r)
+  const { bottom } = symbolExtent(shape, r)
   // An arrow may point at its label.
   const reach = shape === 'arrow' ? top : r
   return {
@@ -353,6 +356,7 @@ function labelCandidate({ id, label, x, y, r, shape }: SymbolDatum, callout: boo
     positions: LABEL_POSITIONS,
     offset: reach + LABEL_GAP,
     topOffset: top + LABEL_GAP,
+    bottomOffset: bottom + LABEL_GAP,
     callout,
   }
 }
@@ -390,7 +394,9 @@ function drawLayer(ctx: MapContext, group: SVGGElement, layer: LayerConfig, inde
   const { symbols, skipped, unmatched, colorScale } = symbolData(ctx, layer)
   const opacity = parseInRange(layer.props.opacity, [0, 1]) ?? DEFAULT_OPACITY
   joinSymbols(ctx, group, symbols, opacity, legendKeyPrefix(index))
-  afterJoin(ctx, () => sortSymbols(group))
+  const shape = layerShape(layer)
+  const order = depthOrder(shape)
+  afterJoin(ctx, () => sortSymbols(group, order))
   drawSymbolLabels(ctx, layer, symbols)
   noticeRows(ctx, unmatched, 'not matched')
   noticeRows(ctx, skipped, 'could not be placed')

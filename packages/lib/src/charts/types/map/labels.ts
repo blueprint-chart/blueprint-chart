@@ -19,6 +19,8 @@ export interface LabelCandidate {
   offset?: number
   /** Same as `offset`, straight above a mark taller than it is wide. */
   topOffset?: number
+  /** Same as `offset`, straight below such a mark. */
+  bottomOffset?: number
   /** False drops the label rather than moving it away from its anchor, linked by a line. */
   callout?: boolean
   color?: string
@@ -98,8 +100,15 @@ function textAnchorOf(direction: number): PlacedLabel['textAnchor'] {
   return direction > 0 ? 'start' : 'end'
 }
 
+function clearanceOf({ offset = DEFAULT_OFFSET, topOffset, bottomOffset }: LabelCandidate, position: LabelPosition): number {
+  if (position === 'N') {
+    return topOffset ?? offset
+  }
+  return position === 'S' ? bottomOffset ?? offset : offset
+}
+
 function placeAt(candidate: LabelCandidate, position: LabelPosition, displacement: number): Placement {
-  const { id, text, anchor, fontSize, offset = DEFAULT_OFFSET, topOffset = offset } = candidate
+  const { id, text, anchor, fontSize } = candidate
   const [dx, dy] = DIRECTIONS[position]
   const { width, height } = labelSize(text, fontSize)
   const length = Math.hypot(dx, dy) || 1
@@ -107,8 +116,7 @@ function placeAt(candidate: LabelCandidate, position: LabelPosition, displacemen
     anchor[0] + dx / length * distance,
     anchor[1] + dy / length * distance,
   ]
-  const clearance = position === 'N' ? topOffset : offset
-  const distance = clearance + displacement
+  const distance = clearanceOf(candidate, position) + displacement
   const [x, edgeY] = pointAt(distance)
   const box = {
     x: x + (dx - 1) / 2 * width,
