@@ -2,15 +2,18 @@ import type { DOMWindow } from 'jsdom'
 import type { RenderBackend, BackendRenderOptions } from './types'
 import type { ChartDefinition } from '../types'
 import { setAssetLoader } from '../../charts/types/map/asset-store'
+import { setImageCodec } from '../../charts/types/map/tiles/image-codec'
 import { settleAssets } from '../assets'
 import { renderChart } from '../render-chart'
 import { loadGeoAsset } from './geo-loader'
 import { createJsdomEnv } from './jsdom-env'
+import { nodeImageCodec } from './node-image-codec'
 import { installTextShim } from './text-shim'
 import { rasterizeToPng } from './rasterize'
 import { MissingNodeRenderDepsError } from '../errors'
 
 setAssetLoader(loadGeoAsset)
+setImageCodec(nodeImageCodec)
 
 const FORWARDED_GLOBALS = ['window', 'document', 'Element', 'getComputedStyle', 'requestAnimationFrame'] as const
 type ForwardedKey = (typeof FORWARDED_GLOBALS)[number]

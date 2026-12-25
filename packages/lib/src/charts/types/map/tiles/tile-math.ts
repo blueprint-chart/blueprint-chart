@@ -63,6 +63,13 @@ function latitudeAt(row: number, tileCount: number): number {
   return Math.atan(Math.sinh(mercatorY)) * DEGREES_PER_RADIAN
 }
 
+/** The middle of the square, which is not halfway between its latitudes. */
+export function tileCenter({ z, x, y }: TileId): [number, number] {
+  const tileCount = 2 ** z
+  const lon = (x + 0.5) / tileCount * 360 - 180
+  return [lon, latitudeAt(y + 0.5, tileCount)]
+}
+
 export function tileBounds({ z, x, y }: TileId): LonLatBounds {
   const tileCount = 2 ** z
   const west = x / tileCount * 360 - 180

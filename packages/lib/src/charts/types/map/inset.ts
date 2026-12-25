@@ -21,7 +21,8 @@ interface InsetPlan {
 }
 
 const CORNERS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const
-const DEFAULT_CORNER: typeof CORNERS[number] = 'bottom-right'
+export type Corner = typeof CORNERS[number]
+const DEFAULT_CORNER: Corner = 'bottom-right'
 /** Before every label, which then makes room. */
 const ROOM_ORDER = 4
 const INSET_ORDER = 80
@@ -129,9 +130,14 @@ function availableSize(ctx: MapContext): Size {
   return [width, Math.min(width, height)]
 }
 
-function cornerBox(ctx: MapContext, [innerWidth, innerHeight]: Size): LabelBox {
+/** Where an inset goes, if there is one. */
+export function insetCorner(ctx: MapContext): Corner {
   const position = insetProp(ctx, 'position')
-  const corner = CORNERS.find(name => name === position) ?? DEFAULT_CORNER
+  return CORNERS.find(name => name === position) ?? DEFAULT_CORNER
+}
+
+function cornerBox(ctx: MapContext, [innerWidth, innerHeight]: Size): LabelBox {
+  const corner = insetCorner(ctx)
   const width = innerWidth + 2 * PADDING
   const height = innerHeight + 2 * PADDING
   const x = corner.endsWith('left') ? MARGIN : ctx.width - width - MARGIN

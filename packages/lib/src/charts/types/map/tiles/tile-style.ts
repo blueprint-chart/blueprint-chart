@@ -27,6 +27,7 @@ export interface TileRule {
 export interface TileStyle {
   name: string
   background: string
+  labelColor: string
   /** From the lowest to the highest. */
   rules: TileRule[]
 }
@@ -185,7 +186,7 @@ function createStyle(name: TileStyleName, palette: Palette, isDetailed = true): 
     ...boundaryRules(colors),
     ...placeRules(colors),
   ]
-  return { name, background: colors.background, rules }
+  return { name, background: colors.background, labelColor: colors.label, rules }
 }
 
 export const TILE_STYLES: Record<TileStyleName, TileStyle> = {

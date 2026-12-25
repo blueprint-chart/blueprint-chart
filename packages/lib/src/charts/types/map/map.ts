@@ -19,6 +19,7 @@ import { findRegion } from './match'
 import { toPlanarConfig } from './planar'
 import { applyView, canDraw, createProjection, hasFixedView, shrinkView, viewTarget } from './projection'
 import { afterJoin, matchRows, REGION_SELECTOR } from './regions'
+import { raiseScaleBar } from './scale-bar'
 import { SHAPE_GROUPS_SELECTOR } from './shapes'
 import { clusterTolerance, isPlacedByCoordinates, limitSymbolSizes, spikeFitRatio, SYMBOL_GROUP_SELECTOR, symbolPoints } from './symbols'
 import './inset'
@@ -300,10 +301,12 @@ function drawLayers(ctx: MapContext): void {
   }
 }
 
-/** A legend floating at the bottom would cover the notice. */
+/** A legend or a scale bar at the bottom would cover the notice. */
 function uncoverNotice(ctx: MapContext): void {
   const lineCount = ctx.svg.querySelectorAll('.bc-map__notice tspan').length
-  raiseLegends(ctx, lineCount * NOTICE_LINE_PX)
+  const noticeHeight = lineCount * NOTICE_LINE_PX
+  raiseLegends(ctx, noticeHeight)
+  raiseScaleBar(ctx, noticeHeight)
 }
 
 function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void {

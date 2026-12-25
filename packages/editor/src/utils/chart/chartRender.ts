@@ -60,10 +60,11 @@ export function resolveDataString(s: RenderSnapshot, scene: SceneOverride | null
   return s.data
 }
 
-export function drawsWithoutData(chartType: string, layers: LayerConfig[], { tiles = 'none' }: Partial<ChartTypeOptions>): boolean {
+export function drawsWithoutData(chartType: string, layers: LayerConfig[], { tiles = 'none', relief = false }: Partial<ChartTypeOptions>): boolean {
   const shown = layers.filter(({ props }) => props.visible !== 'false')
   const hasDatalessLayer = shown.some(({ kind }) => DATALESS_LAYERS.includes(kind))
-  return chartType === ChartType.Map && (hasDatalessLayer || tiles !== 'none')
+  const hasBackground = tiles !== 'none' || relief
+  return chartType === ChartType.Map && (hasDatalessLayer || hasBackground)
 }
 
 export function buildChartRender(s: RenderSnapshot): ChartRender {

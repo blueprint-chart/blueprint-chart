@@ -27,6 +27,9 @@ export function mapAttribution(config: MapConfig, basemap: Basemap | undefined):
   if (config.tiles !== 'none') {
     credits.push(mapSources().tileAttribution)
   }
+  if (config.relief && config.projection === 'mercator') {
+    credits.push(mapSources().reliefAttribution)
+  }
   if (layersOf(config, 'symbols').some(isPlacedByName)) {
     credits.push(GAZETTEER_ATTRIBUTION)
   }
