@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { gotoRender } from './support/render'
 
 const TSV = 'Country\tLife expectancy\nFrance\t82.5\nJapan\t84.8\nNigeria\t53.9'
 const WIDE_TSV = 'Country\tRate\tTotal\nFrance\t82.5\t1\nJapan\t84.8\t50\nNigeria\t53.9\t99'
@@ -37,7 +38,13 @@ test('new map from pasted data', async ({ page }) => {
   await expect(page.locator('.cm-content')).toContainText('regions {')
 })
 
-test('switch to US states and to a searched country', async ({ page }) => {
+test('a map with a marker and no data', async ({ page }) => {
+  await gotoRender(page, 'chart map { marker "Paris" { at = "2.35,48.85" } }')
+  await expect(page.locator('.bc-frame-body g.bc-map__marker')).toHaveCount(1)
+  await expect(page.locator('.bc-map__marker-labels text')).toHaveText('Paris')
+})
+
+test('switch to US states and to a searched country',async ({ page }) => {
   await createMap(page, TSV)
   await page.locator('[aria-label="Style"]').click()
   const section = page.locator('.map-basemap-section')

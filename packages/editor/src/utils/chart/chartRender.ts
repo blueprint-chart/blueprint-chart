@@ -37,6 +37,9 @@ export type ChartRender
 
 export const SINGLE_SERIES_TYPES: string[] = [ChartType.BarVertical, ChartType.BarHorizontal, ChartType.Line, ChartType.VerticalBar, ChartType.HorizontalBar]
 
+/** Map layers whose blocks hold their own place, instead of rows of data. */
+const DATALESS_LAYERS = ['marker', 'area', 'path']
+
 export function resolveDataString(s: RenderSnapshot, scene: SceneOverride | null): string {
   // Scene data > base pipeline + scene transforms > base pipeline > base
   // config. The base pipeline always runs first: the chart's `data` block
@@ -55,6 +58,10 @@ export function resolveDataString(s: RenderSnapshot, scene: SceneOverride | null
     return serializeTableData(out.columns, out.rows)
   }
   return s.data
+}
+
+function drawsWithoutData(chartType: string, layers: LayerConfig[]): boolean {
+  return chartType === ChartType.Map && layers.some(({ kind }) => DATALESS_LAYERS.includes(kind))
 }
 
 export function buildChartRender(s: RenderSnapshot): ChartRender {
@@ -78,7 +85,7 @@ export function buildChartRender(s: RenderSnapshot): ChartRender {
     delete data.series
   }
 
-  if (data.labels.length === 0) {
+  if (data.labels.length === 0 && !drawsWithoutData(chartType, s.layers)) {
     return { kind: 'empty' }
   }
 
