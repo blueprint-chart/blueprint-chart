@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { FormControlCheckbox, FormControlTextInput } from '@blueprint-chart/ui'
 import { useMapLayers } from '@/stores/mapLayers'
+import { positiveListError } from '@/utils/map/numberText'
 
 const { index, name } = defineProps<{
   /** Position in the layers of the chart. */
@@ -13,6 +14,7 @@ const { layers, setLayerPropAt } = useMapLayers()
 const layer = computed(() => layers.value[index])
 const isSized = computed(() => layer.value?.kind === 'symbols')
 const hasSizeLegend = computed(() => textProp('sizeLegend') !== 'false')
+const sizeValuesError = computed(() => positiveListError(textProp('sizeLegendValues')))
 
 function textProp(key: string): string {
   return String(layer.value?.props[key] ?? '')
@@ -38,6 +40,7 @@ function textProp(key: string): string {
         :id="`map-legend-size-values-${index}`"
         label="Size legend values"
         placeholder="auto"
+        :error="sizeValuesError"
         :model-value="textProp('sizeLegendValues')"
         @update:model-value="(value) => setLayerPropAt(index, 'sizeLegendValues', value)"
       />

@@ -24,13 +24,21 @@ function setTilt(value: string | number) {
 
 <template>
   <div class="map-locator-section d-flex flex-column gap-3">
-    <MapSelectField
-      id="map-locator-tiles"
-      label="Style"
-      :model-value="tiles"
-      :options="TILES_OPTIONS"
-      @update:model-value="(value) => setOption('tiles', String(value))"
-    />
+    <div class="map-locator-section__style">
+      <MapSelectField
+        id="map-locator-tiles"
+        label="Style"
+        :model-value="tiles"
+        :options="TILES_OPTIONS"
+        @update:model-value="(value) => setOption('tiles', String(value))"
+      />
+      <p
+        v-if="hasTiles"
+        class="map-locator-section__style__hint form-text mb-0"
+      >
+        Shows from a zoom of 3.
+      </p>
+    </div>
     <FormControlCheckbox
       label="Relief shading"
       :disabled="!hasTiles"

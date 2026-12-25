@@ -203,6 +203,26 @@ test('the keyboard focus stays in the layer list', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Add layer' })).toBeFocused()
 })
 
+async function addLongNamedArea(page: Page) {
+  await page.getByRole('button', { name: 'Add layer' }).click()
+  await page.getByRole('menuitem', { name: 'Highlighted area' }).click()
+  await page.locator('#map-shape-target').selectOption('United States of America')
+}
+
+async function expectRemoveButtonInList(page: Page) {
+  const remove = page.getByRole('button', { name: 'Remove Highlighted area: United States of America' })
+  const button = await remove.boundingBox()
+  const list = await page.locator('.map-layer-list').boundingBox()
+  expect(button!.x + button!.width).toBeLessThanOrEqual(list!.x + list!.width + 1)
+}
+
+test('a long layer name leaves its buttons in the row', async ({ page }) => {
+  await createMap(page, WIDE_TSV)
+  await page.locator('[aria-label="Layers"]').click()
+  await addLongNamedArea(page)
+  await expectRemoveButtonInList(page)
+})
+
 test('add a layer on a narrow screen', async ({ page }) => {
   await createMap(page, WIDE_TSV)
   await page.setViewportSize({ width: 390, height: 844 })
@@ -212,6 +232,26 @@ test('add a layer on a narrow screen', async ({ page }) => {
   await drawer.getByRole('button', { name: 'Add layer' }).click()
   await page.getByRole('menuitem', { name: 'Line' }).click()
   await expect(drawer.locator('.map-layer-row')).toHaveText(['Regions', 'Line'])
+  await addLongNamedArea(page)
+  await expectRemoveButtonInList(page)
+})
+
+test('Escape closes the add menu before the drawer', async ({ page }) => {
+  await createMap(page, WIDE_TSV)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: 'Edit panel' }).click()
+  const drawer = page.locator('.layout-bottom-drawer')
+  await drawer.getByText('Layers', { exact: true }).click()
+  await drawer.getByRole('button', { name: 'Add layer' }).click()
+  const line = page.getByRole('menuitem', { name: 'Line' })
+  await expect(line).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(line).toBeHidden()
+  // A drawer that closes stays visible for the length of its transition.
+  await drawer.evaluate(element => Promise.all(element.getAnimations().map(({ finished }) => finished)))
+  await expect(drawer).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(drawer).toBeHidden()
 })
 
 test('region settings redraw the map and survive the data step', async ({ page }) => {

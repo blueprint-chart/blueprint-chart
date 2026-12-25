@@ -31,6 +31,19 @@ describe('MapColorScaleFields', () => {
     expect(symbols.find('#map-symbols-midpoint').exists()).toBe(false)
   })
 
+  it.each<[string, LayerProps, string, string, string]>([
+    ['midpoint', { scale: 'diverging' }, 'abc', '-2.5', 'Enter a number.'],
+    ['breaks', { steps: 'custom' }, '10, abc', '-10, 20,', 'Enter numbers separated by commas.'],
+  ])('says when the %s cannot be read', async (field, props, wrong, right, message) => {
+    const wrapper = open(props)
+    const input = wrapper.find(`#map-regions-${field}`)
+    expect(wrapper.text()).not.toContain(message)
+    await input.setValue(wrong)
+    expect(wrapper.text()).toContain(message)
+    await input.setValue(right)
+    expect(wrapper.text()).not.toContain(message)
+  })
+
   it.each<LayerProps>([{}, { scale: 'diverging' }])('has only a palette for a column of text (%o)', (props) => {
     const wrapper = open(props, 'regions', true)
     for (const field of ['scale', 'midpoint', 'steps', 'classes']) {

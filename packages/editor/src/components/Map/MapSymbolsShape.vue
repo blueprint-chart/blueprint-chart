@@ -11,6 +11,7 @@ import IPhTriangle from '~icons/ph/triangle'
 
 const DEFAULT_MAX_SIZE = 30
 const DEFAULT_OPACITY = 0.75
+const MIN_SIZE = 2
 const MAX_SIZE = 100
 const MAX_OPACITY = 1
 const MAX_CLUSTER = 100
@@ -50,15 +51,20 @@ const cluster = computed(() => props.value.cluster ?? 0)
       :options="angleOptions"
       @update:model-value="(value) => setProp('angle', value)"
     />
-    <FormControlSliderInput
-      id="map-symbols-max-size"
-      label="Largest symbol"
-      min="2"
-      :max="MAX_SIZE"
-      suffix="px"
-      :model-value="maxSize"
-      @update:model-value="(value) => setNumberProp('maxSize', value, MAX_SIZE)"
-    />
+    <div class="map-symbols-shape__size">
+      <FormControlSliderInput
+        id="map-symbols-max-size"
+        label="Largest symbol"
+        :min="MIN_SIZE"
+        :max="MAX_SIZE"
+        suffix="px"
+        :model-value="maxSize"
+        @update:model-value="(value) => setNumberProp('maxSize', value, MAX_SIZE, MIN_SIZE)"
+      />
+      <p class="map-symbols-shape__size__hint form-text mb-0">
+        A symbol takes at most a quarter of the shortest side of the chart.
+      </p>
+    </div>
     <FormControlSliderInput
       id="map-symbols-opacity"
       label="Opacity"

@@ -39,6 +39,7 @@ const strokeWidth = computed(() => props.value.strokeWidth ?? DEFAULT_STROKE_WID
     <FormControlColorInput
       id="map-regions-no-data-color"
       label="No-data color"
+      clearable
       :model-value="textProp('noDataColor')"
       @update:model-value="(value) => setProp('noDataColor', value)"
     />
@@ -65,6 +66,7 @@ const strokeWidth = computed(() => props.value.strokeWidth ?? DEFAULT_STROKE_WID
     <FormControlColorInput
       id="map-regions-stroke"
       label="Border color"
+      clearable
       :model-value="textProp('stroke')"
       @update:model-value="(value) => setProp('stroke', value)"
     />

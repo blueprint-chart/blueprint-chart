@@ -28,6 +28,19 @@ describe('MapLegendSection', () => {
     expect(wrapper.find('.direction-picker-handle').exists()).toBe(false)
   })
 
+  it('says when the size values cannot be read', async () => {
+    openMap().addLayer('symbols')
+    const wrapper = mount(MapLegendSection)
+    const message = 'Enter positive numbers separated by commas.'
+    const values = wrapper.find('#map-legend-size-values-1')
+    for (const wrong of ['abc', '10, -5', '0']) {
+      await values.setValue(wrong)
+      expect(wrapper.text()).toContain(message)
+    }
+    await values.setValue('10, 50')
+    expect(wrapper.text()).not.toContain(message)
+  })
+
   it('leaves out the regions of a map without a basemap', () => {
     const { addLayer, options } = openMap()
     addLayer('symbols')

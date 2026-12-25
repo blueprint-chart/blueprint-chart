@@ -1,4 +1,4 @@
-import { ChartType } from '@blueprint-chart/lib'
+import { ChartType, importGeometry } from '@blueprint-chart/lib'
 import { useChartConfig } from '@/stores/chartConfig'
 import { useChartTypeOptions } from '@/stores/chartTypeOptions'
 import { useMapLayers } from '@/stores/mapLayers'
@@ -80,6 +80,15 @@ describe('useMapBasemap', () => {
     removeLayer('path')
     dropUnusedGeometry('communes')
     expect(getLayer('geometry', 'communes')).toBeUndefined()
+  })
+
+  it('keeps a geometry with areas, which can still be a basemap', () => {
+    const { storeGeometry, dropUnusedGeometry } = useMapBasemap()
+    const square = [[[0, 0], [0, 1], [1, 1], [1, 0], [0, 0]]]
+    const { topojson } = importGeometry(JSON.stringify({ type: 'Polygon', coordinates: square }))
+    const name = storeGeometry('communes', topojson)
+    dropUnusedGeometry(name)
+    expect(useMapLayers().getLayer('geometry', name)).toBeDefined()
   })
 
   it('removing a geometry falls back in the base chart and in every scene that shows it', () => {

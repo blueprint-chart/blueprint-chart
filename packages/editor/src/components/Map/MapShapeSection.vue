@@ -15,7 +15,7 @@ const DASH_OPTIONS = [
   { value: 'dotted', text: 'Dotted' },
 ]
 
-const { layer, props, textProp, setProp, setNumberProp, setTarget } = useSelectedMapLayer()
+const { layer, props, textProp, setProp, setNumberProp, setTarget, setGeometry } = useSelectedMapLayer()
 const { basemap } = useLoadedBasemap()
 const { dropUnusedGeometry } = useMapBasemap()
 
@@ -42,9 +42,9 @@ const targetOptions = computed(() => {
   return [{ value: '', text: 'Choose a region' }, ...regions]
 })
 
-function setGeometry(name: string) {
+function replaceGeometry(name: string) {
   const previous = geometry.value
-  setProp('geometry', name)
+  setGeometry(name)
   if (previous) {
     dropUnusedGeometry(previous)
   }
@@ -64,7 +64,7 @@ function setGeometry(name: string) {
     <MapGeometryField
       :model-value="geometry"
       :empty-text="emptyGeometryText"
-      @update:model-value="setGeometry"
+      @update:model-value="replaceGeometry"
     />
     <FormControlTextInput
       id="map-shape-label"
@@ -76,6 +76,7 @@ function setGeometry(name: string) {
       <FormControlColorInput
         id="map-shape-fill"
         label="Fill color"
+        clearable
         :model-value="textProp('fill')"
         @update:model-value="(value) => setProp('fill', value)"
       />
@@ -91,6 +92,7 @@ function setGeometry(name: string) {
     <FormControlColorInput
       id="map-shape-stroke"
       :label="strokeLabel"
+      clearable
       :model-value="textProp('stroke')"
       @update:model-value="(value) => setProp('stroke', value)"
     />

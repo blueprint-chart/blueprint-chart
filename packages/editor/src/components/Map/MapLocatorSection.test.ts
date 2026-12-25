@@ -3,6 +3,7 @@ import { findCheckbox, openMap, optionTexts } from '@/utils/map/testMap'
 import MapLocatorSection from './MapLocatorSection.vue'
 
 const REASON = 'Needs a background map style'
+const ZOOM_HINT = 'Shows from a zoom of 3.'
 
 describe('MapLocatorSection', () => {
   it('locator section: basemap style (None, Light, Dark, Minimal, Terrain), relief, buildings, scale bar, tilt slider 0-60; relief and buildings are disabled with a reason when tiles are off', async () => {
@@ -13,8 +14,10 @@ describe('MapLocatorSection', () => {
       expect(findCheckbox(wrapper, name).element.matches(':disabled')).toBe(true)
     }
     expect(wrapper.text()).toContain(REASON)
+    expect(wrapper.text()).not.toContain(ZOOM_HINT)
 
     await wrapper.find('#map-locator-tiles').setValue('light')
+    expect(wrapper.text()).toContain(ZOOM_HINT)
     expect(wrapper.text()).not.toContain(REASON)
     await findCheckbox(wrapper, 'Relief shading').setValue(true)
     await findCheckbox(wrapper, 'Buildings').setValue(true)

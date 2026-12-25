@@ -2,6 +2,7 @@ import { ChartType, DEFAULT_BASEMAP, findBasemapEntry } from '@blueprint-chart/l
 import { useChartTypeOptions, type ChartTypeOptions } from '@/stores/chartTypeOptions'
 import { useMapLayers } from '@/stores/mapLayers'
 import { useScenes } from '@/stores/scenes'
+import { hasAreas } from '@/utils/map/geometryFile'
 
 const US_PROJECTION = 'albers-usa'
 const NO_BASEMAP = 'none'
@@ -28,7 +29,7 @@ function uniqueName(name: string, taken: (string | undefined)[]): string {
 
 export function useMapBasemap() {
   const { currentOptions, setOption, store: baseOptions } = useChartTypeOptions()
-  const { layers, addLayer, removeLayer } = useMapLayers()
+  const { layers, getLayer, addLayer, removeLayer } = useMapLayers()
   const { scenes, update: updateScene } = useScenes()
 
   const basemap = computed(() => currentOptions.value.basemap || DEFAULT_BASEMAP)
@@ -93,10 +94,14 @@ export function useMapBasemap() {
     return allOptions.some(options => options?.basemap === id)
   }
 
-  /** An uploaded file can be large, so it leaves the chart along with the last thing that shows it. */
+  /**
+   * An uploaded file can be large, so it leaves the chart along with the last thing that shows it.
+   * One with areas stays, since the basemap browser offers it and can remove it.
+   */
   function dropUnusedGeometry(name: string) {
     const id = geometryBasemap(name)
-    if (!isGeometryDrawn(name) && !isBasemapOfAnyScene(id)) {
+    const topojson = String(getLayer('geometry', name)?.props.topojson)
+    if (!isGeometryDrawn(name) && !isBasemapOfAnyScene(id) && !hasAreas(topojson)) {
       removeLayer('geometry', name)
     }
   }

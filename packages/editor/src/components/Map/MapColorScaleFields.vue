@@ -2,6 +2,7 @@
 import { FormControlPalette, FormControlTextInput } from '@blueprint-chart/ui'
 import { LAYER_KEYS, listPalettes } from '@blueprint-chart/lib'
 import { withProp } from '@/utils/map/layers'
+import { numberError, numberListError } from '@/utils/map/numberText'
 
 const DEFAULT_STEPS = 'quantile'
 const DEFAULT_CLASSES = 5
@@ -41,6 +42,8 @@ const isCategorical = computed(() => isText || scale.value === 'categorical')
 const hasClasses = computed(() => !isCategorical.value && !['continuous', 'custom'].includes(steps.value))
 const hasBreaks = computed(() => !isCategorical.value && steps.value === 'custom')
 const hasMidpoint = computed(() => !isText && scale.value === 'diverging' && LAYER_KEYS[kind].has('midpoint'))
+const midpointError = computed(() => numberError(textProp('midpoint')))
+const breaksError = computed(() => numberListError(textProp('breaks')))
 
 function textProp(key: string): string {
   return String(model.value[key] ?? '')
@@ -66,6 +69,7 @@ function setProp(key: string, value: string | number) {
       :id="`map-${kind}-midpoint`"
       label="Midpoint"
       placeholder="auto"
+      :error="midpointError"
       :model-value="textProp('midpoint')"
       @update:model-value="(value) => setProp('midpoint', value)"
     />
@@ -90,6 +94,7 @@ function setProp(key: string, value: string | number) {
       :id="`map-${kind}-breaks`"
       label="Custom breaks"
       placeholder="10, 20, 50"
+      :error="breaksError"
       :model-value="textProp('breaks')"
       @update:model-value="(value) => setProp('breaks', value)"
     />

@@ -1,5 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { loadBasemap } from '@blueprint-chart/lib'
+import { listLayers } from '@/utils/map/layers'
 import { WORLD } from '@/utils/map/testBasemap'
 import { findButton, openLayer, optionTexts } from '@/utils/map/testMap'
 import MapShapeSection from './MapShapeSection.vue'
@@ -9,6 +10,7 @@ vi.mock('@blueprint-chart/lib', async (importOriginal) => {
   return { ...lib, loadBasemap: vi.fn() }
 })
 
+const ZONE = JSON.stringify({ type: 'Polygon', coordinates: [[[0, 0], [0, 10], [10, 10], [10, 0], [0, 0]]] })
 const LINE = JSON.stringify({ type: 'LineString', coordinates: [[0, 0], [10, 10]] })
 
 async function open() {
@@ -54,6 +56,16 @@ describe('MapShapeSection', () => {
     expect(options.currentOptions.value.basemap).toBe('world-countries')
     await findButton(wrapper, 'Dashed').trigger('click')
     expect(layer.value.props.dash).toBe('dashed')
+  })
+
+  it('names an area after its uploaded geometry, not after the region it had', async () => {
+    const { layer, layers } = openLayer('area', {}, 'Japan')
+    const wrapper = await open()
+    await upload(wrapper, ZONE)
+    expect(layer.value.target).toBeUndefined()
+    expect(layer.value.props.geometry).toBe('border')
+    const area = listLayers(layers.value).find(({ kind }) => kind === 'area')
+    expect(area?.name).toBe('Highlighted area: border')
   })
 
   it('forgets the file that another one replaces', async () => {

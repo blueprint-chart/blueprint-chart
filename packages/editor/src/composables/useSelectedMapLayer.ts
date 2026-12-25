@@ -1,6 +1,6 @@
 import { useListedLayers } from '@/composables/useListedLayers'
 import { useMapLayers } from '@/stores/mapLayers'
-import { isNumberText, toNumberProp, type LayerProps } from '@/utils/map/layers'
+import { isNumberText, toNumberProp, withProp, type LayerProps } from '@/utils/map/layers'
 
 /** Reads and writes the map layer whose settings are open. */
 export function useSelectedMapLayer() {
@@ -21,9 +21,12 @@ export function useSelectedMapLayer() {
     setLayerPropAt(selectedIndex.value, key, value)
   }
 
-  /** Refuses a text that is not a number, so the layer keeps the last valid one. */
-  function setNumberProp(key: string, value: string | number, max: number) {
-    if (isNumberText(value)) {
+  /**
+   * Refuses a text that is not a number, so the layer keeps the last valid one.
+   * So is a number under `min`, which may be the start of a valid one.
+   */
+  function setNumberProp(key: string, value: string | number, max: number, min = 0) {
+    if (isNumberText(value, min)) {
       const number = toNumberProp(value, max)
       setProp(key, number)
     }
@@ -33,5 +36,12 @@ export function useSelectedMapLayer() {
     updateLayerAt(selectedIndex.value, { target })
   }
 
-  return { layer, props, textProp, setProp, setNumberProp, setTarget }
+  /** A geometry is drawn instead of the region, which would still name the layer. */
+  function setGeometry(name: string) {
+    const nextProps = withProp(props.value, 'geometry', name)
+    const target = name ? undefined : layer.value?.target
+    updateLayerAt(selectedIndex.value, { target, props: nextProps })
+  }
+
+  return { layer, props, textProp, setProp, setNumberProp, setTarget, setGeometry }
 }

@@ -17,6 +17,16 @@ describe('MapInsetSection', () => {
     expect(layer.value.props).toEqual({ basemap: 'us-states', position: 'top-left', size: 40, projection: 'orthographic', fit: 'Japan' })
   })
 
+  it('refuses a size below the start of the slider', async () => {
+    const { layer } = openLayer('inset')
+    const wrapper = mount(MapInsetSection)
+    const box = wrapper.find('input[aria-label="Size"]')
+    await box.setValue('5')
+    expect(layer.value.props).toEqual({})
+    await box.setValue('50')
+    expect(layer.value.props).toEqual({ size: 50 })
+  })
+
   it('leaves out the basemaps an inset cannot draw and keeps the one written by hand', () => {
     openLayer('inset', { basemap: 'gb:FRA:ADM1' })
     const wrapper = mount(MapInsetSection)

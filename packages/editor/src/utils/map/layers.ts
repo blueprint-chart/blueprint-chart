@@ -71,16 +71,12 @@ export function withProp(props: LayerProps, key: string, value: string | number 
 }
 
 /** Also true for a number still being typed, such as "0.", and for no text at all. */
-export function isNumberText(value: string | number): boolean {
-  return /^(\d+\.?\d*|\.\d+)?$/.test(String(value))
+export function isNumberText(value: string | number, min = 0): boolean {
+  const isWritten = /^(\d+\.?\d*|\.\d+)?$/.test(String(value))
+  return value === '' || (isWritten && Number(value) >= min)
 }
 
-/** Keeps the text of a number still being typed. */
+/** An emptied box stands for the default. */
 export function toNumberProp(value: string | number, max: number): string | number {
-  const number = Number(value)
-  if (number > max) {
-    return max
-  }
-  const isComplete = String(number) === String(value)
-  return isComplete ? number : value
+  return value === '' ? '' : Math.min(Number(value), max)
 }

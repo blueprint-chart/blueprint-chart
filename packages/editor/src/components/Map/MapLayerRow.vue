@@ -83,6 +83,11 @@ const toggleLabel = computed(() => `${isVisible.value ? 'Hide' : 'Show'} ${label
     text-decoration: none;
   }
 
+  // Buttons do not shrink, so a long name would push the other ones out of the row.
+  &__select {
+    flex-basis: 0;
+  }
+
   &--hidden &__select {
     --bs-btn-color: var(--bs-secondary-color);
   }
