@@ -273,6 +273,9 @@ const MAP_VIEW_RULES = new Map<string, MapViewRule>([
   ['tilt', rangeRule('invalid-tilt', TILT_RANGE)],
 ])
 
+/** Map layers drawn one by one, each under its own name. */
+const MAP_MARK_KINDS = new Set(['marker', 'area', 'path'])
+
 function validateMapView(chartType: string, prop: PropertyNode, path: string, errors: ValidationIssue[]): void {
   const rule = MAP_VIEW_RULES.get(prop.key)
   if (chartType === ChartType.Map && rule) {
@@ -581,6 +584,14 @@ function targetUniverse(ast: ChartNode): Set<string> {
   return names
 }
 
+/** Markers, areas and paths answer to a highlight, but take their color from their own block. */
+function mapMarkNames(ast: ChartNode): string[] {
+  const layers = [ast, ...ast.scenes].flatMap(block => block.layers)
+  const marks = layers.filter(({ kind }) => MAP_MARK_KINDS.has(kind))
+  const names = marks.map(({ target, properties }) => propertyMap(properties).get('geometry') ?? target)
+  return names.filter(name => name !== null).map(String)
+}
+
 /**
  * Warn on a highlight or colorize naming something the data does not contain:
  * the renderer resolves the target against category and series names, so a
@@ -591,27 +602,25 @@ function validateTargets(ast: ChartNode, warnings: ValidationIssue[]): void {
   if (names.size === 0) {
     return
   }
-  const layers = [ast, ...ast.scenes].flatMap(block => block.layers)
-  const markers = layers.filter(({ kind }) => kind === 'marker')
-  markers.forEach(({ target }) => names.add(target ?? ''))
-  const blocks: Array<{ basePath: string, keyword: string, nodes: { target: string }[] }> = [
-    { basePath: 'chart', keyword: 'highlight', nodes: ast.highlights },
-    { basePath: 'chart', keyword: 'colorize', nodes: ast.colorizes },
+  const highlightNames = new Set([...names, ...mapMarkNames(ast)])
+  const blocks: Array<{ basePath: string, keyword: string, nodes: { target: string }[], known: Set<string> }> = [
+    { basePath: 'chart', keyword: 'highlight', nodes: ast.highlights, known: highlightNames },
+    { basePath: 'chart', keyword: 'colorize', nodes: ast.colorizes, known: names },
     ...ast.scenes.flatMap((s, i) => [
-      { basePath: `scene[${i}]`, keyword: 'highlight', nodes: s.highlights },
-      { basePath: `scene[${i}]`, keyword: 'colorize', nodes: s.colorizes },
+      { basePath: `scene[${i}]`, keyword: 'highlight', nodes: s.highlights, known: highlightNames },
+      { basePath: `scene[${i}]`, keyword: 'colorize', nodes: s.colorizes, known: names },
     ]),
   ]
-  for (const { basePath, keyword, nodes } of blocks) {
+  for (const { basePath, keyword, nodes, known } of blocks) {
     nodes.forEach((node, i) => {
-      if (names.has(node.target)) {
+      if (known.has(node.target)) {
         return
       }
       warnings.push({
         code: 'unresolved-target',
         path: `${basePath}.${keyword}[${i}]`,
         message: `${keyword} "${node.target}" matches no category or series; it has no effect.`,
-        suggestion: nearest(node.target, names),
+        suggestion: nearest(node.target, known),
       })
     })
   }

@@ -954,6 +954,22 @@ describe('layer validation', () => {
     expect(warnings.map(w => w.code)).not.toContain('unresolved-target')
   })
 
+  it.each([
+    ['area "FRA" { }', 'FRA'],
+    ['area { geometry = "flood-zone" }', 'flood-zone'],
+    ['path { geometry = "route" }', 'route'],
+  ])('does not call the highlight of a shape unresolved: %s', (layer, target) => {
+    const source = `chart map {\n  ${layer}\n  highlight "${target}"\n  data { "Poland" = 1 }\n}`
+    const { warnings } = validateChart(parse(source))
+    expect(warnings.map(w => w.code)).not.toContain('unresolved-target')
+  })
+
+  it('still warns that colorizing a marker has no effect', () => {
+    const source = 'chart map {\n  marker "A" { at = "0,0" }\n  colorize "A" { color = "#c0392b" }\n  data { "Poland" = 1 }\n}'
+    const { warnings } = validateChart(parse(source))
+    expect(warnings.map(w => w.code)).toContain('unresolved-target')
+  })
+
   it('does not require data on a map', () => {
     const errors = errorsOf('chart map {\n  marker "A" { at = "0,0" }\n}')
     expect(errors.map(e => e.code)).not.toContain('missing-data')
