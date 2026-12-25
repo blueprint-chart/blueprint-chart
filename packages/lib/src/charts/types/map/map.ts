@@ -20,6 +20,7 @@ import { afterJoin, matchRows, REGION_SELECTOR } from './regions'
 import { SHAPE_GROUPS_SELECTOR } from './shapes'
 import { clusterTolerance, isPlacedByCoordinates, spikeFitRatio, SYMBOL_GROUP_SELECTOR, symbolPoints } from './symbols'
 import './patterns'
+import './tiles/tile-layer'
 
 const NO_MARGIN: Margin = { top: 0, right: 0, bottom: 0, left: 0 }
 const NOTICE_FONT_PX = 11
@@ -178,7 +179,7 @@ function chooseProjection({ projection: name }: MapConfig, basemap: Basemap, not
   const { entry, features } = basemap
   const projection = createProjection(name, entry.planar)
   const isDrawn = features.some(feature => canDraw(projection, basemap, feature))
-  if (isDrawn) {
+  if (isDrawn || features.length === 0) {
     return projection
   }
   notice(outsideMessage('The basemap'))

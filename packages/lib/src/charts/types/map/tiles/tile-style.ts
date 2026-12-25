@@ -1,0 +1,196 @@
+import type { MAP_TILES } from '../config'
+
+type TileStyleName = Exclude<typeof MAP_TILES[number], 'none'>
+type Properties = Record<string, unknown>
+
+export interface TileLabelStyle {
+  /** Property that holds the text. */
+  field: string
+  size: number
+  color: string
+  priority: number
+}
+
+export interface TileRule {
+  /** Source layer, in the OpenMapTiles schema. */
+  layer: string
+  filter?: (properties: Properties) => boolean
+  /** Zoom of the tiles, one less than the zoom of the map. */
+  minzoom?: number
+  fill?: string
+  stroke?: string
+  width?: number
+  dash?: string
+  label?: TileLabelStyle
+}
+
+export interface TileStyle {
+  name: string
+  background: string
+  /** From the lowest to the highest. */
+  rules: TileRule[]
+}
+
+interface Palette {
+  background: string
+  water: string
+  grass: string
+  wood: string
+  bare: string
+  building: string
+  roadMajor: string
+  roadMinor: string
+  rail: string
+  boundary: string
+  label: string
+}
+
+const LIGHT: Palette = {
+  background: '#f6f5f2',
+  water: '#c9dbe6',
+  grass: '#e6ecdd',
+  wood: '#dbe5d0',
+  bare: '#efece4',
+  building: '#ebe9e4',
+  roadMajor: '#beb8ac',
+  roadMinor: '#d3cec5',
+  rail: '#c5c1bb',
+  boundary: '#a39d94',
+  label: '#5b5750',
+}
+
+const DARK: Palette = {
+  background: '#1f2124',
+  water: '#10161c',
+  grass: '#232a25',
+  wood: '#222b24',
+  bare: '#26272a',
+  building: '#2a2c30',
+  roadMajor: '#4a4d53',
+  roadMinor: '#33363b',
+  rail: '#3a3d42',
+  boundary: '#777b82',
+  label: '#c3c6cb',
+}
+
+const MINIMAL: Palette = {
+  ...LIGHT,
+  background: '#fafafa',
+  water: '#e1e6ea',
+  roadMajor: '#e0e0e0',
+  boundary: '#b5b5b5',
+  label: '#6b6b6b',
+}
+
+const TERRAIN: Palette = {
+  background: '#f3efe2',
+  water: '#a9cfe0',
+  grass: '#d3e2b4',
+  wood: '#b2cf98',
+  bare: '#e6dcc3',
+  building: '#ddd3c0',
+  roadMajor: '#c9a877',
+  roadMinor: '#dccfb4',
+  rail: '#b5aa98',
+  boundary: '#8a7d68',
+  label: '#4d4637',
+}
+
+const LABEL_FIELD = 'name:latin'
+
+function hasClass(...names: string[]): TileRule['filter'] {
+  return ({ class: name }) => names.includes(String(name))
+}
+
+function isSurfaceRail({ class: name, brunnel }: Properties): boolean {
+  return name === 'rail' && brunnel !== 'tunnel'
+}
+
+function isLandBoundary(minLevel: number, maxLevel: number): TileRule['filter'] {
+  return ({ admin_level: level, maritime }) => {
+    const isListed = Number(level) >= minLevel && Number(level) <= maxLevel
+    return isListed && Number(maritime ?? 0) === 0
+  }
+}
+
+/** Lets a theme override each color of the tiles. */
+function toVariables(palette: Palette): Palette {
+  const entries = Object.entries(palette).map(([role, color]) => {
+    const name = role.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`)
+    return [role, `var(--bc-map-tiles-${name}, ${color})`]
+  })
+  return Object.fromEntries(entries)
+}
+
+function landRules({ grass, wood, bare }: Palette): TileRule[] {
+  return [
+    { layer: 'landcover', filter: hasClass('sand', 'rock', 'ice'), fill: bare },
+    { layer: 'landcover', filter: hasClass('grass', 'farmland', 'wetland'), fill: grass },
+    { layer: 'landcover', filter: hasClass('wood'), fill: wood },
+    { layer: 'landuse', filter: hasClass('cemetery', 'pitch', 'stadium'), minzoom: 11, fill: grass },
+    { layer: 'park', minzoom: 6, fill: grass },
+  ]
+}
+
+function waterRules({ water }: Palette): TileRule[] {
+  return [
+    { layer: 'water', fill: water },
+    { layer: 'waterway', minzoom: 8, stroke: water, width: 1 },
+  ]
+}
+
+function detailRules({ building, rail, roadMinor }: Palette): TileRule[] {
+  return [
+    { layer: 'building', minzoom: 13, fill: building },
+    { layer: 'transportation', filter: hasClass('minor', 'service'), minzoom: 12, stroke: roadMinor, width: 1 },
+    { layer: 'transportation', filter: isSurfaceRail, minzoom: 10, stroke: rail, width: 1, dash: '4,2' },
+    { layer: 'transportation', filter: hasClass('secondary', 'tertiary'), minzoom: 10, stroke: roadMinor, width: 2 },
+  ]
+}
+
+function mainRoadRules({ roadMajor }: Palette): TileRule[] {
+  return [
+    { layer: 'transportation', filter: hasClass('primary'), minzoom: 8, stroke: roadMajor, width: 1.5 },
+    { layer: 'transportation', filter: hasClass('trunk'), minzoom: 6, stroke: roadMajor, width: 2 },
+    { layer: 'transportation', filter: hasClass('motorway'), minzoom: 5, stroke: roadMajor, width: 2.5 },
+  ]
+}
+
+function boundaryRules({ boundary }: Palette): TileRule[] {
+  return [
+    { layer: 'boundary', filter: isLandBoundary(3, 4), minzoom: 4, stroke: boundary, width: 0.5, dash: '3,2' },
+    { layer: 'boundary', filter: isLandBoundary(1, 2), stroke: boundary, width: 1 },
+  ]
+}
+
+function placeRules({ label: color }: Palette): TileRule[] {
+  const field = LABEL_FIELD
+  return [
+    { layer: 'place', filter: hasClass('country'), label: { field, size: 13, color, priority: 6 } },
+    { layer: 'place', filter: hasClass('city'), label: { field, size: 12, color, priority: 5 } },
+    { layer: 'place', filter: hasClass('state', 'province'), minzoom: 5, label: { field, size: 11, color, priority: 4 } },
+    { layer: 'place', filter: hasClass('town'), minzoom: 8, label: { field, size: 11, color, priority: 3 } },
+    { layer: 'place', filter: hasClass('village'), minzoom: 10, label: { field, size: 10, color, priority: 2 } },
+    { layer: 'place', filter: hasClass('suburb', 'quarter', 'neighbourhood'), minzoom: 12, label: { field, size: 10, color, priority: 1 } },
+  ]
+}
+
+function createStyle(name: TileStyleName, palette: Palette, isDetailed = true): TileStyle {
+  const colors = toVariables(palette)
+  const rules = [
+    ...(isDetailed ? landRules(colors) : []),
+    ...waterRules(colors),
+    ...(isDetailed ? detailRules(colors) : []),
+    ...mainRoadRules(colors),
+    ...boundaryRules(colors),
+    ...placeRules(colors),
+  ]
+  return { name, background: colors.background, rules }
+}
+
+export const TILE_STYLES: Record<TileStyleName, TileStyle> = {
+  light: createStyle('light', LIGHT),
+  dark: createStyle('dark', DARK),
+  minimal: createStyle('minimal', MINIMAL, false),
+  terrain: createStyle('terrain', TERRAIN),
+}

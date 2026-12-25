@@ -9,6 +9,7 @@ import { readMapConfig } from './config'
 import { render } from './map'
 
 const NO_DATA: ChartData = { labels: [], values: [] }
+const TILES_CREDIT = 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap'
 
 function renderedSourceLine(basemap: string, frame?: FrameOptions | null): Element | null {
   const container = document.createElement('div')
@@ -95,6 +96,16 @@ describe('map attribution', () => {
     ['a tile map leaves the places out', 'us-states-hex', { at: 'place' }, ['Blueprint Chart']],
   ])('credits GeoNames only for places: %s', (_, basemap, props, credits) => {
     const config = readMapConfig({ basemap, layers: [{ kind: 'symbols', props }] })
+    expect(mapAttribution(config, undefined)).toEqual(credits)
+  })
+
+  it.each([
+    ['over a basemap', 'world-countries', 'light', ['Natural Earth', TILES_CREDIT]],
+    ['alone', 'none', 'dark', [TILES_CREDIT]],
+    ['turned off', 'none', 'none', []],
+    ['left out of a planar basemap', 'us-states-hex', 'light', ['Blueprint Chart']],
+  ])('credits the background tiles: %s', (_, basemap, tiles, credits) => {
+    const config = readMapConfig({ basemap, tiles })
     expect(mapAttribution(config, undefined)).toEqual(credits)
   })
 

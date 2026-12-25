@@ -4,6 +4,7 @@ import { isPlacedByName, layersOf, type MapConfig } from './config'
 
 const SOURCE_SEPARATOR = ' · '
 const GAZETTEER_ATTRIBUTION = 'GeoNames'
+const TILES_ATTRIBUTION = 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap'
 
 /**
  * Who to credit for the map itself, in order of use. A basemap that is not
@@ -12,8 +13,16 @@ const GAZETTEER_ATTRIBUTION = 'GeoNames'
 export function mapAttribution(config: MapConfig, basemap: Basemap | undefined): string[] {
   const entry = basemap?.entry ?? findBasemapEntry(config.basemap)
   const credits = entry?.attribution ? [entry.attribution] : []
-  const hasPlaces = !entry?.planar && layersOf(config, 'symbols').some(isPlacedByName)
-  return hasPlaces ? [...credits, GAZETTEER_ATTRIBUTION] : credits
+  if (entry?.planar) {
+    return credits
+  }
+  if (config.tiles !== 'none') {
+    credits.push(TILES_ATTRIBUTION)
+  }
+  if (layersOf(config, 'symbols').some(isPlacedByName)) {
+    credits.push(GAZETTEER_ATTRIBUTION)
+  }
+  return credits
 }
 
 export function withAttribution(source: string | undefined, credits: string[]): string {

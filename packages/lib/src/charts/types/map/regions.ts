@@ -14,6 +14,7 @@ import { drawColorLegend, NO_DATA_FILL, NO_DATA_KEY, NO_DATA_LABEL, type ColorLe
 import { MATCH_KEYS, matchRegions, type MatchResult } from './match'
 import { drawRegionLabels, type RegionLabel } from './region-labels'
 import { drawTileLabels, tileCode } from './tile-labels'
+import { TILES_SELECTOR } from './tiles/tile-layer'
 
 export const REGION_SELECTOR = 'path.bc-map__region'
 const LAND_FILL = 'var(--bc-map-land, #e9e9e6)'
@@ -161,9 +162,10 @@ function drawLand(ctx: MapContext): void {
   const shapes = features.map(feature => ({ id: feature.properties.id, outline: outlineOf(ctx, feature) }))
   // The previous scene may have colored these elements.
   d3.select(ctx.plane).selectAll(REGION_SELECTOR).attr('data-legend-key', null)
+  const hasTiles = ctx.plane.querySelector(TILES_SELECTOR) !== null
   joinRegions(ctx, shapes, () => ({
     'class': 'bc-map__region',
-    'fill': LAND_FILL,
+    'fill': hasTiles ? 'none' : LAND_FILL,
     'stroke': BORDER_STROKE,
     'stroke-width': BORDER_WIDTH,
   }))

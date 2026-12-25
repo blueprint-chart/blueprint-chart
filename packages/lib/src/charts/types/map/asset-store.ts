@@ -1,6 +1,6 @@
-export type AssetState
+export type AssetState<T = unknown>
   = | { status: 'idle' | 'loading' }
-    | { status: 'ready', value: unknown }
+    | { status: 'ready', value: T }
     | { status: 'error', error: string }
 
 /** `path` is relative to the geo asset root ("world-countries.json") or an absolute http(s) URL. */
@@ -15,19 +15,22 @@ export interface MapSources {
   reliefTemplate: string
 }
 
-interface AssetEntry {
-  state: AssetState
-  promise: Promise<unknown>
+interface AssetEntry<T> {
+  state: AssetState<T>
+  promise: Promise<T>
 }
+
+type AssetEntries<T> = Map<string, AssetEntry<T>>
 
 const ABSOLUTE_URL = /^https?:\/\//
 
-const entries = new Map<string, AssetEntry>()
+const jsonEntries: AssetEntries<unknown> = new Map()
+const binaryEntries: AssetEntries<ArrayBuffer> = new Map()
 
 let sources: MapSources = {
   assetBase: 'https://cdn.jsdelivr.net/npm/@blueprint-chart/lib/geo/',
   catalogTemplate: 'https://www.geoboundaries.org/data/snapshots/1c423398df24ddf6e730b116567d2181c9782778d0459c3f3b76ca2f9f12b6bc/gbOpen/{iso3}/ADM{level}/geoBoundaries-{iso3}-ADM{level}_simplified.topojson',
-  tileJsonUrl: '',
+  tileJsonUrl: 'https://tiles.openfreemap.org/planet',
   reliefTemplate: '',
 }
 
@@ -54,15 +57,26 @@ function parseJson(text: string): unknown {
   }
 }
 
-/** The default loader: resolves relative paths against `assetBase`. */
-export async function fetchAsset(path: string): Promise<unknown> {
+/** Resolves relative paths against `assetBase`. */
+async function fetchFile(path: string): Promise<Response> {
   const url = isAbsoluteUrl(path) ? path : `${sources.assetBase}${path}`
   const response = await fetch(url)
   if (!response.ok) {
     throw new Error(String(response.status))
   }
+  return response
+}
+
+/** The default loader. */
+export async function fetchAsset(path: string): Promise<unknown> {
+  const response = await fetchFile(path)
   const text = await response.text()
   return parseJson(text)
+}
+
+async function fetchBinary(path: string): Promise<ArrayBuffer> {
+  const response = await fetchFile(path)
+  return response.arrayBuffer()
 }
 
 /** `null` restores the fetch loader. */
@@ -70,9 +84,9 @@ export function setAssetLoader(loader: AssetLoader | null): void {
   assetLoader = loader ?? fetchAsset
 }
 
-async function settleEntry(entry: AssetEntry, path: string): Promise<unknown> {
+async function settleEntry<T>(entry: AssetEntry<T>, path: string, load: (path: string) => Promise<T>): Promise<T> {
   try {
-    const value = await assetLoader(path)
+    const value = await load(path)
     entry.state = { status: 'ready', value }
     return value
   }
@@ -84,22 +98,36 @@ async function settleEntry(entry: AssetEntry, path: string): Promise<unknown> {
   }
 }
 
-/** Deduped and cached, failures included: `clearAssets()` allows a retry. */
-export function loadAsset(path: string): Promise<unknown> {
+function loadOnce<T>(entries: AssetEntries<T>, path: string, load: (path: string) => Promise<T>): Promise<T> {
   const known = entries.get(path)
   if (known) {
     return known.promise
   }
-  const entry: AssetEntry = { state: { status: 'loading' }, promise: Promise.resolve() }
-  entry.promise = settleEntry(entry, path)
+  const entry = { state: { status: 'loading' } } as AssetEntry<T>
+  entry.promise = settleEntry(entry, path, load)
   entries.set(path, entry)
   return entry.promise
 }
 
+/** Deduped and cached, failures included: `clearAssets()` allows a retry. */
+export function loadAsset(path: string): Promise<unknown> {
+  return loadOnce(jsonEntries, path, assetLoader)
+}
+
 export function peekAsset(path: string): AssetState {
-  return entries.get(path)?.state ?? { status: 'idle' }
+  return jsonEntries.get(path)?.state ?? { status: 'idle' }
+}
+
+/** Same contract as `loadAsset`, for the raw bytes of a file. Always fetched, in Node too. */
+export function loadBinaryAsset(url: string): Promise<ArrayBuffer> {
+  return loadOnce(binaryEntries, url, fetchBinary)
+}
+
+export function peekBinaryAsset(url: string): AssetState<ArrayBuffer> {
+  return binaryEntries.get(url)?.state ?? { status: 'idle' }
 }
 
 export function clearAssets(): void {
-  entries.clear()
+  jsonEntries.clear()
+  binaryEntries.clear()
 }

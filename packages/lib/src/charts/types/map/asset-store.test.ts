@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { clearAssets, configureMapSources, loadAsset, mapSources, peekAsset, setAssetLoader } from './asset-store'
+import { clearAssets, configureMapSources, loadAsset, loadBinaryAsset, mapSources, peekAsset, peekBinaryAsset, setAssetLoader } from './asset-store'
 
 const DEFAULT_SOURCES = {
   assetBase: 'https://cdn.jsdelivr.net/npm/@blueprint-chart/lib/geo/',
@@ -70,6 +70,32 @@ describe('asset store', () => {
   it('rejects a non-JSON response with a readable error', async () => {
     vi.stubGlobal('fetch', async () => new Response('<html>'))
     await expect(loadAsset('a.json')).rejects.toThrow('Could not load a.json: not JSON')
+  })
+
+  describe('binary assets', () => {
+    const TILE = 'https://x/1.pbf'
+
+    it('loads once, caches the bytes and forgets them when cleared', async () => {
+      const fetchStub = vi.fn(async (_url: string) => new Response(new Uint8Array([1, 2, 3])))
+      vi.stubGlobal('fetch', fetchStub)
+      expect(peekBinaryAsset(TILE)).toEqual({ status: 'idle' })
+      const pending = Promise.all([loadBinaryAsset(TILE), loadBinaryAsset(TILE)])
+      expect(peekBinaryAsset(TILE)).toEqual({ status: 'loading' })
+      const [a, b] = await pending
+      expect(a).toBe(b)
+      expect([...new Uint8Array(a)]).toEqual([1, 2, 3])
+      expect(fetchStub).toHaveBeenCalledTimes(1)
+      expect(peekBinaryAsset(TILE)).toEqual({ status: 'ready', value: a })
+      clearAssets()
+      expect(peekBinaryAsset(TILE)).toEqual({ status: 'idle' })
+    })
+
+    it('records an HTTP error', async () => {
+      vi.stubGlobal('fetch', async () => new Response('', { status: 404 }))
+      const error = 'Could not load https://x/1.pbf: 404'
+      await expect(loadBinaryAsset(TILE)).rejects.toThrow(error)
+      expect(peekBinaryAsset(TILE)).toEqual({ status: 'error', error })
+    })
   })
 
   it('keeps the other sources when one is configured', () => {

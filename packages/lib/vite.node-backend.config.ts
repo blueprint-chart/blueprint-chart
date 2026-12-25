@@ -22,7 +22,7 @@ export default defineConfig({
       // imported as a bare specifier and stays external too.
       external: [
         'jsdom', '@napi-rs/canvas', '@resvg/resvg-js',
-        'd3', 'd3-blueprint', 'd3-transition', 'chroma-js', 'dayjs', '@floating-ui/dom', 'topojson-client', 'topojson-server', 'topojson-simplify',
+        'd3', 'd3-blueprint', 'd3-transition', 'chroma-js', 'dayjs', '@floating-ui/dom', 'topojson-client', 'topojson-server', 'topojson-simplify', 'pbf', '@mapbox/vector-tile',
         /^@blueprint-chart\/lib/,
         /^node:/,
       ],

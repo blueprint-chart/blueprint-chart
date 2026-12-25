@@ -1,0 +1,201 @@
+import * as d3 from 'd3'
+import { needAsset } from '../../../../render/assets'
+import { loadBinaryAsset, mapSources, peekAsset, peekBinaryAsset } from '../asset-store'
+import { registerMapLayer, type MapContext } from '../context'
+import { drawLabels, type LabelCandidate } from '../labels'
+import { currentView } from '../projection'
+import { clippedRegion } from '../region-labels'
+import { coveringTiles, tileZoom, type LonLatBounds, type TileId } from './tile-math'
+import { decodeTile, loadTileSource, tileUrl, type TileFeatures } from './tile-source'
+import { TILE_STYLES, type TileLabelStyle, type TileRule, type TileStyle } from './tile-style'
+
+type Point = [number, number]
+
+interface DrawnTiles {
+  /** Of the tiles, which is lower than that of the map. */
+  zoom: number
+  tiles: TileFeatures[]
+}
+
+const TILES_CLASS = 'bc-map__tiles'
+export const TILES_SELECTOR = `g.${TILES_CLASS}`
+const PLACES_CLASS = 'bc-map__place'
+const TILES_ORDER = 0
+/** After every other label, which places then make room for. */
+const PLACES_ORDER = 50
+/** Below, the regions of a basemap say more than the tiles. */
+const MIN_ZOOM = 3
+/** A zoom read back from the projection is not exact. */
+const ZOOM_TOLERANCE = 1e-6
+/** The view is probed at the corners of a grid of so many cells a side. */
+const PROBE_CELLS = 16
+const PROBE_TOLERANCE_PX = 0.5
+const PATH_DIGITS = 1
+const HALO_WIDTH = 3
+const FALLBACK_FIELD = 'name'
+/** A rank never makes up for a lower priority. */
+const PRIORITY_STEP = 1000
+
+const NO_TILES: DrawnTiles = { zoom: 0, tiles: [] }
+
+/** Keyed by the raw asset, so a cleared asset store drops the features too. */
+const decodedTiles = new WeakMap<ArrayBuffer, TileFeatures>()
+
+function tileStyle({ config }: MapContext): TileStyle | undefined {
+  return config.tiles === 'none' ? undefined : TILE_STYLES[config.tiles]
+}
+
+/** Undefined off the map, such as around the globe, where some projections invert to a place shown elsewhere. */
+function placeAt(projection: d3.GeoProjection, point: Point): Point | undefined {
+  const lonLat = projection.invert?.(point)
+  const back = lonLat?.every(Number.isFinite) && projection(lonLat)
+  if (!lonLat || !back) {
+    return undefined
+  }
+  const drift = Math.hypot(back[0] - point[0], back[1] - point[1])
+  return drift < PROBE_TOLERANCE_PX ? lonLat : undefined
+}
+
+function visibleBounds({ projection, width, height }: MapContext): LonLatBounds | undefined {
+  const steps = d3.range(PROBE_CELLS + 1).map(step => step / PROBE_CELLS)
+  const probes = d3.cross(steps, steps, (x, y): Point => [x * width, y * height])
+  const places = probes.map(probe => placeAt(projection, probe))
+  const coordinates = places.filter(place => place !== undefined)
+  return coordinates.length > 0 ? d3.geoBounds({ type: 'MultiPoint', coordinates }) : undefined
+}
+
+function visibleTiles(ctx: MapContext): TileId[] {
+  const { projection, width, height } = ctx
+  const { zoom } = currentView(projection, [width, height])
+  if (zoom < MIN_ZOOM - ZOOM_TOLERANCE) {
+    return []
+  }
+  const bounds = visibleBounds(ctx)
+  const scale = projection.scale()
+  return bounds ? coveringTiles(bounds, tileZoom(scale)) : []
+}
+
+function decodeOnce(buffer: ArrayBuffer, tile: TileId): TileFeatures {
+  const features = decodedTiles.get(buffer) ?? decodeTile(buffer, tile)
+  decodedTiles.set(buffer, features)
+  return features
+}
+
+/** Undefined when the tile is still loading, or could not be loaded or read. */
+function readTile(ctx: MapContext, tile: TileId): TileFeatures | undefined {
+  const url = tileUrl(tile)!
+  const state = peekBinaryAsset(url)
+  if (state.status === 'idle' || state.status === 'loading') {
+    needAsset(ctx.container, loadBinaryAsset(url))
+    return undefined
+  }
+  try {
+    if (state.status === 'ready') {
+      return decodeOnce(state.value, tile)
+    }
+  }
+  catch (error) {
+    console.warn('[blueprint-chart]', error)
+  }
+  ctx.notice('Some map tiles could not be loaded')
+  return undefined
+}
+
+/** The tiles in view that are ready. Asks for the others. */
+function readTiles(ctx: MapContext): DrawnTiles {
+  const [first, ...others] = visibleTiles(ctx)
+  if (!first) {
+    return NO_TILES
+  }
+  const { tileJsonUrl } = mapSources()
+  const { status } = peekAsset(tileJsonUrl)
+  if (status === 'idle' || status === 'loading') {
+    needAsset(ctx.container, loadTileSource())
+    return NO_TILES
+  }
+  if (!tileUrl(first)) {
+    ctx.notice('Detailed basemap unavailable')
+    return NO_TILES
+  }
+  const tiles = [first, ...others].map(tile => readTile(ctx, tile))
+  return { zoom: first.z, tiles: tiles.filter(tile => tile !== undefined) }
+}
+
+function featuresOf({ layer, filter, minzoom = 0 }: TileRule, { zoom, tiles }: DrawnTiles): GeoJSON.Feature[] {
+  if (zoom < minzoom) {
+    return []
+  }
+  const features = tiles.flatMap(tile => tile[layer] ?? [])
+  return filter ? features.filter(({ properties }) => filter(properties ?? {})) : features
+}
+
+function drawTiles(ctx: MapContext): void {
+  const style = tileStyle(ctx)
+  const drawn = style ? readTiles(ctx) : NO_TILES
+  if (!style || drawn.tiles.length === 0) {
+    return
+  }
+  const { plane, projection, width, height } = ctx
+  // The regions of the previous scene may already be there.
+  const group = d3.select(plane)
+    .insert('g', ':first-child')
+    .attr('class', TILES_CLASS)
+    .attr('pointer-events', 'none')
+  group.append('rect')
+    .attr('width', width)
+    .attr('height', height)
+    .attr('fill', style.background)
+  const path = d3.geoPath(projection).digits(PATH_DIGITS)
+  for (const rule of style.rules.filter(({ label }) => !label)) {
+    const features = featuresOf(rule, drawn)
+    const outline = path({ type: 'FeatureCollection', features })
+    if (outline) {
+      group.append('path')
+        .attr('d', outline)
+        .attr('fill', rule.fill ?? 'none')
+        .attr('stroke', rule.stroke ?? null)
+        .attr('stroke-width', rule.width ?? null)
+        .attr('stroke-dasharray', rule.dash ?? null)
+        .attr('stroke-linejoin', rule.stroke ? 'round' : null)
+    }
+  }
+}
+
+function placeCandidate(ctx: MapContext, place: GeoJSON.Feature, label: TileLabelStyle, halo: string): LabelCandidate | undefined {
+  const properties = place.properties ?? {}
+  const text = String(properties[label.field] ?? properties[FALLBACK_FIELD] ?? '')
+  const { coordinates } = place.geometry as GeoJSON.Point
+  const anchor = ctx.project(coordinates as Point)
+  if (!text || !anchor) {
+    return undefined
+  }
+  const rank = Number(properties.rank ?? 0)
+  const priority = label.priority * PRIORITY_STEP - rank
+  return { id: text, text, anchor, priority, fontSize: label.size, color: label.color, halo, haloWidth: HALO_WIDTH }
+}
+
+function drawPlaces(ctx: MapContext): void {
+  const style = tileStyle(ctx)
+  const drawn = style ? readTiles(ctx) : NO_TILES
+  if (!style || drawn.tiles.length === 0) {
+    return
+  }
+  const clipRegion = clippedRegion(ctx)
+  const isShown = ({ geometry }: GeoJSON.Feature) => {
+    const { coordinates } = geometry as GeoJSON.Point
+    return !clipRegion || d3.geoContains(clipRegion, coordinates as Point)
+  }
+  const candidates = style.rules.flatMap((rule) => {
+    const { label } = rule
+    const places = label ? featuresOf(rule, drawn).filter(isShown) : []
+    return places.map(place => placeCandidate(ctx, place, label!, style.background))
+  })
+  drawLabels(ctx, PLACES_CLASS, candidates.filter(candidate => candidate !== undefined))
+  const group = d3.select(ctx.overlay).select(`g.${PLACES_CLASS}`)
+  group.lower()
+  // Like the streets, the places are the ground of the map: a highlight leaves them as they are.
+  group.selectAll('[data-emphasis-id]').attr('data-emphasis-id', null)
+}
+
+registerMapLayer('tiles', drawTiles, TILES_ORDER, true)
+registerMapLayer('places', drawPlaces, PLACES_ORDER, true)

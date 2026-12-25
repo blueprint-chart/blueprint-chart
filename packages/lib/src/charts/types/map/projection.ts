@@ -16,6 +16,7 @@ const STANDARD_PARALLEL_INSET = 1 / 6
 const MAX_PARALLEL = 85
 /** South of every country but Antarctica. */
 const CONIC_SOUTH_LIMIT = -60
+const WORLD_EXTENT: [[number, number], [number, number]] = [[-180, CONIC_SOUTH_LIMIT], [180, 80]]
 /** Turning the projection reshapes the region, so its middle takes a few turns to settle. */
 const AIM_TURNS = 5
 const DEGREES_PER_RADIAN = 180 / Math.PI
@@ -92,6 +93,12 @@ function dataAreas(features: RegionFeature[], matchedRegionIds: string[], points
   return [...matched, ...points.map(pointArea)]
 }
 
+/** What a basemap without regions frames. */
+function inhabitedWorld(): GeoJSON.Feature {
+  const graticule = d3.geoGraticule().extent(WORLD_EXTENT)
+  return { type: 'Feature', properties: {}, geometry: graticule() }
+}
+
 /** The GeoJSON object the view should frame: explicit fit region > data extent (crop 'data') > clip region > whole basemap. */
 export function viewTarget(basemap: Basemap, view: MapView, matchedRegionIds: string[], points: [number, number][]): GeoJSON.FeatureCollection {
   const { features } = basemap
@@ -104,7 +111,10 @@ export function viewTarget(basemap: Basemap, view: MapView, matchedRegionIds: st
     return regionCollection(areas)
   }
   const clip = view.clip && findRegion(view.clip, features)
-  return regionCollection(clip ? [clip] : features)
+  if (clip) {
+    return regionCollection([clip])
+  }
+  return regionCollection(features.length > 0 ? features : [inhabitedWorld()])
 }
 
 /** The composite US projection also shows slivers of the neighbours of the US, which do not count as drawn. */

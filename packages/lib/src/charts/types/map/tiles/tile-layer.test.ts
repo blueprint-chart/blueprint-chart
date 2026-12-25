@@ -1,0 +1,284 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import * as d3 from 'd3'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { settleAssets } from '../../../../render/assets'
+import { loadGeoAsset } from '../../../../render/backends/geo-loader'
+import { render as renderSource } from '../../../../render/public-render'
+import { measureTextWidth } from '../../../text-measure'
+import type { ChartData, ChartOptions, LayerConfig } from '../../../types'
+import { clearAssets, setAssetLoader } from '../asset-store'
+import { registerMapLayer, type MapContext } from '../context'
+import { render } from '../map'
+import { TILE_STYLES } from './tile-style'
+
+const FIXTURE_PATH = join(import.meta.dirname, '__fixtures__/14-8299-5634.pbf')
+const FIXTURE = new Uint8Array(readFileSync(FIXTURE_PATH))
+const NO_DATA: ChartData = { labels: [], values: [] }
+/** The middle of the tile of the fixture. */
+const MIDDLE: [number, number] = [2.362, 48.883]
+const CENTER = MIDDLE.join(',')
+const PARIS: ChartOptions = { basemap: 'none', tiles: 'light', center: CENTER, zoom: '15' }
+const PARIS_ON_WORLD: ChartOptions = { ...PARIS, basemap: 'world-countries' }
+const TILE_JSON_URL = 'https://tiles.openfreemap.org/planet'
+const TILE_JSON = JSON.stringify({ tiles: ['https://tiles.test/{z}/{x}/{y}.pbf'] })
+const PROJECTIONS = ['equal-earth', 'natural-earth', 'mercator', 'albers-usa', 'conic-conformal', 'orthographic']
+const VIEWS: ChartOptions[] = [{}, { zoom: '4' }, { center: '178,-17', zoom: '6' }, { center: '0,85', zoom: '4' }, { crop: 'data' }]
+const CREDIT = 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap'
+const FAILURE_NOTICE = 'Some map tiles could not be loaded'
+
+let lastContext: MapContext
+
+describe('tiles layer', () => {
+  let container: HTMLElement
+  let requested: string[]
+
+  const all = (selector: string) => [...container.querySelectorAll(selector)]
+  const plane = () => container.querySelector('.bc-map__plane')!
+  const tiles = () => container.querySelector('g.bc-map__tiles')
+  const paths = () => all('g.bc-map__tiles path')
+  const places = () => all('g.bc-map__place text')
+  const region = (id: string) => container.querySelector(`path[data-region-id="${id}"]`)!
+  const notice = () => container.querySelector('.bc-map__notice')!.textContent
+  const source = () => container.querySelector('.bc-frame-source')?.textContent ?? ''
+
+  const answerFixture = () => new Response(FIXTURE)
+  const answerNothing = () => new Response('')
+
+  /** Answers the TileJSON, then each tile. */
+  function stubServer(answerTile: (index: number) => Response): void {
+    requested = []
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (url === TILE_JSON_URL) {
+        return new Response(TILE_JSON)
+      }
+      requested.push(url)
+      return answerTile(requested.length - 1)
+    })
+  }
+
+  async function settle(): Promise<void> {
+    let wasPending = true
+    while (wasPending) {
+      wasPending = await settleAssets(container)
+      await Promise.resolve()
+    }
+  }
+
+  async function draw(options: ChartOptions, layers: LayerConfig[] = []): Promise<void> {
+    render(container, NO_DATA, { ...options, layers })
+    await settle()
+  }
+
+  beforeEach(() => {
+    clearAssets()
+    setAssetLoader(loadGeoAsset)
+    stubServer(answerFixture)
+    registerMapLayer('test-context', (ctx) => {
+      lastContext = ctx
+    }, 90, true)
+    container = document.createElement('div')
+    container.dataset.bcContentWidth = '640'
+    container.dataset.bcContentHeight = '400'
+    document.body.replaceChildren(container)
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('draws tiles under the regions and credits the sources', async () => {
+    await draw(PARIS_ON_WORLD)
+    expect(tiles()).not.toBeNull()
+    expect(plane().firstElementChild).toBe(tiles())
+    expect(region('FRA')).not.toBeNull()
+    expect(source()).toBe(`Map: Natural Earth, ${CREDIT}`)
+  })
+
+  it('basemap = "none" with tiles renders a tiles-only map centred on center/zoom', async () => {
+    await draw(PARIS)
+    expect(paths().length).toBeGreaterThan(5)
+    expect(all('.bc-map__region')).toHaveLength(0)
+    expect(notice()).toBe('')
+    expect(requested).toContain('https://tiles.test/14/8299/5634.pbf')
+    const [x, y] = lastContext.project(MIDDLE)!
+    expect(x).toBeCloseTo(lastContext.width / 2)
+    expect(y).toBeCloseTo(lastContext.height / 2)
+    expect(source()).toBe(`Map: ${CREDIT}`)
+  })
+
+  it('draws one path per style rule, not one per feature', async () => {
+    await draw(PARIS)
+    expect(paths().length).toBeGreaterThan(5)
+    expect(paths().length).toBeLessThanOrEqual(TILE_STYLES.light.rules.length)
+    expect(all('g.bc-map__tiles')).toHaveLength(1)
+  })
+
+  it('a tile that fails to load leaves a hole and a notice, the others render', async () => {
+    const failed = () => new Response('', { status: 500 })
+    stubServer(index => index === 0 ? failed() : answerFixture())
+    await draw(PARIS)
+    expect(requested.length).toBeGreaterThan(1)
+    expect(paths().length).toBeGreaterThan(5)
+    expect(notice()).toBe(FAILURE_NOTICE)
+  })
+
+  it('a tile that cannot be read counts as one that failed to load', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const corrupt = () => new Response(FIXTURE.slice(0, 5000))
+    stubServer(index => index === 0 ? corrupt() : answerFixture())
+    await draw(PARIS)
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('[blueprint-chart]'), expect.any(Error))
+    warn.mockRestore()
+    expect(paths().length).toBeGreaterThan(5)
+    expect(notice()).toBe(FAILURE_NOTICE)
+  })
+
+  it('an unreachable tile server leaves the data layers intact', async () => {
+    vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')))
+    const marker = { kind: 'marker', target: 'Paris', props: { at: CENTER } }
+    await draw(PARIS_ON_WORLD, [marker])
+    expect(notice()).toBe('Detailed basemap unavailable')
+    expect(tiles()).toBeNull()
+    expect(all('.bc-map__marker')).toHaveLength(1)
+    expect(region('FRA').getAttribute('fill')).toContain('--bc-map-land')
+  })
+
+  it('a server without a tile URL is unavailable too', async () => {
+    vi.stubGlobal('fetch', async () => new Response('{}'))
+    await draw(PARIS)
+    expect(notice()).toBe('Detailed basemap unavailable')
+    expect(tiles()).toBeNull()
+  })
+
+  it('shows the tiles through the land, not through colored regions', async () => {
+    await draw(PARIS_ON_WORLD)
+    expect(region('FRA').getAttribute('fill')).toBe('none')
+    expect(region('FRA').getAttribute('stroke')).toContain('--bc-map-border')
+    const layers = [{ kind: 'regions', props: {} }]
+    render(container, { labels: ['FRA'], values: [1] }, { ...PARIS_ON_WORLD, layers })
+    expect(tiles()).not.toBeNull()
+    expect(region('FRA').getAttribute('fill')).not.toBe('none')
+  })
+
+  it('tiles are skipped below zoom 3 and on planar basemaps without a notice', async () => {
+    await draw({ ...PARIS_ON_WORLD, zoom: '2.9' })
+    expect(tiles()).toBeNull()
+    expect(requested).toEqual([])
+    expect(notice()).toBe('')
+    await draw({ basemap: 'us-states-hex', tiles: 'light' })
+    expect(tiles()).toBeNull()
+    expect(requested).toEqual([])
+    expect(source()).toBe('Map: Blueprint Chart')
+  })
+
+  it('draws the tiles at zoom 3 exactly', async () => {
+    await draw({ ...PARIS, zoom: '3' })
+    expect(tiles()).not.toBeNull()
+  })
+
+  it('asks for nothing without the option', async () => {
+    await draw({ ...PARIS, tiles: 'none' })
+    expect(tiles()).toBeNull()
+    expect(requested).toEqual([])
+    expect(source()).toBe('')
+  })
+
+  it.each(PROJECTIONS)('never writes NaN into the DOM without a basemap (%s)', async (projection) => {
+    for (const view of VIEWS) {
+      const label = JSON.stringify(view)
+      stubServer(answerNothing)
+      await draw({ basemap: 'none', tiles: 'light', projection, ...view })
+      expect(container.innerHTML, label).not.toMatch(/NaN|Infinity/)
+      expect(requested.length, label).toBeLessThanOrEqual(24)
+      expect(notice(), label).toBe('')
+    }
+  })
+
+  it('asks for the tiles on both sides of the antimeridian', async () => {
+    stubServer(answerNothing)
+    await draw({ ...PARIS, center: '180,0', zoom: '6' })
+    const columns = new Set(requested.map(url => Number(url.split('/').at(-2))))
+    expect(columns).toContain(0)
+    expect(columns).toContain(31)
+    expect(columns.size).toBeLessThan(6)
+  })
+
+  it('keeps the tiles under the regions when a scene moves the view', async () => {
+    await draw(PARIS_ON_WORLD)
+    render(container, NO_DATA, { ...PARIS_ON_WORLD, zoom: '15.2' }, true)
+    await settle()
+    expect(all('g.bc-map__tiles')).toHaveLength(1)
+    expect(plane().firstElementChild).toBe(tiles())
+  })
+
+  it('renders headlessly through render().toSvg()', async () => {
+    const chart = `chart map { basemap = "none" tiles = "dark" center = "${CENTER}" zoom = 15 }`
+    const handle = await renderSource(chart)
+    const svg = await handle.toSvg()
+    expect(svg).toContain('bc-map__tiles')
+    expect(svg).toContain(TILE_STYLES.dark.background)
+    expect(svg).toContain(CREDIT)
+  })
+
+  describe('places', () => {
+    /** Farther away, so that more places are in view. */
+    const AROUND_PARIS = { ...PARIS, zoom: '12.6' }
+
+    function boxOf(text: Element, weight: number | string = 'normal') {
+      const fontSize = parseFloat(text.getAttribute('font-size')!)
+      const width = measureTextWidth(text.textContent!, fontSize, weight)
+      const x = Number(text.getAttribute('x'))
+      const y = Number(text.getAttribute('y'))
+      const shift = { start: 0, middle: width / 2, end: width }[text.getAttribute('text-anchor')!]!
+      const reach = fontSize * 0.6
+      return { left: x - shift, right: x - shift + width, top: y - reach, bottom: y + reach }
+    }
+
+    function intersect(a: ReturnType<typeof boxOf>, b: ReturnType<typeof boxOf>): boolean {
+      return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+    }
+
+    it('writes the places in the colors of the style, out of reach of highlights', async () => {
+      await draw({ ...AROUND_PARIS, tiles: 'dark' })
+      expect(places().length).toBeGreaterThan(2)
+      expect(places()[0].getAttribute('stroke')).toBe(TILE_STYLES.dark.background)
+      expect(all('g.bc-map__place [data-emphasis-id]')).toHaveLength(0)
+    })
+
+    it('place labels never overlap marker labels', async () => {
+      await draw(AROUND_PARIS)
+      const [first] = places()
+      const count = places().length
+      const x = Number(first.getAttribute('x'))
+      const y = Number(first.getAttribute('y'))
+      const at = lastContext.projection.invert!([x, y])!.join(',')
+      await draw(AROUND_PARIS, [{ kind: 'marker', target: 'A marker with a long label', props: { at } }])
+      const [markerLabel] = all('.bc-map__marker-labels text')
+      const markerBox = boxOf(markerLabel, 600)
+      expect(places().length).toBeGreaterThan(0)
+      expect(places().length).toBeLessThan(count)
+      const overlapping = places().filter(place => intersect(boxOf(place), markerBox))
+      expect(overlapping).toHaveLength(0)
+    })
+
+    it('stands under the markers', async () => {
+      await draw(PARIS, [{ kind: 'marker', target: 'A', props: { at: CENTER } }])
+      const [lowest] = all('.bc-map__overlay > g')
+      expect(lowest.getAttribute('class')).toBe('bc-map__place')
+    })
+
+    it('leaves out the places outside the clip region', async () => {
+      const onTheRhine = { ...PARIS_ON_WORLD, zoom: '12.6', center: '7.58,48.1' }
+      await draw(onTheRhine)
+      const count = places().length
+      await draw({ ...onTheRhine, clip: 'FRA' })
+      const shown = places().map(place => [Number(place.getAttribute('x')), Number(place.getAttribute('y'))])
+      const france = lastContext.basemap!.features.find(({ properties }) => properties.id === 'FRA')!
+      const outside = shown.filter(point => !d3.geoContains(france, lastContext.projection.invert!(point as [number, number])!))
+      expect(shown.length).toBeGreaterThan(0)
+      expect(shown.length).toBeLessThan(count)
+      expect(outside).toHaveLength(0)
+    })
+  })
+})
