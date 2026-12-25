@@ -1,0 +1,374 @@
+import * as d3 from 'd3'
+import { featureJoin, getSceneTransition } from '../../../transitions'
+import { formatValueLabel } from '../../format-helpers'
+import { parseNumericCell } from '../../number-parse'
+import { DEFAULT_COLORS } from '../../palettes'
+import type { LayerConfig } from '../../types'
+import { buildColorScale, colorScaleSpec, type ColorScale } from './color-scale'
+import { columnValues } from './columns'
+import { parseInRange, parseLonLat } from './config'
+import { registerMapLayer, registerMapLegend, type LegendContext, type MapContext } from './context'
+import { drawColorLegend, drawSizeLegend, NO_DATA_FILL } from './legend'
+import { clippedRegion, regionCentre } from './region-labels'
+import { addTooltips, afterJoin, formatCell, legendKeyOf, matchRows, noticeRows, textProp, type RegionSource } from './regions'
+import { buildSizeScale, sizeLegendValues, type SizeScale } from './size-scale'
+
+type Cell = number | string | undefined
+type LonLat = [number, number]
+
+export const SYMBOL_GROUP_SELECTOR = 'g.bc-map__symbols'
+const SYMBOL_SELECTOR = 'g.bc-map__symbol'
+const SHAPE_SELECTOR = 'circle.bc-map__symbol__shape'
+const SYMBOLS_ORDER = 40
+const DEFAULT_MAX_RADIUS = 30
+const DEFAULT_OPACITY = 0.75
+const SYMBOL_STROKE = 'var(--bc-map-symbol-stroke, #333)'
+const SYMBOL_STROKE_WIDTH = 1
+const SINGLE_COLOR_KEY = 'single'
+
+export interface SymbolDatum {
+  /** Region id, or the row label of a symbol placed by coordinates. */
+  id: string
+  label: string
+  lonLat: LonLat
+  x: number
+  y: number
+  r: number
+  value: number | undefined
+  color: string
+  colorValue: Cell
+  legendKey: string
+  shape: string
+  /** In degrees. */
+  angle: number
+  /** Labels of the data rows the symbol stands for. */
+  members: string[]
+}
+
+interface PlacedRow {
+  id: string
+  label: string
+  /** Index in the data. */
+  row: number
+  lonLat: LonLat
+}
+
+interface Placement {
+  placed: PlacedRow[]
+  /** Labels of the rows without usable coordinates. */
+  skipped: string[]
+  /** Labels of the rows that name no region. */
+  unmatched: string[]
+}
+
+type SizedRow = PlacedRow & { value: number | undefined }
+
+/** What the marks and their legend share, before the map is projected. */
+interface ScaledLayer extends Placement {
+  placed: SizedRow[]
+  sizeScale: SizeScale
+  colorColumn?: Cell[]
+  colorScale?: ColorScale
+}
+
+export interface SymbolLayerData {
+  /** Largest first. */
+  symbols: SymbolDatum[]
+  skipped: string[]
+  unmatched: string[]
+  colorScale?: ColorScale
+  sizeMax: number
+}
+
+export function isPlacedByLonLat(layer: LayerConfig): boolean {
+  return layer.props.at === 'lonlat'
+}
+
+function columnIssue(source: RegionSource, layer: LayerConfig, key: string): string | undefined {
+  const name = textProp(layer, key)
+  if (name) {
+    return columnValues(source.data, name) ? undefined : `Column "${name}" not found`
+  }
+  // By default a symbol is sized by the first column, which may well be a longitude here.
+  return isPlacedByLonLat(layer) ? `Symbols need a ${key} column` : undefined
+}
+
+/** Why the layer cannot be drawn at all. */
+function layerIssue(source: RegionSource, layer: LayerConfig): string | undefined {
+  const keys = isPlacedByLonLat(layer) ? ['lon', 'lat', 'size'] : ['size']
+  const issues = keys.map(key => columnIssue(source, layer, key))
+  return issues.find(issue => issue !== undefined)
+}
+
+function placeOnRegions(source: RegionSource, layer: LayerConfig): Placement {
+  const features = source.basemap?.features ?? []
+  const { rowByRegion, unmatched } = matchRows(source, layer)
+  const clipRegion = clippedRegion(source)
+  const shown = clipRegion ? [clipRegion] : features
+  const placed: PlacedRow[] = []
+  const skipped: string[] = []
+  for (const feature of shown) {
+    const { id, name } = feature.properties
+    const row = rowByRegion.get(id)
+    if (row === undefined) {
+      continue
+    }
+    const lonLat = regionCentre(feature)
+    if (lonLat) {
+      placed.push({ id, label: name, row, lonLat })
+    }
+    else {
+      skipped.push(source.data.labels[row])
+    }
+  }
+  return { placed, skipped, unmatched }
+}
+
+function placeOnCoordinates({ data }: RegionSource, { props }: LayerConfig): Placement {
+  const lons = columnValues(data, props.lon) ?? []
+  const lats = columnValues(data, props.lat) ?? []
+  const placed: PlacedRow[] = []
+  const skipped: string[] = []
+  data.labels.forEach((label, row) => {
+    const lonLat = parseLonLat(`${lons[row]},${lats[row]}`)
+    if (lonLat) {
+      placed.push({ id: label, label, row, lonLat })
+    }
+    else {
+      skipped.push(label)
+    }
+  })
+  return { placed, skipped, unmatched: [] }
+}
+
+function placeRows(source: RegionSource, layer: LayerConfig): Placement {
+  return isPlacedByLonLat(layer) ? placeOnCoordinates(source, layer) : placeOnRegions(source, layer)
+}
+
+/** Where the symbols placed by coordinates are, to frame them. */
+export function symbolPoints(source: RegionSource, layer: LayerConfig): LonLat[] {
+  if (!isPlacedByLonLat(layer) || layerIssue(source, layer)) {
+    return []
+  }
+  const { placed } = placeOnCoordinates(source, layer)
+  return placed.map(({ lonLat }) => lonLat)
+}
+
+function numberIn(column: Cell[] | undefined, row: number): number | undefined {
+  return parseNumericCell(String(column?.[row] ?? ''))
+}
+
+function scaleLayer(source: RegionSource, layer: LayerConfig): ScaledLayer {
+  const { data, options } = source
+  const { props } = layer
+  const placement = placeRows(source, layer)
+  const sizes = columnValues(data, props.size)
+  const rows = placement.placed.map((placedRow): SizedRow => ({ ...placedRow, value: numberIn(sizes, placedRow.row) }))
+  const maxRadius = parseInRange(props.maxSize, [0, Infinity]) ?? DEFAULT_MAX_RADIUS
+  // A row that is not on the map, such as a "World" total, must not stretch the scales.
+  const sizeScale = buildSizeScale(rows.map(({ value }) => value), maxRadius)
+  const placed = rows.filter(({ value }) => sizeScale.radius(value) > 0)
+  const colorName = textProp(layer, 'color')
+  const colorColumn = colorName ? columnValues(data, colorName) : undefined
+  if (!colorColumn) {
+    return { ...placement, placed, sizeScale }
+  }
+  const colorValues = placed.map(({ row }) => colorColumn[row])
+  const spec = colorScaleSpec(props, options.colors ?? DEFAULT_COLORS, colorValues)
+  const colorScale = buildColorScale(colorValues, spec)
+  return { ...placement, placed, sizeScale, colorColumn, colorScale }
+}
+
+/** Out of the projection itself, unlike a point that is only out of sight in this view. */
+function isOutsideProjection({ projection }: MapContext, lonLat: LonLat): boolean {
+  const point = projection(lonLat)
+  return !point?.every(Number.isFinite)
+}
+
+export function symbolData(ctx: MapContext, layer: LayerConfig): SymbolLayerData {
+  const { placed, skipped, unmatched, sizeScale, colorColumn, colorScale } = scaleLayer(ctx, layer)
+  const [singleColor] = ctx.options.colors ?? DEFAULT_COLORS
+  const angleName = textProp(layer, 'angle')
+  const angles = angleName ? columnValues(ctx.data, angleName) : undefined
+  const shape = textProp(layer, 'shape') ?? 'circle'
+  const outside: string[] = []
+  const symbols: SymbolDatum[] = []
+  for (const { id, label, row, lonLat, value } of placed) {
+    const rowLabel = ctx.data.labels[row]
+    const point = ctx.project(lonLat)
+    if (!point) {
+      if (isOutsideProjection(ctx, lonLat)) {
+        outside.push(rowLabel)
+      }
+      continue
+    }
+    const [x, y] = point
+    const colorValue = colorColumn?.[row]
+    const scaledColor = colorScale?.color(colorValue) ?? NO_DATA_FILL
+    symbols.push({
+      id,
+      label,
+      lonLat,
+      x,
+      y,
+      r: sizeScale.radius(value),
+      value,
+      color: colorScale ? scaledColor : singleColor,
+      colorValue,
+      legendKey: colorScale ? legendKeyOf(colorScale, colorValue) : SINGLE_COLOR_KEY,
+      shape,
+      angle: numberIn(angles, row) ?? 0,
+      members: [rowLabel],
+    })
+  }
+  return {
+    symbols: d3.sort(symbols, symbol => -symbol.r),
+    skipped: [...skipped, ...outside],
+    unmatched,
+    colorScale,
+    sizeMax: sizeScale.max,
+  }
+}
+
+/** Regions and other symbol layers number their bins the same way. */
+function legendKeyPrefix(layerIndex: number): string {
+  return `symbols-${layerIndex}-`
+}
+
+function drawLayerLegend(ctx: LegendContext, layer: LayerConfig, index: number): void {
+  if (layerIssue(ctx, layer)) {
+    return
+  }
+  const { placed, sizeScale, colorColumn, colorScale } = scaleLayer(ctx, layer)
+  const legendTitle = textProp(layer, 'legendTitle')
+  const hasSizeLegend = String(layer.props.sizeLegend) !== 'false'
+  if (hasSizeLegend) {
+    const values = sizeLegendValues(sizeScale.max, textProp(layer, 'sizeLegendValues'))
+    const title = legendTitle ?? textProp(layer, 'size')
+    drawSizeLegend(ctx, values, sizeScale.radius, { title, numberFormat: textProp(layer, 'numberFormat') })
+  }
+  if (colorScale) {
+    const colorName = textProp(layer, 'color')
+    const title = hasSizeLegend ? colorName : legendTitle ?? colorName
+    const noData = placed.some(({ row }) => colorScale.color(colorColumn?.[row]) === undefined)
+    drawColorLegend(ctx, colorScale, { title, noData, keyPrefix: legendKeyPrefix(index) })
+  }
+}
+
+function drawSymbolsLegend(ctx: LegendContext, layers: LayerConfig[]): void {
+  layers.forEach((layer, index) => drawLayerLegend(ctx, layer, index))
+}
+
+function joinSymbols(ctx: MapContext, group: SVGGElement, symbols: SymbolDatum[], opacity: number, keyPrefix: string): void {
+  const scene = getSceneTransition(ctx.container)
+  featureJoin<SymbolDatum>(scene, {
+    role: 'mark-per-category',
+    parent: group,
+    selector: SYMBOL_SELECTOR,
+    data: symbols,
+    key: symbol => symbol.id,
+    insert: (enter) => {
+      const entered = enter.append('g').attr('class', 'bc-map__symbol')
+      entered.append('circle').attr('class', 'bc-map__symbol__shape').attr('r', 0)
+      return entered
+    },
+    attrs: ({ id, legendKey, x, y }) => ({
+      'data-emphasis-id': id,
+      'data-legend-key': `${keyPrefix}${legendKey}`,
+      'transform': `translate(${x},${y})`,
+    }),
+    // Its circle shrinks instead: the emphasis owns the opacity.
+    exitTo: () => ({}),
+  })
+  featureJoin<SymbolDatum>(scene, {
+    role: 'mark-per-category',
+    parent: group,
+    selector: SHAPE_SELECTOR,
+    data: symbols,
+    key: symbol => symbol.id,
+    // Each circle enters with its symbol, in the join above.
+    insert: enter => enter.append('circle'),
+    attrs: ({ r, color }) => ({
+      r,
+      'fill': color,
+      'fill-opacity': opacity,
+      'stroke': SYMBOL_STROKE,
+      'stroke-width': SYMBOL_STROKE_WIDTH,
+    }),
+    exitTo: () => ({ r: 0 }),
+  })
+}
+
+/** The join leaves the symbols of the previous scene where they were in the stack. */
+function sortSymbols(group: SVGGElement): void {
+  d3.select(group)
+    .selectAll<SVGGElement, SymbolDatum>(SYMBOL_SELECTOR)
+    .sort((a, b) => b.r - a.r)
+}
+
+function tooltipFormat(layer: LayerConfig, colorScale: ColorScale | undefined): (datum: unknown) => string {
+  const sizeName = textProp(layer, 'size')
+  const colorName = textProp(layer, 'color')
+  const numberFormat = textProp(layer, 'numberFormat') ?? ','
+  return (datum) => {
+    const { label, value, colorValue } = datum as SymbolDatum
+    const size = formatValueLabel(value ?? 0, numberFormat)
+    if (!sizeName && !colorScale) {
+      return `${label}: ${size}`
+    }
+    const lines = [label, sizeName ? `${sizeName}: ${size}` : size]
+    if (colorScale) {
+      const color = formatCell(colorValue, colorScale.color(colorValue))
+      lines.push(`${colorName}: ${color}`)
+    }
+    return lines.join('\n')
+  }
+}
+
+function drawLayer(ctx: MapContext, group: SVGGElement, layer: LayerConfig, index: number): void {
+  const { symbols, skipped, unmatched, colorScale } = symbolData(ctx, layer)
+  const opacity = parseInRange(layer.props.opacity, [0, 1]) ?? DEFAULT_OPACITY
+  joinSymbols(ctx, group, symbols, opacity, legendKeyPrefix(index))
+  afterJoin(ctx, () => sortSymbols(group))
+  noticeRows(ctx, unmatched, 'not matched')
+  noticeRows(ctx, skipped, 'could not be placed')
+  const colorIssue = layer.props.color && columnIssue(ctx, layer, 'color')
+  if (colorIssue) {
+    ctx.notice(colorIssue)
+  }
+  if (ctx.options.tooltips) {
+    const format = tooltipFormat(layer, colorScale)
+    afterJoin(ctx, () => addTooltips(ctx, group, symbols, format))
+  }
+}
+
+/** Reuses the groups carried over from the previous scene, above what the other layers have drawn so far. */
+function layerGroups({ overlay }: MapContext, layerCount: number): SVGGElement[] {
+  const groups = [...overlay.querySelectorAll<SVGGElement>(SYMBOL_GROUP_SELECTOR)]
+  while (groups.length < layerCount) {
+    const group = d3.create<SVGGElement>('svg:g').attr('class', 'bc-map__symbols')
+    groups.push(group.node()!)
+  }
+  overlay.append(...groups)
+  return groups
+}
+
+function drawSymbols(ctx: MapContext, layers: LayerConfig[]): void {
+  const groups = layerGroups(ctx, layers.length)
+  groups.forEach((group, index) => {
+    const layer = layers[index]
+    const issue = layer && layerIssue(ctx, layer)
+    if (issue) {
+      ctx.notice(issue)
+    }
+    if (!layer || issue) {
+      joinSymbols(ctx, group, [], DEFAULT_OPACITY, '')
+      return
+    }
+    drawLayer(ctx, group, layer, index)
+  })
+}
+
+// Also called without a layer, so that the symbols of the previous scene leave.
+registerMapLayer('symbols', drawSymbols, SYMBOLS_ORDER, true)
+registerMapLegend('symbols', drawSymbolsLegend)

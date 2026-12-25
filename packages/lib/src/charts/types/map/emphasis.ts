@@ -28,9 +28,10 @@ export function setEmphasis({ svg }: Pick<MapContext, 'svg'>, ids: Set<string>):
 export function emphasizeHighlights(ctx: EmphasisContext): void {
   const features = ctx.basemap?.features ?? []
   const marks = ctx.svg.querySelectorAll<SVGElement>(MARK_SELECTOR)
-  const targets = (ctx.options.highlights ?? []).map(({ target }) => {
+  const targets = (ctx.options.highlights ?? []).flatMap(({ target }) => {
     const region = findRegion(target, features)
-    return { target: region?.properties.id ?? target }
+    // A symbol placed by coordinates may have the name of a region.
+    return region ? [{ target }, { target: region.properties.id }] : [{ target }]
   })
   const ids = highlightTargetSet(targets, emphasisIds(marks))
   setEmphasis(ctx, ids)
