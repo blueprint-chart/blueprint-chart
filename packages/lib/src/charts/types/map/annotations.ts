@@ -1,0 +1,255 @@
+import * as d3 from 'd3'
+import { AnnotationKind } from '../../../enums'
+import { featureJoin, getSceneTransition } from '../../../transitions'
+import { contentSize } from '../../canvas/canvas'
+import { resolveBackgroundColor } from '../../contrast'
+import { annotationTextBox, renderAnnotations, type AnnotationContext } from '../../plugins/annotations'
+import type { AnnotationConfig, PointAnnotationConfig } from '../../types'
+import { parseLonLat } from './config'
+import { raiseLayerGroup, registerMapLayer, type MapContext } from './context'
+import { MAP_BACKGROUND, reserveBoxes, type LabelBox } from './labels'
+import { findRegion } from './match'
+import { clippedRegion, regionCentre } from './region-labels'
+import { afterJoin } from './regions'
+import { isInView } from './symbols'
+
+type Point = [number, number]
+
+/** The dot that stands for an annotation whose text is in the list below the map. */
+interface AnnotationRef {
+  key: string
+  number: number
+  text: string
+  x: number
+  y: number
+}
+
+interface AnnotationData {
+  /** Written on the map. */
+  drawn: AnnotationConfig[]
+  /** Written in the list. */
+  refs: AnnotationRef[]
+  notices: string[]
+}
+
+const TEXTS_CLASS = 'bc-annotations'
+const REFS_CLASS = 'bc-map__annotation-refs'
+export const ANNOTATION_GROUPS_SELECTOR = `g.${TEXTS_CLASS}, g.${REFS_CLASS}`
+const REF_SELECTOR = 'g.bc-map__annotation-refs__item'
+const LIST_CLASS = 'bc-map__annotation-list'
+/** Before any other layer, whose labels then make room. */
+const ANNOTATION_BOXES_ORDER = 1
+const ANNOTATIONS_ORDER = 70
+const LIST_BELOW_WIDTH = 480
+const REF_RADIUS = 9
+const REF_FONT_PX = 11
+const REF_FILL = 'var(--bc-text-color, #555)'
+
+/** A planar basemap has no longitude or latitude. */
+function coordinatesOf({ basemap }: MapContext, target: string): Point | undefined {
+  return basemap?.entry.planar ? undefined : parseLonLat(target)
+}
+
+/** Why the target names no place at all, unlike one that is only out of sight. */
+function targetIssue(ctx: MapContext, target: string): string | undefined {
+  if (coordinatesOf(ctx, target) || findRegion(target, ctx.basemap?.features ?? [])) {
+    return undefined
+  }
+  return parseLonLat(target)
+    ? 'Annotations placed by coordinates need a geographic basemap'
+    : `Annotation target "${target}" not found`
+}
+
+/** Pixel anchor of a map annotation target: "lon,lat" first, then a region. Undefined when neither resolves or the point is clipped. */
+export function annotationAnchor(ctx: MapContext, target: string): Point | undefined {
+  const coordinates = coordinatesOf(ctx, target)
+  if (coordinates) {
+    return ctx.project(coordinates) ?? undefined
+  }
+  const region = findRegion(target, ctx.basemap?.features ?? [])
+  const clipRegion = clippedRegion(ctx)
+  if (!region || (clipRegion && region !== clipRegion)) {
+    return undefined
+  }
+  const centre = regionCentre(region)
+  return centre && (ctx.project(centre) ?? undefined)
+}
+
+function findList(container: HTMLElement): HTMLOListElement | null {
+  return container.querySelector<HTMLOListElement>(`.${LIST_CLASS}`)
+}
+
+function isPoint(annotation: AnnotationConfig): annotation is PointAnnotationConfig {
+  return (annotation.kind ?? AnnotationKind.Point) === AnnotationKind.Point
+}
+
+function annotationData(ctx: MapContext): AnnotationData {
+  const hasList = findList(ctx.container) !== null
+  const data: AnnotationData = { drawn: [], refs: [], notices: [] }
+  const annotations = ctx.options.annotations ?? []
+  annotations.forEach((annotation, index) => {
+    if (annotation.kind === AnnotationKind.Free) {
+      data.drawn.push(annotation)
+    }
+    if (!isPoint(annotation)) {
+      return
+    }
+    const { target, text, key = String(index) } = annotation
+    const issue = targetIssue(ctx, target)
+    if (issue) {
+      data.notices.push(issue)
+      return
+    }
+    const anchor = annotationAnchor(ctx, target)
+    if (!anchor) {
+      return
+    }
+    const [x, y] = anchor
+    if (!isInView(ctx, { x, y })) {
+      return
+    }
+    if (hasList && text) {
+      data.refs.push({ key, number: data.refs.length + 1, text, x, y })
+      return
+    }
+    data.drawn.push(annotation)
+  })
+  return data
+}
+
+function pluginContext(ctx: MapContext, transition: boolean): AnnotationContext {
+  const { width, height } = ctx
+  const background = resolveBackgroundColor(ctx.container)
+  return {
+    // Every anchor comes from the map: a mark has no place on an axis.
+    scaleX: d3.scaleLinear(),
+    scaleY: d3.scaleLinear(),
+    data: [],
+    markCenter: (target) => {
+      const anchor = annotationAnchor(ctx, target)
+      return anchor && { x: anchor[0], y: anchor[1] }
+    },
+    width,
+    height,
+    // An export has no stylesheet, so the fallback has to suit its theme.
+    backgroundColor: `var(--bc-map-halo, ${background})`,
+    confined: true,
+    transition,
+  }
+}
+
+function refBox({ x, y }: AnnotationRef): LabelBox {
+  return { x: x - REF_RADIUS, y: y - REF_RADIUS, width: 2 * REF_RADIUS, height: 2 * REF_RADIUS }
+}
+
+function reserveAnnotations(ctx: MapContext): void {
+  const { drawn, refs } = annotationData(ctx)
+  const draft = d3.select(ctx.overlay).append('g')
+  const context = pluginContext(ctx, false)
+  renderAnnotations(draft.node()!, drawn, context)
+  const texts = draft.selectAll<SVGTextElement, unknown>('.bc-annotation-text').nodes()
+  draft.remove()
+  const textBoxes = texts.map(annotationTextBox)
+  reserveBoxes(ctx, [...textBoxes, ...refs.map(refBox)])
+}
+
+/** Also called without an annotation, so that those of the previous scene leave. */
+function drawTexts(ctx: MapContext, annotations: AnnotationConfig[]): void {
+  const { overlay, transition } = ctx
+  const carried = overlay.querySelector(`g.${TEXTS_CLASS}`)
+  if (!carried && annotations.length === 0) {
+    return
+  }
+  const context = pluginContext(ctx, transition)
+  renderAnnotations(overlay, annotations, context)
+  overlay.querySelector(`g.${TEXTS_CLASS}`)?.setAttribute('pointer-events', 'none')
+}
+
+function insertRef(enter: d3.Selection<d3.EnterElement, AnnotationRef, SVGElement, unknown>) {
+  const entered = enter.append('g').attr('class', 'bc-map__annotation-refs__item')
+  entered.append('circle')
+    .attr('class', 'bc-map__annotation-ref')
+    .attr('r', REF_RADIUS)
+    .attr('fill', REF_FILL)
+    .attr('stroke', MAP_BACKGROUND)
+  entered.append('text')
+    .attr('text-anchor', 'middle')
+    .attr('dy', '0.35em')
+    .attr('font-size', `${REF_FONT_PX}px`)
+    .attr('font-weight', 600)
+    .attr('fill', MAP_BACKGROUND)
+  return entered
+}
+
+function drawRefs(ctx: MapContext, refs: AnnotationRef[]): void {
+  const group = raiseLayerGroup(ctx.overlay, REFS_CLASS, refs.length === 0)
+  if (!group) {
+    return
+  }
+  const scene = getSceneTransition(ctx.container)
+  featureJoin<AnnotationRef>(scene, {
+    role: 'mark-per-category',
+    parent: group,
+    selector: REF_SELECTOR,
+    data: refs,
+    key: ({ key }) => `annotation-ref-${key}`,
+    insert: insertRef,
+    attrs: ({ x, y }) => ({ opacity: 1, transform: `translate(${x},${y})` }),
+    enterFrom: () => ({ opacity: 0 }),
+  })
+  afterJoin(ctx, () => {
+    d3.select(group)
+      .selectAll<SVGGElement, AnnotationRef>(REF_SELECTOR)
+      .select('text')
+      .text(({ number }) => number)
+  })
+}
+
+function fillList(list: HTMLOListElement, texts: string[]): void {
+  const items = texts.map((text) => {
+    const item = list.ownerDocument.createElement('li')
+    item.textContent = text
+    return item
+  })
+  list.replaceChildren(...items)
+  list.style.display = items.length > 0 ? '' : 'none'
+}
+
+/**
+ * On a narrow map, the texts go below it. The list is filled before the map is
+ * drawn, since a frame of a fixed height has to leave room for it.
+ */
+export function addAnnotationList(container: HTMLElement, body: HTMLElement, annotations: AnnotationConfig[] = []): void {
+  const { width } = contentSize(container)
+  const texts = annotations.filter(isPoint).flatMap(({ text }) => text ? [text] : [])
+  if (width === 0 || width >= LIST_BELOW_WIDTH || texts.length === 0) {
+    return
+  }
+  const list = container.ownerDocument.createElement('ol')
+  list.className = `bc-frame-note ${LIST_CLASS}`
+  list.style.listStylePosition = 'inside'
+  list.style.whiteSpace = 'pre-line'
+  // The page may style notes for its own theme, which is not always the theme of the chart.
+  list.style.color = 'var(--bc-text-color, inherit)'
+  fillList(list, texts)
+  body.after(list)
+  if (body.closest('.bc-frame--constrained')) {
+    const footerHeight = Number(body.dataset.footerH)
+    list.style.bottom = `${footerHeight}px`
+    body.dataset.footerH = String(footerHeight + list.offsetHeight)
+  }
+}
+
+function drawAnnotations(ctx: MapContext): void {
+  const { drawn, refs, notices } = annotationData(ctx)
+  notices.forEach(ctx.notice)
+  drawTexts(ctx, drawn)
+  drawRefs(ctx, refs)
+  const list = findList(ctx.container)
+  if (list) {
+    fillList(list, refs.map(({ text }) => text))
+  }
+}
+
+registerMapLayer('annotation-boxes', reserveAnnotations, ANNOTATION_BOXES_ORDER, true)
+registerMapLayer('annotations', drawAnnotations, ANNOTATIONS_ORDER, true)

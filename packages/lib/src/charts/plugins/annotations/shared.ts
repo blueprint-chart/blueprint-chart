@@ -4,7 +4,7 @@ import type { CompassDirection } from '../../types'
 import { StrokeStyle, AnnotationLineStyle } from '../../../enums'
 import type { AnnotationContext } from './context'
 import { DIRECTION_VECTORS, RECT_ANCHOR } from './direction-helpers'
-import { measureTextWidth, truncateToWidth } from '../../text-measure'
+import { measureMaxTextWidth, measureTextWidth, truncateToWidth } from '../../text-measure'
 
 // ---------------------------------------------------------------------------
 // Scale helpers
@@ -202,6 +202,10 @@ const DEFAULT_CIRCLE_RADIUS = 4
 
 /** Font size annotation text renders at. */
 const TEXT_FONT_PX = 12
+const TEXT_LINE_HEIGHT = 1.2
+const TEXT_DESCENT = 0.25
+/** Keeps the outline of a confined text visible too. */
+const CONFINED_INSET = 2
 
 /**
  * A non-positive radius paints nothing — SVG rejects a negative `r` outright —
@@ -415,6 +419,58 @@ function wrapText(
     }
     emit(line)
   }
+}
+
+// ---------------------------------------------------------------------------
+// Position of what is drawn
+// ---------------------------------------------------------------------------
+
+export function markPosition(el: Element): [number, number] {
+  const [x, y] = el.tagName === 'circle' ? ['cx', 'cy'] : ['x', 'y']
+  const position: [number, number] = [Number(el.getAttribute(x)), Number(el.getAttribute(y))]
+  for (const [, tx, ty] of (el.getAttribute('transform') ?? '').matchAll(/translate\(([^,\s)]+)[,\s]*([^)]*)\)/g)) {
+    position[0] += Number(tx)
+    position[1] += Number(ty) || 0
+  }
+  return position
+}
+
+interface TextBox {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export function annotationTextBox(text: Element): TextBox {
+  const [x, baseline] = markPosition(text)
+  const tspans = [...text.querySelectorAll('tspan')]
+  const lines = tspans.length > 0 ? tspans : [text]
+  const contents = lines.map(line => line.textContent ?? '')
+  const width = measureMaxTextWidth(contents, TEXT_FONT_PX)
+  const height = TEXT_FONT_PX * (1 + TEXT_DESCENT + (lines.length - 1) * TEXT_LINE_HEIGHT)
+  const y = baseline - TEXT_FONT_PX
+  switch (text.getAttribute('text-anchor')) {
+    case 'middle': return { x: x - width / 2, y, width, height }
+    case 'end': return { x: x - width, y, width, height }
+    default: return { x, y, width, height }
+  }
+}
+
+/** What is larger than the plot keeps its start in sight. */
+function shiftInside(start: number, size: number, total: number): number {
+  const lastStart = total - CONFINED_INSET - size
+  const inside = Math.max(CONFINED_INSET, Math.min(start, lastStart))
+  return inside - start
+}
+
+export function confineText(text: Element, bounds: { width: number, height: number }): void {
+  const box = annotationTextBox(text)
+  const x = Number(text.getAttribute('x')) + shiftInside(box.x, box.width, bounds.width)
+  const y = Number(text.getAttribute('y')) + shiftInside(box.y, box.height, bounds.height)
+  text.setAttribute('x', String(x))
+  text.setAttribute('y', String(y))
+  text.querySelectorAll('tspan').forEach(line => line.setAttribute('x', String(x)))
 }
 
 // ---------------------------------------------------------------------------

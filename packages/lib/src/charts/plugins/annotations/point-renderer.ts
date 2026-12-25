@@ -8,6 +8,7 @@ import {
   computeAnchorPoint,
   pointAnchor,
   bboxEdgeToward,
+  confineText,
   renderTargetCircle,
   resolveCircleRadius,
   renderAnnotationText,
@@ -125,6 +126,10 @@ export function renderPointAnnotation(
       backgroundColor: ctx.backgroundColor,
       textOutline: ann.textOutline,
     })
+    if (ctx.confined) {
+      const textEl = annG.select<SVGTextElement>('.bc-annotation-text').node()!
+      confineText(textEl, ctx)
+    }
   }
 
   const isLegacy = legacyAnn.dx != null || legacyAnn.dy != null

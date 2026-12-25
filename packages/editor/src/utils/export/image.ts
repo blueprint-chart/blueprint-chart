@@ -81,7 +81,18 @@ function resolveBackground(el: HTMLElement): string {
   return '#ffffff'
 }
 
-const FRAME_TEXT_SELECTORS = '.bc-frame-title, .bc-frame-description, .bc-frame-note, .bc-frame-byline, .bc-frame-source, .bc-frame-credit'
+const FRAME_TEXT_SELECTORS = '.bc-frame-title, .bc-frame-description, .bc-frame-note:not(ol), .bc-map__annotation-list > li, .bc-frame-byline, .bc-frame-source, .bc-frame-credit'
+
+/** The number of a list item is a marker, which is not part of its text. */
+function frameText(el: Element): string {
+  const text = el.textContent ?? ''
+  if (!el.matches('ol > li')) {
+    return text
+  }
+  const siblings = [...el.parentElement!.children]
+  const position = siblings.indexOf(el) + 1
+  return `${position}. ${text}`
+}
 
 function readAccessibility(svgEl: SVGElement): ChartAccessibility {
   return {
@@ -105,7 +116,7 @@ function measureFrameLayout(rootElement: HTMLElement, svgEl: SVGElement): { layo
     }
     const style = getTextStyle(el)
     blocks.push({
-      text: el.textContent ?? '',
+      text: frameText(el),
       x: rect.left - rootRect.left,
       y: rect.top - rootRect.top + style.fontSize,
       ...style,

@@ -7,7 +7,7 @@ import { BC_TRANSITION_NAME } from '../../../transitions/types'
 import type { AnnotationContext } from './context'
 import { snapshotAnnotations, readLineGeometry } from './snapshots'
 import type { AnnotationSnapshot, LineGeometry } from './snapshots'
-import { ensureArrowMarker } from './shared'
+import { ensureArrowMarker, markPosition } from './shared'
 import { renderPointAnnotation } from './point-renderer'
 import { renderRangeAnnotation } from './range-renderer'
 import { renderFreeAnnotation } from './free-renderer'
@@ -18,6 +18,7 @@ export type { LineGeometry, AnnotationSnapshot } from './snapshots'
 export { snapshotAnnotations } from './snapshots'
 export { computeDirectionOffset, rotateDirectionForHorizontal } from './direction-helpers'
 export {
+  annotationTextBox,
   computeAnchorPoint,
   bboxEdgeToward,
   ensureArrowMarker,
@@ -229,16 +230,6 @@ function applyLineMoveTransition(
   }
 }
 
-function markPosition(el: Element): [number, number] {
-  const [x, y] = el.tagName === 'circle' ? ['cx', 'cy'] : ['x', 'y']
-  const position: [number, number] = [Number(el.getAttribute(x)), Number(el.getAttribute(y))]
-  for (const [, tx, ty] of (el.getAttribute('transform') ?? '').matchAll(/translate\(([^,\s)]+)[,\s]*([^)]*)\)/g)) {
-    position[0] += Number(tx)
-    position[1] += Number(ty) || 0
-  }
-  return position
-}
-
 function applyMarkMoveTransition(el: Element, prev: Element, durationMs: number): void {
   const [oldX, oldY] = markPosition(prev)
   const [newX, newY] = markPosition(el)
@@ -423,7 +414,9 @@ export function renderAnnotations(
   ctx: AnnotationContext,
 ): void {
   const svg = parent.ownerSVGElement ?? parent
-  d3.select(svg).style('overflow', 'visible')
+  if (!ctx.confined) {
+    d3.select(svg).style('overflow', 'visible')
+  }
   ensureArrowMarker(svg)
 
   const base = d3.select(parent)
@@ -483,7 +476,9 @@ export function renderAnnotations(
     applyAnnotationTransitions(g.node()!, rangeGroup.node()!, oldSnapshots ?? new Map(), settleMs)
   }
 
-  expandSvgToFitAnnotations(svg as SVGSVGElement | null, settleMs)
+  if (!ctx.confined) {
+    expandSvgToFitAnnotations(svg as SVGSVGElement | null, settleMs)
+  }
 }
 
 // ---------------------------------------------------------------------------

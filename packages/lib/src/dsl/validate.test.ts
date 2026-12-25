@@ -1119,6 +1119,16 @@ describe('map area distortion', () => {
   })
 })
 
+describe('map annotation validation', () => {
+  it.each(['FRA', 'France', '2.35,48.85'])('accepts map annotation targets and still rejects unknown annotation keys (%s)', (target) => {
+    const validate = (body: string) => validateChart(parse(`chart map {\n  annotation "${target}" { ${body} }\n}`))
+    const known = validate('text = "Highest rate" anchorDirection = "NE" showArrow = 1')
+    expect([...known.errors, ...known.warnings]).toEqual([])
+    const unknown = validate('text = "Highest rate" labelPosition = "NE"')
+    expect(unknown.errors.map(({ code }) => code)).toEqual(['unknown-annotation-property'])
+  })
+})
+
 describe('overlay repeat validation', () => {
   it('accepts repeat = true / false / positive int', () => {
     for (const r of ['true', 'false', '3']) {

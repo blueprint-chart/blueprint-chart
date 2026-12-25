@@ -2,7 +2,7 @@ import * as d3 from 'd3'
 import type { AnnotationConfig } from '../../types'
 import { resolvePosition, resolveMaxWidth, DEFAULT_MAX_WIDTH_RATIO } from './position-helpers'
 import type { AnnotationContext } from './context'
-import { renderAnnotationText } from './shared'
+import { confineText, renderAnnotationText } from './shared'
 
 // ---------------------------------------------------------------------------
 // Free annotation renderer
@@ -46,6 +46,9 @@ export function renderFreeAnnotation(
         }
       }
       catch { /* getBBox can throw if not in DOM */ }
+      if (ctx.confined) {
+        confineText(textEl, ctx)
+      }
     }
   }
 }

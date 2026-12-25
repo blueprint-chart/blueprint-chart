@@ -6,6 +6,7 @@ import { ensureClipPath } from '../../clip-path-helper'
 import { createFrame } from '../../frame/frame'
 import { setRenderTransition } from '../../motion'
 import { setCachedChart } from '../../transition-cache'
+import { addAnnotationList, ANNOTATION_GROUPS_SELECTOR } from './annotations'
 import { creditFrame } from './attribution'
 import { loadBasemap, peekMapBasemap, type Basemap } from './basemaps'
 import { layersOf, readMapConfig, type MapConfig, type MapView } from './config'
@@ -26,7 +27,7 @@ const NOTICE_FONT_PX = 11
 const NOTICE_LINE_PX = 15
 const NOTICE_INSET = 6
 const PLANE_MARKS_SELECTOR = `${REGION_SELECTOR}, ${SHAPE_GROUPS_SELECTOR}`
-const OVERLAY_MARKS_SELECTOR = `${SYMBOL_GROUP_SELECTOR}, ${MARKER_GROUPS_SELECTOR}`
+const OVERLAY_MARKS_SELECTOR = `${SYMBOL_GROUP_SELECTOR}, ${MARKER_GROUPS_SELECTOR}, ${ANNOTATION_GROUPS_SELECTOR}`
 /** On a very small map, cut spikes are better than hardly any map. */
 const MIN_SPIKE_FIT_RATIO = 0.5
 /** Shrinking the map merges more symbols, whose spike may then need more room. */
@@ -383,6 +384,9 @@ export function render(
   const config = readMapConfig(options)
   const frame = creditFrame(options.frame, config)
   const { body } = createFrame(container, frame)
+  if (frame) {
+    addAnnotationList(container, body, options.annotations)
+  }
   const canvas = createCanvas(body, NO_MARGIN)
   canvas.svg.classList.add('bc-map')
   drawMap({ container, ...canvas, data, config, options }, transition, prior)
