@@ -11,6 +11,7 @@ import { loadBasemap, peekMapBasemap, type Basemap } from './basemaps'
 import { layersOf, readMapConfig, type MapConfig, type MapView } from './config'
 import { findMapLegend, orderedMapLayers, type LegendContext, type MapContext } from './context'
 import { emphasizeHighlights } from './emphasis'
+import { MAP_BACKGROUND } from './labels'
 import { clearLegends, layoutLegends, raiseLegends } from './legend'
 import { MARKER_GROUPS_SELECTOR } from './markers'
 import { findRegion } from './match'
@@ -26,6 +27,7 @@ const NO_MARGIN: Margin = { top: 0, right: 0, bottom: 0, left: 0 }
 const NOTICE_FONT_PX = 11
 const NOTICE_LINE_PX = 15
 const NOTICE_INSET = 6
+const NOTICE_HALO_WIDTH = 3
 const PLANE_MARKS_SELECTOR = `${REGION_SELECTOR}, ${SHAPE_GROUPS_SELECTOR}`
 const OVERLAY_MARKS_SELECTOR = `${SYMBOL_GROUP_SELECTOR}, ${MARKER_GROUPS_SELECTOR}`
 /** On a very small map, cut spikes are better than hardly any map. */
@@ -73,6 +75,10 @@ function appendNotice(stage: MapStage): MapContext['notice'] {
     .attr('class', 'bc-map__notice')
     .attr('font-size', `${NOTICE_FONT_PX}px`)
     .attr('fill', 'var(--bc-text-color, #555)')
+    .attr('stroke', MAP_BACKGROUND)
+    .attr('stroke-width', NOTICE_HALO_WIDTH)
+    .attr('stroke-linejoin', 'round')
+    .attr('paint-order', 'stroke')
   const bottom = stage.height - NOTICE_INSET
   const messages = new Set<string>()
   return (message) => {

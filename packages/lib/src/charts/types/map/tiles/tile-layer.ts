@@ -147,7 +147,8 @@ function drawTiles(ctx: MapContext): void {
     .attr('fill', style.background)
   const path = d3.geoPath(projection).digits(PATH_DIGITS)
   for (const rule of style.rules.filter(({ label }) => !label)) {
-    const features = featuresOf(rule, drawn)
+    // Some layers also hold the points their areas are named at.
+    const features = featuresOf(rule, drawn).filter(({ geometry }) => !geometry.type.endsWith('Point'))
     const outline = path({ type: 'FeatureCollection', features })
     if (outline) {
       group.append('path')

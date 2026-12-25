@@ -114,6 +114,14 @@ describe('tiles layer', () => {
     expect(all('g.bc-map__tiles')).toHaveLength(1)
   })
 
+  it('does not draw the points that name an area, such as a park', async () => {
+    const pointRule = { layer: 'poi', fill: '#ff0000' }
+    TILE_STYLES.light.rules.push(pointRule)
+    await draw(PARIS)
+    TILE_STYLES.light.rules.pop()
+    expect(all('g.bc-map__tiles path[fill="#ff0000"]')).toHaveLength(0)
+  })
+
   it('a tile that fails to load leaves a hole and a notice, the others render', async () => {
     const failed = () => new Response('', { status: 500 })
     stubServer(index => index === 0 ? failed() : answerFixture())
@@ -121,6 +129,8 @@ describe('tiles layer', () => {
     expect(requested.length).toBeGreaterThan(1)
     expect(paths().length).toBeGreaterThan(5)
     expect(notice()).toBe(FAILURE_NOTICE)
+    // Readable over dark tiles.
+    expect(container.querySelector('.bc-map__notice')!.getAttribute('stroke')).toContain('--bc-map-halo')
   })
 
   it('a tile that cannot be read counts as one that failed to load', async () => {
@@ -154,7 +164,8 @@ describe('tiles layer', () => {
   it('shows the tiles through the land, not through colored regions', async () => {
     await draw(PARIS_ON_WORLD)
     expect(region('FRA').getAttribute('fill')).toBe('none')
-    expect(region('FRA').getAttribute('stroke')).toContain('--bc-map-border')
+    // The tiles have the same borders, in more detail.
+    expect(region('FRA').getAttribute('stroke')).toBe('none')
     const layers = [{ kind: 'regions', props: {} }]
     render(container, { labels: ['FRA'], values: [1] }, { ...PARIS_ON_WORLD, layers })
     expect(tiles()).not.toBeNull()
