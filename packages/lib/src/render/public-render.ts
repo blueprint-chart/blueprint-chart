@@ -2,7 +2,10 @@ import { parse } from '../dsl/parser'
 import { astToDefinition } from './ast-to-definition'
 import { createDomBackend } from './backends/dom-backend'
 import type { RenderBackend } from './backends/types'
-import type { ChartDefinition } from './types'
+import type { ChartOptions, FrameOptions } from '../charts/types'
+import { creditFrame } from '../charts/types/map/attribution'
+import { readMapConfig } from '../charts/types/map/config'
+import type { ChartDefinition, ResolvedChartState } from './types'
 import { ChartParseError } from './errors'
 import { resolveScene } from './resolve-scene'
 import { layoutFrameSvg, buildFrameSvg, resolveFrameTheme } from './frame-svg'
@@ -33,6 +36,15 @@ export interface ChartHandle {
 const DEFAULT_WIDTH = 640
 const DEFAULT_HEIGHT = 400
 const MAX_RENDER_PASSES = 5
+
+/** The plot of an SVG export is frameless, so the map cannot credit its sources itself. */
+function exportFrame({ chartType, frame, options }: ResolvedChartState): FrameOptions | null | undefined {
+  if (chartType !== 'map') {
+    return frame
+  }
+  const config = readMapConfig(options as ChartOptions)
+  return creditFrame(frame, config)
+}
 
 function hasDom(): boolean {
   return typeof document !== 'undefined' && typeof document.createElement === 'function'
@@ -136,7 +148,7 @@ export async function render(source: string, options: RenderApiOptions = {}): Pr
         cleanup()
       }
     }
-    const layout = layoutFrameSvg({ width, height, frame: scene.frame, theme })
+    const layout = layoutFrameSvg({ width, height, frame: exportFrame(scene), theme })
     const { container, cleanup } = backend.createContainer(layout.plot.width, layout.plot.height)
     try {
       applyThemeSurface(container, theme)

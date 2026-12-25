@@ -22,6 +22,7 @@ interface FooterItem {
   text: string
   href?: string
   prefix?: string
+  suffix?: string
   html?: string
   target?: string
   rel?: string
@@ -32,6 +33,32 @@ interface FrameData {
   headerItems: HeaderItem[]
   footerLeftItems: FooterItem[]
   footerRightItems: FooterItem[]
+}
+
+function fillFooterLeftItem(this: HTMLElement, d: FooterItem): void {
+  this.textContent = ''
+  if (d.prefix) {
+    const prefixEl = document.createElement('span')
+    prefixEl.className = 'bc-frame-source-prefix'
+    prefixEl.textContent = d.prefix
+    this.appendChild(prefixEl)
+  }
+  if (d.href) {
+    const link = document.createElement('a')
+    link.className = 'bc-frame-source-link'
+    link.href = d.href
+    link.textContent = d.text
+    if (d.download) {
+      link.download = d.download
+    }
+    this.appendChild(link)
+  }
+  else {
+    this.appendChild(document.createTextNode(d.text))
+  }
+  if (d.suffix) {
+    this.append(d.suffix)
+  }
 }
 
 class FrameChart extends D3Blueprint<FrameData> {
@@ -91,55 +118,13 @@ class FrameChart extends D3Blueprint<FrameData> {
         enter: (sel: any) => {
           sel
             .attr('class', (d: FooterItem) => d.className)
-            .each(function (this: HTMLElement, d: FooterItem) {
-              this.textContent = ''
-              if (d.prefix) {
-                const prefixEl = document.createElement('span')
-                prefixEl.className = 'bc-frame-source-prefix'
-                prefixEl.textContent = d.prefix
-                this.appendChild(prefixEl)
-              }
-              if (d.href) {
-                const link = document.createElement('a')
-                link.className = 'bc-frame-source-link'
-                link.href = d.href
-                link.textContent = d.text
-                if (d.download) {
-                  link.download = d.download
-                }
-                this.appendChild(link)
-              }
-              else {
-                this.appendChild(document.createTextNode(d.text))
-              }
-            })
+            .each(fillFooterLeftItem)
         },
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         merge: (sel: any) => {
           sel
             .attr('class', (d: FooterItem) => d.className)
-            .each(function (this: HTMLElement, d: FooterItem) {
-              this.textContent = ''
-              if (d.prefix) {
-                const prefixEl = document.createElement('span')
-                prefixEl.className = 'bc-frame-source-prefix'
-                prefixEl.textContent = d.prefix
-                this.appendChild(prefixEl)
-              }
-              if (d.href) {
-                const link = document.createElement('a')
-                link.className = 'bc-frame-source-link'
-                link.href = d.href
-                link.textContent = d.text
-                if (d.download) {
-                  link.download = d.download
-                }
-                this.appendChild(link)
-              }
-              else {
-                this.appendChild(document.createTextNode(d.text))
-              }
-            })
+            .each(fillFooterLeftItem)
         },
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         exit: (sel: any) => {
@@ -229,8 +214,12 @@ function buildFooterLeftItems(options: FrameOptions): FooterItem[] {
       className: 'bc-frame-source',
       text: options.source,
       prefix: 'Source: ',
+      suffix: options.mapCredit ? ` · ${options.mapCredit}` : undefined,
       href: options.sourceUrl || undefined,
     })
+  }
+  else if (options.mapCredit) {
+    items.push({ tag: 'span', className: 'bc-frame-source', text: options.mapCredit })
   }
   if (options.getTheData && options.data) {
     items.push({

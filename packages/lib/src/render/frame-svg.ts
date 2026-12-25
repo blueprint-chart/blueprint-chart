@@ -194,6 +194,7 @@ export function layoutFrameSvg(opts: FrameSvgLayoutOptions): FrameSvgLayout {
   const footerText = [
     frame.byline,
     frame.source ? SOURCE_PREFIX + frame.source : '',
+    frame.mapCredit,
   ].filter(Boolean).join(FOOTER_SEPARATOR)
   const footerLines = footerText
     ? wrapText(footerText, Math.max(innerWidth - creditWidth - FOOTER_GAP, 1), META_FONT_SIZE, false, measure)

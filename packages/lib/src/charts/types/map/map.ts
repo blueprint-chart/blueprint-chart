@@ -6,6 +6,7 @@ import { ensureClipPath } from '../../clip-path-helper'
 import { createFrame } from '../../frame/frame'
 import { setRenderTransition } from '../../motion'
 import { setCachedChart } from '../../transition-cache'
+import { creditFrame } from './attribution'
 import { loadBasemap, peekMapBasemap, type Basemap } from './basemaps'
 import { layersOf, readMapConfig, type MapConfig, type MapView } from './config'
 import { orderedMapLayers, type MapContext } from './context'
@@ -284,10 +285,11 @@ export function render(
 ): void {
   const priorRegions = transition ? [...container.querySelectorAll(REGION_SELECTOR)] : []
   container.replaceChildren()
-  const { body } = createFrame(container, options.frame)
+  const config = readMapConfig(options)
+  const frame = creditFrame(options.frame, config)
+  const { body } = createFrame(container, frame)
   const canvas = createCanvas(body, NO_MARGIN)
   canvas.svg.classList.add('bc-map')
-  const config = readMapConfig(options)
   const legendPosition = resolveLegendPosition(options.legendPosition, canvas.width)
   const plotOptions = { ...options, legendPosition }
   drawMap({ container, ...canvas, data, config, options: plotOptions }, transition, priorRegions)

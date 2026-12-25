@@ -2,8 +2,9 @@ import { statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { geoArea, geoBounds, geoContains, geoPath, polygonArea, polygonCentroid } from 'd3'
-import { beforeEach, describe, expect, it } from 'vitest'
-import { clearAssets, setAssetLoader } from './asset-store'
+import { topology } from 'topojson-server'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { clearAssets, configureMapSources, mapSources, setAssetLoader } from './asset-store'
 import { CORE_BASEMAPS, findBasemapEntry, inlineBasemap, loadBasemap, peekBasemap, type RegionFeature } from './basemaps'
 import { readMapConfig } from './config'
 import { matchRegions } from './match'
@@ -27,6 +28,15 @@ function tileRing({ geometry }: RegionFeature): [number, number][] {
 async function readGeoFile(path: string): Promise<unknown> {
   const text = await readFile(join(GEO_DIR, path), 'utf8')
   return JSON.parse(text)
+}
+
+/** Same layout as the hosted files: one object, named after the geography. */
+function hostedTopology(shapes: GeoJSON.GeoJsonProperties[]): unknown {
+  const features = shapes.map((properties, index): GeoJSON.Feature => {
+    const ring = [[index, 0], [index, 1], [index + 1, 1], [index + 1, 0], [index, 0]]
+    return { type: 'Feature', properties, geometry: { type: 'Polygon', coordinates: [ring] } }
+  })
+  return topology({ FRAADM1gbOpen: { type: 'FeatureCollection', features } })
 }
 
 describe('basemaps', () => {
@@ -223,5 +233,68 @@ describe('basemaps', () => {
       features: [{ geometry: { type: 'Point', coordinates: [2, 48] } }],
     })
     expect(inlineBasemap(config, 'nope')).toBeUndefined()
+  })
+})
+
+describe('hosted basemaps', () => {
+  const defaultSources = mapSources()
+
+  beforeEach(() => {
+    clearAssets()
+    configureMapSources({ catalogTemplate: 'https://example.test/{iso3}/ADM{level}.topojson' })
+  })
+
+  afterEach(() => {
+    configureMapSources(defaultSources)
+  })
+
+  it('loads a hosted geography by id through the template', async () => {
+    const paths: string[] = []
+    setAssetLoader(async (path) => {
+      paths.push(path)
+      return hostedTopology([{ shapeName: 'Bretagne', shapeID: 'B1', shapeISO: 'FR-BRE' }])
+    })
+    const map = await loadBasemap('gb:FRA-ADM1')
+    expect(paths).toEqual(['https://example.test/FRA/ADM1.topojson'])
+    expect(map.features[0].properties).toEqual({ id: 'B1', name: 'Bretagne' })
+    expect(map.entry).toMatchObject({
+      id: 'gb:FRA-ADM1',
+      defaultProjection: 'mercator',
+      keys: ['name', 'iso3'],
+      attribution: 'geoBoundaries',
+    })
+  })
+
+  it('reads ISO codes by their length, and survives a missing name', async () => {
+    setAssetLoader(async () => hostedTopology([
+      { shapeName: 'Brazil', shapeID: 'B1', shapeISO: 'BRA' },
+      { shapeName: 'France', shapeID: 'B2', shapeISO: 'FR' },
+      { shapeName: null, shapeID: 'B3', shapeISO: '' },
+    ]))
+    const map = await loadBasemap('gb:BRA-ADM0')
+    expect(map.features.map(f => f.properties)).toEqual([
+      { id: 'B1', name: 'Brazil', iso3: 'BRA' },
+      { id: 'B2', name: 'France', iso2: 'FR' },
+      { id: 'B3', name: '' },
+    ])
+  })
+
+  it.each(['gb:FRANCE', 'gb:FRA-ADM3', 'gb:fra-ADM1', 'gb:FRA-ADM1/..'])('rejects the malformed id %s with a readable message', async (id) => {
+    const error = `Unknown basemap "${id}"`
+    await expect(loadBasemap(id)).rejects.toThrow(error)
+    expect(peekBasemap(id)).toEqual({ status: 'error', error })
+  })
+
+  it('names the geography, not its URL, when a download fails', async () => {
+    setAssetLoader(async () => {
+      throw new Error('503')
+    })
+    const error = 'Could not load gb:FRA-ADM1: 503'
+    await expect(loadBasemap('gb:FRA-ADM1')).rejects.toThrow(error)
+    expect(peekBasemap('gb:FRA-ADM1')).toEqual({ status: 'error', error })
+  })
+
+  it('has a pinned https template by default', () => {
+    expect(defaultSources.catalogTemplate).toMatch(/^https:\/\/.+\/[0-9a-f]{40,64}\/.+\{iso3\}.+\{level\}/)
   })
 })
