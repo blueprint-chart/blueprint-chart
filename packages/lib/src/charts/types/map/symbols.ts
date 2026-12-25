@@ -1,14 +1,16 @@
 import * as d3 from 'd3'
+import { needAsset } from '../../../render/assets'
 import { featureJoin, getSceneTransition } from '../../../transitions'
 import { formatValueLabel } from '../../format-helpers'
 import { parseNumericCell } from '../../number-parse'
 import { DEFAULT_COLORS } from '../../palettes'
 import { numberRepeatedLabels } from '../../parse-data'
-import type { LayerConfig } from '../../types'
+import type { ChartData, LayerConfig } from '../../types'
 import { buildColorScale, colorScaleSpec, type ColorScale } from './color-scale'
 import { columnValues } from './columns'
-import { parseInRange, parseLonLat } from './config'
+import { isPlacedByName, parseInRange, parseLonLat } from './config'
 import { registerMapLayer, registerMapLegend, type LegendContext, type MapContext } from './context'
+import { loadGazetteer, peekGazetteer } from './gazetteer'
 import { drawColorLegend, drawSizeLegend, NO_DATA_FILL } from './legend'
 import { clippedRegion, regionCentre } from './region-labels'
 import { addTooltips, afterJoin, formatCell, legendKeyOf, matchRows, noticeRows, textProp, type RegionSource } from './regions'
@@ -26,11 +28,12 @@ const DEFAULT_OPACITY = 0.75
 const SYMBOL_STROKE = 'var(--bc-map-symbol-stroke, #333)'
 const SYMBOL_STROKE_WIDTH = 1
 const SINGLE_COLOR_KEY = 'single'
+const REPEAT_NUMBER = / \(\d+\)$/
 
 export interface SymbolDatum {
   /** Unique in the layer, unlike the id: rows may share a label. */
   key: string
-  /** Region id, or the row label of a symbol placed by coordinates. */
+  /** Region id, or the row label of a symbol placed by coordinates or by name. */
   id: string
   label: string
   lonLat: LonLat
@@ -61,7 +64,7 @@ interface Placement {
   placed: PlacedRow[]
   /** Labels of the rows without usable coordinates. */
   skipped: string[]
-  /** Labels of the rows that name no region. */
+  /** Labels of the rows that name no region, or the places that are unknown. */
   unmatched: string[]
 }
 
@@ -84,8 +87,12 @@ export interface SymbolLayerData {
   sizeMax: number
 }
 
-export function isPlacedByLonLat(layer: LayerConfig): boolean {
+function isPlacedByLonLat(layer: LayerConfig): boolean {
   return layer.props.at === 'lonlat'
+}
+
+export function isPlacedByCoordinates(layer: LayerConfig): boolean {
+  return isPlacedByLonLat(layer) || isPlacedByName(layer)
 }
 
 function columnIssue(source: RegionSource, layer: LayerConfig, key: string): string | undefined {
@@ -97,11 +104,28 @@ function columnIssue(source: RegionSource, layer: LayerConfig, key: string): str
   return isPlacedByLonLat(layer) ? `Symbols need a ${key} column` : undefined
 }
 
-/** Why the layer cannot be drawn at all. */
+function placementColumns(layer: LayerConfig): string[] {
+  if (isPlacedByLonLat(layer)) {
+    return ['lon', 'lat']
+  }
+  // Without a place column, the row labels are the places.
+  return isPlacedByName(layer) && layer.props.place ? ['place'] : []
+}
+
+function gazetteerIssue(): string | undefined {
+  const gazetteer = peekGazetteer()
+  if (!gazetteer) {
+    return 'Loading places…'
+  }
+  return 'error' in gazetteer ? gazetteer.error : undefined
+}
+
+/** Why the layer cannot be drawn at all, or not yet. */
 function layerIssue(source: RegionSource, layer: LayerConfig): string | undefined {
-  const keys = isPlacedByLonLat(layer) ? ['lon', 'lat', 'size'] : ['size']
+  const keys = [...placementColumns(layer), 'size']
   const issues = keys.map(key => columnIssue(source, layer, key))
-  return issues.find(issue => issue !== undefined)
+  const issue = issues.find(message => message !== undefined)
+  return issue ?? (isPlacedByName(layer) ? gazetteerIssue() : undefined)
 }
 
 function placeOnRegions(source: RegionSource, layer: LayerConfig): Placement {
@@ -128,34 +152,57 @@ function placeOnRegions(source: RegionSource, layer: LayerConfig): Placement {
   return { placed, skipped, unmatched }
 }
 
+/** The rows that have a point, with the label of their row for both name and id. */
+function placedRows({ labels }: ChartData, points: (LonLat | undefined)[]): PlacedRow[] {
+  const keys = numberRepeatedLabels(labels)
+  return labels.flatMap((label, row) => {
+    const lonLat = points[row]
+    return lonLat ? [{ key: keys[row], id: label, label, row, lonLat }] : []
+  })
+}
+
 function placeOnCoordinates({ data }: RegionSource, { props }: LayerConfig): Placement {
   const lons = columnValues(data, props.lon) ?? []
   const lats = columnValues(data, props.lat) ?? []
-  const keys = numberRepeatedLabels(data.labels)
-  const placed: PlacedRow[] = []
-  const skipped: string[] = []
-  data.labels.forEach((label, row) => {
-    const lonLat = parseLonLat(`${lons[row]},${lats[row]}`)
-    if (lonLat) {
-      placed.push({ key: keys[row], id: label, label, row, lonLat })
-    }
-    else {
-      skipped.push(label)
-    }
-  })
-  return { placed, skipped, unmatched: [] }
+  const points = data.labels.map((_, row) => parseLonLat(`${lons[row]},${lats[row]}`))
+  const skipped = data.labels.filter((_, row) => !points[row])
+  return { placed: placedRows(data, points), skipped, unmatched: [] }
+}
+
+function placeNames({ data }: RegionSource, layer: LayerConfig): string[] {
+  const column = textProp(layer, 'place')
+  if (!column) {
+    // The parser numbers the rows that share a label.
+    return data.labels.map(label => label.replace(REPEAT_NUMBER, ''))
+  }
+  const cells = columnValues(data, column) ?? []
+  return data.labels.map((label, row) => String(cells[row] ?? '') || label)
+}
+
+function placeOnNames(source: RegionSource, layer: LayerConfig): Placement {
+  const gazetteer = peekGazetteer()
+  if (!gazetteer || 'error' in gazetteer) {
+    return { placed: [], skipped: [], unmatched: [] }
+  }
+  const names = placeNames(source, layer)
+  const points = names.map(name => gazetteer.resolve(name)?.lonLat)
+  const notFound = names.filter((_, row) => !points[row])
+  return { placed: placedRows(source.data, points), skipped: [], unmatched: [...new Set(notFound)] }
 }
 
 function placeRows(source: RegionSource, layer: LayerConfig): Placement {
+  if (isPlacedByName(layer)) {
+    return placeOnNames(source, layer)
+  }
   return isPlacedByLonLat(layer) ? placeOnCoordinates(source, layer) : placeOnRegions(source, layer)
 }
 
 /** Where the symbols placed by coordinates are, to frame them. */
 export function symbolPoints(source: RegionSource, layer: LayerConfig): LonLat[] {
-  if (!isPlacedByLonLat(layer) || layerIssue(source, layer)) {
+  if (!isPlacedByCoordinates(layer) || layerIssue(source, layer)) {
     return []
   }
-  const { placed } = placeOnCoordinates(source, layer)
+  const { placed } = placeRows(source, layer)
   return placed.map(({ lonLat }) => lonLat)
 }
 
@@ -336,7 +383,12 @@ function drawLayer(ctx: MapContext, group: SVGGElement, layer: LayerConfig, inde
   const opacity = parseInRange(layer.props.opacity, [0, 1]) ?? DEFAULT_OPACITY
   joinSymbols(ctx, group, symbols, opacity, legendKeyPrefix(index))
   afterJoin(ctx, () => sortSymbols(group))
-  noticeRows(ctx, unmatched, 'not matched')
+  if (isPlacedByName(layer)) {
+    noticeRows(ctx, unmatched, 'not found', 'place')
+  }
+  else {
+    noticeRows(ctx, unmatched, 'not matched')
+  }
   noticeRows(ctx, skipped, 'could not be placed')
   const colorIssue = layer.props.color && columnIssue(ctx, layer, 'color')
   if (colorIssue) {
@@ -360,6 +412,10 @@ function layerGroups({ overlay }: MapContext, layerCount: number): SVGGElement[]
 }
 
 function drawSymbols(ctx: MapContext, layers: LayerConfig[]): void {
+  // A failed load is not asked for again: the map would be drawn forever.
+  if (layers.some(isPlacedByName) && !peekGazetteer()) {
+    needAsset(ctx.container, loadGazetteer())
+  }
   const groups = layerGroups(ctx, layers.length)
   groups.forEach((group, index) => {
     const layer = layers[index]

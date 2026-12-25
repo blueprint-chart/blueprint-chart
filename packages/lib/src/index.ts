@@ -87,6 +87,7 @@ export { configureMapSources, type MapSources } from './charts/types/map/asset-s
 export { CORE_BASEMAPS, findBasemapEntry, geometryName, inlineBasemap, loadBasemap, type Basemap, type BasemapEntry, type MatchKey } from './charts/types/map/basemaps'
 export { DEFAULT_BASEMAP } from './charts/types/map/config'
 export { loadCatalog, searchCatalog, type CatalogEntry } from './charts/types/map/catalog'
+export { loadGazetteer, peekGazetteer, type Gazetteer, type Place } from './charts/types/map/gazetteer'
 export { importGeometry, geometryFeatures, GeometryImportError, type ImportedGeometry } from './charts/types/map/upload'
 export { OVERLAY_CHART_TYPES, OVERLAY_KEY_CHART_TYPES, OVERLAY_SERIES_CHART_TYPES } from './charts/overlays/overlays'
 
