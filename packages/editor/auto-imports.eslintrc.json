@@ -1,5 +1,7 @@
 {
   "globals": {
+    "BasemapGroup": true,
+    "BasemapItem": true,
     "BenfordResult": true,
     "ButtonGroupEntriesKey": true,
     "ChartEditSection": true,
@@ -91,6 +93,7 @@
     "effectScope": true,
     "extendRef": true,
     "generateId": true,
+    "geometryBasemap": true,
     "getActivePinia": true,
     "getCurrentInstance": true,
     "getCurrentScope": true,
@@ -214,6 +217,7 @@
     "useAsyncState": true,
     "useAttrs": true,
     "useBase64": true,
+    "useBasemapCatalog": true,
     "useBattery": true,
     "useBluetooth": true,
     "useBreakpoint": true,
@@ -319,6 +323,7 @@
     "useLocalStorage": true,
     "useMagicKeys": true,
     "useManualRefHistory": true,
+    "useMapBasemap": true,
     "useMediaControls": true,
     "useMediaQuery": true,
     "useMemoize": true,

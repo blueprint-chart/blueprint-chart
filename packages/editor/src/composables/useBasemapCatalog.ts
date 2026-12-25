@@ -1,0 +1,87 @@
+import { CORE_BASEMAPS, loadCatalog, searchCatalog } from '@blueprint-chart/lib'
+import type { CatalogEntry } from '@blueprint-chart/lib'
+import { geometryBasemap } from '@/composables/useMapBasemap'
+import { useMapLayers } from '@/stores/mapLayers'
+
+export interface BasemapItem {
+  id: string
+  label: string
+  hint?: string
+}
+
+export interface BasemapGroup {
+  title: string
+  items: BasemapItem[]
+}
+
+const SEARCH_DELAY_MS = 200
+const LEVEL_HINTS: Record<CatalogEntry['level'], string> = {
+  0: 'Country outline',
+  1: 'Largest subdivisions',
+  2: 'Smaller subdivisions',
+}
+
+const toItem = ({ id, label }: BasemapItem): BasemapItem => ({ id, label })
+const CORE_ITEMS = CORE_BASEMAPS.filter(({ planar }) => !planar).map(toItem)
+const CARTOGRAM_ITEMS = CORE_BASEMAPS.filter(({ planar }) => planar).map(toItem)
+
+function searchItems(items: BasemapItem[], query: string): BasemapItem[] {
+  if (!query) {
+    return items
+  }
+  const entries = items.map(({ id, label }): CatalogEntry => ({ id, label, country: label, iso3: '', level: 0 }))
+  return searchCatalog(entries, query, entries.length).map(toItem)
+}
+
+function searchHosted(entries: CatalogEntry[], query: string): BasemapItem[] {
+  if (!query) {
+    return []
+  }
+  return searchCatalog(entries, query).map(({ id, label, level }) => ({ id, label, hint: LEVEL_HINTS[level] }))
+}
+
+export function useBasemapCatalog() {
+  const { layers } = useMapLayers()
+  const query = shallowRef('')
+  const debouncedQuery = refDebounced(query, SEARCH_DELAY_MS)
+  const status = shallowRef<'idle' | 'loading' | 'ready' | 'error'>('idle')
+  const hostedEntries = shallowRef<CatalogEntry[]>([])
+
+  const search = computed(() => debouncedQuery.value.trim())
+  // Without the online catalog, the local maps are all there is to offer.
+  const localSearch = computed(() => status.value === 'error' ? '' : search.value)
+
+  const uploads = computed(() => {
+    const geometries = layers.value.filter(layer => layer.kind === 'geometry')
+    return geometries.map(({ target = '' }) => ({ id: geometryBasemap(target), label: target }))
+  })
+
+  const groups = computed<BasemapGroup[]>(() => {
+    const all = [
+      { title: 'In this chart', items: searchItems(uploads.value, localSearch.value) },
+      { title: 'Core', items: searchItems(CORE_ITEMS, localSearch.value) },
+      { title: 'Cartograms', items: searchItems(CARTOGRAM_ITEMS, localSearch.value) },
+      { title: 'Countries and regions', items: searchHosted(hostedEntries.value, search.value) },
+    ]
+    return all.filter(({ items }) => items.length > 0)
+  })
+
+  async function loadHosted() {
+    status.value = 'loading'
+    try {
+      hostedEntries.value = await loadCatalog()
+      status.value = 'ready'
+    }
+    catch {
+      status.value = 'error'
+    }
+  }
+
+  watch(search, (text) => {
+    if (text && status.value === 'idle') {
+      loadHosted()
+    }
+  })
+
+  return { query, groups, status }
+}
