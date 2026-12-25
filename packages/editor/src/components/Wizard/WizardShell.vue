@@ -121,7 +121,7 @@ const stepLabels = steps.map(s => ({ label: s.label, key: s.key, icon: stepIcons
 
 const disabledSteps = computed(() => {
   const hasParsed = dataTable.rows.value.length > 0
-  const canDraw = hasParsed || drawsWithoutData(config._base.chartType.value, mapLayers.value)
+  const canDraw = hasParsed || drawsWithoutData(config._base.chartType.value, mapLayers.value, baseOptions.value)
   return canDraw ? [] : [1, 2]
 })
 
