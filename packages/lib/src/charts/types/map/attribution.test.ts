@@ -87,6 +87,25 @@ describe('map attribution', () => {
     expect(await handle.toSvg()).toContain('Source: WHO · Map: Natural Earth')
   })
 
+  it.each([
+    ['a layer uses places', 'world-countries', { at: 'place' }, ['Natural Earth', 'GeoNames']],
+    ['symbols are on regions', 'world-countries', {}, ['Natural Earth']],
+    ['symbols are placed by coordinates', 'world-countries', { at: 'lonlat' }, ['Natural Earth']],
+    ['the layer is hidden', 'world-countries', { at: 'place', visible: 'false' }, ['Natural Earth']],
+    ['a tile map leaves the places out', 'us-states-hex', { at: 'place' }, ['Blueprint Chart']],
+  ])('credits GeoNames only for places: %s', (_, basemap, props, credits) => {
+    const config = readMapConfig({ basemap, layers: [{ kind: 'symbols', props }] })
+    expect(mapAttribution(config, undefined)).toEqual(credits)
+  })
+
+  it('waits for the places and credits GeoNames in an SVG export', async () => {
+    const handle = await renderSource('chart map { symbols { at = "place" } data { "Paris" = 1 } }')
+    const svg = await handle.toSvg()
+    expect(svg).toContain('Map: Natural Earth, GeoNames')
+    expect(svg).toContain('data-emphasis-id="Paris"')
+    expect(svg).not.toContain('Loading places')
+  })
+
   it('has no source prefix in an SVG export without a source', async () => {
     const handle = await renderSource('chart map { marker "A" { at = "0,0" } }')
     const svg = await handle.toSvg()

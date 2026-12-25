@@ -93,6 +93,11 @@ export function isVisible(layer: LayerConfig): boolean {
   return layer.props.visible !== 'false'
 }
 
+/** Whether the symbols of a layer stand on the places the rows name, such as cities. */
+export function isPlacedByName(layer: LayerConfig): boolean {
+  return layer.props.at === 'place'
+}
+
 /** Visible layers of one kind, in document order. */
 export function layersOf(config: Pick<MapConfig, 'layers'>, kind: string): LayerConfig[] {
   return config.layers.filter(layer => layer.kind === kind && isVisible(layer))

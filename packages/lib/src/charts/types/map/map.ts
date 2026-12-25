@@ -16,7 +16,7 @@ import { findRegion } from './match'
 import { toPlanarConfig } from './planar'
 import { applyView, canDraw, createProjection, viewTarget } from './projection'
 import { afterJoin, matchRows, REGION_SELECTOR } from './regions'
-import { isPlacedByLonLat, SYMBOL_GROUP_SELECTOR, symbolPoints } from './symbols'
+import { isPlacedByCoordinates, SYMBOL_GROUP_SELECTOR, symbolPoints } from './symbols'
 import './patterns'
 
 const NO_MARGIN: Margin = { top: 0, right: 0, bottom: 0, left: 0 }
@@ -139,7 +139,7 @@ function croppedExtent(stage: MapStage, basemap: Basemap): DataExtent {
   const source = { ...stage, basemap }
   const symbolLayers = layersOf(config, 'symbols')
   const points = symbolLayers.flatMap(layer => symbolPoints(source, layer))
-  const regionLayers = [...layersOf(config, 'regions'), ...symbolLayers.filter(layer => !isPlacedByLonLat(layer))]
+  const regionLayers = [...layersOf(config, 'regions'), ...symbolLayers.filter(layer => !isPlacedByCoordinates(layer))]
   // The rows of a map with nothing but coordinates name places, not regions.
   if (points.length > 0 && regionLayers.length === 0) {
     return { regionIds: [], points }
