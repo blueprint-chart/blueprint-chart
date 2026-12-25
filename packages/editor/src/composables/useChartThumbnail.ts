@@ -71,6 +71,7 @@ function withOffscreen(
   const heightCss = height ? `height:${height}px;` : ''
   container.style.cssText = `position:fixed;left:-9999px;top:0;width:${width}px;${heightCss}overflow:hidden;`
   container.id = id
+  container.dataset.bcStatic = ''
 
   const style = document.createElement('style')
   style.textContent = extraCss

@@ -84,6 +84,14 @@ describe('renderSceneThumbnails', () => {
     expect(overlayColumns).toEqual([[['Low', 'High']], [['Low', 'High']]])
   })
 
+  it('draws a picture, which has nothing to interact with', () => {
+    const snapshot = snapshotFromState(parseChartState('chart bar-vertical {\n  data {\n    "A" = 1\n  }\n}'))
+    mockRenderChart.mockClear()
+    renderSceneThumbnails(snapshot, 'light')
+    const [container] = mockRenderChart.mock.calls[0]
+    expect(container.dataset.bcStatic).toBeDefined()
+  })
+
   it('tells when the assets missing from a thumbnail have arrived', async () => {
     const snapshot = snapshotFromState(parseChartState('chart bar-vertical {\n  data {\n    "A" = 1\n  }\n}'))
     const onAssets = vi.fn()
