@@ -14,6 +14,7 @@ import { findRegion } from './match'
 import { toPlanarConfig } from './planar'
 import { applyView, canDraw, createProjection, viewTarget } from './projection'
 import { matchRows, REGION_SELECTOR, regionsLegendInset } from './regions'
+import './patterns'
 
 const NO_MARGIN: Margin = { top: 0, right: 0, bottom: 0, left: 0 }
 const NOTICE_FONT_PX = 11

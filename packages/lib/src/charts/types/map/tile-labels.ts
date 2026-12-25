@@ -8,8 +8,13 @@ const THEMED_LABEL_FILL = 'var(--bc-map-tile-label, #333)'
 /** Font size relative to the side of a square with the area of the tile. */
 const FONT_SHARE = 0.42
 
-function labelFill(tileFill: string): string {
-  return tileFill.startsWith('var(') ? THEMED_LABEL_FILL : contrastTextColor(tileFill)
+/** A color that reads over a region. */
+export function labelFill(regionFill: string): string {
+  return regionFill.startsWith('var(') ? THEMED_LABEL_FILL : contrastTextColor(regionFill)
+}
+
+export function tileCode({ properties }: RegionFeature): string {
+  return properties.iso2 ?? properties.id
 }
 
 /** Writes its code on each tile of a planar basemap. `fills` follows the order of the features. */
@@ -36,5 +41,5 @@ export function drawTileLabels(ctx: MapContext, fills: string[]): void {
     .attr('font-size', fontSize)
     .attr('fill', (_, index) => labelFill(fills[index]))
     .attr('pointer-events', 'none')
-    .text(({ properties }) => properties.iso2 ?? properties.id)
+    .text(tileCode)
 }

@@ -1,0 +1,114 @@
+import * as d3 from 'd3'
+import type { RegionFeature } from './basemaps'
+import type { MapContext } from './context'
+import { drawLabels, labelSize, type LabelCandidate } from './labels'
+import { findRegion } from './match'
+import { labelFill } from './tile-labels'
+
+type Point = [number, number]
+
+export interface RegionLabel {
+  feature: RegionFeature
+  text: string
+  /** Color of the region under the label. */
+  fill: string
+}
+
+function largestPolygon({ path }: MapContext, { geometry }: RegionFeature): GeoJSON.Polygon | undefined {
+  if (geometry.type === 'Polygon') {
+    return geometry
+  }
+  if (geometry.type !== 'MultiPolygon') {
+    return undefined
+  }
+  const polygons = geometry.coordinates.map((coordinates): GeoJSON.Polygon => ({ type: 'Polygon', coordinates }))
+  return d3.greatest(polygons, polygon => path.area(polygon))
+}
+
+/** The rings as drawn: the projection may cut a polygon in several pieces. */
+function projectedRings({ projection }: MapContext, polygon: GeoJSON.Polygon): Point[][] {
+  const rings: Point[][] = []
+  const recorder: d3.GeoContext = {
+    beginPath: () => {},
+    moveTo: (x, y) => rings.push([[x, y]]),
+    lineTo: (x, y) => rings.at(-1)?.push([x, y]),
+    closePath: () => {},
+    arc: () => {},
+  }
+  const trace = d3.geoPath(projection, recorder)
+  trace(polygon)
+  return rings
+}
+
+/** A point inside a hole is in two rings. */
+function contains(rings: Point[][], point: Point): boolean {
+  const around = rings.filter(ring => d3.polygonContains(ring, point))
+  return around.length % 2 === 1
+}
+
+function crossings(ring: Point[], y: number): number[] {
+  return ring.flatMap(([x1, y1], index) => {
+    const [x2, y2] = ring[(index + 1) % ring.length]
+    const isCrossed = (y1 > y) !== (y2 > y)
+    return isCrossed ? [x1 + (y - y1) / (y2 - y1) * (x2 - x1)] : []
+  })
+}
+
+function middleOfLongestSpan(rings: Point[][], y: number): Point | undefined {
+  const xs = rings.flatMap(ring => crossings(ring, y))
+  const sorted = d3.sort(xs)
+  const spans = d3.pairs(sorted).filter((_, index) => index % 2 === 0)
+  const longest = d3.greatest(spans, ([start, end]) => end - start)
+  return longest && [d3.mean(longest)!, y]
+}
+
+function holdsLabel(rings: Point[][], centre: Point, text: string): boolean {
+  const [x, y] = centre
+  const { width, height } = labelSize(text)
+  const sides = [x - width / 2, x + width / 2]
+  const edges = [y - height / 2, y + height / 2]
+  const corners = d3.cross(sides, edges)
+  return [centre, ...corners].every(point => contains(rings, point))
+}
+
+/** The centroid, or the widest place beside it. Undefined when the label sticks out of both. */
+function findCentre({ path }: MapContext, polygon: GeoJSON.Polygon, text: string, rings: Point[][]): Point | undefined {
+  const centroid = path.centroid(polygon)
+  const widest = middleOfLongestSpan(rings, centroid[1])
+  return [centroid, widest].find(centre => centre && holdsLabel(rings, centre, text))
+}
+
+function toOverlay({ projection, project }: MapContext, point: Point): Point | null {
+  const lonLat = projection.invert?.(point)
+  return lonLat ? project(lonLat) : null
+}
+
+/** Undefined when the label does not fit inside its region: its color would not suit the neighbors. */
+function toCandidate(ctx: MapContext, { feature, text, fill }: RegionLabel): LabelCandidate | undefined {
+  const polygon = largestPolygon(ctx, feature)
+  if (!polygon) {
+    return undefined
+  }
+  const rings = projectedRings(ctx, polygon)
+  const centre = findCentre(ctx, polygon, text, rings)
+  const anchor = centre && toOverlay(ctx, centre)
+  if (!anchor) {
+    return undefined
+  }
+  const priority = ctx.path.area(feature)
+  return { id: feature.properties.id, text, anchor, priority, color: labelFill(fill), halo: fill }
+}
+
+/** On a map clipped to one region, the others are out of sight. */
+function isShown({ basemap, config }: MapContext): (label: RegionLabel) => boolean {
+  const { clip } = config.view
+  const clipRegion = clip && findRegion(clip, basemap?.features ?? [])
+  return ({ feature }) => !clipRegion || feature === clipRegion
+}
+
+export function drawRegionLabels(ctx: MapContext, labels: RegionLabel[]): void {
+  const shown = labels.filter(isShown(ctx))
+  const candidates = shown.map(label => toCandidate(ctx, label))
+  const fitting = candidates.filter(candidate => candidate !== undefined)
+  drawLabels(ctx, 'bc-map__region-labels', fitting)
+}
