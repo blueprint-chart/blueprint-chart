@@ -2,6 +2,7 @@ import * as d3 from 'd3'
 import type { Basemap, ProjectionName, RegionFeature } from './basemaps'
 import { ZOOM_RANGE, type MapView } from './config'
 import { findRegion } from './match'
+import { groundRect } from './tilt'
 
 const TILE_SIZE = 256
 const OFF_SCREEN_PAD = 50
@@ -256,8 +257,30 @@ function aimAtMiddle(projection: d3.GeoProjection, size: [number, number], paddi
   }
 }
 
-/** zoom follows the web-map convention: scale = 256 * 2 ** zoom / (2 * Math.PI). */
+function moveDown(projection: d3.GeoProjection, distance: number): void {
+  if (distance === 0) {
+    return
+  }
+  const clipExtent = isMovable(projection) ? projection.clipExtent() : null
+  const [x, y] = projection.translate()
+  projection.translate([x, y + distance])
+  if (clipExtent) {
+    const [[x0, y0], [x1, y1]] = clipExtent
+    projection.clipExtent([[x0, y0 + distance], [x1, y1 + distance]])
+  }
+}
+
+/**
+ * Frames the ground in sight, which is taller than the plot when it is tilted.
+ * zoom follows the web-map convention: scale = 256 * 2 ** zoom / (2 * Math.PI).
+ */
 export function applyView(projection: d3.GeoProjection, view: MapView, size: [number, number], fitTo: GeoJSON.GeoJsonObject): void {
+  const { y, width, height } = groundRect(view.tilt, size)
+  frameView(projection, view, [width, height], fitTo)
+  moveDown(projection, y)
+}
+
+function frameView(projection: d3.GeoProjection, view: MapView, size: [number, number], fitTo: GeoJSON.GeoJsonObject): void {
   const movable = isMovable(projection)
   if (movable) {
     orientTo(projection, fitTo)
@@ -296,7 +319,14 @@ export function hasFixedView(projection: d3.GeoProjection, { center, zoom }: Map
 }
 
 /** Shrinks an applied view toward the middle of the bottom edge. */
-export function shrinkView(projection: d3.GeoProjection, ratio: number, size: [number, number]): void {
+export function shrinkView(projection: d3.GeoProjection, ratio: number, size: [number, number], tilt = 0): void {
+  const { y, width, height } = groundRect(tilt, size)
+  moveDown(projection, -y)
+  shrinkToBottom(projection, ratio, [width, height])
+  moveDown(projection, y)
+}
+
+function shrinkToBottom(projection: d3.GeoProjection, ratio: number, size: [number, number]): void {
   const movable = isMovable(projection)
   if (movable) {
     projection.clipExtent(null)

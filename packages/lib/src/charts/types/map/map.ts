@@ -22,8 +22,10 @@ import { afterJoin, matchRows, REGION_SELECTOR } from './regions'
 import { raiseScaleBar } from './scale-bar'
 import { SHAPE_GROUPS_SELECTOR } from './shapes'
 import { clusterTolerance, isPlacedByCoordinates, spikeFitRatio, SYMBOL_GROUP_SELECTOR, symbolPoints } from './symbols'
+import { groundRect, tiltMatrix, tiltPoint } from './tilt'
 import './inset'
 import './patterns'
+import './tiles/buildings'
 import './tiles/tile-layer'
 
 const NO_MARGIN: Margin = { top: 0, right: 0, bottom: 0, left: 0 }
@@ -117,11 +119,12 @@ function resetPlot(stage: MapStage, drawnLegend?: SVGGElement): MapPlot {
   return { plane, overlay, legend, notice: appendNotice(stage) }
 }
 
-function createProject(path: d3.GeoPath): MapContext['project'] {
+function createProject(path: d3.GeoPath, { config, width, height }: MapStage): MapContext['project'] {
+  const { tilt } = config.view
   return (lonLat) => {
     // Unlike the projection itself, a path honours the clipping of the far side of the globe.
     const point = path.centroid({ type: 'Point', coordinates: lonLat })
-    return point.every(Number.isFinite) ? point : null
+    return point.every(Number.isFinite) ? tiltPoint(point, tilt, [width, height]) : null
   }
 }
 
@@ -213,7 +216,7 @@ function makeRoomForSpikes(ctx: MapContext): void {
     if (ratio >= 1) {
       return
     }
-    shrinkView(projection, ratio, [width, height])
+    shrinkView(projection, ratio, [width, height], config.view.tilt)
     shrunk *= ratio
   }
 }
@@ -223,7 +226,9 @@ function createContext(stage: MapStage, plot: MapPlot, basemap: Basemap, transit
   const projection = chooseProjection(config, basemap, plot.notice)
   frameMap(projection, stage, basemap, plot.notice)
   const path = d3.geoPath(projection)
-  const project = createProject(path)
+  const project = createProject(path, stage)
+  const groundTransform = tiltMatrix(config.view.tilt, [width, height])
+  plot.plane.setAttribute('transform', groundTransform)
   const ctx: MapContext = { container, svg, ...plot, width, height, projection, path, project, basemap, data, config, options, transition }
   makeRoomForSpikes(ctx)
   return ctx
@@ -262,14 +267,16 @@ function makeRoomForLegends(stage: MapStage, ctx: LegendContext): MapStage {
 }
 
 /** A zoomed map overflows its plot, which would run under the legend. */
-function clipToPlot({ svg, container, plane, overlay, width, height }: MapContext): void {
-  const id = ensureClipPath(svg, container, 'map-plot', { x: 0, y: 0, width, height })
-  const plotClip = `url(#${id})`
-  overlay.setAttribute('clip-path', plotClip)
+function clipToPlot({ svg, container, plane, overlay, width, height, config }: MapContext): void {
+  const plotId = ensureClipPath(svg, container, 'map-plot', { x: 0, y: 0, width, height })
+  overlay.setAttribute('clip-path', `url(#${plotId})`)
+  // The plane tilts its clip path too.
+  const ground = groundRect(config.view.tilt, [width, height])
+  const groundId = ensureClipPath(svg, container, 'map-ground', ground)
   // A plane already clipped to a region needs both: the plot clips its clip path.
   const regionClip = plane.getAttribute('clip-path')?.slice('url('.length, -1)
   const target = regionClip ? svg.querySelector(regionClip) : plane
-  target?.setAttribute('clip-path', plotClip)
+  target?.setAttribute('clip-path', `url(#${groundId})`)
 }
 
 function clipPlane(ctx: MapContext, basemap: Basemap): void {

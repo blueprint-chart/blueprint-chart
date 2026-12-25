@@ -11,7 +11,9 @@ import type { ChartData, ChartOptions } from '../../types'
 import { clearAssets, setAssetLoader } from './asset-store'
 import { loadBasemap } from './basemaps'
 import { registerMapLayer, type MapContext } from './context'
+import { labelSize } from './labels'
 import { render } from './map'
+import { groundPoint, tiltMatrix } from './tilt'
 import { importGeometry } from './upload'
 
 const NO_DATA: ChartData = { labels: [], values: [] }
@@ -358,6 +360,142 @@ describe('map chart', () => {
     })
   })
 
+  describe('tilt', () => {
+    type Point = [number, number]
+
+    const ARGENTINA: ChartOptions = { ...WORLD, projection: 'mercator', fit: 'ARG' }
+    const CORDOBA: Point = [-64.18, -31.42]
+    const DATA: ChartData = {
+      labels: ['Cordoba'],
+      values: [CORDOBA[0]],
+      series: [
+        { name: 'Lon', values: [CORDOBA[0]] },
+        { name: 'Lat', values: [CORDOBA[1]] },
+        { name: 'Size', values: [4] },
+      ],
+    }
+
+    async function draw(options: ChartOptions, data = NO_DATA): Promise<MapContext> {
+      await loadBasemap('world-countries')
+      const contexts: MapContext[] = []
+      registerMapLayer('test-tilt', ctx => contexts.push(ctx), 5, true)
+      render(container, data, options)
+      return contexts[0]
+    }
+
+    /** Where something drawn in the plane shows up. */
+    function throughPlane([x, y]: Point): Point {
+      const [a, b, c, d, e, f] = plane().getAttribute('transform')!.match(/-?[\d.]+(?:e-?\d+)?/g)!.map(Number)
+      return [a * x + c * y + e, b * x + d * y + f]
+    }
+
+    it.each(PROJECTIONS)('the plane transform and ctx.project agree (%s)', async (projection) => {
+      const ctx = await draw({ ...WORLD, projection, center: '-98,39', tilt: '45' })
+      const place: Point = [-90, 42]
+      const drawn = ctx.path.centroid({ type: 'Point', coordinates: place })
+      const [planeX, planeY] = throughPlane(drawn)
+      const [x, y] = ctx.project(place)!
+      expect(Math.abs(x - planeX)).toBeLessThan(0.5)
+      expect(Math.abs(y - planeY)).toBeLessThan(0.5)
+      expect(container.innerHTML).not.toMatch(/NaN|Infinity/)
+    })
+
+    it('leaves a flat map as it is', async () => {
+      await draw(ARGENTINA)
+      expect(plane().getAttribute('transform')).toBe('matrix(1,0,0,1,0,0)')
+    })
+
+    it('a fitted region still fills the plot', async () => {
+      const ctx = await draw({ ...ARGENTINA, tilt: '60' })
+      const argentina = ctx.basemap!.features.find(({ properties }) => properties.id === 'ARG')!
+      const [topLeft, bottomRight] = ctx.path.bounds(argentina)
+      expect(throughPlane(topLeft)[1]).toBeCloseTo(0)
+      expect(throughPlane(bottomRight)[1]).toBeCloseTo(ctx.height)
+    })
+
+    it('shows the ground up to the edges of the plot, around the center', async () => {
+      const ctx = await draw({ ...WORLD, projection: 'mercator', center: '10,48', zoom: '6', tilt: '60' })
+      const [x, y] = ctx.project([10, 48])!
+      expect(x).toBeCloseTo(ctx.width / 2)
+      expect(y).toBeCloseTo(ctx.height / 2)
+      const nearTop = ctx.projection.invert!([ctx.width / 2, -0.4 * ctx.height])!
+      expect(ctx.project(nearTop)![1]).toBeCloseTo(0.05 * ctx.height)
+    })
+
+    it('markers and symbols stay upright and on their ground position when tilted', async () => {
+      const marker = { kind: 'marker', target: 'Cordoba', props: { at: CORDOBA.join(',') } }
+      const symbols = { kind: 'symbols', props: { at: 'lonlat', lon: 'Lon', lat: 'Lat', size: 'Size' } }
+      const ctx = await draw({ ...ARGENTINA, tilt: '45', layers: [marker, symbols] }, DATA)
+      const [groundX, groundY] = throughPlane(ctx.projection(CORDOBA)!)
+      for (const name of ['marker', 'symbol']) {
+        const transform = container.querySelector(`.bc-map__overlay g.bc-map__${name}`)!.getAttribute('transform')!
+        const [x, y] = transform.match(/-?[\d.]+/g)!.map(Number)
+        expect(transform, name).toMatch(/^translate\([^)]+\)$/)
+        expect(x, name).toBeCloseTo(groundX)
+        expect(y, name).toBeCloseTo(groundY)
+      }
+      expect(container.querySelector('.bc-map__overlay')!.hasAttribute('transform')).toBe(false)
+    })
+
+    it('tilt outside 0..60 is clamped', async () => {
+      const { width, height } = await draw({ ...ARGENTINA, tilt: '85' })
+      expect(plane().getAttribute('transform')).toBe(tiltMatrix(60, [width, height]))
+      await draw({ ...ARGENTINA, tilt: '-20' })
+      expect(plane().getAttribute('transform')).toBe(tiltMatrix(0, [width, height]))
+    })
+
+    it('is not cut short by the clip that keeps the ground off the legend', async () => {
+      const layers = [{ kind: 'regions', props: {} }]
+      const ctx = await draw({ ...ARGENTINA, tilt: '60', layers }, { labels: ['ARG', 'BRA'], values: [1, 2] })
+      const clipId = plane().getAttribute('clip-path')!.slice('url(#'.length, -1)
+      const rect = container.querySelector(`clipPath[id="${clipId}"] rect`)!
+      const top = Number(rect.getAttribute('y'))
+      const bottom = top + Number(rect.getAttribute('height'))
+      expect(throughPlane([0, top])[1]).toBeCloseTo(0)
+      expect(throughPlane([0, bottom])[1]).toBeCloseTo(ctx.height)
+    })
+
+    it('only names the regions still tall enough for their label', async () => {
+      const layers = [{ kind: 'regions', props: { labels: 'name' } }]
+      const europe = { ...WORLD, projection: 'mercator', center: '15,48', zoom: '4', layers }
+      const { projection, basemap, width, height } = await draw({ ...europe, tilt: '60' }, { labels: ['FRA'], values: [1] })
+      const labels = [...container.querySelectorAll('.bc-map__region-labels text')]
+      const outside = labels.filter((label) => {
+        const x = Number(label.getAttribute('x'))
+        const y = Number(label.getAttribute('y'))
+        const reach = labelSize(label.textContent!).height / 2
+        const country = basemap!.features.find(({ properties }) => properties.name === label.textContent)!
+        const edges = [y - reach, y + reach].map(edge => groundPoint([x, edge], 60, [width, height]))
+        return !edges.every(edge => d3.geoContains(country, projection.invert!(edge)!))
+      })
+      expect(labels.length).toBeGreaterThan(5)
+      expect(outside).toHaveLength(0)
+    })
+
+    it('makes room for the spikes', async () => {
+      const spikes = { kind: 'symbols', props: { at: 'lonlat', lon: 'Lon', lat: 'Lat', size: 'Size', shape: 'spike', maxSize: 200 } }
+      const north: ChartData = { ...DATA, series: [DATA.series![0], { name: 'Lat', values: [-23] }, DATA.series![2]] }
+      const options = { ...ARGENTINA, tilt: '45', legend: false }
+      const fitted = await draw(options, north)
+      const shrunk = await draw({ ...options, layers: [spikes] }, north)
+      const heightOf = ({ project, height }: MapContext) => height - project([-68, -50])![1]
+      const ratio = shrunk.projection.scale() / fitted.projection.scale()
+      expect(ratio).toBeLessThan(1)
+      expect(heightOf(shrunk)).toBeCloseTo(heightOf(fitted) * ratio)
+    })
+
+    it('a scene can change the tilt', async () => {
+      await loadBasemap('world-countries')
+      const source = 'chart map { fit = "ARG" marker "A" { at = "-64,-31" } scene "Oblique" { tilt = 30 } }'
+      const definition = astToDefinition(parse(source))
+      renderChart(container, definition)
+      const flat = plane().getAttribute('transform')
+      renderChart(container, definition, { sceneIndex: 0, transition: true })
+      expect(flat).toBe('matrix(1,0,0,1,0,0)')
+      expect(plane().getAttribute('transform')).toMatch(/^matrix\(1,0,0,0\.866/)
+    })
+  })
+
   it('keeps the region elements across a transition', async () => {
     await loadBasemap('world-countries')
     render(container, NO_DATA, WORLD)
@@ -545,6 +683,8 @@ describe('map chart', () => {
       ['Symbols placed by coordinates need a geographic basemap', { layers: [{ kind: 'symbols', props: { at: 'place' } }] }],
       ['', { tiles: 'light' }],
       ['Relief needs a geographic basemap', { relief: true }],
+      ['Buildings need a geographic basemap', { buildings: true }],
+      ['Tilt needs a geographic basemap', { tilt: '45' }],
       ['', { layers: [{ kind: 'symbols', props: {} }] }],
       ['', { layers: [{ ...MARKER, props: { visible: 'false' } }] }],
     ])('says "%s" for %o', (message, options) => {

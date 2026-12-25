@@ -330,6 +330,14 @@ describe('viewExtent', () => {
     expect(contains(projection, BRASILIA)).toBe(false)
   })
 
+  it('reaches farther north when the map is tilted', () => {
+    const projection = d3.geoMercator().center(PARIS).scale(2000).translate([400, 225])
+    const north = projection.invert!([400, -200])!
+    const tilted = viewExtent(projection, SIZE, 60)
+    expect(contains(projection, north)).toBe(false)
+    expect(d3.geoContains(tilted, north)).toBe(true)
+  })
+
   it.each([
     ['equal-earth', d3.geoEqualEarth()],
     ['natural-earth', d3.geoNaturalEarth1()],
