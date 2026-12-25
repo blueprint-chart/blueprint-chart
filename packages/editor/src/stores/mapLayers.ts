@@ -1,7 +1,7 @@
 import { ChartType, numericColumns, parseData } from '@blueprint-chart/lib'
 import type { LayerConfig } from '@blueprint-chart/lib'
 import { useChartConfig } from '@/stores/chartConfig'
-import { isEditable, withProp, type LayerProps } from '@/utils/map/layers'
+import { withProp, type LayerProps } from '@/utils/map/layers'
 
 function createLayer(kind: string, target?: string, props: LayerProps = {}): LayerConfig {
   return target === undefined ? { kind, props } : { kind, target, props }
@@ -17,11 +17,9 @@ function defaultRegions(bpcData: string): LayerConfig {
 
 export const useMapLayersStore = defineStore('mapLayers', () => {
   const layers = shallowRef<LayerConfig[]>([])
+  /** The layer picked in the panel, which may be hidden from it since. */
   const pickedIndex = shallowRef<number>()
   const { chartType, data } = useChartConfig()._base
-
-  /** The layer whose settings are open. -1 when there is none to edit. */
-  const selectedIndex = computed(() => pickedIndex.value ?? layers.value.findIndex(isEditable))
 
   function indexOfLayer(kind: string, target?: string): number {
     return layers.value.findIndex(layer => layer.kind === kind && layer.target === target)
@@ -93,15 +91,15 @@ export const useMapLayersStore = defineStore('mapLayers', () => {
     reset(isMap ? [defaultRegions(data.value)] : [])
   }, { flush: 'sync' })
 
-  return { layers, selectedIndex, getLayer, selectLayer, setLayerProp, setLayerPropAt, updateLayerAt, addLayer, removeLayer, removeLayerAt, reset }
+  return { layers, pickedIndex, getLayer, selectLayer, setLayerProp, setLayerPropAt, updateLayerAt, addLayer, removeLayer, removeLayerAt, reset }
 })
 
 export function useMapLayers() {
   const store = useMapLayersStore()
-  const { layers, selectedIndex } = storeToRefs(store)
+  const { layers, pickedIndex } = storeToRefs(store)
   return {
     layers,
-    selectedIndex,
+    pickedIndex,
     getLayer: store.getLayer,
     selectLayer: store.selectLayer,
     setLayerProp: store.setLayerProp,

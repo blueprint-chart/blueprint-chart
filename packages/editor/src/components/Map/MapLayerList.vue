@@ -1,14 +1,38 @@
 <script setup lang="ts">
+import { useListedLayers } from '@/composables/useListedLayers'
+import { useMapBasemap } from '@/composables/useMapBasemap'
 import { useMapLayers } from '@/stores/mapLayers'
-import type { ListedLayer } from '@/utils/map/layers'
 
-defineProps<{ rows: ListedLayer[] }>()
+const { layers, addLayer, removeLayerAt, selectLayer, setLayerPropAt } = useMapLayers()
+const { rows, selectedIndex } = useListedLayers()
+const { dropUnusedGeometry } = useMapBasemap()
 
-const { layers, selectedIndex, addLayer, removeLayerAt, selectLayer, setLayerPropAt } = useMapLayers()
+const listRef = useTemplateRef<HTMLElement>('listRef')
+
+/** Without a row at this position, the focus goes to the last one, or to the button that adds one. */
+async function focusRow(position: number) {
+  await nextTick()
+  const selects = listRef.value?.querySelectorAll<HTMLElement>('.map-layer-row__select') ?? []
+  const addButton = listRef.value?.querySelector<HTMLElement>('.map-layer-add-menu button')
+  const target = selects[position] ?? [...selects].at(-1) ?? addButton
+  target?.focus()
+}
 
 function add(kind: string) {
   addLayer(kind)
   selectLayer(layers.value.length - 1)
+  const position = rows.value.findIndex(({ index }) => index === selectedIndex.value)
+  focusRow(position)
+}
+
+function remove(index: number) {
+  const position = rows.value.findIndex(row => row.index === index)
+  const { geometry } = layers.value[index].props
+  removeLayerAt(index)
+  if (geometry) {
+    dropUnusedGeometry(String(geometry))
+  }
+  focusRow(position)
 }
 
 function setVisible(index: number, isVisible: boolean) {
@@ -17,7 +41,10 @@ function setVisible(index: number, isVisible: boolean) {
 </script>
 
 <template>
-  <div class="map-layer-list d-flex flex-column gap-2">
+  <div
+    ref="listRef"
+    class="map-layer-list d-flex flex-column gap-2"
+  >
     <ul
       v-if="rows.length"
       class="map-layer-list__rows list-unstyled mb-0"
@@ -31,7 +58,7 @@ function setVisible(index: number, isVisible: boolean) {
         :active="index === selectedIndex"
         @select="selectLayer(index)"
         @update:visible="(value) => setVisible(index, value)"
-        @remove="removeLayerAt(index)"
+        @remove="remove(index)"
       />
     </ul>
     <MapLayerAddMenu @add="add" />

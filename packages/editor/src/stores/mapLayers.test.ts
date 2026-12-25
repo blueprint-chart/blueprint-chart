@@ -106,30 +106,6 @@ describe('mapLayers', () => {
     expect(layers.value).toEqual([{ kind: 'regions', props: { value: 'Rate', steps: 'natural' } }])
   })
 
-  it('opens the first layer with settings until another one is selected', () => {
-    const { selectedIndex, addLayer, removeLayer, selectLayer } = useMapLayers()
-    expect(selectedIndex.value).toBe(-1)
-    addLayer('geometry', 'communes')
-    addLayer('regions')
-    addLayer('symbols')
-    addLayer('inset')
-    expect(selectedIndex.value).toBe(1)
-    selectLayer(3)
-    removeLayer('symbols')
-    expect(selectedIndex.value).toBe(2)
-    removeLayer('inset')
-    expect(selectedIndex.value).toBe(1)
-  })
-
-  it('forgets the selection when other layers are loaded', () => {
-    const { selectedIndex, addLayer, selectLayer, reset } = useMapLayers()
-    addLayer('regions')
-    addLayer('symbols')
-    selectLayer(1)
-    reset([{ kind: 'regions', props: {} }, { kind: 'inset', props: {} }])
-    expect(selectedIndex.value).toBe(0)
-  })
-
   it('loads a map without layers as it is written', () => {
     const { layers } = useMapLayers()
     const { applyDsl } = useDslSync()

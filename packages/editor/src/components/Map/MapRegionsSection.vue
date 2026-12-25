@@ -4,6 +4,7 @@ import { useMapColumns } from '@/composables/useMapColumns'
 import { useSelectedMapLayer } from '@/composables/useSelectedMapLayer'
 
 const DEFAULT_STROKE_WIDTH = 0.5
+const MAX_STROKE_WIDTH = 5
 const LABELS_OPTIONS = [
   { value: '', text: 'None' },
   { value: 'name', text: 'Name' },
@@ -70,11 +71,11 @@ const strokeWidth = computed(() => props.value.strokeWidth ?? DEFAULT_STROKE_WID
     <FormControlSliderInput
       id="map-regions-stroke-width"
       label="Border width"
-      max="5"
+      :max="MAX_STROKE_WIDTH"
       step="0.5"
       suffix="px"
       :model-value="strokeWidth"
-      @update:model-value="(value) => setNumberProp('strokeWidth', value)"
+      @update:model-value="(value) => setNumberProp('strokeWidth', value, MAX_STROKE_WIDTH)"
     />
   </div>
 </template>

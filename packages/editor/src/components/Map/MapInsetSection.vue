@@ -4,6 +4,7 @@ import { ChartType, CORE_BASEMAPS, DEFAULT_BASEMAP, getChartOptions } from '@blu
 import { useSelectedMapLayer } from '@/composables/useSelectedMapLayer'
 
 const DEFAULT_SIZE = 25
+const MAX_SIZE = 60
 const DEFAULT_PROJECTION = 'equal-earth'
 /** An inset shows a place on the globe, which a tile grid has not. */
 const GEOGRAPHIC_BASEMAPS = CORE_BASEMAPS
@@ -58,10 +59,10 @@ const basemapOptions = computed(() => {
       id="map-inset-size"
       label="Size"
       min="10"
-      max="60"
+      :max="MAX_SIZE"
       suffix="%"
       :model-value="size"
-      @update:model-value="(value) => setNumberProp('size', value)"
+      @update:model-value="(value) => setNumberProp('size', value, MAX_SIZE)"
     />
   </div>
 </template>

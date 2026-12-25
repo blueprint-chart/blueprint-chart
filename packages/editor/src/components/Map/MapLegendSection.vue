@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { FormControlButtonGroup, FormControlCheckbox } from '@blueprint-chart/ui'
+import { useListedLayers } from '@/composables/useListedLayers'
 import { useChartTypeOptions } from '@/stores/chartTypeOptions'
-import { useMapLayers } from '@/stores/mapLayers'
-import { listLayers } from '@/utils/map/layers'
 
 const KINDS_WITH_LEGEND = ['regions', 'symbols']
 const ANCHOR_OPTIONS = [
@@ -12,12 +11,12 @@ const ANCHOR_OPTIONS = [
 ]
 
 const { currentOptions, setOption } = useChartTypeOptions()
-const { layers } = useMapLayers()
+const { rows } = useListedLayers()
 
 const hasLegend = computed(() => currentOptions.value.legend !== false)
 const position = computed(() => currentOptions.value.legendPosition ?? 'top')
 const isInCorner = computed(() => position.value.includes('-'))
-const legendLayers = computed(() => listLayers(layers.value).filter(({ kind }) => KINDS_WITH_LEGEND.includes(kind)))
+const legendLayers = computed(() => rows.value.filter(({ kind }) => KINDS_WITH_LEGEND.includes(kind)))
 </script>
 
 <template>

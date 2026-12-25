@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { geometryFeatures, importGeometry } from '@blueprint-chart/lib'
+import { importGeometry } from '@blueprint-chart/lib'
 import type { ImportedGeometry } from '@blueprint-chart/lib'
-import { GEOMETRY_FILE_TYPES, geometryErrorMessage, geometryFileName, MAX_FILE_BYTES, TOO_LARGE } from '@/utils/map/geometryFile'
+import { GEOMETRY_FILE_TYPES, geometryErrorMessage, geometryFileName, hasAreas, MAX_FILE_BYTES, TOO_LARGE } from '@/utils/map/geometryFile'
 
 interface UploadResult {
   summary: string
@@ -26,13 +26,6 @@ function nextFrame(): Promise<number> {
   return new Promise(resolve => globalThis.requestAnimationFrame(resolve))
 }
 
-function hasAreas({ kind, topojson }: ImportedGeometry): boolean {
-  if (kind !== 'mixed') {
-    return kind === 'polygons'
-  }
-  return geometryFeatures(topojson).some(({ geometry }) => geometry.type.endsWith('Polygon'))
-}
-
 function summarize({ featureCount, bytes, warnings }: ImportedGeometry): UploadResult {
   const regions = featureCount === 1 ? '1 region' : `${featureCount} regions`
   const size = `${(bytes / 1000).toFixed(1)} KB`
@@ -41,7 +34,7 @@ function summarize({ featureCount, bytes, warnings }: ImportedGeometry): UploadR
 
 function importText(text: string, name: string) {
   const geometry = importGeometry(text)
-  if (!hasAreas(geometry)) {
+  if (!hasAreas(geometry.topojson)) {
     error.value = NO_AREAS
     return
   }

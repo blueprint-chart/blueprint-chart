@@ -23,5 +23,11 @@ describe('MapLocatorSection', () => {
     expect(tilt.attributes()).toMatchObject({ min: '0', max: '60' })
     await tilt.setValue('45')
     expect(currentOptions.value).toMatchObject({ tiles: 'light', relief: true, buildings: true, scaleBar: true, tilt: '45' })
+
+    const tiltBox = wrapper.find('input[aria-label="Tilt"]')
+    await tiltBox.setValue('abc')
+    expect(currentOptions.value.tilt).toBe('45')
+    await tiltBox.setValue('90')
+    expect(currentOptions.value.tilt).toBe('60')
   })
 })

@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { FormControlButtonGroup, FormControlColorInput, FormControlSliderInput, FormControlTextInput } from '@blueprint-chart/ui'
+import { useMapBasemap } from '@/composables/useMapBasemap'
 import { useLoadedBasemap } from '@/composables/useRegionMatch'
 import { useSelectedMapLayer } from '@/composables/useSelectedMapLayer'
 
 const DEFAULT_AREA_OPACITY = 0.4
 const DEFAULT_AREA_STROKE_WIDTH = 1
 const DEFAULT_PATH_STROKE_WIDTH = 2
+const MAX_OPACITY = 1
+const MAX_STROKE_WIDTH = 10
 const DASH_OPTIONS = [
   { value: 'solid', text: 'Solid' },
   { value: 'dashed', text: 'Dashed' },
@@ -14,6 +17,7 @@ const DASH_OPTIONS = [
 
 const { layer, props, textProp, setProp, setNumberProp, setTarget } = useSelectedMapLayer()
 const { basemap } = useLoadedBasemap()
+const { dropUnusedGeometry } = useMapBasemap()
 
 const isArea = computed(() => layer.value?.kind === 'area')
 const geometry = computed(() => textProp('geometry'))
@@ -37,6 +41,14 @@ const targetOptions = computed(() => {
   const regions = sorted.map(name => ({ value: name, text: name }))
   return [{ value: '', text: 'Choose a region' }, ...regions]
 })
+
+function setGeometry(name: string) {
+  const previous = geometry.value
+  setProp('geometry', name)
+  if (previous) {
+    dropUnusedGeometry(previous)
+  }
+}
 </script>
 
 <template>
@@ -52,7 +64,7 @@ const targetOptions = computed(() => {
     <MapGeometryField
       :model-value="geometry"
       :empty-text="emptyGeometryText"
-      @update:model-value="(value) => setProp('geometry', value)"
+      @update:model-value="setGeometry"
     />
     <FormControlTextInput
       id="map-shape-label"
@@ -70,10 +82,10 @@ const targetOptions = computed(() => {
       <FormControlSliderInput
         id="map-shape-opacity"
         label="Opacity"
-        max="1"
+        :max="MAX_OPACITY"
         step="0.05"
         :model-value="opacity"
-        @update:model-value="(value) => setNumberProp('opacity', value)"
+        @update:model-value="(value) => setNumberProp('opacity', value, MAX_OPACITY)"
       />
     </template>
     <FormControlColorInput
@@ -85,11 +97,11 @@ const targetOptions = computed(() => {
     <FormControlSliderInput
       id="map-shape-stroke-width"
       :label="strokeWidthLabel"
-      max="10"
+      :max="MAX_STROKE_WIDTH"
       step="0.5"
       suffix="px"
       :model-value="strokeWidth"
-      @update:model-value="(value) => setNumberProp('strokeWidth', value)"
+      @update:model-value="(value) => setNumberProp('strokeWidth', value, MAX_STROKE_WIDTH)"
     />
     <FormControlButtonGroup
       v-if="!isArea"

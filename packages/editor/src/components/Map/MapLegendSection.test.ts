@@ -28,6 +28,15 @@ describe('MapLegendSection', () => {
     expect(wrapper.find('.direction-picker-handle').exists()).toBe(false)
   })
 
+  it('leaves out the regions of a map without a basemap', () => {
+    const { addLayer, options } = openMap()
+    addLayer('symbols')
+    options.setOption('basemap', 'none')
+    const wrapper = mount(MapLegendSection)
+    expect(wrapper.text()).not.toContain('Regions title')
+    expect(wrapper.text()).toContain('Symbols title')
+  })
+
   it('aligns a legend along an edge, not in a corner', async () => {
     const { options } = openMap()
     const wrapper = mount(MapLegendSection)

@@ -120,6 +120,22 @@ describe('MapLayersSection', () => {
     expect(wrapper.find('.map-regions-section').exists()).toBe(false)
     expect(wrapper.find('.map-locator-section').exists()).toBe(true)
     expect(rowLabels(wrapper)).toEqual(['Symbols'])
+    expect(wrapper.find('.map-symbols-section').exists()).toBe(true)
+    await wrapper.find('#map-symbols-size').setValue('Total')
+    expect(useMapLayers().getLayer('symbols')?.props).toEqual({ size: 'Total' })
+    expect(useMapLayers().getLayer('regions')?.props).toEqual({ value: 'Rate' })
+  })
+
+  it('removes a geometry along with the last layer that draws it', async () => {
+    const { addLayer, layers } = useMapLayers()
+    addLayer('geometry', 'border', { topojson: '{}' })
+    addLayer('path', undefined, { label: 'North', geometry: 'border' })
+    addLayer('path', undefined, { label: 'South', geometry: 'border' })
+    const wrapper = await open()
+    await findButton(wrapper, 'Remove Line: North').trigger('click')
+    expect(layers.value.map(({ kind }) => kind)).toEqual(['regions', 'geometry', 'path'])
+    await findButton(wrapper, 'Remove Line: South').trigger('click')
+    expect(layers.value.map(({ kind }) => kind)).toEqual(['regions'])
   })
 
   it('leaves the matching out of a map without a regions layer', async () => {

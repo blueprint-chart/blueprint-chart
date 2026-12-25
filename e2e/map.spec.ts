@@ -148,6 +148,47 @@ test('combine regions and symbols', async ({ page }) => {
   await expect(page.locator('.cm-content')).toContainText('symbols {')
 })
 
+test('large symbols leave the legends and the map in sight', async ({ page }) => {
+  await createMap(page, WIDE_TSV)
+  await page.locator('[aria-label="Layers"]').click()
+  await page.getByRole('button', { name: 'Add layer' }).click()
+  await page.getByRole('menuitem', { name: 'Symbols' }).click()
+  await page.locator('#map-symbols-size').selectOption('Total')
+  await page.locator('#map-symbols-max-size').fill('100')
+  await page.locator('#map-symbols-color').selectOption('Rate')
+
+  const legendTop = async () => {
+    const canvas = await page.locator('.bc-frame-body svg.bc-map').boundingBox()
+    const legend = await page.locator('.bc-frame-body .bc-map__legend').boundingBox()
+    return legend!.y - canvas!.y
+  }
+  for (const shape of ['Circle', 'Spike']) {
+    await page.locator('.map-symbols-shape').getByRole('button', { name: shape }).click()
+    await expect(page.locator('.bc-frame-body .bc-map__symbol')).toHaveCount(3)
+    await expect.poll(legendTop).toBeGreaterThanOrEqual(0)
+  }
+
+  await page.locator('.chart-edit-toolbar [aria-label="View options"]').click()
+  await page.locator('.canvas-view-picker').getByText('Split', { exact: true }).click()
+  await expect(page.locator('.cm-content')).toBeVisible()
+  await expect.poll(legendTop).toBeGreaterThanOrEqual(0)
+})
+
+test('the keyboard focus stays in the layer list', async ({ page }) => {
+  await createMap(page, WIDE_TSV)
+  await page.locator('[aria-label="Layers"]').click()
+  const row = (name: string) => page.locator('.map-layer-row').getByRole('button', { name, exact: true })
+  await page.getByRole('button', { name: 'Add layer' }).press('Enter')
+  await page.getByRole('menuitem', { name: 'Line' }).press('Enter')
+  await expect(page.getByRole('menuitem', { name: 'Line' })).toBeHidden()
+  await expect(row('Line')).toBeFocused()
+
+  await row('Remove Line').press('Enter')
+  await expect(row('Regions')).toBeFocused()
+  await row('Remove Regions').press('Enter')
+  await expect(page.getByRole('button', { name: 'Add layer' })).toBeFocused()
+})
+
 test('add a layer on a narrow screen', async ({ page }) => {
   await createMap(page, WIDE_TSV)
   await page.setViewportSize({ width: 390, height: 844 })

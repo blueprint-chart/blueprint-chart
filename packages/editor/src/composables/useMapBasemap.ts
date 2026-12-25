@@ -82,5 +82,36 @@ export function useMapBasemap() {
     })
   }
 
-  return { basemap, projection, hasProjection, hasRegions, selectBasemap, setProjection, storeGeometry, addGeometry, removeGeometry }
+  /** Whether an area or a line has this geometry. */
+  function isGeometryDrawn(name: string): boolean {
+    return layers.value.some(({ props }) => String(props.geometry ?? '') === name)
+  }
+
+  function isBasemapOfAnyScene(id: string): boolean {
+    const sceneOptions = scenes.value.map(({ chartTypeOptions }) => chartTypeOptions)
+    const allOptions = [baseOptions[ChartType.Map], ...sceneOptions]
+    return allOptions.some(options => options?.basemap === id)
+  }
+
+  /** An uploaded file can be large, so it leaves the chart along with the last thing that shows it. */
+  function dropUnusedGeometry(name: string) {
+    const id = geometryBasemap(name)
+    if (!isGeometryDrawn(name) && !isBasemapOfAnyScene(id)) {
+      removeLayer('geometry', name)
+    }
+  }
+
+  return {
+    basemap,
+    projection,
+    hasProjection,
+    hasRegions,
+    selectBasemap,
+    setProjection,
+    storeGeometry,
+    addGeometry,
+    removeGeometry,
+    isGeometryDrawn,
+    dropUnusedGeometry,
+  }
 }

@@ -37,7 +37,7 @@ const DRAWING_ORDER = [REGIONS, AREA, PATH, SYMBOLS, MARKER, INSET]
 /** The layers the panel can add and edit. */
 export const EDITABLE_KINDS = [REGIONS, SYMBOLS, AREA, PATH, INSET]
 
-export function isEditable({ kind }: LayerConfig): boolean {
+export function isEditable({ kind }: ListedLayer): boolean {
   return EDITABLE_KINDS.some(entry => entry.kind === kind)
 }
 
@@ -70,9 +70,17 @@ export function withProp(props: LayerProps, key: string, value: string | number 
   return next
 }
 
-/** Keeps the text of a number still being typed, such as "0.". */
-export function toNumberProp(value: string | number): string | number {
+/** Also true for a number still being typed, such as "0.", and for no text at all. */
+export function isNumberText(value: string | number): boolean {
+  return /^(\d+\.?\d*|\.\d+)?$/.test(String(value))
+}
+
+/** Keeps the text of a number still being typed. */
+export function toNumberProp(value: string | number, max: number): string | number {
   const number = Number(value)
-  const isComplete = Number.isFinite(number) && String(number) === String(value)
+  if (number > max) {
+    return max
+  }
+  const isComplete = String(number) === String(value)
   return isComplete ? number : value
 }

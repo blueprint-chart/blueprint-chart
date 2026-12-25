@@ -11,6 +11,9 @@ import IPhTriangle from '~icons/ph/triangle'
 
 const DEFAULT_MAX_SIZE = 30
 const DEFAULT_OPACITY = 0.75
+const MAX_SIZE = 100
+const MAX_OPACITY = 1
+const MAX_CLUSTER = 100
 const SHAPE_OPTIONS = [
   { value: 'circle', text: 'Circle', description: 'Circle', iconLeft: IPhCircle },
   { value: 'square', text: 'Square', description: 'Square', iconLeft: IPhSquare },
@@ -51,24 +54,26 @@ const cluster = computed(() => props.value.cluster ?? 0)
       id="map-symbols-max-size"
       label="Largest symbol"
       min="2"
+      :max="MAX_SIZE"
       suffix="px"
       :model-value="maxSize"
-      @update:model-value="(value) => setNumberProp('maxSize', value)"
+      @update:model-value="(value) => setNumberProp('maxSize', value, MAX_SIZE)"
     />
     <FormControlSliderInput
       id="map-symbols-opacity"
       label="Opacity"
-      max="1"
+      :max="MAX_OPACITY"
       step="0.05"
       :model-value="opacity"
-      @update:model-value="(value) => setNumberProp('opacity', value)"
+      @update:model-value="(value) => setNumberProp('opacity', value, MAX_OPACITY)"
     />
     <FormControlSliderInput
       id="map-symbols-cluster"
       label="Merge symbols closer than"
+      :max="MAX_CLUSTER"
       suffix="px"
       :model-value="cluster"
-      @update:model-value="(value) => setNumberProp('cluster', value)"
+      @update:model-value="(value) => setNumberProp('cluster', value, MAX_CLUSTER)"
     />
   </div>
 </template>

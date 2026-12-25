@@ -319,6 +319,7 @@
     "useKeyModifier": true,
     "useLastChanged": true,
     "useLazyTooltip": true,
+    "useListedLayers": true,
     "useLoadedBasemap": true,
     "useLocalImport": true,
     "useLocalStorage": true,

@@ -56,6 +56,18 @@ describe('MapShapeSection', () => {
     expect(layer.value.props.dash).toBe('dashed')
   })
 
+  it('forgets the file that another one replaces', async () => {
+    const { layer, layers } = openLayer('path')
+    const wrapper = await open()
+    await upload(wrapper, LINE)
+    await upload(wrapper, LINE)
+    const geometries = layers.value.filter(({ kind }) => kind === 'geometry')
+    expect(geometries).toHaveLength(1)
+    const [path] = layers.value.filter(({ kind }) => kind === 'path')
+    expect(path.props.geometry).toBe(geometries[0].target)
+    expect(layer.value).toBe(path)
+  })
+
   it('says when the file cannot be read', async () => {
     const { layers } = openLayer('path')
     const wrapper = await open()

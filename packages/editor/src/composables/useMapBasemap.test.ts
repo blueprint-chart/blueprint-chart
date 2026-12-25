@@ -60,6 +60,28 @@ describe('useMapBasemap', () => {
     expect(basemap.value).toBe('geometry:cantons')
   })
 
+  it('drops a geometry only once no layer draws it and no scene has it as its basemap', () => {
+    const { addGeometry, dropUnusedGeometry, selectBasemap } = useMapBasemap()
+    const { addLayer, getLayer, removeLayer } = useMapLayers()
+    const { add, setActive } = useScenes()
+    addGeometry('communes', TOPOJSON)
+    add()
+    setActive(0)
+    selectBasemap('us-states')
+    dropUnusedGeometry('communes')
+    expect(getLayer('geometry', 'communes')).toBeDefined()
+
+    setActive(-1)
+    selectBasemap('us-states')
+    addLayer('path', undefined, { geometry: 'communes' })
+    dropUnusedGeometry('communes')
+    expect(getLayer('geometry', 'communes')).toBeDefined()
+
+    removeLayer('path')
+    dropUnusedGeometry('communes')
+    expect(getLayer('geometry', 'communes')).toBeUndefined()
+  })
+
   it('removing a geometry falls back in the base chart and in every scene that shows it', () => {
     const { addGeometry, removeGeometry, selectBasemap } = useMapBasemap()
     const { baseOptions } = useChartTypeOptions()

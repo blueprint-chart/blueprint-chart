@@ -1,9 +1,11 @@
+import { useListedLayers } from '@/composables/useListedLayers'
 import { useMapLayers } from '@/stores/mapLayers'
-import { toNumberProp, type LayerProps } from '@/utils/map/layers'
+import { isNumberText, toNumberProp, type LayerProps } from '@/utils/map/layers'
 
 /** Reads and writes the map layer whose settings are open. */
 export function useSelectedMapLayer() {
-  const { layers, selectedIndex, setLayerPropAt, updateLayerAt } = useMapLayers()
+  const { layers, setLayerPropAt, updateLayerAt } = useMapLayers()
+  const { selectedIndex } = useListedLayers()
 
   const layer = computed(() => layers.value[selectedIndex.value])
   const props = computed<LayerProps>({
@@ -19,9 +21,12 @@ export function useSelectedMapLayer() {
     setLayerPropAt(selectedIndex.value, key, value)
   }
 
-  function setNumberProp(key: string, value: string | number) {
-    const number = toNumberProp(value)
-    setProp(key, number)
+  /** Refuses a text that is not a number, so the layer keeps the last valid one. */
+  function setNumberProp(key: string, value: string | number, max: number) {
+    if (isNumberText(value)) {
+      const number = toNumberProp(value, max)
+      setProp(key, number)
+    }
   }
 
   function setTarget(target: string | undefined) {

@@ -21,6 +21,22 @@ describe('MapSymbolsSection', () => {
     expect(layer.value.props).not.toHaveProperty('callouts')
   })
 
+  it('refuses text in a number box, and limits a number to the end of its slider', async () => {
+    const { layer } = openLayer('symbols')
+    const wrapper = mount(MapSymbolsSection)
+    const box = (name: string) => wrapper.find(`input[aria-label="${name}"]`)
+    await box('Largest symbol').setValue('1')
+    await box('Largest symbol').setValue('1,')
+    await box('Largest symbol').setValue('abc')
+    expect(layer.value.props).toEqual({ maxSize: 1 })
+    await box('Largest symbol').setValue('500')
+    await box('Opacity').setValue('0.')
+    expect(layer.value.props).toEqual({ maxSize: 100, opacity: '0.' })
+    await box('Opacity').setValue('5')
+    await box('Largest symbol').setValue('')
+    expect(layer.value.props).toEqual({ opacity: 1 })
+  })
+
   it('symbols: the angle column select appears only for arrows', async () => {
     const { layer } = openLayer('symbols')
     const wrapper = mount(MapSymbolsSection)

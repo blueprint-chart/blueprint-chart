@@ -30,17 +30,17 @@ const model = defineModel<Record<string, string | number>>({ required: true })
 
 const { kind, isText = false } = defineProps<{
   kind: 'regions' | 'symbols'
-  /** Whether the colored column holds text, which has no steps. */
+  /** Whether the colored column holds text, whose scale is always categorical. */
   isText?: boolean
 }>()
 
 const scale = computed(() => textProp('scale'))
 const steps = computed(() => textProp('steps') || DEFAULT_STEPS)
 const classes = computed(() => model.value.classes ?? DEFAULT_CLASSES)
-const isCategorical = computed(() => scale.value ? scale.value === 'categorical' : isText)
+const isCategorical = computed(() => isText || scale.value === 'categorical')
 const hasClasses = computed(() => !isCategorical.value && !['continuous', 'custom'].includes(steps.value))
 const hasBreaks = computed(() => !isCategorical.value && steps.value === 'custom')
-const hasMidpoint = computed(() => scale.value === 'diverging' && LAYER_KEYS[kind].has('midpoint'))
+const hasMidpoint = computed(() => !isText && scale.value === 'diverging' && LAYER_KEYS[kind].has('midpoint'))
 
 function textProp(key: string): string {
   return String(model.value[key] ?? '')
@@ -54,6 +54,7 @@ function setProp(key: string, value: string | number) {
 <template>
   <div class="map-color-scale-fields d-flex flex-column gap-3">
     <MapSelectField
+      v-if="!isText"
       :id="`map-${kind}-scale`"
       label="Scale"
       :model-value="scale"

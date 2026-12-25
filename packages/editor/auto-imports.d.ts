@@ -304,6 +304,7 @@ declare global {
   const useKeyModifier: typeof import('@vueuse/core').useKeyModifier
   const useLastChanged: typeof import('@vueuse/core').useLastChanged
   const useLazyTooltip: typeof import('./src/composables/useLazyTooltip').useLazyTooltip
+  const useListedLayers: typeof import('./src/composables/useListedLayers').useListedLayers
   const useLoadedBasemap: typeof import('./src/composables/useRegionMatch').useLoadedBasemap
   const useLocalImport: typeof import('./src/composables/useLocalImport').useLocalImport
   const useLocalStorage: typeof import('@vueuse/core').useLocalStorage

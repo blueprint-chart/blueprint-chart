@@ -31,8 +31,11 @@ describe('MapColorScaleFields', () => {
     expect(symbols.find('#map-symbols-midpoint').exists()).toBe(false)
   })
 
-  it('has no steps for a column of text', () => {
-    const wrapper = open({}, 'regions', true)
-    expect(wrapper.find('#map-regions-steps').exists()).toBe(false)
+  it.each<LayerProps>([{}, { scale: 'diverging' }])('has only a palette for a column of text (%o)', (props) => {
+    const wrapper = open(props, 'regions', true)
+    for (const field of ['scale', 'midpoint', 'steps', 'classes']) {
+      expect(wrapper.find(`#map-regions-${field}`).exists()).toBe(false)
+    }
+    expect(wrapper.text()).toContain('Palette')
   })
 })
