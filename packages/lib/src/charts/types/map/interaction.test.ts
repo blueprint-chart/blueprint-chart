@@ -373,6 +373,16 @@ describe('interactive map', () => {
       expect(document.activeElement).toBe(svg())
     })
 
+    it('keeps listening when the redraw replaces the focused legend item', async () => {
+      draw({ ...EUROPE, layers: [{ kind: 'regions', props: {} }] }, { labels: ['FRA', 'DEU'], values: [1, 2] })
+      container.querySelector<SVGGElement>('.bc-map__legend__item')!.focus()
+      press('+')
+      await nextFrame()
+      expect(document.activeElement).toBe(svg())
+      press('+')
+      expect(events.at(-1)!.zoom).toBeCloseTo(6)
+    })
+
     it('leaves the shortcuts of the browser and the other keys alone', () => {
       draw()
       svg().focus()

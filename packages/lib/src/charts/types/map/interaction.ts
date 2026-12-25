@@ -130,9 +130,15 @@ function notify(container: HTMLElement, { center, zoom }: ReaderView, source: Ma
   container.dispatchEvent(event)
 }
 
+/** The map takes over the focus of an element the redraw replaces, such as a legend item. */
 function redrawNow(reader: Reader): void {
+  const { svg } = reader.drawn!.ctx
+  const hadFocus = hasFocus(svg)
   reader.isWaitingForFrame = false
   reader.redraw()
+  if (hadFocus && !hasFocus(svg)) {
+    svg.focus({ preventScroll: true })
+  }
 }
 
 function redrawNextFrame(reader: Reader): void {
@@ -421,13 +427,14 @@ function pointerOf(event: unknown, svg: SVGSVGElement): Point {
 /** Each zoom event only tells how the map moves since the last one, as the projection does not move like a plain transform. */
 function createZoom({ container, svg, width, height }: MapContext, reader: Reader): d3.ZoomBehavior<SVGSVGElement, unknown> {
   const zoom = d3.zoom<SVGSVGElement, unknown>()
-  const wheelLevels = zoom.wheelDelta()
+  // Typed as a selection accessor, but the default one only reads the event.
+  const wheelLevels = zoom.wheelDelta() as unknown as (event: WheelEvent) => number
   let last = d3.zoomIdentity
   return zoom
     .extent([[0, 0], [width, height]])
     .filter(event => acceptsGesture(svg, event))
-    .wheelDelta(function (event, datum) {
-      const levels = wheelLevels.call(this, event, datum)
+    .wheelDelta((event: WheelEvent) => {
+      const levels = wheelLevels(event)
       return clamp(levels, [-MAX_LEVELS_PER_NOTCH, MAX_LEVELS_PER_NOTCH])
     })
     .on('start', ({ transform }) => {
