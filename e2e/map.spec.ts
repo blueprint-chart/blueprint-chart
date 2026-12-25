@@ -76,6 +76,23 @@ test('upload a basemap and keep it after a reload', async ({ page }) => {
   await expect(page.locator('.bc-frame-body path.bc-map__region')).toHaveCount(1)
 })
 
+test('fix an unmatched row', async ({ page }) => {
+  await createMap(page, TSV.replace('France', 'Frnc'))
+  await page.locator('[aria-label="Style"]').click()
+  const section = page.locator('.map-match-section')
+  await expect(page.locator(FRANCE)).toHaveClass(/bc-map__region--no-data/)
+  await expect(section).toContainText('2 of 3 rows matched by name')
+
+  const row = section.locator('.map-match-unmatched-item', { hasText: 'Frnc' })
+  await row.getByRole('button', { name: 'Rename Frnc to France', exact: true }).click()
+  await expect(section).toContainText('All 3 rows matched by name')
+  await expect(row).toHaveCount(0)
+  await expect(page.locator(FRANCE)).not.toHaveClass(/bc-map__region--no-data/)
+
+  await page.reload()
+  await expect(page.locator(FRANCE)).not.toHaveClass(/bc-map__region--no-data/)
+})
+
 test('region settings redraw the map and survive the data step', async ({ page }) => {
   await createMap(page, WIDE_TSV)
   await page.locator('[aria-label="Style"]').click()

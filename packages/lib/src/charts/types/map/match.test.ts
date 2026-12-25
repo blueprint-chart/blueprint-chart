@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { clearAssets, setAssetLoader } from './asset-store'
 import { loadBasemap, type RegionFeature } from './basemaps'
-import { matchRegions } from './match'
+import { matchRegions, suggestRegions } from './match'
 
 const GEO_DIR = resolve(import.meta.dirname, '../../../../geo')
 const COUNTY_MATCH_BUDGET_MS = 3000
@@ -32,6 +32,33 @@ function matchedIds(labels: string[], candidates: RegionFeature[]): (string | un
   const { rows } = matchRegions(labels, candidates, 'name')
   return rows.map(row => row?.properties.id)
 }
+
+describe('suggestRegions', () => {
+  it('ranks the regions by how close their name is, and stops at the limit', () => {
+    const suggestions = suggestRegions('Frnc', features, 'name', 2)
+    expect(suggestions).toHaveLength(2)
+    expect(suggestions[0]).toEqual({ id: 'FRA', name: 'France', value: 'France' })
+  })
+
+  it('prefers a long name with a typo to a short alias with as many edits', () => {
+    const congoFirst = [region('COD', 'Dem. Rep. Congo'), region('FRA', 'France')]
+    expect(suggestRegions('Frnc', congoFirst, 'name')[0].id).toBe('FRA')
+  })
+
+  it('gives the code to write when rows match by code, whether the label looks like a code or a name', () => {
+    const france = { id: 'FRA', name: 'France', value: 'FRA' }
+    expect(suggestRegions('FRX', features, 'iso3')[0]).toEqual(france)
+    expect(suggestRegions('france', features, 'iso3')[0]).toEqual(france)
+  })
+
+  it('leaves out regions that the value could not match', () => {
+    const counties = [region('01', 'Washington'), region('02', 'Washington'), region('03', 'Orange')]
+    const byName = suggestRegions('Washingtn', counties, 'name')
+    expect(byName.map(({ id }) => id)).toEqual(['03'])
+    const byMissingCode = suggestRegions('Washingtn', counties, 'fips')
+    expect(byMissingCode).toEqual([])
+  })
+})
 
 describe('matchRegions', () => {
   it('auto-detects the key from the labels', () => {

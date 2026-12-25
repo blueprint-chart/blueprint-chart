@@ -10,6 +10,7 @@
           {{ title }}
         </SettingsSectionTitle>
       </div>
+      <slot name="badge" />
     </div>
     <SettingsSectionDescription
       v-if="$slots.description || description"

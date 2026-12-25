@@ -94,6 +94,8 @@
       <MapBasemapSection />
     </SettingsSection>
 
+    <MapMatchSection v-if="isMap" />
+
     <SettingsSection
       v-if="isMap"
       title="Regions"
