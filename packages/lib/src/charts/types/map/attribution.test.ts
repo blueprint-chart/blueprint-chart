@@ -98,6 +98,18 @@ describe('map attribution', () => {
     expect(mapAttribution(config, undefined)).toEqual(credits)
   })
 
+  it.each([
+    ['by default', 'nuts-2', {}, ['© EuroGeographics', 'Natural Earth']],
+    ['from the catalog', 'world-countries', { basemap: 'gb:FRA-ADM1' }, ['Natural Earth', 'geoBoundaries']],
+    ['uploaded', 'world-countries', { basemap: 'geometry:zone' }, ['Natural Earth']],
+    ['hidden', 'nuts-2', { visible: 'false' }, ['© EuroGeographics']],
+    ['made of tiles, which is not drawn', 'nuts-2', { basemap: 'us-states-hex' }, ['© EuroGeographics']],
+    ['on a tile map, which is not drawn', 'us-states-hex', {}, ['Blueprint Chart']],
+  ])('credits the basemap of an inset: %s', (_, basemap, props, credits) => {
+    const config = readMapConfig({ basemap, layers: [{ kind: 'inset', props }] })
+    expect(mapAttribution(config, undefined)).toEqual(credits)
+  })
+
   it('waits for the places and credits GeoNames in an SVG export', async () => {
     const handle = await renderSource('chart map { symbols { at = "place" } data { "Paris" = 1 } }')
     const svg = await handle.toSvg()
