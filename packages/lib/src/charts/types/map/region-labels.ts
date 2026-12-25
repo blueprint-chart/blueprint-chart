@@ -4,6 +4,7 @@ import type { MapContext } from './context'
 import { drawLabels, labelSize, type LabelCandidate } from './labels'
 import { findRegion } from './match'
 import { labelFill } from './tile-labels'
+import { groundRect } from './tilt'
 
 type Point = [number, number]
 
@@ -74,9 +75,10 @@ export function regionCentre(feature: RegionFeature): Point | undefined {
   return contains(rings, centroid) ? centroid : middleOfLongestSpan(rings, centroid[1])
 }
 
-function holdsLabel(rings: Point[][], centre: Point, text: string): boolean {
+function holdsLabel(rings: Point[][], centre: Point, text: string, tilt: number): boolean {
   const [x, y] = centre
-  const { width, height } = labelSize(text)
+  const label = labelSize(text)
+  const { width, height } = groundRect(tilt, [label.width, label.height])
   const sides = [x - width / 2, x + width / 2]
   const edges = [y - height / 2, y + height / 2]
   const corners = d3.cross(sides, edges)
@@ -84,10 +86,11 @@ function holdsLabel(rings: Point[][], centre: Point, text: string): boolean {
 }
 
 /** The centroid, or the widest place beside it. Undefined when the label sticks out of both. */
-function findCentre({ path }: MapContext, polygon: GeoJSON.Polygon, text: string, rings: Point[][]): Point | undefined {
+function findCentre({ path, config }: MapContext, polygon: GeoJSON.Polygon, text: string, rings: Point[][]): Point | undefined {
+  const { tilt } = config.view
   const centroid = path.centroid(polygon)
   const widest = middleOfLongestSpan(rings, centroid[1])
-  return [centroid, widest].find(centre => centre && holdsLabel(rings, centre, text))
+  return [centroid, widest].find(centre => centre && holdsLabel(rings, centre, text, tilt))
 }
 
 function toOverlay({ projection, project }: MapContext, point: Point): Point | null {

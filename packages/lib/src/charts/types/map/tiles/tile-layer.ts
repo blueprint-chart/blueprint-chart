@@ -5,6 +5,7 @@ import { registerMapLayer, type MapContext } from '../context'
 import { drawLabels, type LabelCandidate } from '../labels'
 import { isMovable, reachesZoom } from '../projection'
 import { clippedRegion } from '../region-labels'
+import { groundRect } from '../tilt'
 import { coveringTiles, tileZoom, type LonLatBounds, type TileId } from './tile-math'
 import { decodeTile, loadTileSource, sourceMaxZoom, tileUrl, type TileFeatures } from './tile-source'
 import { TILE_STYLES, type TileLabelStyle, type TileRule, type TileStyle } from './tile-style'
@@ -20,6 +21,7 @@ interface DrawnTiles {
 const TILES_CLASS = 'bc-map__tiles'
 export const TILES_SELECTOR = `g.${TILES_CLASS}`
 const PLACES_CLASS = 'bc-map__place'
+export const BUILDINGS_CLASS = 'bc-map__buildings'
 const TILES_ORDER = 0
 /** After every other label, which places then make room for. */
 const PLACES_ORDER = 50
@@ -54,9 +56,10 @@ function placeAt(projection: d3.GeoProjection, point: Point): Point | undefined 
   return drift < PROBE_TOLERANCE_PX ? lonLat : undefined
 }
 
-export function visibleBounds({ projection, width, height }: MapContext): LonLatBounds | undefined {
+export function visibleBounds({ projection, width, height, config }: MapContext): LonLatBounds | undefined {
+  const ground = groundRect(config.view.tilt, [width, height])
   const steps = d3.range(PROBE_CELLS + 1).map(step => step / PROBE_CELLS)
-  const probes = d3.cross(steps, steps, (x, y): Point => [x * width, y * height])
+  const probes = d3.cross(steps, steps, (x, y): Point => [x * ground.width, ground.y + y * ground.height])
   const places = probes.map(probe => placeAt(projection, probe))
   const coordinates = places.filter(place => place !== undefined)
   return coordinates.length > 0 ? d3.geoBounds({ type: 'MultiPoint', coordinates }) : undefined
@@ -118,7 +121,7 @@ function readTile(ctx: MapContext, tile: TileId): TileFeatures | undefined {
 }
 
 /** The tiles in view that are ready. Asks for the others. */
-function readTiles(ctx: MapContext): DrawnTiles {
+export function readTiles(ctx: MapContext): DrawnTiles {
   const [first, ...others] = visibleTiles(ctx)
   if (!first) {
     return NO_TILES
@@ -151,15 +154,17 @@ function drawTiles(ctx: MapContext): void {
   if (!style || drawn.tiles.length === 0) {
     return
   }
-  const { plane, projection, width, height } = ctx
+  const { plane, projection, width, height, config } = ctx
+  const ground = groundRect(config.view.tilt, [width, height])
   // The regions of the previous scene may already be there.
   const group = d3.select(plane)
     .insert('g', ':first-child')
     .attr('class', TILES_CLASS)
     .attr('pointer-events', 'none')
   group.append('rect')
-    .attr('width', width)
-    .attr('height', height)
+    .attr('y', ground.y)
+    .attr('width', ground.width)
+    .attr('height', ground.height)
     .attr('fill', style.background)
   const path = d3.geoPath(projection).digits(PATH_DIGITS)
   for (const rule of style.rules.filter(({ label }) => !label)) {
@@ -210,6 +215,7 @@ function drawPlaces(ctx: MapContext): void {
   drawLabels(ctx, PLACES_CLASS, candidates.filter(candidate => candidate !== undefined))
   const group = d3.select(ctx.overlay).select(`g.${PLACES_CLASS}`)
   group.lower()
+  d3.select(ctx.overlay).select(`g.${BUILDINGS_CLASS}`).lower()
   // Like the streets, the places are the ground of the map: a highlight leaves them as they are.
   group.selectAll('[data-emphasis-id]').attr('data-emphasis-id', null)
 }

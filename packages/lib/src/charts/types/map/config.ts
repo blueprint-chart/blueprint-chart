@@ -64,6 +64,12 @@ export function parseInRange(value: string | number | undefined, [min, max]: [nu
   return number
 }
 
+function parseTilt(value: string | number | undefined): number {
+  const [min, max] = TILT_RANGE
+  const tilt = parseNumber(value) ?? min
+  return Math.min(Math.max(tilt, min), max)
+}
+
 function readMapView(options: ChartOptions): MapView {
   return {
     center: parseLonLat(options.center),
@@ -71,7 +77,7 @@ function readMapView(options: ChartOptions): MapView {
     fit: options.fit || undefined,
     crop: parseChoice(options.crop, MAP_CROPS) ?? 'basemap',
     clip: options.clip || undefined,
-    tilt: parseInRange(options.tilt, TILT_RANGE) ?? 0,
+    tilt: parseTilt(options.tilt),
   }
 }
 

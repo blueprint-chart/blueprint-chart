@@ -10,6 +10,7 @@ import type { ChartData, ChartOptions, LayerConfig } from '../../../types'
 import { clearAssets, configureMapSources, mapSources, setAssetLoader } from '../asset-store'
 import { registerMapLayer, type MapContext } from '../context'
 import { render } from '../map'
+import { coveringTiles } from './tile-math'
 import { TILE_STYLES } from './tile-style'
 
 const FIXTURE_PATH = join(import.meta.dirname, '__fixtures__/14-8299-5634.pbf')
@@ -247,6 +248,17 @@ describe('tiles layer', () => {
   it('draws the tiles at zoom 3 exactly', async () => {
     await draw({ ...PARIS, zoom: '3' })
     expect(tiles()).not.toBeNull()
+  })
+
+  it('covers the plot when the ground is tilted', async () => {
+    await draw({ ...PARIS, zoom: '16', tilt: '60' })
+    const background = tiles()!.querySelector('rect')!
+    const { height } = lastContext
+    expect(Number(background.getAttribute('y'))).toBeCloseTo(-height / 2)
+    expect(Number(background.getAttribute('height'))).toBeCloseTo(2 * height)
+    const corner = lastContext.projection.invert!([1, 1 - height / 2])!
+    const [{ z, x, y }] = coveringTiles([corner, corner], 14)
+    expect(requested).toContain(`https://tiles.test/${z}/${x}/${y}.pbf`)
   })
 
   it('asks for nothing without the option', async () => {

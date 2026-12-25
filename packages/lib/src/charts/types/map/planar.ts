@@ -33,8 +33,15 @@ export function toPlanarConfig(config: MapConfig): PlanarConfig {
   if (config.relief) {
     needs.push('Relief needs')
   }
+  if (config.buildings) {
+    needs.push('Buildings need')
+  }
+  if (config.view.tilt > 0) {
+    needs.push('Tilt needs')
+  }
   const uniqueNeeds = new Set(needs.filter(need => need !== undefined))
   const notices = [...uniqueNeeds].map(need => `${need} a geographic basemap`)
   const layers = config.layers.filter(layer => !coordinateNeed(layer))
-  return { config: { ...config, layers, tiles: 'none', relief: false }, notices }
+  const view = { ...config.view, tilt: 0 }
+  return { config: { ...config, view, layers, tiles: 'none', relief: false, buildings: false }, notices }
 }
