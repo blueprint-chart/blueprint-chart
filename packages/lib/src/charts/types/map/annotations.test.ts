@@ -129,6 +129,11 @@ describe('map annotations', () => {
     expectNear(positionOf(line, ['data-line-to-x', 'data-line-to-y']), [x + 2, y])
   })
 
+  it('adds nothing to a map without annotations', () => {
+    draw([])
+    expect(all('.bc-annotations, marker, ol')).toHaveLength(0)
+  })
+
   it('outlines the text with the background of a dark export, which has no stylesheet', () => {
     container.style.backgroundColor = '#1c1c1c'
     draw([annotation('FRA')])

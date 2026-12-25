@@ -142,15 +142,22 @@ function refBox({ x, y }: AnnotationRef): LabelBox {
   return { x: x - REF_RADIUS, y: y - REF_RADIUS, width: 2 * REF_RADIUS, height: 2 * REF_RADIUS }
 }
 
-function reserveAnnotations(ctx: MapContext): void {
-  const { drawn, refs } = annotationData(ctx)
+/** Only known once the plugin has wrapped and placed the texts, hence a draft. */
+function textBoxes(ctx: MapContext, annotations: AnnotationConfig[]): LabelBox[] {
+  if (annotations.length === 0) {
+    return []
+  }
   const draft = d3.select(ctx.overlay).append('g')
   const context = pluginContext(ctx, false)
-  renderAnnotations(draft.node()!, drawn, context)
+  renderAnnotations(draft.node()!, annotations, context)
   const texts = draft.selectAll<SVGTextElement, unknown>('.bc-annotation-text').nodes()
   draft.remove()
-  const textBoxes = texts.map(annotationTextBox)
-  reserveBoxes(ctx, [...textBoxes, ...refs.map(refBox)])
+  return texts.map(annotationTextBox)
+}
+
+function reserveAnnotations(ctx: MapContext): void {
+  const { drawn, refs } = annotationData(ctx)
+  reserveBoxes(ctx, [...textBoxes(ctx, drawn), ...refs.map(refBox)])
 }
 
 /** Also called without an annotation, so that those of the previous scene leave. */
