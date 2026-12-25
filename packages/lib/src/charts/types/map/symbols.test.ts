@@ -28,6 +28,15 @@ const CITIES: ChartData = {
     { name: 'Magnitude', values: [4, 1] },
   ],
 }
+const QUAKES: ChartData = {
+  labels: ['Quake', 'Quake', 'Other'],
+  values: [2.35, 139.7, 13.4],
+  series: [
+    { name: 'Lon', values: [2.35, 139.7, 13.4] },
+    { name: 'Lat', values: [48.85, 35.7, 52.5] },
+    { name: 'Magnitude', values: [4, 2, 1] },
+  ],
+}
 const BY_POPULATION: Props = { size: 'Population' }
 const BY_LONLAT: Props = { at: 'lonlat', lon: 'Lon', lat: 'Lat', size: 'Magnitude' }
 
@@ -159,6 +168,21 @@ describe('symbols layer', () => {
       expect(ids()).toEqual(['FRA'])
     })
 
+    it('keeps the symbols placed by coordinates outside the region a map is clipped to', () => {
+      renderSymbols(BY_LONLAT, CITIES, { clip: 'FRA', center: '80,40', zoom: '1' })
+      expect(ids()).toEqual(['Paris', 'Tokyo'])
+      expect(notice()).toBe('')
+    })
+
+    it('draws every row placed by coordinates when some share a label', () => {
+      renderSymbols(BY_LONLAT, QUAKES)
+      expect(ids()).toEqual(['Quake', 'Quake', 'Other'])
+      expect(symbols().map(element => element.querySelectorAll('circle').length)).toEqual([1, 1, 1])
+      expect(all('g.bc-map__symbols > circle')).toHaveLength(0)
+      const [paris, tokyo] = symbols()
+      expect(positionOf(paris)).not.toEqual(positionOf(tokyo))
+    })
+
     it('crop = data frames the symbols placed by coordinates', () => {
       const capitals: ChartData = {
         labels: ['Paris', 'Berlin'],
@@ -240,6 +264,15 @@ describe('symbols layer', () => {
       renderSymbols({ ...BY_POPULATION, sizeLegendValues: '20,80', legendTitle: 'People' })
       expect(legendTexts()).toEqual(['80', '20'])
       expect(q('.bc-map__legend__title').textContent).toBe('People')
+    })
+
+    it.each<[string, Props, number[]]>([
+      ['no row has a size', { sizeLegendValues: '10,50' }, [0, -2]],
+      ['maxSize is 0', { maxSize: 0 }, [5, 10]],
+    ])('is not drawn when %s', (_, props, values) => {
+      renderSymbols(props, { labels: ['FRA', 'DEU'], values })
+      expect(symbols()).toHaveLength(0)
+      expect(q('.bc-map__legend').childElementCount).toBe(0)
     })
 
     it('leaves a layer the basemap cannot place out of the legend', async () => {

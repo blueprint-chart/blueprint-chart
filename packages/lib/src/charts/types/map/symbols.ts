@@ -3,6 +3,7 @@ import { featureJoin, getSceneTransition } from '../../../transitions'
 import { formatValueLabel } from '../../format-helpers'
 import { parseNumericCell } from '../../number-parse'
 import { DEFAULT_COLORS } from '../../palettes'
+import { numberRepeatedLabels } from '../../parse-data'
 import type { LayerConfig } from '../../types'
 import { buildColorScale, colorScaleSpec, type ColorScale } from './color-scale'
 import { columnValues } from './columns'
@@ -27,6 +28,8 @@ const SYMBOL_STROKE_WIDTH = 1
 const SINGLE_COLOR_KEY = 'single'
 
 export interface SymbolDatum {
+  /** Unique in the layer, unlike the id: rows may share a label. */
+  key: string
   /** Region id, or the row label of a symbol placed by coordinates. */
   id: string
   label: string
@@ -46,6 +49,7 @@ export interface SymbolDatum {
 }
 
 interface PlacedRow {
+  key: string
   id: string
   label: string
   /** Index in the data. */
@@ -115,7 +119,7 @@ function placeOnRegions(source: RegionSource, layer: LayerConfig): Placement {
     }
     const lonLat = regionCentre(feature)
     if (lonLat) {
-      placed.push({ id, label: name, row, lonLat })
+      placed.push({ key: id, id, label: name, row, lonLat })
     }
     else {
       skipped.push(source.data.labels[row])
@@ -127,12 +131,13 @@ function placeOnRegions(source: RegionSource, layer: LayerConfig): Placement {
 function placeOnCoordinates({ data }: RegionSource, { props }: LayerConfig): Placement {
   const lons = columnValues(data, props.lon) ?? []
   const lats = columnValues(data, props.lat) ?? []
+  const keys = numberRepeatedLabels(data.labels)
   const placed: PlacedRow[] = []
   const skipped: string[] = []
   data.labels.forEach((label, row) => {
     const lonLat = parseLonLat(`${lons[row]},${lats[row]}`)
     if (lonLat) {
-      placed.push({ id: label, label, row, lonLat })
+      placed.push({ key: keys[row], id: label, label, row, lonLat })
     }
     else {
       skipped.push(label)
@@ -193,7 +198,7 @@ export function symbolData(ctx: MapContext, layer: LayerConfig): SymbolLayerData
   const shape = textProp(layer, 'shape') ?? 'circle'
   const outside: string[] = []
   const symbols: SymbolDatum[] = []
-  for (const { id, label, row, lonLat, value } of placed) {
+  for (const { key, id, label, row, lonLat, value } of placed) {
     const rowLabel = ctx.data.labels[row]
     const point = ctx.project(lonLat)
     if (!point) {
@@ -206,6 +211,7 @@ export function symbolData(ctx: MapContext, layer: LayerConfig): SymbolLayerData
     const colorValue = colorColumn?.[row]
     const scaledColor = colorScale?.color(colorValue) ?? NO_DATA_FILL
     symbols.push({
+      key,
       id,
       label,
       lonLat,
@@ -242,7 +248,7 @@ function drawLayerLegend(ctx: LegendContext, layer: LayerConfig, index: number):
   const { placed, sizeScale, colorColumn, colorScale } = scaleLayer(ctx, layer)
   const legendTitle = textProp(layer, 'legendTitle')
   const hasSizeLegend = String(layer.props.sizeLegend) !== 'false'
-  if (hasSizeLegend) {
+  if (hasSizeLegend && placed.length > 0) {
     const values = sizeLegendValues(sizeScale.max, textProp(layer, 'sizeLegendValues'))
     const title = legendTitle ?? textProp(layer, 'size')
     drawSizeLegend(ctx, values, sizeScale.radius, { title, numberFormat: textProp(layer, 'numberFormat') })
@@ -266,7 +272,7 @@ function joinSymbols(ctx: MapContext, group: SVGGElement, symbols: SymbolDatum[]
     parent: group,
     selector: SYMBOL_SELECTOR,
     data: symbols,
-    key: symbol => symbol.id,
+    key: symbol => symbol.key,
     insert: (enter) => {
       const entered = enter.append('g').attr('class', 'bc-map__symbol')
       entered.append('circle').attr('class', 'bc-map__symbol__shape').attr('r', 0)
@@ -285,7 +291,7 @@ function joinSymbols(ctx: MapContext, group: SVGGElement, symbols: SymbolDatum[]
     parent: group,
     selector: SHAPE_SELECTOR,
     data: symbols,
-    key: symbol => symbol.id,
+    key: symbol => symbol.key,
     // Each circle enters with its symbol, in the join above.
     insert: enter => enter.append('circle'),
     attrs: ({ r, color }) => ({
