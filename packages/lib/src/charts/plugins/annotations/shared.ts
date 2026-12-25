@@ -2,9 +2,9 @@ import * as d3 from 'd3'
 import { RangeAnchor } from '../../types'
 import type { CompassDirection } from '../../types'
 import { StrokeStyle, AnnotationLineStyle } from '../../../enums'
-import type { AnnotationContext } from './context'
+import type { AnnotationContext, ConnectorStyle } from './context'
 import { DIRECTION_VECTORS, RECT_ANCHOR } from './direction-helpers'
-import { measureTextWidth, truncateToWidth } from '../../text-measure'
+import { measureMaxTextWidth, measureTextWidth, truncateToWidth } from '../../text-measure'
 
 // ---------------------------------------------------------------------------
 // Scale helpers
@@ -149,13 +149,24 @@ export function bboxEdgeToward(
 // Arrow marker
 // ---------------------------------------------------------------------------
 
-export function ensureArrowMarker(svg: SVGElement | null, color?: string): string {
+const ARROW_STROKE_WIDTH = 1.5
+/** In units of the marker, which is drawn at 80%. */
+const HALO_ARROW_STROKE_WIDTH = 5.5
+/** Added to the width of a line or circle, half of it on each side. */
+const HALO_EXTRA_WIDTH = 4
+
+export function ensureArrowMarker(
+  svg: SVGElement | null,
+  color?: string,
+  prefix: string = 'bc-arrow',
+  strokeWidth: number = ARROW_STROKE_WIDTH,
+): string {
   if (!svg) {
-    return 'bc-arrow'
+    return prefix
   }
 
   const safeColor = color ?? '#666'
-  const id = `bc-arrow-${safeColor.replace(/[^a-zA-Z0-9]/g, '')}`
+  const id = `${prefix}-${safeColor.replace(/[^a-zA-Z0-9]/g, '')}`
 
   if (svg.querySelector(`#${id}`)) {
     return id
@@ -165,7 +176,12 @@ export function ensureArrowMarker(svg: SVGElement | null, color?: string): strin
     ? d3.select(svg).append('defs')
     : d3.select(svg).select('defs')
 
-  defs.append('marker')
+  const marker = defs.append('marker')
+  if (strokeWidth > ARROW_STROKE_WIDTH) {
+    marker.attr('overflow', 'visible')
+  }
+
+  marker
     .attr('id', id)
     .attr('viewBox', '0 0 10 10')
     .attr('refX', 9)
@@ -178,11 +194,41 @@ export function ensureArrowMarker(svg: SVGElement | null, color?: string): strin
     .attr('d', 'M 1 1 L 9 5 L 1 9')
     .attr('fill', 'none')
     .attr('stroke', safeColor)
-    .attr('stroke-width', 1.5)
+    .attr('stroke-width', strokeWidth)
     .attr('stroke-linecap', 'round')
     .attr('stroke-linejoin', 'round')
 
   return id
+}
+
+function ensureHaloMarker(svg: SVGElement | null, { halo, markerPrefix }: ConnectorStyle): string {
+  return ensureArrowMarker(svg, halo, `${markerPrefix}-halo`, HALO_ARROW_STROKE_WIDTH)
+}
+
+/** Also needed by the annotations of the previous scene, which keep their arrow while they leave. */
+export function ensureDefaultMarkers(svg: SVGElement | null, connector?: ConnectorStyle): void {
+  ensureArrowMarker(svg, connector?.color, connector?.markerPrefix)
+  if (connector) {
+    ensureHaloMarker(svg, connector)
+  }
+}
+
+/** Outlines the line, arrow and circle of an annotation, below its text. */
+export function renderConnectorHalo(g: d3.Selection<SVGGElement, unknown, null, undefined>, connector: ConnectorStyle): void {
+  const group = g.node()!
+  for (const mark of group.querySelectorAll('.bc-annotation-line, .bc-annotation-circle')) {
+    const outline = mark.cloneNode() as SVGElement
+    const width = Number(mark.getAttribute('stroke-width')) + HALO_EXTRA_WIDTH
+    outline.setAttribute('class', `${mark.getAttribute('class')}-halo`)
+    outline.setAttribute('stroke', connector.halo)
+    outline.setAttribute('stroke-width', String(width))
+    outline.removeAttribute('stroke-dasharray')
+    if (mark.hasAttribute('marker-end')) {
+      const markerId = ensureHaloMarker(group.ownerSVGElement, connector)
+      outline.setAttribute('marker-end', `url(#${markerId})`)
+    }
+    group.prepend(outline)
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -202,6 +248,10 @@ const DEFAULT_CIRCLE_RADIUS = 4
 
 /** Font size annotation text renders at. */
 const TEXT_FONT_PX = 12
+const TEXT_LINE_HEIGHT = 1.2
+const TEXT_DESCENT = 0.25
+/** Keeps the outline of a confined text visible too. */
+const CONFINED_INSET = 2
 
 /**
  * A non-positive radius paints nothing — SVG rejects a negative `r` outright —
@@ -276,6 +326,7 @@ export function renderConnectingLine(
     lineWeight?: number
     color?: string
     departVertical?: boolean
+    markerPrefix?: string
   } = {},
 ): void {
   let d: string
@@ -317,7 +368,7 @@ export function renderConnectingLine(
 
   if (opts.showArrow === true) {
     const svg = g.node()?.ownerSVGElement ?? null
-    const markerId = ensureArrowMarker(svg, lineColor)
+    const markerId = ensureArrowMarker(svg, lineColor, opts.markerPrefix)
     line.attr('marker-end', `url(#${markerId})`)
   }
 }
@@ -415,6 +466,58 @@ function wrapText(
     }
     emit(line)
   }
+}
+
+// ---------------------------------------------------------------------------
+// Position of what is drawn
+// ---------------------------------------------------------------------------
+
+export function markPosition(el: Element): [number, number] {
+  const [x, y] = el.tagName === 'circle' ? ['cx', 'cy'] : ['x', 'y']
+  const position: [number, number] = [Number(el.getAttribute(x)), Number(el.getAttribute(y))]
+  for (const [, tx, ty] of (el.getAttribute('transform') ?? '').matchAll(/translate\(([^,\s)]+)[,\s]*([^)]*)\)/g)) {
+    position[0] += Number(tx)
+    position[1] += Number(ty) || 0
+  }
+  return position
+}
+
+interface TextBox {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export function annotationTextBox(text: Element): TextBox {
+  const [x, baseline] = markPosition(text)
+  const tspans = [...text.querySelectorAll('tspan')]
+  const lines = tspans.length > 0 ? tspans : [text]
+  const contents = lines.map(line => line.textContent ?? '')
+  const width = measureMaxTextWidth(contents, TEXT_FONT_PX)
+  const height = TEXT_FONT_PX * (1 + TEXT_DESCENT + (lines.length - 1) * TEXT_LINE_HEIGHT)
+  const y = baseline - TEXT_FONT_PX
+  switch (text.getAttribute('text-anchor')) {
+    case 'middle': return { x: x - width / 2, y, width, height }
+    case 'end': return { x: x - width, y, width, height }
+    default: return { x, y, width, height }
+  }
+}
+
+/** What is larger than the plot keeps its start in sight. */
+function shiftInside(start: number, size: number, total: number): number {
+  const lastStart = total - CONFINED_INSET - size
+  const inside = Math.max(CONFINED_INSET, Math.min(start, lastStart))
+  return inside - start
+}
+
+export function confineText(text: Element, bounds: { width: number, height: number }): void {
+  const box = annotationTextBox(text)
+  const x = Number(text.getAttribute('x')) + shiftInside(box.x, box.width, bounds.width)
+  const y = Number(text.getAttribute('y')) + shiftInside(box.y, box.height, bounds.height)
+  text.setAttribute('x', String(x))
+  text.setAttribute('y', String(y))
+  text.querySelectorAll('tspan').forEach(line => line.setAttribute('x', String(x)))
 }
 
 // ---------------------------------------------------------------------------

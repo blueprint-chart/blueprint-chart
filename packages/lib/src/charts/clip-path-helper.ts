@@ -1,7 +1,7 @@
 import * as d3 from 'd3'
 
-let clipCounter = 0
-const containerClipIds = new WeakMap<Element, Map<string, string>>()
+let idCounter = 0
+const idsByContainer = new WeakMap<Element, Map<string, string>>()
 
 export interface ClipRect {
   x: number
@@ -22,22 +22,28 @@ function drawClipShape(clipPath: d3.Selection<SVGClipPathElement, unknown, null,
   }
 }
 
+/** Unique in the page, and the same each time the container is rendered. */
+export function containerId(container: Element, key: string, prefix: string): string {
+  let perContainer = idsByContainer.get(container)
+  if (!perContainer) {
+    perContainer = new Map()
+    idsByContainer.set(container, perContainer)
+  }
+  let id = perContainer.get(key)
+  if (!id) {
+    id = `${prefix}-${++idCounter}`
+    perContainer.set(key, id)
+  }
+  return id
+}
+
 export function ensureClipPath(
   svg: SVGSVGElement,
   container: Element,
   key: string,
   shape: ClipRect | ClipOutline,
 ): string {
-  let perContainer = containerClipIds.get(container)
-  if (!perContainer) {
-    perContainer = new Map()
-    containerClipIds.set(container, perContainer)
-  }
-  let id = perContainer.get(key)
-  if (!id) {
-    id = `bc-clip-${++clipCounter}`
-    perContainer.set(key, id)
-  }
+  const id = containerId(container, key, 'bc-clip')
   const defs = d3.select(svg).select<SVGDefsElement>('defs').empty()
     ? d3.select(svg).append<SVGDefsElement>('defs')
     : d3.select(svg).select<SVGDefsElement>('defs')

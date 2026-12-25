@@ -91,6 +91,21 @@ describe('buildFrameSvgFromDom (#69)', () => {
     expect(built!.markup).toContain('class="bc-bar"')
   })
 
+  it('numbers the annotations listed below a narrow map', () => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 20))
+    const frame = buildFrame()
+    const list = document.createElement('ol')
+    list.className = 'bc-frame-note bc-map__annotation-list'
+    list.innerHTML = '<li>Highest rate</li><li>Lowest rate</li>'
+    frame.appendChild(list)
+    const built = buildFrameSvgFromDom(frame)
+    frame.remove()
+
+    expect(built!.markup).toContain('>1. Highest rate</text>')
+    expect(built!.markup).toContain('>2. Lowest rate</text>')
+    expect(built!.markup).not.toContain('Highest rateLowest rate')
+  })
+
   it('carries the chart accessibility metadata onto the exported root', () => {
     const frame = buildFrame()
     const built = buildFrameSvgFromDom(frame)
