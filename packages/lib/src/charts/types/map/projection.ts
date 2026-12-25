@@ -40,11 +40,11 @@ export function createProjection(name: ProjectionName, planar = false): d3.GeoPr
 }
 
 /** The composite US projection and the planar identity have no rotation, so no center either. */
-function isMovable(projection: d3.GeoProjection): boolean {
+export function isMovable(projection: d3.GeoProjection): boolean {
   return typeof projection.rotate === 'function'
 }
 
-function isHemisphere(projection: d3.GeoProjection): boolean {
+export function isHemisphere(projection: d3.GeoProjection): boolean {
   // d3 reads an unset clip angle back as 0, not null.
   return Number(projection.clipAngle()) > 0
 }

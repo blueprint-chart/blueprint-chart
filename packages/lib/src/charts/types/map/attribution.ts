@@ -1,10 +1,17 @@
 import type { FrameOptions } from '../../types'
 import { findBasemapEntry, type Basemap } from './basemaps'
-import { isPlacedByName, layersOf, type MapConfig } from './config'
+import { isPlacedByName, layersOf, readInsetConfig, type MapConfig } from './config'
 
 const SOURCE_SEPARATOR = ' · '
 const GAZETTEER_ATTRIBUTION = 'GeoNames'
 const TILES_ATTRIBUTION = 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap'
+
+/** An inset on a planar basemap is not drawn. */
+function insetCredits(config: MapConfig): string[] {
+  const inset = readInsetConfig(config)
+  const entry = inset && findBasemapEntry(inset.basemap)
+  return entry?.attribution && !entry.planar ? [entry.attribution] : []
+}
 
 /**
  * Who to credit for the map itself, in order of use. A basemap that is not
@@ -12,10 +19,11 @@ const TILES_ATTRIBUTION = 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap'
  */
 export function mapAttribution(config: MapConfig, basemap: Basemap | undefined): string[] {
   const entry = basemap?.entry ?? findBasemapEntry(config.basemap)
-  const credits = entry?.attribution ? [entry.attribution] : []
+  const mainCredits = entry?.attribution ? [entry.attribution] : []
   if (entry?.planar) {
-    return credits
+    return mainCredits
   }
+  const credits = [...mainCredits, ...insetCredits(config)]
   if (config.tiles !== 'none') {
     credits.push(TILES_ATTRIBUTION)
   }

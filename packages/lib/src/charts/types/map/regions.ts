@@ -17,9 +17,9 @@ import { drawTileLabels, tileCode } from './tile-labels'
 import { TILES_SELECTOR } from './tiles/tile-layer'
 
 export const REGION_SELECTOR = 'path.bc-map__region'
-const LAND_FILL = 'var(--bc-map-land, #e9e9e6)'
-const BORDER_STROKE = 'var(--bc-map-border, #fff)'
-const BORDER_WIDTH = 0.5
+export const LAND_FILL = 'var(--bc-map-land, #e9e9e6)'
+export const BORDER_STROKE = 'var(--bc-map-border, #fff)'
+export const BORDER_WIDTH = 0.5
 const REGIONS_ORDER = 10
 const MAX_LISTED_ROWS = 3
 const CONTINUOUS_KEY = 'continuous'
