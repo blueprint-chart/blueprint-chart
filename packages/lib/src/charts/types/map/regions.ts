@@ -80,12 +80,18 @@ function toDatum({ properties }: RegionFeature, value: RegionDatum['value'], sca
   }
 }
 
+/** Data rows matched to regions, with the key of the regions layer if there is one. */
+export function matchRows({ data, basemap }: Pick<RegionSource, 'data' | 'basemap'>, layer?: LayerConfig): MatchResult {
+  const features = basemap?.features ?? []
+  const matchKey = MATCH_KEYS.find(key => key === layer?.props.key) ?? 'auto'
+  return matchRegions(data.labels, features, matchKey)
+}
+
 export function regionData(source: RegionSource, layer: LayerConfig): RegionLayerData {
   const { data, options, basemap } = source
   const { props } = layer
   const features = basemap?.features ?? []
-  const matchKey = MATCH_KEYS.find(key => key === props.key) ?? 'auto'
-  const match = matchRegions(data.labels, features, matchKey)
+  const match = matchRows(source, layer)
   const column = columnValues(data, props.value) ?? []
   const valueOf = ({ properties }: RegionFeature) => {
     const row = match.rowByRegion.get(properties.id)
