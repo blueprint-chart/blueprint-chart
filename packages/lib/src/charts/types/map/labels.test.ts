@@ -63,13 +63,16 @@ describe('placeLabels', () => {
   })
 
   it('clears a mark taller than it is wide', () => {
-    const tall = candidate({ offset: 5, topOffset: 30, bottomOffset: 20 })
+    const tall = candidate({ offset: 3, extent: { top: 27, bottom: 17, halfWidth: 2 } })
     const [above] = placeLabels([{ ...tall, positions: ['N'] }], BOUNDS)
     const [below] = placeLabels([{ ...tall, positions: ['S'] }], BOUNDS)
     const [beside] = placeLabels([{ ...tall, positions: ['E'] }], BOUNDS)
+    const [corner] = placeLabels([{ ...tall, positions: ['SW'] }], BOUNDS)
     expect(above.y).toBeLessThan(50 - 30)
     expect(below.y).toBeGreaterThan(50 + 20)
     expect(beside.x).toBe(105)
+    expect(corner.x).toBe(95)
+    expect(corner.y).toBeGreaterThan(50 + 20)
   })
 
   it('does not count a diagonal position as displaced', () => {

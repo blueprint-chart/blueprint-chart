@@ -388,6 +388,72 @@ describe('symbols layer', () => {
       renderSymbols({ ...BY_LONLAT, shape: 'spike' }, data)
       expect(ids()).toEqual(['Paris', 'Tokyo'])
     })
+
+    it('says when the angle column does not exist', () => {
+      renderSymbols({ ...BY_POPULATION, shape: 'arrow', angle: 'Nope' })
+      expect(notice()).toBe('Column "Nope" not found')
+      expect(symbols()).toHaveLength(3)
+    })
+  })
+
+  describe('room for spikes', () => {
+    const VOTES: ChartData = {
+      labels: ['Washington', 'Colorado', 'New York', 'Texas', 'California'],
+      values: [3.9, 3.2, 8.2, 11.3, 15.8],
+    }
+    const US_STATES: ChartOptions = { basemap: 'us-states' }
+    const SPIKES: Props = { shape: 'spike' }
+
+    function highestTip(): number {
+      const tips = symbols().map((element) => {
+        const [, y] = positionOf(element)
+        const tip = element.querySelector('path')!.getAttribute('d')!.match(/-?[\d.]+/g)![3]
+        return y + Number(tip)
+      })
+      return Math.min(...tips)
+    }
+
+    function scaleOf(props: Props, data: ChartData, options: ChartOptions): number {
+      renderSymbols(props, data, options)
+      return lastContext.projection.scale()
+    }
+
+    beforeEach(() => loadBasemap('us-states'))
+
+    it.each(['true', 'false'])('keeps every spike of a fitted map inside the plot (sizeLegend = %s)', (sizeLegend) => {
+      renderSymbols({ ...SPIKES, sizeLegend }, VOTES, US_STATES)
+      expect(symbols()).toHaveLength(5)
+      expect(highestTip()).toBeGreaterThanOrEqual(0)
+    })
+
+    it.each(['equal-earth', 'mercator', 'conic-conformal', 'orthographic'])('also with the %s projection', (projection) => {
+      const capitals: ChartData = {
+        labels: ['Oslo', 'Rome'],
+        values: [10.7, 12.5],
+        series: [{ name: 'Lon', values: [10.7, 12.5] }, { name: 'Lat', values: [59.9, 41.9] }, { name: 'Magnitude', values: [4, 1] }],
+      }
+      renderSymbols({ ...BY_LONLAT, ...SPIKES }, capitals, { projection, crop: 'data' })
+      expect(symbols()).toHaveLength(2)
+      expect(highestTip()).toBeGreaterThanOrEqual(0)
+    })
+
+    it('leaves the framing of the other shapes alone', () => {
+      const props: Props = { sizeLegend: 'false' }
+      const circles = scaleOf(props, VOTES, US_STATES)
+      expect(scaleOf({ ...props, shape: 'diamond' }, VOTES, US_STATES)).toBe(circles)
+      expect(scaleOf({ ...props, shape: 'spike' }, VOTES, US_STATES)).toBeLessThan(circles)
+    })
+
+    it('leaves a map whose spikes already fit alone', () => {
+      const props: Props = { sizeLegend: 'false', maxSize: 2 }
+      expect(scaleOf({ ...props, shape: 'spike' }, VOTES, US_STATES)).toBe(scaleOf(props, VOTES, US_STATES))
+    })
+
+    it.each<ChartOptions>([{ zoom: '4' }, { center: '10,60' }])('leaves the view the author set alone (%o)', (view) => {
+      const props: Props = { sizeLegend: 'false' }
+      const nordics = { labels: ['NOR', 'SWE'], values: [100, 60] }
+      expect(scaleOf({ ...props, shape: 'spike' }, nordics, view)).toBe(scaleOf(props, nordics, view))
+    })
   })
 
   describe('labels', () => {
@@ -464,6 +530,33 @@ describe('symbols layer', () => {
         const box = boxOf(label)
         const isClear = box.bottom <= y - top || box.top >= y + bottom
         expect(isClear).toBe(true)
+      }
+    })
+
+    it('puts the label right beside a thin spike', () => {
+      renderSymbols({ ...LABELLED, maxSize: 20, shape: 'spike' }, CROWD)
+      const [first] = labels()
+      const [x] = positionOf(symbol(first.textContent!))
+      expect(numberOf(first, 'x')).toBeCloseTo(x + 3.5 + 3)
+    })
+
+    it.each(['square', 'triangle'] as const)('keeps the labels at the corners of a %s off it', (name) => {
+      const maxSize = 60
+      renderSymbols({ ...LABELLED, maxSize, shape: name }, CROWD)
+      const corners = labels().filter((label) => {
+        const [, y] = positionOf(symbol(label.textContent!))
+        return label.getAttribute('text-anchor') !== 'middle' && Math.abs(numberOf(label, 'y') - y) > 1
+      })
+      expect(corners.length).toBeGreaterThanOrEqual(2)
+      for (const label of corners) {
+        const id = label.textContent!
+        const [x, y] = positionOf(symbol(id))
+        const size = maxSize * Math.sqrt((Number(id.slice('Place '.length)) + 1) / COUNT)
+        const { top, bottom, halfWidth } = symbolExtent(name, size)
+        const box = boxOf(label)
+        const isAcross = box.left < x + halfWidth && box.right > x - halfWidth
+        const isDown = box.top < y + bottom && box.bottom > y - top
+        expect(isAcross && isDown).toBe(false)
       }
     })
 

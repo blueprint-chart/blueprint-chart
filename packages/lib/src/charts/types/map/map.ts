@@ -14,9 +14,9 @@ import { emphasizeHighlights } from './emphasis'
 import { layoutLegends, raiseLegends } from './legend'
 import { findRegion } from './match'
 import { toPlanarConfig } from './planar'
-import { applyView, canDraw, createProjection, viewTarget } from './projection'
+import { applyView, canDraw, createProjection, hasFixedView, shrinkView, viewTarget } from './projection'
 import { afterJoin, matchRows, REGION_SELECTOR } from './regions'
-import { isPlacedByCoordinates, SYMBOL_GROUP_SELECTOR, symbolPoints } from './symbols'
+import { isPlacedByCoordinates, spikeFitRatio, SYMBOL_GROUP_SELECTOR, symbolPoints } from './symbols'
 import './patterns'
 
 const NO_MARGIN: Margin = { top: 0, right: 0, bottom: 0, left: 0 }
@@ -177,13 +177,26 @@ function chooseProjection({ projection: name }: MapConfig, basemap: Basemap, not
   return createProjection(entry.defaultProjection, entry.planar)
 }
 
+function makeRoomForSpikes(ctx: MapContext): void {
+  const { projection, config, width, height } = ctx
+  if (hasFixedView(projection, config.view)) {
+    return
+  }
+  const ratio = spikeFitRatio(ctx)
+  if (ratio < 1) {
+    shrinkView(projection, ratio, [width, height])
+  }
+}
+
 function createContext(stage: MapStage, plot: MapPlot, basemap: Basemap, transition: boolean): MapContext {
   const { container, svg, width, height, data, config, options } = stage
   const projection = chooseProjection(config, basemap, plot.notice)
   frameMap(projection, stage, basemap, plot.notice)
   const path = d3.geoPath(projection)
   const project = createProject(path)
-  return { container, svg, ...plot, width, height, projection, path, project, basemap, data, config, options, transition }
+  const ctx: MapContext = { container, svg, ...plot, width, height, projection, path, project, basemap, data, config, options, transition }
+  makeRoomForSpikes(ctx)
+  return ctx
 }
 
 function drawLegends(ctx: LegendContext): void {

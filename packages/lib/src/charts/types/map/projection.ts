@@ -278,6 +278,28 @@ export function applyView(projection: d3.GeoProjection, view: MapView, size: [nu
   dropOffScreen(projection, size)
 }
 
+/** Whether the author set the center or the scale, which some projections ignore. */
+export function hasFixedView(projection: d3.GeoProjection, { center, zoom }: MapView): boolean {
+  return isMovable(projection) && (center !== undefined || zoom !== undefined)
+}
+
+/** Shrinks an applied view toward the middle of the bottom edge. */
+export function shrinkView(projection: d3.GeoProjection, ratio: number, size: [number, number]): void {
+  const movable = isMovable(projection)
+  if (movable) {
+    projection.clipExtent(null)
+  }
+  const [width, height] = size
+  const middle = width / 2
+  const [x, y] = projection.translate()
+  const shrunkX = middle + (x - middle) * ratio
+  const shrunkY = height + (y - height) * ratio
+  projection.scale(projection.scale() * ratio).translate([shrunkX, shrunkY])
+  if (movable) {
+    dropOffScreen(projection, size)
+  }
+}
+
 /** Current view as center + zoom, whatever way it was defined, with the zoom kept in its accepted range. Used by scenes and the editor. */
 export function currentView(projection: d3.GeoProjection, size: [number, number]): { center: [number, number], zoom: number } {
   const middle = middleOf(size)

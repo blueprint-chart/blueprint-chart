@@ -1,6 +1,7 @@
 import * as d3 from 'd3'
 import { measureMaxTextWidth } from '../../text-measure'
 import type { MapContext } from './context'
+import type { SymbolExtent } from './symbol-shapes'
 
 export type LabelPosition = 'C' | 'N' | 'NE' | 'E' | 'SE' | 'S' | 'SW' | 'W' | 'NW'
 
@@ -17,10 +18,8 @@ export interface LabelCandidate {
   positions?: LabelPosition[]
   /** Distance in px between the anchor and the label, unless the position is the center. */
   offset?: number
-  /** Same as `offset`, straight above a mark taller than it is wide. */
-  topOffset?: number
-  /** Same as `offset`, straight below such a mark. */
-  bottomOffset?: number
+  /** Room a mark that is not round takes around the anchor. The offset then starts from its edges. */
+  extent?: SymbolExtent
   /** False drops the label rather than moving it away from its anchor, linked by a line. */
   callout?: boolean
   color?: string
@@ -100,24 +99,29 @@ function textAnchorOf(direction: number): PlacedLabel['textAnchor'] {
   return direction > 0 ? 'start' : 'end'
 }
 
-function clearanceOf({ offset = DEFAULT_OFFSET, topOffset, bottomOffset }: LabelCandidate, position: LabelPosition): number {
-  if (position === 'N') {
-    return topOffset ?? offset
+function moveBy([x, y]: Point, [dx, dy]: Point, distance: number): Point {
+  const length = Math.hypot(dx, dy) || 1
+  return [x + dx / length * distance, y + dy / length * distance]
+}
+
+/** Where a label that does not have to move away touches its mark, the gap included. */
+function nearestPoint({ anchor, offset = DEFAULT_OFFSET, extent }: LabelCandidate, direction: Point): Point {
+  if (!extent) {
+    return moveBy(anchor, direction, offset)
   }
-  return position === 'S' ? bottomOffset ?? offset : offset
+  const [x, y] = anchor
+  const [dx, dy] = direction
+  const reach = dy < 0 ? extent.top : extent.bottom
+  return [x + dx * (extent.halfWidth + offset), y + dy * (reach + offset)]
 }
 
 function placeAt(candidate: LabelCandidate, position: LabelPosition, displacement: number): Placement {
   const { id, text, anchor, fontSize } = candidate
-  const [dx, dy] = DIRECTIONS[position]
+  const direction = DIRECTIONS[position]
+  const [dx, dy] = direction
   const { width, height } = labelSize(text, fontSize)
-  const length = Math.hypot(dx, dy) || 1
-  const pointAt = (distance: number): Point => [
-    anchor[0] + dx / length * distance,
-    anchor[1] + dy / length * distance,
-  ]
-  const distance = clearanceOf(candidate, position) + displacement
-  const [x, edgeY] = pointAt(distance)
+  const nearest = nearestPoint(candidate, direction)
+  const [x, edgeY] = moveBy(nearest, direction, displacement)
   const box = {
     x: x + (dx - 1) / 2 * width,
     y: edgeY + (dy - 1) / 2 * height,
@@ -126,7 +130,8 @@ function placeAt(candidate: LabelCandidate, position: LabelPosition, displacemen
   }
   const label: PlacedLabel = { id, text, x, y: box.y + height / 2, textAnchor: textAnchorOf(dx), position }
   if (displacement > 0) {
-    label.callout = [anchor, pointAt(distance - CALLOUT_GAP)]
+    const end = moveBy(nearest, direction, displacement - CALLOUT_GAP)
+    label.callout = [anchor, end]
   }
   return { label, box }
 }

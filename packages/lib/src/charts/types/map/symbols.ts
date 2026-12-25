@@ -8,7 +8,7 @@ import { numberRepeatedLabels } from '../../parse-data'
 import type { ChartData, LayerConfig } from '../../types'
 import { buildColorScale, colorScaleSpec, type ColorScale } from './color-scale'
 import { columnValues } from './columns'
-import { isPlacedByName, parseInRange, parseLonLat } from './config'
+import { isPlacedByName, layersOf, parseInRange, parseLonLat } from './config'
 import { registerMapLayer, registerMapLegend, type LegendContext, type MapContext } from './context'
 import { loadGazetteer, peekGazetteer } from './gazetteer'
 import { drawLabels, type LabelCandidate, type LabelPosition } from './labels'
@@ -33,6 +33,8 @@ const SINGLE_COLOR_KEY = 'single'
 const REPEAT_NUMBER = / \(\d+\)$/
 /** An empty path has nothing to interpolate from. */
 const COLLAPSED_RADIUS = 0.01
+/** On a very small map, cut spikes are better than hardly any map. */
+const MIN_SPIKE_FIT_RATIO = 0.5
 const LABEL_GAP = 3
 const LABEL_POSITIONS: LabelPosition[] = ['E', 'W', 'N', 'S', 'NE', 'NW', 'SE', 'SW']
 
@@ -390,22 +392,27 @@ function isInView({ width, height }: MapContext, { x, y }: SymbolDatum): boolean
   return x >= 0 && x <= width && y >= 0 && y <= height
 }
 
+/** How much to shrink a fitted map toward its bottom edge for its spikes, whose height is their value, to stand in the plot. */
+export function spikeFitRatio(ctx: MapContext): number {
+  const layers = layersOf(ctx.config, 'symbols')
+  const spikeLayers = layers.filter(layer => layerShape(layer) === 'spike' && !layerIssue(ctx, layer))
+  const spikes = spikeLayers.flatMap(layer => symbolData(ctx, layer).symbols)
+  const shown = spikes.filter(spike => isInView(ctx, spike))
+  const ratios = shown.map(({ y, r }) => {
+    const top = symbolTop('spike', r) + SYMBOL_STROKE_WIDTH
+    return top > y ? (ctx.height - top) / (ctx.height - y) : 1
+  })
+  const ratio = d3.min(ratios) ?? 1
+  return Math.max(ratio, MIN_SPIKE_FIT_RATIO)
+}
+
 function labelCandidate({ id, label, x, y, r, shape }: SymbolDatum, callout: boolean): LabelCandidate {
-  const top = symbolTop(shape, r)
-  const { bottom } = symbolExtent(shape, r)
-  // An arrow may point at its label.
-  const reach = shape === 'arrow' ? top : r
-  return {
-    id,
-    text: label,
-    anchor: [x, y],
-    priority: r,
-    positions: LABEL_POSITIONS,
-    offset: reach + LABEL_GAP,
-    topOffset: top + LABEL_GAP,
-    bottomOffset: bottom + LABEL_GAP,
-    callout,
+  const candidate: LabelCandidate = { id, text: label, anchor: [x, y], priority: r, positions: LABEL_POSITIONS, callout }
+  // A circle reaches as far in every direction, and so may an arrow, which turns.
+  if (shape === 'circle' || shape === 'arrow') {
+    return { ...candidate, offset: symbolTop(shape, r) + LABEL_GAP }
   }
+  return { ...candidate, offset: LABEL_GAP, extent: symbolExtent(shape, r) }
 }
 
 function drawSymbolLabels(ctx: MapContext, { props }: LayerConfig, symbols: SymbolDatum[]): void {
@@ -452,9 +459,11 @@ function drawLayer(ctx: MapContext, group: SVGGElement, layer: LayerConfig, inde
     noticeRows(ctx, unmatched, 'not matched')
   }
   noticeRows(ctx, skipped, 'could not be placed')
-  const colorIssue = layer.props.color && columnIssue(ctx, layer, 'color')
-  if (colorIssue) {
-    ctx.notice(colorIssue)
+  for (const key of ['color', 'angle']) {
+    const issue = layer.props[key] && columnIssue(ctx, layer, key)
+    if (issue) {
+      ctx.notice(issue)
+    }
   }
   if (ctx.options.tooltips) {
     const format = tooltipFormat(layer, colorScale)
