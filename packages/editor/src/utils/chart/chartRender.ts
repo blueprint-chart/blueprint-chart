@@ -60,9 +60,10 @@ export function resolveDataString(s: RenderSnapshot, scene: SceneOverride | null
   return s.data
 }
 
-export function drawsWithoutData(chartType: string, layers: LayerConfig[]): boolean {
+export function drawsWithoutData(chartType: string, layers: LayerConfig[], { tiles = 'none' }: Partial<ChartTypeOptions>): boolean {
   const shown = layers.filter(({ props }) => props.visible !== 'false')
-  return chartType === ChartType.Map && shown.some(({ kind }) => DATALESS_LAYERS.includes(kind))
+  const hasDatalessLayer = shown.some(({ kind }) => DATALESS_LAYERS.includes(kind))
+  return chartType === ChartType.Map && (hasDatalessLayer || tiles !== 'none')
 }
 
 export function buildChartRender(s: RenderSnapshot): ChartRender {
@@ -86,7 +87,8 @@ export function buildChartRender(s: RenderSnapshot): ChartRender {
     delete data.series
   }
 
-  if (data.labels.length === 0 && !drawsWithoutData(chartType, s.layers)) {
+  const options = scene?.chartTypeOptions ? { ...s.currentOptions, ...scene.chartTypeOptions } : s.currentOptions
+  if (data.labels.length === 0 && !drawsWithoutData(chartType, s.layers, options)) {
     return { kind: 'empty' }
   }
 
@@ -100,7 +102,7 @@ export function buildChartRender(s: RenderSnapshot): ChartRender {
     definition: {
       chartType,
       data,
-      options: scene?.chartTypeOptions ? { ...s.currentOptions, ...scene.chartTypeOptions } : s.currentOptions,
+      options,
       frame: {
         title: (sp?.title as string | undefined) ?? (s.text.title || undefined),
         description: (sp?.description as string | undefined) ?? (s.text.description || undefined),

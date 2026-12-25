@@ -1,4 +1,5 @@
 import type { FrameOptions } from '../../types'
+import { mapSources } from './asset-store'
 import { findBasemapEntry, type Basemap } from './basemaps'
 import { isPlacedByName, layersOf, readInsetConfig, type MapConfig } from './config'
 
@@ -23,8 +24,13 @@ export function mapAttribution(config: MapConfig, basemap: Basemap | undefined):
     return mainCredits
   }
   const credits = [...mainCredits, ...insetCredits(config)]
-  const hasPlaces = layersOf(config, 'symbols').some(isPlacedByName)
-  return hasPlaces ? [...credits, GAZETTEER_ATTRIBUTION] : credits
+  if (config.tiles !== 'none') {
+    credits.push(mapSources().tileAttribution)
+  }
+  if (layersOf(config, 'symbols').some(isPlacedByName)) {
+    credits.push(GAZETTEER_ATTRIBUTION)
+  }
+  return credits
 }
 
 export function withAttribution(source: string | undefined, credits: string[]): string {

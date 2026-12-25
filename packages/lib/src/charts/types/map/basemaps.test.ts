@@ -53,6 +53,13 @@ describe('basemaps', () => {
     expect(new Set(map.features.map(f => f.properties.id)).size).toBe(map.features.length)
   })
 
+  it('none is a basemap without regions that needs no file', async () => {
+    expect(peekBasemap('none')).toMatchObject({ status: 'ready', value: { features: [] } })
+    expect(await loadBasemap('none')).toMatchObject({ entry: { id: 'none' }, features: [] })
+    expect(readMapConfig({ basemap: 'none' }).projection).toBe('mercator')
+    expect(CORE_BASEMAPS.map(({ id }) => id)).not.toContain('none')
+  })
+
   it('world-countries only carries well-formed ISO codes', async () => {
     const map = await loadBasemap('world-countries')
     for (const { properties } of map.features) {

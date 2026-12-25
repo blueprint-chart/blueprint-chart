@@ -136,6 +136,19 @@ export const CORE_BASEMAPS: BasemapEntry[] = [
   },
 ]
 
+/** `basemap = "none"`: no regions, for a map of background tiles or markers only. */
+const EMPTY_BASEMAP: Basemap = {
+  entry: {
+    id: 'none',
+    label: 'None',
+    file: '',
+    defaultProjection: 'mercator',
+    keys: [],
+    attribution: '',
+  },
+  features: [],
+}
+
 /** Keyed by the raw asset, so a cleared asset store drops the conversion too. */
 const convertedBasemaps = new WeakMap<object, Basemap>()
 
@@ -226,6 +239,9 @@ async function loadEntryAsset(entry: BasemapEntry): Promise<unknown> {
 }
 
 export async function loadBasemap(id: string): Promise<Basemap> {
+  if (id === EMPTY_BASEMAP.entry.id) {
+    return EMPTY_BASEMAP
+  }
   const entry = findBasemapEntry(id)
   if (!entry) {
     throw new Error(unknownBasemapMessage(id))
@@ -240,6 +256,9 @@ export async function loadBasemap(id: string): Promise<Basemap> {
 }
 
 export function peekBasemap(id: string): BasemapState {
+  if (id === EMPTY_BASEMAP.entry.id) {
+    return { status: 'ready', value: EMPTY_BASEMAP }
+  }
   const entry = findBasemapEntry(id)
   if (!entry) {
     return { status: 'error', error: unknownBasemapMessage(id) }

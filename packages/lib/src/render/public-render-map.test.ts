@@ -1,14 +1,24 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearAssets } from '../charts/types/map/asset-store'
 import { render } from './public-render'
 
 const MAP = 'chart map { basemap = "world-countries" marker "A" { at = "0,0" } }'
+const TILES_MAP = 'chart map { basemap = "none" tiles = "light" center = "2.362,48.883" zoom = 15 }'
+const TILE_JSON_URL = 'https://tiles.openfreemap.org/planet'
+const TILE_JSON = '{"tiles":["https://tiles.test/{z}/{x}/{y}.pbf"]}'
+const TILE_PATH = join(import.meta.dirname, '../charts/types/map/tiles/__fixtures__/14-8299-5634.pbf')
 const PNG_SIGNATURE = [0x89, 0x50, 0x4E, 0x47]
 
 describe('map export in Node', () => {
   beforeEach(() => {
     clearAssets()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
   })
 
   it('awaits the geometry in toSvg()', async () => {
@@ -27,5 +37,15 @@ describe('map export in Node', () => {
     const handle = await render(MAP)
     const png = await handle.toPng()
     expect([...png.slice(0, 4)]).toEqual(PNG_SIGNATURE)
+  })
+
+  it('awaits the background tiles in toSvg()', async () => {
+    const tile = readFileSync(TILE_PATH)
+    vi.stubGlobal('fetch', async (url: string) => new Response(url === TILE_JSON_URL ? TILE_JSON : tile))
+    const handle = await render(TILES_MAP)
+    const svg = await handle.toSvg()
+    expect(svg).toContain('class="bc-map__tiles"')
+    expect(svg).toContain('class="bc-map__place"')
+    expect(svg).toContain('OpenFreeMap © OpenMapTiles Data from OpenStreetMap')
   })
 })

@@ -45,6 +45,16 @@ test('a map with a marker and no data', async ({ page }) => {
   await expect(page.locator('.bc-map__marker-labels text')).toHaveText('Paris')
 })
 
+test('every step stays open for a map of background tiles only', async ({ page }) => {
+  const step = (name: string) => page.locator('.navigation-stepper-tabs__step', { hasText: name })
+  await page.route('https://tiles.openfreemap.org/**', route => route.abort())
+  const encoded = urlSafeB64Encode('chart map { basemap = "none" tiles = "light" center = "2.355,48.88" zoom = 14 }')
+  await page.goto(`/#/copy?bpc64=${encoded}`)
+  await expect(page.locator('.bc-frame-body .bc-map__notice')).toHaveText('Detailed basemap unavailable')
+  await step('Export').click()
+  await expect(page).toHaveURL(/\/export$/)
+})
+
 test('every step stays open for a map without data', async ({ page }) => {
   const marker = page.locator('.bc-frame-body g.bc-map__marker')
   const step = (name: string) => page.locator('.navigation-stepper-tabs__step', { hasText: name })
