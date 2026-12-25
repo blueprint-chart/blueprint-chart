@@ -17,6 +17,10 @@ export interface LabelCandidate {
   positions?: LabelPosition[]
   /** Distance in px between the anchor and the label, unless the position is the center. */
   offset?: number
+  /** Same as `offset`, straight above a mark taller than it is wide. */
+  topOffset?: number
+  /** False drops the label rather than moving it away from its anchor, linked by a line. */
+  callout?: boolean
   color?: string
   /** Color of an outline that keeps the text readable over a busy ground. */
   halo?: string
@@ -95,7 +99,7 @@ function textAnchorOf(direction: number): PlacedLabel['textAnchor'] {
 }
 
 function placeAt(candidate: LabelCandidate, position: LabelPosition, displacement: number): Placement {
-  const { id, text, anchor, fontSize, offset = DEFAULT_OFFSET } = candidate
+  const { id, text, anchor, fontSize, offset = DEFAULT_OFFSET, topOffset = offset } = candidate
   const [dx, dy] = DIRECTIONS[position]
   const { width, height } = labelSize(text, fontSize)
   const length = Math.hypot(dx, dy) || 1
@@ -103,7 +107,8 @@ function placeAt(candidate: LabelCandidate, position: LabelPosition, displacemen
     anchor[0] + dx / length * distance,
     anchor[1] + dy / length * distance,
   ]
-  const distance = offset + displacement
+  const clearance = position === 'N' ? topOffset : offset
+  const distance = clearance + displacement
   const [x, edgeY] = pointAt(distance)
   const box = {
     x: x + (dx - 1) / 2 * width,
@@ -120,7 +125,8 @@ function placeAt(candidate: LabelCandidate, position: LabelPosition, displacemen
 
 function* placementsOf(candidate: LabelCandidate): Generator<Placement> {
   const positions = candidate.positions ?? ['C']
-  for (const displacement of DISPLACEMENTS) {
+  const displacements = candidate.callout === false ? [0] : DISPLACEMENTS
+  for (const displacement of displacements) {
     for (const position of positions) {
       if (position !== 'C' || displacement === 0) {
         yield placeAt(candidate, position, displacement)

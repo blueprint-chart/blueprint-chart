@@ -6,6 +6,7 @@ import type { ChartOptions } from '../../types'
 import { buildColorScale, type ColorScaleSpec } from './color-scale'
 import type { LegendContext } from './context'
 import { colorLegendEntries, drawColorLegend, drawSizeLegend, layoutLegends, resolveLegendPosition, type ColorLegendOptions } from './legend'
+import type { SymbolShapeName } from './symbol-shapes'
 
 // The canvas stub of the test setup gives bold text the width of regular text.
 vi.mock('../../text-measure', async (importOriginal) => {
@@ -172,16 +173,30 @@ describe('layoutLegends', () => {
     const sizeLegends = () => [...svg.querySelectorAll('.bc-map__legend__size')]
     const labelYs = () => [...svg.querySelectorAll('.bc-map__legend__size text')].map(text => Number(text.getAttribute('y')))
 
-    function layoutSizes(options: ChartOptions, maxRadius: number, title?: string) {
+    function layoutSizes(options: ChartOptions, maxRadius: number, title?: string, shape: SymbolShapeName = 'circle') {
       const ctx = legendContext(options)
       const radius = (value: number) => maxRadius * Math.sqrt(value / 8)
-      drawSizeLegend(ctx, [1, 4, 8], radius, { title })
+      drawSizeLegend(ctx, [1, 4, 8], radius, { title, shape })
       return layoutLegends(ctx)
     }
 
     it('reserves room for the largest circle and its title', () => {
       expect(layoutSizes({}, 30).top).toBeGreaterThanOrEqual(60)
       expect(layoutSizes({}, 30, 'People').top).toBeGreaterThanOrEqual(80)
+    })
+
+    it('reserves the height of the tallest spike, and no more width than it needs', () => {
+      expect(layoutSizes({}, 30, undefined, 'spike').top).toBeGreaterThanOrEqual(120)
+      const circles = layoutSizes({ legendPosition: 'right' }, 30)
+      const spikes = layoutSizes({ legendPosition: 'right' }, 30, undefined, 'spike')
+      expect(circles.right - spikes.right).toBeCloseTo(60 - 7)
+    })
+
+    it('rests every spike on the same base', () => {
+      layoutSizes({}, 30, undefined, 'spike')
+      const spikes = [...svg.querySelectorAll('.bc-map__legend__size path')]
+      const bases = spikes.map(spike => spike.getAttribute('transform'))
+      expect(bases).toEqual(Array(3).fill('translate(3.5,120)'))
     })
 
     it('keeps the values readable when the circles are small', () => {
@@ -205,7 +220,7 @@ describe('layoutLegends', () => {
 
     it('draws nothing without a value', () => {
       const ctx = legendContext({})
-      drawSizeLegend(ctx, [], () => 0, { title: 'People' })
+      drawSizeLegend(ctx, [], () => 0, { title: 'People', shape: 'circle' })
       expect(layoutLegends(ctx)).toEqual(NO_INSET)
     })
   })

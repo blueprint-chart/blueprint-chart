@@ -55,6 +55,21 @@ describe('placeLabels', () => {
     expect(end[0]).toBeLessThan(second.x)
   })
 
+  it('drops the label rather than moving it away when callouts are off', () => {
+    const near = candidate({ id: 'near', priority: 2, positions: ['E'] })
+    const crowded = candidate({ id: 'crowded', positions: ['E'], callout: false })
+    const placed = placeLabels([near, crowded], BOUNDS)
+    expect(placed.map(label => label.id)).toEqual(['near'])
+  })
+
+  it('clears a mark taller than it is wide', () => {
+    const tall = candidate({ offset: 5, topOffset: 30 })
+    const [above] = placeLabels([{ ...tall, positions: ['N'] }], BOUNDS)
+    const [beside] = placeLabels([{ ...tall, positions: ['E'] }], BOUNDS)
+    expect(above.y).toBeLessThan(50 - 30)
+    expect(beside.x).toBe(105)
+  })
+
   it('does not count a diagonal position as displaced', () => {
     const [label] = placeLabels([candidate({ positions: ['NE'], offset: 7 })], BOUNDS)
     expect(label.position).toBe('NE')

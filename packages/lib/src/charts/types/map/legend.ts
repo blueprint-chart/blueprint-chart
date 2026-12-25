@@ -8,6 +8,7 @@ import type { Margin } from '../../types'
 import type { ColorBin, ColorScale } from './color-scale'
 import type { LegendContext } from './context'
 import { emphasizeFromLegend } from './emphasis'
+import { symbolExtent, symbolPath, type SymbolExtent, type SymbolShapeName } from './symbol-shapes'
 
 export const NO_DATA_KEY = 'no-data'
 export const NO_DATA_LABEL = 'No data'
@@ -61,6 +62,7 @@ export interface ColorLegendOptions {
 }
 
 export interface SizeLegendOptions {
+  shape: SymbolShapeName
   title?: string
   numberFormat?: string
 }
@@ -83,8 +85,9 @@ interface LegendBlock extends Size {
 
 interface SizeLegendEntry {
   label: string
-  radius: number
-  /** Top of the circle. */
+  outline: string
+  extent: SymbolExtent
+  /** Top of the symbol. */
   top: number
   /** Vertical middle of the label, pushed down when it would touch the one above. */
   labelY: number
@@ -332,40 +335,46 @@ function rowAnchorOf(ctx: LegendContext): Anchor {
   return isAlongPlot ? ctx.options.legendAnchor ?? Anchor.Start : Anchor.Start
 }
 
-function sizeLegendEntries(values: number[], radius: (value: number) => number, numberFormat?: string): SizeLegendEntry[] {
+function heightOf({ top, bottom }: SymbolExtent): number {
+  return top + bottom
+}
+
+function sizeLegendEntries(values: number[], radius: (value: number) => number, { shape, numberFormat }: SizeLegendOptions): SizeLegendEntry[] {
   const largestFirst = d3.sort(values, value => -value)
-  const maxRadius = radius(largestFirst[0])
+  const largest = symbolExtent(shape, radius(largestFirst[0]))
   let nextLabelY = SIZE_LINE_PX / 2
   return largestFirst.map((value) => {
-    const circleRadius = radius(value)
-    const top = 2 * (maxRadius - circleRadius)
+    const symbolRadius = radius(value)
+    const extent = symbolExtent(shape, symbolRadius)
+    const top = heightOf(largest) - heightOf(extent)
     const labelY = Math.max(top, nextLabelY)
     nextLabelY = labelY + SIZE_LINE_PX
-    return { label: formatValueLabel(value, numberFormat ?? ','), radius: circleRadius, top, labelY }
+    const label = formatValueLabel(value, numberFormat ?? ',')
+    const outline = symbolPath(shape, symbolRadius)
+    return { label, outline, extent, top, labelY }
   })
 }
 
-/** Circles resting on the same point, each with a line from its top to its value. */
-function drawNestedCircles(parent: SVGGElement, entries: SizeLegendEntry[], [left, top]: [number, number]): void {
-  const maxRadius = entries[0].radius
-  const labelX = 2 * maxRadius + SIZE_LABEL_GAP
+/** Symbols resting on the same point, each with a line from its top to its value. */
+function drawNestedSymbols(parent: SVGGElement, entries: SizeLegendEntry[], [left, top]: [number, number]): void {
+  const centreX = entries[0].extent.halfWidth
+  const labelX = 2 * centreX + SIZE_LABEL_GAP
   const group = d3.select(parent)
     .append('g')
     .attr('class', 'bc-map__legend__size')
     .attr('transform', `translate(${left},${top})`)
     .attr('fill', 'none')
     .attr('stroke-width', SIZE_STROKE_WIDTH)
-  group.selectAll('circle')
+  group.selectAll('path')
     .data(entries)
-    .join('circle')
-    .attr('cx', maxRadius)
-    .attr('cy', entry => entry.top + entry.radius)
-    .attr('r', entry => entry.radius)
+    .join('path')
+    .attr('d', entry => entry.outline)
+    .attr('transform', entry => `translate(${centreX},${entry.top + entry.extent.top})`)
     .attr('stroke', TEXT_FILL)
   group.selectAll('line')
     .data(entries)
     .join('line')
-    .attr('x1', maxRadius)
+    .attr('x1', centreX)
     .attr('y1', entry => entry.top)
     .attr('x2', labelX - 2)
     .attr('y2', entry => entry.labelY)
@@ -380,25 +389,25 @@ export function drawSizeLegend(ctx: LegendContext, values: number[], radius: (va
   if (values.length === 0) {
     return
   }
-  const entries = sizeLegendEntries(values, radius, opts.numberFormat)
+  const entries = sizeLegendEntries(values, radius, opts)
   const labelWidths = entries.map(entry => measureTextWidth(entry.label, SIZE_FONT_PX))
-  const diameter = 2 * entries[0].radius
-  const circlesWidth = diameter + SIZE_LABEL_GAP + Math.max(...labelWidths)
+  const { extent: largest } = entries[0]
+  const symbolsWidth = 2 * largest.halfWidth + SIZE_LABEL_GAP + Math.max(...labelWidths)
   const labelsHeight = entries.at(-1)!.labelY + SIZE_LINE_PX / 2
   const title = truncateToWidth(opts.title ?? '', ctx.width, TITLE_FONT_PX)
   const titleWidth = measureTextWidth(title, TITLE_FONT_PX, TITLE_FONT_WEIGHT)
   const titleHeight = title ? TITLE_HEIGHT : 0
   const block = appendBlock(ctx, {
-    width: Math.max(circlesWidth, titleWidth),
-    height: titleHeight + Math.max(diameter, labelsHeight),
+    width: Math.max(symbolsWidth, titleWidth),
+    height: titleHeight + Math.max(heightOf(largest), labelsHeight),
   })
   const rowAnchor = rowAnchorOf(ctx)
   const share = anchorShare(rowAnchor)
   if (title) {
     drawTitle(block, title, { x: ctx.width * share, anchor: rowAnchor }, 0)
   }
-  const left = (ctx.width - circlesWidth) * share
-  drawNestedCircles(block, entries, [left, titleHeight])
+  const left = (ctx.width - symbolsWidth) * share
+  drawNestedSymbols(block, entries, [left, titleHeight])
 }
 
 export function drawColorLegend(ctx: LegendContext, scale: ColorScale, opts: ColorLegendOptions): void {

@@ -1,13 +1,17 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import * as d3 from 'd3'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { parse } from '../../../dsl/parser'
 import { astToDefinition } from '../../../render/ast-to-definition'
 import { loadGeoAsset } from '../../../render/backends/geo-loader'
 import { renderChart } from '../../../render/render-chart'
+import { measureTextWidth } from '../../text-measure'
 import type { ChartData, ChartOptions, LayerConfig } from '../../types'
 import { clearAssets, setAssetLoader } from './asset-store'
 import { loadBasemap } from './basemaps'
 import { registerMapLayer, type MapContext } from './context'
+import { LABEL_FONT_PX } from './labels'
 import { render } from './map'
+import { symbolPath } from './symbol-shapes'
 
 type Props = LayerConfig['props']
 
@@ -49,12 +53,24 @@ describe('symbols layer', () => {
   const all = (selector: string) => [...container.querySelectorAll(selector)]
   const symbols = () => all('g.bc-map__symbols > g.bc-map__symbol')
   const symbol = (id: string) => q(`g.bc-map__symbol[data-emphasis-id="${id}"]`)
-  const circle = (id: string) => symbol(id).querySelector('circle')!
-  const radius = (id: string) => Number(circle(id).getAttribute('r'))
+  const shape = (id: string) => symbol(id).querySelector('path.bc-map__symbol__shape')!
+  const outline = (id: string) => shape(id).getAttribute('d')!
+  const radius = (id: string) => circleRadius(shape(id))
   const ids = () => symbols().map(element => element.getAttribute('data-emphasis-id'))
   const notice = () => q('.bc-map__notice').textContent
   const isDimmed = (element: Element) => element.classList.contains('bc-map--dimmed')
   const legendItem = (label: string) => all('.bc-map__legend__item').find(item => item.textContent === label)!
+
+  function startOf(path: Element): [number, number] {
+    const [x, y] = path.getAttribute('d')!.match(/-?[\d.]+/g)!
+    return [Number(x), Number(y)]
+  }
+
+  /** A circle is drawn from its rightmost point. */
+  function circleRadius(path: Element): number {
+    const [x] = startOf(path)
+    return x
+  }
 
   function positionOf(element: Element): [number, number] {
     const [x, y] = element.getAttribute('transform')!.match(/-?[\d.]+/g)!
@@ -62,8 +78,8 @@ describe('symbols layer', () => {
   }
 
   function bboxOf(regionId: string) {
-    const outline = q(`path.bc-map__region[data-region-id="${regionId}"]`).getAttribute('d')!
-    const points = outline.match(/-?[\d.]+,-?[\d.]+/g)!.map(point => point.split(',').map(Number))
+    const border = q(`path.bc-map__region[data-region-id="${regionId}"]`).getAttribute('d')!
+    const points = border.match(/-?[\d.]+,-?[\d.]+/g)!.map(point => point.split(',').map(Number))
     const xs = points.map(([x]) => x)
     const ys = points.map(([, y]) => y)
     return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) }
@@ -177,8 +193,8 @@ describe('symbols layer', () => {
     it('draws every row placed by coordinates when some share a label', () => {
       renderSymbols(BY_LONLAT, QUAKES)
       expect(ids()).toEqual(['Quake', 'Quake', 'Other'])
-      expect(symbols().map(element => element.querySelectorAll('circle').length)).toEqual([1, 1, 1])
-      expect(all('g.bc-map__symbols > circle')).toHaveLength(0)
+      expect(symbols().map(element => element.querySelectorAll('path').length)).toEqual([1, 1, 1])
+      expect(all('g.bc-map__symbols > path')).toHaveLength(0)
       const [paris, tokyo] = symbols()
       expect(positionOf(paris)).not.toEqual(positionOf(tokyo))
     })
@@ -218,18 +234,18 @@ describe('symbols layer', () => {
 
     it('uses the first chart color, and the opacity of the layer', () => {
       renderSymbols(BY_POPULATION, COUNTRIES, { colors: ['#123456', '#abcdef'] })
-      expect(circle('FRA').getAttribute('fill')).toBe('#123456')
-      expect(circle('FRA').getAttribute('fill-opacity')).toBe('0.75')
-      expect(circle('FRA').getAttribute('stroke-width')).toBe('1')
+      expect(shape('FRA').getAttribute('fill')).toBe('#123456')
+      expect(shape('FRA').getAttribute('fill-opacity')).toBe('0.75')
+      expect(shape('FRA').getAttribute('stroke-width')).toBe('1')
       renderSymbols({ ...BY_POPULATION, opacity: 0.4 })
-      expect(circle('FRA').getAttribute('fill-opacity')).toBe('0.4')
+      expect(shape('FRA').getAttribute('fill-opacity')).toBe('0.4')
     })
 
     it('colors by a second column and adds a color legend next to the size legend', () => {
       renderSymbols({ ...BY_POPULATION, color: 'Growth', steps: 'quantize', classes: 2 })
-      expect(circle('DEU').getAttribute('fill')).not.toBe(circle('ESP').getAttribute('fill'))
+      expect(shape('DEU').getAttribute('fill')).not.toBe(shape('ESP').getAttribute('fill'))
       expect(all('.bc-map__legend__block')).toHaveLength(2)
-      expect(all('.bc-map__legend__size circle')).toHaveLength(3)
+      expect(all('.bc-map__legend__size path')).toHaveLength(3)
       expect(all('.bc-map__legend__item').map(item => item.textContent)).toEqual(['1 – 2', '2 – 3'])
       const titles = all('.bc-map__legend__title').map(title => title.textContent)
       expect(titles).toEqual(['Population', 'Growth'])
@@ -243,21 +259,168 @@ describe('symbols layer', () => {
     })
   })
 
+  describe('shape', () => {
+    function renderDrifts(): void {
+      const source = `chart map {
+        symbols { at = "lonlat" lon = "Lon" lat = "Lat" size = "Speed" shape = "arrow" angle = "Swing" }
+        data {
+          series = "Lon","Lat","Speed","Swing"
+          "East" = 10,40,5,90
+          "Typo" = -100,40,5,"abc"
+        }
+      }`
+      renderChart(container, astToDefinition(parse(source)))
+    }
+
+    it('draws the layer shape and reads the angle column for arrows', () => {
+      renderSymbols({ ...BY_POPULATION, shape: 'square' })
+      expect(outline('FRA')).toBe(symbolPath('square', 30))
+      renderDrifts()
+      expect(outline('East')).toBe(symbolPath('arrow', 30, 90))
+    })
+
+    it('a non-numeric angle draws the arrow upright', () => {
+      renderDrifts()
+      expect(outline('Typo')).toBe(symbolPath('arrow', 30))
+    })
+
+    it('draws circles for an unknown shape', () => {
+      renderSymbols({ ...BY_POPULATION, shape: 'blob' })
+      expect(outline('FRA')).toBe(symbolPath('circle', 30))
+    })
+
+    it('spikes are sorted north to south so nearer spikes overlap farther ones', () => {
+      const [lon, lat] = CITIES.series!
+      const data = { ...CITIES, series: [lon, lat, { name: 'Magnitude', values: [1, 4] }] }
+      renderSymbols(BY_LONLAT, data)
+      expect(ids()).toEqual(['Tokyo', 'Paris'])
+      renderSymbols({ ...BY_LONLAT, shape: 'spike' }, data)
+      expect(ids()).toEqual(['Paris', 'Tokyo'])
+    })
+  })
+
+  describe('labels', () => {
+    const COUNT = 14
+    const indexes = d3.range(COUNT)
+    /** All at the same place, the last one being the largest. */
+    const CROWD: ChartData = {
+      labels: indexes.map(index => `Place ${index}`),
+      values: indexes,
+      series: [
+        { name: 'Lon', values: indexes.map(() => 10) },
+        { name: 'Lat', values: indexes.map(() => 20) },
+        { name: 'Magnitude', values: indexes.map(index => index + 1) },
+      ],
+    }
+    const LABELLED: Props = { ...BY_LONLAT, maxSize: 6, labels: 'name' }
+    const labels = () => all('.bc-map__symbol-labels text.bc-map__label')
+    const callouts = () => all('.bc-map__symbol-labels line.bc-map__callout')
+    const numberOf = (element: Element, name: string) => Number(element.getAttribute(name))
+
+    function boxOf(label: Element) {
+      const width = measureTextWidth(label.textContent!, LABEL_FONT_PX)
+      const shares: Record<string, number> = { start: 0, middle: 0.5, end: 1 }
+      const share = shares[label.getAttribute('text-anchor')!]
+      const left = numberOf(label, 'x') - width * share
+      const top = numberOf(label, 'y') - LABEL_FONT_PX / 2
+      return { left, top, right: left + width, bottom: top + LABEL_FONT_PX }
+    }
+
+    function isApart(first: Element, second: Element): boolean {
+      const [a, b] = [boxOf(first), boxOf(second)]
+      return a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top
+    }
+
+    it('labels = "name" places non-overlapping labels beside symbols, biggest symbols first', () => {
+      renderSymbols(LABELLED, CROWD)
+      const placed = labels()
+      const [first] = placed
+      const [x, y] = positionOf(symbol('Place 13'))
+      expect(first.textContent).toBe('Place 13')
+      expect(numberOf(first, 'x')).toBeCloseTo(x + 6 + 3)
+      expect(numberOf(first, 'y')).toBeCloseTo(y)
+      expect(placed.length).toBeGreaterThan(1)
+      const collisions = d3.cross(placed, placed).filter(([a, b]) => a !== b && !isApart(a, b))
+      expect(collisions).toEqual([])
+    })
+
+    it('leaves out the labels without room beside their symbol', () => {
+      renderSymbols(LABELLED, CROWD)
+      expect(labels().length).toBeLessThan(COUNT)
+      expect(callouts()).toHaveLength(0)
+    })
+
+    it('callouts = true links a displaced label to its symbol with a line', () => {
+      renderSymbols(LABELLED, CROWD)
+      const besideCount = labels().length
+      renderSymbols({ ...LABELLED, callouts: 'true' }, CROWD)
+      expect(labels().length).toBeGreaterThan(besideCount)
+      const [callout] = callouts()
+      const [x, y] = positionOf(symbol(callout.getAttribute('data-label-id')!))
+      expect(numberOf(callout, 'x1')).toBeCloseTo(x)
+      expect(numberOf(callout, 'y1')).toBeCloseTo(y)
+    })
+
+    it('does not label a symbol centred outside the map', () => {
+      const props: Props = { ...LABELLED, callouts: 'true', sizeLegend: 'false' }
+      const zoomed: ChartOptions = { center: '10,20', zoom: '4' }
+      renderSymbols(props, CITIES, zoomed)
+      const { projection, width, height } = lastContext
+      const [lon, lat] = projection.invert!([width / 2, height + 5])!
+      const data: ChartData = {
+        labels: ['Below'],
+        values: [lon],
+        series: [{ name: 'Lon', values: [lon] }, { name: 'Lat', values: [lat] }, { name: 'Magnitude', values: [1] }],
+      }
+      renderSymbols(props, data, zoomed)
+      expect(ids()).toEqual(['Below'])
+      expect(positionOf(symbol('Below'))[1]).toBeCloseTo(height + 5)
+      expect(labels()).toHaveLength(0)
+    })
+
+    it('draws no label unless asked to', () => {
+      renderSymbols({ ...BY_LONLAT, callouts: 'true' }, CROWD)
+      expect(all('.bc-map__symbol-labels')).toHaveLength(0)
+    })
+
+    it('keeps the label of an arrow off its tip', () => {
+      const data = { ...CITIES, series: [...CITIES.series!, { name: 'Swing', values: [90, 90] }] }
+      renderSymbols({ ...BY_LONLAT, labels: 'name', shape: 'arrow', angle: 'Swing' }, data)
+      const [x] = positionOf(symbol('Paris'))
+      const [tip] = startOf(shape('Paris'))
+      expect(numberOf(labels()[0], 'x')).toBeGreaterThan(x + tip)
+    })
+
+    it('dims the label with its symbol', () => {
+      renderSymbols({ ...BY_LONLAT, labels: 'name' }, CITIES, { highlights: [{ target: 'Paris' }] })
+      const shown = labels().filter(label => !isDimmed(label))
+      expect(labels()).toHaveLength(2)
+      expect(shown.map(label => label.textContent)).toEqual(['Paris'])
+    })
+  })
+
   describe('size legend', () => {
-    const legendCircles = () => all('.bc-map__legend__size circle')
+    const legendShapes = () => all('.bc-map__legend__size path')
     const legendTexts = () => all('.bc-map__legend__size text').map(text => text.textContent)
 
     it('draws nested circles with formatted values; sizeLegend = false hides it', () => {
       renderSymbols({ ...BY_POPULATION, numberFormat: '|.0f| M' })
       expect(legendTexts()).toEqual(['100 M', '50 M', '10 M'])
-      const radii = legendCircles().map(element => Number(element.getAttribute('r')))
+      const radii = legendShapes().map(circleRadius)
       expect(radii[0]).toBe(radius('FRA'))
       expect(radii[1]).toBeCloseTo(radius('ESP'))
-      const bottoms = legendCircles().map((element, index) => Number(element.getAttribute('cy')) + radii[index])
+      const bottoms = legendShapes().map((element, index) => positionOf(element)[1] + radii[index])
       expect(bottoms[1]).toBeCloseTo(bottoms[0])
       expect(bottoms[2]).toBeCloseTo(bottoms[0])
       renderSymbols({ ...BY_POPULATION, sizeLegend: 'false' })
       expect(q('.bc-map__legend').childElementCount).toBe(0)
+    })
+
+    it('uses the layer shape', () => {
+      renderSymbols({ ...BY_POPULATION, shape: 'spike' })
+      const [largest] = legendShapes()
+      expect(largest.getAttribute('d')).toBe(symbolPath('spike', 30))
+      expect(outline('FRA')).toBe(symbolPath('spike', 30))
     })
 
     it('shows the values and the title asked for', () => {
@@ -341,9 +504,9 @@ describe('symbols layer', () => {
   describe('between scenes', () => {
     const settleTween = () => new Promise(resolve => setTimeout(resolve, 800))
 
-    function renderScenes(scene: string): () => void {
+    function renderScenes(scene: string, shapeName = 'circle'): () => void {
       const source = `chart map {
-        symbols { size = "A" sizeLegend = false }
+        symbols { size = "A" shape = "${shapeName}" sizeLegend = false }
         data {
           series = "A","B"
           "FRA" = 100,25
@@ -361,16 +524,28 @@ describe('symbols layer', () => {
     it('tweens radius between scenes on the same element', async () => {
       const goToScene = renderScenes('symbols { size = "B" }')
       const france = symbol('FRA')
-      const franceCircle = circle('FRA')
+      const franceShape = shape('FRA')
       goToScene()
       expect(symbol('FRA')).toBe(france)
-      expect(circle('FRA')).toBe(franceCircle)
+      expect(shape('FRA')).toBe(franceShape)
       expect(radius('FRA')).toBe(30)
-      expect(radius('ITA')).toBe(0)
+      expect(radius('ITA')).toBeCloseTo(0, 1)
       await settleTween()
-      expect(circle('FRA')).toBe(franceCircle)
+      expect(shape('FRA')).toBe(franceShape)
       expect(radius('FRA')).toBe(15)
       expect(radius('ITA')).toBeCloseTo(30 * Math.SQRT1_2)
+      expect(symbol('ESP')).toBeNull()
+    })
+
+    it.each(['circle', 'square', 'spike', 'arrow'])('grows and shrinks a %s from the start of the scene change', async (name) => {
+      const goToScene = renderScenes(`symbols { size = "B" shape = "${name}" }`, name)
+      goToScene()
+      const [entering, leaving] = [outline('ITA'), outline('ESP')]
+      await vi.waitFor(() => {
+        expect(outline('ITA')).not.toBe(entering)
+        expect(outline('ESP')).not.toBe(leaving)
+      }, { timeout: 250, interval: 10 })
+      await settleTween()
       expect(symbol('ESP')).toBeNull()
     })
 
