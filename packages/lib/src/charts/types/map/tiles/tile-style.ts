@@ -28,6 +28,9 @@ export interface TileStyle {
   name: string
   background: string
   labelColor: string
+  /** Of the buildings in 3D. */
+  roof: string
+  wall: string
   /** From the lowest to the highest. */
   rules: TileRule[]
 }
@@ -39,6 +42,8 @@ interface Palette {
   wood: string
   bare: string
   building: string
+  roof: string
+  wall: string
   roadMajor: string
   roadMinor: string
   rail: string
@@ -53,6 +58,8 @@ const LIGHT: Palette = {
   wood: '#dbe5d0',
   bare: '#efece4',
   building: '#ebe9e4',
+  roof: '#e3e0d9',
+  wall: '#c4bfb4',
   roadMajor: '#beb8ac',
   roadMinor: '#d3cec5',
   rail: '#c5c1bb',
@@ -67,6 +74,8 @@ const DARK: Palette = {
   wood: '#222b24',
   bare: '#26272a',
   building: '#2a2c30',
+  roof: '#3f4248',
+  wall: '#2b2d32',
   roadMajor: '#4a4d53',
   roadMinor: '#33363b',
   rail: '#3a3d42',
@@ -90,6 +99,8 @@ const TERRAIN: Palette = {
   wood: '#b2cf98',
   bare: '#e6dcc3',
   building: '#ddd3c0',
+  roof: '#ddd3c0',
+  wall: '#b9ab90',
   roadMajor: '#c9a877',
   roadMinor: '#dccfb4',
   rail: '#b5aa98',
@@ -186,7 +197,8 @@ function createStyle(name: TileStyleName, palette: Palette, isDetailed = true): 
     ...boundaryRules(colors),
     ...placeRules(colors),
   ]
-  return { name, background: colors.background, labelColor: colors.label, rules }
+  const { background, label, roof, wall } = colors
+  return { name, background, labelColor: label, roof, wall, rules }
 }
 
 export const TILE_STYLES: Record<TileStyleName, TileStyle> = {

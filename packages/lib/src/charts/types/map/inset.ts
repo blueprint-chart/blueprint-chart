@@ -9,6 +9,7 @@ import { MAP_BACKGROUND, reserveBoxes, type LabelBox } from './labels'
 import { findRegion } from './match'
 import { applyView, canDraw, createProjection, currentView, isHemisphere, isMovable, viewTarget } from './projection'
 import { BORDER_STROKE, BORDER_WIDTH, LAND_FILL } from './regions'
+import { groundRect } from './tilt'
 
 type Point = [number, number]
 type Size = [number, number]
@@ -96,19 +97,20 @@ function edgePoints([[left, top], [right, bottom]]: [Point, Point]): Point[] {
   })
 }
 
-/** The part of the plot the globe reaches. */
-function globeBounds(projection: d3.GeoProjection, [width, height]: Size): [Point, Point] {
+/** The part of the ground in sight the globe reaches. */
+function globeBounds(projection: d3.GeoProjection, size: Size, tilt: number): [Point, Point] {
+  const { y, width, height } = groundRect(tilt, size)
   const [[west, north], [east, south]] = d3.geoPath(projection).bounds(SPHERE)
   return [
-    [Math.max(west, 0), Math.max(north, 0)],
-    [Math.min(east, width), Math.min(south, height)],
+    [Math.max(west, 0), Math.max(north, y)],
+    [Math.min(east, width), Math.min(south, y + height)],
   ]
 }
 
 /** The main map's visible extent as a lon/lat polygon (sampled along the plot edges, so it is right under any projection). */
-export function viewExtent(projection: d3.GeoProjection, size: Size): GeoJSON.Polygon {
+export function viewExtent(projection: d3.GeoProjection, size: Size, tilt = 0): GeoJSON.Polygon {
   const continuous = continuousProjection(projection)
-  const bounds = globeBounds(continuous, size)
+  const bounds = globeBounds(continuous, size, tilt)
   const [[left, top], [right, bottom]] = bounds
   const middle: Point = [(left + right) / 2, (top + bottom) / 2]
   const reached = edgePoints(bounds).map(point => reachFrom(continuous, middle, point))
@@ -224,7 +226,7 @@ function isTiny(extent: GeoJSON.Polygon, center: Point, projection: d3.GeoProjec
 function extentOutline(ctx: MapContext, projection: d3.GeoProjection): string {
   const size: Size = [ctx.width, ctx.height]
   const path = d3.geoPath(projection)
-  const extent = viewExtent(ctx.projection, size)
+  const extent = viewExtent(ctx.projection, size, ctx.config.view.tilt)
   const { center } = currentView(ctx.projection, size)
   if (!isTiny(extent, center, projection)) {
     return path(extent) ?? ''

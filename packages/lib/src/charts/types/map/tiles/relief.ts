@@ -4,6 +4,7 @@ import { ensureClipPath } from '../../../clip-path-helper'
 import { loadBinaryAsset, mapSources, peekBinaryAsset } from '../asset-store'
 import { registerMapLayer, type MapContext } from '../context'
 import { reachesZoom } from '../projection'
+import { groundPoint, groundRect, tiltPoint } from '../tilt'
 import { imageCodec, type Pixels } from './image-codec'
 import { MIN_ZOOM, TILES_SELECTOR, visibleBounds } from './tile-layer'
 import { coveringTiles, tileCenter, tileZoom, type TileId } from './tile-math'
@@ -190,14 +191,19 @@ function insertGroup({ plane }: MapContext): SVGGElement {
   return group
 }
 
-/** On whole pixels, or a line would show between two tiles. */
-function drawImage(group: SVGGElement, projection: d3.GeoProjection, { tile, href }: ShadedTile): void {
+/** On whole pixels of the screen, or a line would show between two tiles. */
+function snapToPixel(point: [number, number], { config, width, height }: MapContext): [number, number] {
+  const { tilt } = config.view
+  const [x, y] = tiltPoint(point, tilt, [width, height])
+  return groundPoint([Math.round(x), Math.round(y)], tilt, [width, height])
+}
+
+function drawImage(group: SVGGElement, ctx: MapContext, { tile, href }: ShadedTile): void {
+  const { projection } = ctx
   const [centerX, centerY] = projection(tileCenter(tile))!
   const half = projection.scale() * Math.PI / 2 ** tile.z
-  const left = Math.round(centerX - half)
-  const top = Math.round(centerY - half)
-  const right = Math.round(centerX + half)
-  const bottom = Math.round(centerY + half)
+  const [left, top] = snapToPixel([centerX - half, centerY - half], ctx)
+  const [right, bottom] = snapToPixel([centerX + half, centerY + half], ctx)
   d3.select(group)
     .append('image')
     .attr('href', href)
@@ -217,11 +223,12 @@ function drawRelief(ctx: MapContext): void {
   if (shaded.length === 0) {
     return
   }
-  const { svg, container, projection, width, height } = ctx
+  const { svg, container, config, width, height } = ctx
   const group = insertGroup(ctx)
-  const id = ensureClipPath(svg, container, 'map-relief', { x: 0, y: 0, width, height })
+  const ground = groundRect(config.view.tilt, [width, height])
+  const id = ensureClipPath(svg, container, 'map-relief', ground)
   group.setAttribute('clip-path', `url(#${id})`)
-  shaded.forEach(tile => drawImage(group, projection, tile))
+  shaded.forEach(tile => drawImage(group, ctx, tile))
 }
 
 registerMapLayer('relief', drawRelief, RELIEF_ORDER, true)
