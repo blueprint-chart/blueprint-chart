@@ -30,9 +30,6 @@ function coordinateNeed({ kind, props }: LayerConfig): string | undefined {
 export function toPlanarConfig(config: MapConfig): PlanarConfig {
   const shown = config.layers.filter(isVisible)
   const needs = shown.map(coordinateNeed)
-  if (config.tiles !== 'none') {
-    needs.push('Background tiles need')
-  }
   if (config.relief) {
     needs.push('Relief needs')
   }

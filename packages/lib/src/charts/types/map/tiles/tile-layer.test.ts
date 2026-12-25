@@ -7,7 +7,7 @@ import { loadGeoAsset } from '../../../../render/backends/geo-loader'
 import { render as renderSource } from '../../../../render/public-render'
 import { measureTextWidth } from '../../../text-measure'
 import type { ChartData, ChartOptions, LayerConfig } from '../../../types'
-import { clearAssets, setAssetLoader } from '../asset-store'
+import { clearAssets, configureMapSources, mapSources, setAssetLoader } from '../asset-store'
 import { registerMapLayer, type MapContext } from '../context'
 import { render } from '../map'
 import { TILE_STYLES } from './tile-style'
@@ -21,11 +21,13 @@ const CENTER = MIDDLE.join(',')
 const PARIS: ChartOptions = { basemap: 'none', tiles: 'light', center: CENTER, zoom: '15' }
 const PARIS_ON_WORLD: ChartOptions = { ...PARIS, basemap: 'world-countries' }
 const TILE_JSON_URL = 'https://tiles.openfreemap.org/planet'
-const TILE_JSON = JSON.stringify({ tiles: ['https://tiles.test/{z}/{x}/{y}.pbf'] })
+const TILE_JSON = { tiles: ['https://tiles.test/{z}/{x}/{y}.pbf'] }
 const PROJECTIONS = ['equal-earth', 'natural-earth', 'mercator', 'albers-usa', 'conic-conformal', 'orthographic']
 const VIEWS: ChartOptions[] = [{}, { zoom: '4' }, { center: '178,-17', zoom: '6' }, { center: '0,85', zoom: '4' }, { crop: 'data' }]
 const CREDIT = 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap'
 const FAILURE_NOTICE = 'Some map tiles could not be loaded'
+const COMPOSITE_NOTICE = 'Background tiles cannot be drawn with the albers-usa projection'
+const FAR_NOTICE = 'Background tiles need a zoom of 3 or more'
 
 let lastContext: MapContext
 
@@ -46,11 +48,11 @@ describe('tiles layer', () => {
   const answerNothing = () => new Response('')
 
   /** Answers the TileJSON, then each tile. */
-  function stubServer(answerTile: (index: number) => Response): void {
+  function stubServer(answerTile: (index: number) => Response, tileJson: object = TILE_JSON): void {
     requested = []
     vi.stubGlobal('fetch', async (url: string) => {
       if (url === TILE_JSON_URL) {
-        return new Response(TILE_JSON)
+        return Response.json(tileJson)
       }
       requested.push(url)
       return answerTile(requested.length - 1)
@@ -68,6 +70,19 @@ describe('tiles layer', () => {
   async function draw(options: ChartOptions, layers: LayerConfig[] = []): Promise<void> {
     render(container, NO_DATA, { ...options, layers })
     await settle()
+  }
+
+  function countOutlines(): number {
+    const outlines = paths().map(path => path.getAttribute('d')!)
+    return outlines.join('').split('M').length - 1
+  }
+
+  /** How many shapes are drawn when only some tiles load. */
+  async function countOutlinesOf(isLoaded: (index: number) => boolean): Promise<number> {
+    clearAssets()
+    stubServer(index => isLoaded(index) ? answerFixture() : new Response('', { status: 500 }))
+    await draw(PARIS)
+    return countOutlines()
   }
 
   beforeEach(() => {
@@ -123,11 +138,12 @@ describe('tiles layer', () => {
   })
 
   it('a tile that fails to load leaves a hole and a notice, the others render', async () => {
-    const failed = () => new Response('', { status: 500 })
-    stubServer(index => index === 0 ? failed() : answerFixture())
-    await draw(PARIS)
+    const whole = await countOutlinesOf(() => true)
+    const first = await countOutlinesOf(index => index === 0)
+    const others = await countOutlinesOf(index => index > 0)
     expect(requested.length).toBeGreaterThan(1)
-    expect(paths().length).toBeGreaterThan(5)
+    expect(first).toBeGreaterThan(0)
+    expect(others).toBe(whole - first)
     expect(notice()).toBe(FAILURE_NOTICE)
     // Readable over dark tiles.
     expect(container.querySelector('.bc-map__notice')!.getAttribute('stroke')).toContain('--bc-map-halo')
@@ -138,7 +154,8 @@ describe('tiles layer', () => {
     const corrupt = () => new Response(FIXTURE.slice(0, 5000))
     stubServer(index => index === 0 ? corrupt() : answerFixture())
     await draw(PARIS)
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('[blueprint-chart]'), expect.any(Error))
+    await draw(PARIS)
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('[blueprint-chart]'), expect.any(Error))
     warn.mockRestore()
     expect(paths().length).toBeGreaterThan(5)
     expect(notice()).toBe(FAILURE_NOTICE)
@@ -180,7 +197,51 @@ describe('tiles layer', () => {
     await draw({ basemap: 'us-states-hex', tiles: 'light' })
     expect(tiles()).toBeNull()
     expect(requested).toEqual([])
+    expect(notice()).toBe('')
     expect(source()).toBe('Map: Blueprint Chart')
+  })
+
+  it('says why a map of nothing but tiles is empty below zoom 3', async () => {
+    await draw({ basemap: 'none', tiles: 'light' })
+    expect(tiles()).toBeNull()
+    expect(notice()).toBe(FAR_NOTICE)
+  })
+
+  it('leaves the tiles out of the composite US projection, which moves Alaska and Hawaii over Mexico', async () => {
+    await draw({ basemap: 'us-states', tiles: 'light' })
+    expect(tiles()).toBeNull()
+    expect(places()).toHaveLength(0)
+    expect(requested).toEqual([])
+    expect(notice()).toBe(COMPOSITE_NOTICE)
+    expect(region('06').getAttribute('fill')).toContain('--bc-map-land')
+  })
+
+  it('draws the tiles under the US states in another projection', async () => {
+    await draw({ basemap: 'us-states', tiles: 'light', projection: 'mercator', center: '-98,39', zoom: '4' })
+    expect(tiles()).not.toBeNull()
+    expect(notice()).toBe('')
+  })
+
+  it('never asks for more detail than the server has', async () => {
+    stubServer(answerNothing, { ...TILE_JSON, maxzoom: 10 })
+    await draw(PARIS)
+    const zooms = new Set(requested.map(url => url.split('/').at(-3)))
+    expect([...zooms]).toEqual(['10'])
+  })
+
+  it('credits the configured server', async () => {
+    const defaults = mapSources()
+    configureMapSources({ tileAttribution: 'City of Paris' })
+    await draw(PARIS)
+    configureMapSources(defaults)
+    expect(source()).toBe('Map: City of Paris')
+  })
+
+  it('draws an inset over the tiles and credits both', async () => {
+    await draw(PARIS, [{ kind: 'inset', props: {} }])
+    expect(tiles()).not.toBeNull()
+    expect(all('.bc-map__inset__land')).toHaveLength(1)
+    expect(source()).toBe(`Map: Natural Earth, ${CREDIT}`)
   })
 
   it('draws the tiles at zoom 3 exactly', async () => {
@@ -202,7 +263,8 @@ describe('tiles layer', () => {
       await draw({ basemap: 'none', tiles: 'light', projection, ...view })
       expect(container.innerHTML, label).not.toMatch(/NaN|Infinity/)
       expect(requested.length, label).toBeLessThanOrEqual(24)
-      expect(notice(), label).toBe('')
+      const farNotice = view.zoom ? '' : FAR_NOTICE
+      expect(notice(), label).toBe(projection === 'albers-usa' ? COMPOSITE_NOTICE : farNotice)
     }
   })
 

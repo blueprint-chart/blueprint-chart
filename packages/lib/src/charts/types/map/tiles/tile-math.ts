@@ -20,10 +20,10 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max)
 }
 
-export function tileZoom(projectionScale: number): number {
+export function tileZoom(projectionScale: number, maxZoom = MAX_ZOOM): number {
   const worldSize = projectionScale * 2 * Math.PI
   const zoom = Math.log2(worldSize / TILE_SIZE)
-  return clamp(Math.round(zoom), 0, MAX_ZOOM)
+  return clamp(Math.round(zoom), 0, Math.min(maxZoom, MAX_ZOOM))
 }
 
 function columnAt(lon: number, tileCount: number): number {

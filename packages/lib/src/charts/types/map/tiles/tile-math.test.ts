@@ -21,6 +21,7 @@ describe('tileZoom', () => {
   it('stays within the zooms the tiles exist for', () => {
     expect(tileZoom(scaleOf(0))).toBe(0)
     expect(tileZoom(scaleOf(20))).toBe(14)
+    expect(tileZoom(scaleOf(20), 10)).toBe(10)
   })
 })
 

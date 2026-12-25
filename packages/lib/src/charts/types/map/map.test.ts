@@ -543,7 +543,7 @@ describe('map chart', () => {
       ['Insets need a geographic basemap', { layers: [{ kind: 'inset', props: {} }] }],
       ['Symbols placed by coordinates need a geographic basemap', { layers: [{ kind: 'symbols', props: { at: 'lonlat' } }] }],
       ['Symbols placed by coordinates need a geographic basemap', { layers: [{ kind: 'symbols', props: { at: 'place' } }] }],
-      ['Background tiles need a geographic basemap', { tiles: 'light' }],
+      ['', { tiles: 'light' }],
       ['Relief needs a geographic basemap', { relief: true }],
       ['', { layers: [{ kind: 'symbols', props: {} }] }],
       ['', { layers: [{ ...MARKER, props: { visible: 'false' } }] }],

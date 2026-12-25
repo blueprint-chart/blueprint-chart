@@ -4,6 +4,11 @@ import { PbfReader } from 'pbf'
 import { loadAsset, mapSources, peekAsset } from '../asset-store'
 import { tileBounds, type TileId } from './tile-math'
 
+interface TileJson {
+  tiles?: unknown[]
+  maxzoom?: unknown
+}
+
 /** By source layer, in lon/lat. */
 export type TileFeatures = Record<string, GeoJSON.Feature[]>
 
@@ -18,15 +23,22 @@ export async function loadTileSource(): Promise<void> {
   await loadAsset(tileJsonUrl)
 }
 
-/** Undefined until the TileJSON is loaded, or when it names no tiles. */
-export function tileUrl({ z, x, y }: TileId): string | undefined {
+function peekTileJson(): TileJson | undefined {
   const { tileJsonUrl } = mapSources()
   const state = peekAsset(tileJsonUrl)
-  if (state.status !== 'ready') {
-    return undefined
-  }
-  const tileJson = state.value as { tiles?: unknown[] } | null
-  const template = tileJson?.tiles?.[0]
+  const tileJson = state.status === 'ready' ? state.value as TileJson | null : undefined
+  return tileJson ?? undefined
+}
+
+/** Undefined until the TileJSON is loaded, or when it does not say. */
+export function sourceMaxZoom(): number | undefined {
+  const maxZoom = peekTileJson()?.maxzoom
+  return typeof maxZoom === 'number' ? maxZoom : undefined
+}
+
+/** Undefined until the TileJSON is loaded, or when it names no tiles. */
+export function tileUrl({ z, x, y }: TileId): string | undefined {
+  const template = peekTileJson()?.tiles?.[0]
   if (typeof template !== 'string') {
     return undefined
   }

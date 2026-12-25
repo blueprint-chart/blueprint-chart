@@ -5,6 +5,7 @@ const DEFAULT_SOURCES = {
   assetBase: 'https://cdn.jsdelivr.net/npm/@blueprint-chart/lib/geo/',
   catalogTemplate: '',
   tileJsonUrl: '',
+  tileAttribution: '',
   reliefTemplate: '',
 }
 

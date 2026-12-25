@@ -6,12 +6,14 @@ export type AssetState<T = unknown>
 /** `path` is relative to the geo asset root ("world-countries.json") or an absolute http(s) URL. */
 export type AssetLoader = (path: string) => Promise<unknown>
 
-/** Every remote URL of the map feature, in one place. */
+/** Every remote source of the map feature, in one place. */
 export interface MapSources {
   assetBase: string
   /** Hosted geographies. `{iso3}` and `{level}` are replaced. */
   catalogTemplate: string
   tileJsonUrl: string
+  /** Who to credit for the tiles of `tileJsonUrl`. */
+  tileAttribution: string
   reliefTemplate: string
 }
 
@@ -31,6 +33,7 @@ let sources: MapSources = {
   assetBase: 'https://cdn.jsdelivr.net/npm/@blueprint-chart/lib/geo/',
   catalogTemplate: 'https://www.geoboundaries.org/data/snapshots/1c423398df24ddf6e730b116567d2181c9782778d0459c3f3b76ca2f9f12b6bc/gbOpen/{iso3}/ADM{level}/geoBoundaries-{iso3}-ADM{level}_simplified.topojson',
   tileJsonUrl: 'https://tiles.openfreemap.org/planet',
+  tileAttribution: 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap',
   reliefTemplate: '',
 }
 

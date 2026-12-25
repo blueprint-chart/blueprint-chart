@@ -3,10 +3,10 @@ import { needAsset } from '../../../../render/assets'
 import { loadBinaryAsset, mapSources, peekAsset, peekBinaryAsset } from '../asset-store'
 import { registerMapLayer, type MapContext } from '../context'
 import { drawLabels, type LabelCandidate } from '../labels'
-import { currentView } from '../projection'
+import { currentView, isMovable } from '../projection'
 import { clippedRegion } from '../region-labels'
 import { coveringTiles, tileZoom, type LonLatBounds, type TileId } from './tile-math'
-import { decodeTile, loadTileSource, tileUrl, type TileFeatures } from './tile-source'
+import { decodeTile, loadTileSource, sourceMaxZoom, tileUrl, type TileFeatures } from './tile-source'
 import { TILE_STYLES, type TileLabelStyle, type TileRule, type TileStyle } from './tile-style'
 
 type Point = [number, number]
@@ -38,8 +38,8 @@ const PRIORITY_STEP = 1000
 
 const NO_TILES: DrawnTiles = { zoom: 0, tiles: [] }
 
-/** Keyed by the raw asset, so a cleared asset store drops the features too. */
-const decodedTiles = new WeakMap<ArrayBuffer, TileFeatures>()
+/** Keyed by the raw asset, so a cleared asset store drops the features too. Null for a tile that cannot be read. */
+const decodedTiles = new WeakMap<ArrayBuffer, TileFeatures | null>()
 
 function tileStyle({ config }: MapContext): TileStyle | undefined {
   return config.tiles === 'none' ? undefined : TILE_STYLES[config.tiles]
@@ -65,18 +65,41 @@ function visibleBounds({ projection, width, height }: MapContext): LonLatBounds 
 }
 
 function visibleTiles(ctx: MapContext): TileId[] {
-  const { projection, width, height } = ctx
+  const { projection, basemap, width, height } = ctx
+  // The composite US projection moves Alaska and Hawaii over what the tiles show there.
+  if (!isMovable(projection)) {
+    ctx.notice('Background tiles cannot be drawn with the albers-usa projection')
+    return []
+  }
   const { zoom } = currentView(projection, [width, height])
   if (zoom < MIN_ZOOM - ZOOM_TOLERANCE) {
+    if (basemap?.features.length === 0) {
+      ctx.notice(`Background tiles need a zoom of ${MIN_ZOOM} or more`)
+    }
     return []
   }
   const bounds = visibleBounds(ctx)
   const scale = projection.scale()
-  return bounds ? coveringTiles(bounds, tileZoom(scale)) : []
+  const maxZoom = sourceMaxZoom()
+  return bounds ? coveringTiles(bounds, tileZoom(scale, maxZoom)) : []
 }
 
-function decodeOnce(buffer: ArrayBuffer, tile: TileId): TileFeatures {
-  const features = decodedTiles.get(buffer) ?? decodeTile(buffer, tile)
+function decodeSafely(buffer: ArrayBuffer, tile: TileId): TileFeatures | null {
+  try {
+    return decodeTile(buffer, tile)
+  }
+  catch (error) {
+    console.warn('[blueprint-chart]', error)
+    return null
+  }
+}
+
+function decodeOnce(buffer: ArrayBuffer, tile: TileId): TileFeatures | null {
+  const known = decodedTiles.get(buffer)
+  if (known !== undefined) {
+    return known
+  }
+  const features = decodeSafely(buffer, tile)
   decodedTiles.set(buffer, features)
   return features
 }
@@ -89,16 +112,12 @@ function readTile(ctx: MapContext, tile: TileId): TileFeatures | undefined {
     needAsset(ctx.container, loadBinaryAsset(url))
     return undefined
   }
-  try {
-    if (state.status === 'ready') {
-      return decodeOnce(state.value, tile)
-    }
+  const features = state.status === 'ready' ? decodeOnce(state.value, tile) : null
+  if (!features) {
+    ctx.notice('Some map tiles could not be loaded')
+    return undefined
   }
-  catch (error) {
-    console.warn('[blueprint-chart]', error)
-  }
-  ctx.notice('Some map tiles could not be loaded')
-  return undefined
+  return features
 }
 
 /** The tiles in view that are ready. Asks for the others. */
