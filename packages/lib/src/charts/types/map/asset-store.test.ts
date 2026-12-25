@@ -7,6 +7,7 @@ const DEFAULT_SOURCES = {
   tileJsonUrl: '',
   tileAttribution: '',
   reliefTemplate: '',
+  reliefAttribution: '',
 }
 
 describe('asset store', () => {

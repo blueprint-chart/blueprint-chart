@@ -14,6 +14,7 @@ import { drawColorLegend, NO_DATA_FILL, NO_DATA_KEY, NO_DATA_LABEL, type ColorLe
 import { MATCH_KEYS, matchRegions, type MatchResult } from './match'
 import { drawRegionLabels, type RegionLabel } from './region-labels'
 import { drawTileLabels, tileCode } from './tile-labels'
+import { RELIEF_SELECTOR } from './tiles/relief'
 import { TILES_SELECTOR } from './tiles/tile-layer'
 
 export const REGION_SELECTOR = 'path.bc-map__region'
@@ -135,15 +136,15 @@ function drawRegionsLegend(ctx: LegendContext, [layer]: LayerConfig[]): void {
   drawColorLegend(ctx, scale, options)
 }
 
-function joinRegions<D extends RegionShape>(ctx: MapContext, data: D[], styleOf: (region: D) => AttrMap): void {
+function joinRegions<D extends RegionShape>(ctx: MapContext, data: D[], styleOf: (region: D) => AttrMap, above = '.bc-map__patterns'): void {
   featureJoin<D>(getSceneTransition(ctx.container), {
     role: 'mark-per-category',
     parent: ctx.plane,
     selector: REGION_SELECTOR,
     data,
     key: region => region.id,
-    // During a scene change, regions enter after the patterns are drawn.
-    insert: enter => enter.insert('path', '.bc-map__patterns').attr('class', 'bc-map__region'),
+    // During a scene change, regions enter after what goes above them is drawn.
+    insert: enter => enter.insert('path', above).attr('class', 'bc-map__region'),
     attrs: region => ({
       'data-region-id': region.id,
       'data-emphasis-id': region.id,
@@ -164,12 +165,17 @@ function drawLand(ctx: MapContext): void {
   d3.select(ctx.plane).selectAll(REGION_SELECTOR).attr('data-legend-key', null)
   // The tiles draw the same land in more detail, beside which these borders look misplaced.
   const hasTiles = ctx.plane.querySelector(TILES_SELECTOR) !== null
-  joinRegions(ctx, shapes, () => ({
+  const landRelief = hasTiles ? null : ctx.plane.querySelector(RELIEF_SELECTOR)
+  if (landRelief) {
+    ctx.plane.append(landRelief)
+  }
+  const landStyle = () => ({
     'class': 'bc-map__region',
     'fill': hasTiles ? 'none' : LAND_FILL,
     'stroke': hasTiles ? 'none' : BORDER_STROKE,
     'stroke-width': BORDER_WIDTH,
-  }))
+  })
+  joinRegions(ctx, shapes, landStyle, landRelief ? RELIEF_SELECTOR : undefined)
   drawTileLabels(ctx, features.map(() => LAND_FILL))
 }
 

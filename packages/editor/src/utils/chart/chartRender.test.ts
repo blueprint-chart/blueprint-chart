@@ -52,8 +52,8 @@ describe('buildChartRender', () => {
     expect(buildChartRender(snapshotFromState(state))).toEqual({ kind: 'empty' })
   })
 
-  it('draws a map of background tiles without data', () => {
-    const state = parseChartState('chart map {\n  basemap = "none"\n  tiles = "light"\n}')
+  it.each(['tiles = "light"', 'relief = true'])('draws a map of nothing but its background without data: %s', (background) => {
+    const state = parseChartState(`chart map {\n  basemap = "none"\n  ${background}\n}`)
     expect(buildChartRender(snapshotFromState(state)).kind).toBe('chart')
   })
 

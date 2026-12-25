@@ -1,0 +1,287 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import * as d3 from 'd3'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { settleAssets } from '../../../../render/assets'
+import { loadGeoAsset } from '../../../../render/backends/geo-loader'
+import { nodeImageCodec } from '../../../../render/backends/node-image-codec'
+import type { ChartData, ChartOptions, LayerConfig } from '../../../types'
+import { clearAssets, configureMapSources, mapSources, setAssetLoader } from '../asset-store'
+import { registerMapLayer, type MapContext } from '../context'
+import { render } from '../map'
+import { setImageCodec, type Pixels } from './image-codec'
+import { hillshade } from './relief'
+
+const FIXTURE_PATH = join(import.meta.dirname, '__fixtures__/14-8299-5634.pbf')
+const VECTOR_TILE = new Uint8Array(readFileSync(FIXTURE_PATH))
+const TILE_JSON_URL = 'https://tiles.openfreemap.org/planet'
+const TILE_JSON = { tiles: ['https://tiles.test/{z}/{x}/{y}.pbf'] }
+const RELIEF_HOST = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/'
+const NO_DATA: ChartData = { labels: [], values: [] }
+const PARIS: ChartOptions = { basemap: 'none', relief: true, center: '2.362,48.883', zoom: '15' }
+const PARIS_ON_WORLD: ChartOptions = { ...PARIS, basemap: 'world-countries', projection: 'mercator' }
+/** Close enough for a single relief tile. */
+const STREET: ChartOptions = { ...PARIS, zoom: '18' }
+const ALPS: ChartOptions = { ...PARIS, center: '7.03,45.09', zoom: '11' }
+const CREDIT = 'USGS, NOAA, Copernicus terrain data'
+const FAILURE_NOTICE = 'Some relief tiles could not be loaded'
+const SIDE = 8
+
+type ElevationAt = (x: number, y: number) => number
+
+/** Terrarium encoding of whole meters. */
+function terrain(elevationAt: ElevationAt): Pixels {
+  const cells = d3.cross(d3.range(SIDE), d3.range(SIDE), (y, x) => elevationAt(x, y) + 32768)
+  const bytes = cells.flatMap(value => [Math.floor(value / 256), value % 256, 0, 255])
+  return { width: SIDE, height: SIDE, data: new Uint8ClampedArray(bytes) }
+}
+
+function rowOf(...colors: [number, number, number][]): Pixels {
+  const bytes = colors.flatMap(color => [...color, 255])
+  return { width: colors.length, height: 1, data: new Uint8ClampedArray(bytes) }
+}
+
+function alphas({ data }: Pixels): number[] {
+  return [...data].filter((_, index) => index % 4 === 3)
+}
+
+async function toBytes(pixels: Pixels): Promise<ArrayBuffer> {
+  const url = await nodeImageCodec.encode(pixels)
+  const bytes = Buffer.from(url.split(',')[1], 'base64')
+  return new Uint8Array(bytes).buffer
+}
+
+describe('hillshade', () => {
+  const transparent = Array(SIDE * SIDE).fill(0)
+  /** Downhill to the north-west, then to the south-east. */
+  const facingNorthWest = terrain((x, y) => (x + y) * 10)
+  const facingSouthEast = terrain((x, y) => (2 * SIDE - x - y) * 10)
+
+  it('flat terrain is fully transparent', () => {
+    const shade = hillshade(terrain(() => 1200), 30, 'light')
+    expect(alphas(shade)).toEqual(transparent)
+  })
+
+  it.each(['light', 'dark'] as const)('a slope facing north-west is lit and one facing south-east is shaded (%s)', (tone) => {
+    const lit = hillshade(facingNorthWest, 30, tone)
+    const shaded = hillshade(facingSouthEast, 30, tone)
+    expect(lit.data[0]).toBe(255)
+    expect(shaded.data[0]).toBe(0)
+    expect(alphas(lit)[0]).toBeGreaterThan(0)
+    expect(alphas(shaded)[0]).toBeGreaterThan(alphas(lit)[0])
+  })
+
+  it('is as strong on the edges of a tile as inside, or the seams would show', () => {
+    const shade = hillshade(facingSouthEast, 30, 'light')
+    const strengths = new Set(alphas(shade))
+    expect(strengths.size).toBe(1)
+  })
+
+  it('decodes terrarium elevation', () => {
+    // 1600 m higher over 1600 m, then half a meter over half a meter: 45° both times.
+    const high = hillshade(rowOf([128, 0, 0], [134, 64, 0]), 1600, 'light')
+    const low = hillshade(rowOf([128, 0, 0], [128, 0, 128]), 0.5, 'light')
+    const gentle = hillshade(rowOf([128, 0, 0], [134, 64, 0]), 16000, 'light')
+    expect(alphas(high)[0]).toBeGreaterThan(alphas(gentle)[0])
+    expect(alphas(low)).toEqual(alphas(high))
+  })
+
+  it('leaves the sea floor out', () => {
+    const shade = hillshade(terrain((x, y) => -3000 + (x + y) * 50), 30, 'light')
+    expect(alphas(shade)).toEqual(transparent)
+  })
+})
+
+describe('relief layer', () => {
+  let container: HTMLElement
+  let requested: string[]
+  let reliefTile: ArrayBuffer
+  let lastContext: MapContext
+
+  const all = (selector: string) => [...container.querySelectorAll(selector)]
+  const relief = () => container.querySelector('g.bc-map__relief')
+  const images = () => all('g.bc-map__relief image')
+  const notice = () => container.querySelector('.bc-map__notice')!.textContent
+  const source = () => container.querySelector('.bc-frame-source')?.textContent ?? ''
+  const answerRelief = () => new Response(reliefTile.slice(0))
+
+  function stubServer(answer: (index: number) => Response): void {
+    requested = []
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (url === TILE_JSON_URL) {
+        return Response.json(TILE_JSON)
+      }
+      if (!url.startsWith(RELIEF_HOST)) {
+        return new Response(VECTOR_TILE)
+      }
+      requested.push(url)
+      return answer(requested.length - 1)
+    })
+  }
+
+  async function settle(): Promise<void> {
+    let wasPending = true
+    while (wasPending) {
+      wasPending = await settleAssets(container)
+      await Promise.resolve()
+    }
+  }
+
+  async function draw(options: ChartOptions, layers: LayerConfig[] = [], data = NO_DATA): Promise<void> {
+    render(container, data, { ...options, layers })
+    await settle()
+  }
+
+  function numberOf(image: Element, name: string): number {
+    return Number(image.getAttribute(name))
+  }
+
+  beforeEach(async () => {
+    clearAssets()
+    setAssetLoader(loadGeoAsset)
+    setImageCodec(nodeImageCodec)
+    reliefTile = await toBytes(terrain((x, y) => (x + y) * 100))
+    stubServer(answerRelief)
+    registerMapLayer('test-context', (ctx) => {
+      lastContext = ctx
+    }, 95, true)
+    container = document.createElement('div')
+    container.dataset.bcContentWidth = '640'
+    container.dataset.bcContentHeight = '400'
+    document.body.replaceChildren(container)
+  })
+
+  afterEach(() => {
+    setImageCodec(null)
+    vi.unstubAllGlobals()
+  })
+
+  it('draws one <image> per relief tile with a PNG data URL, positioned on its tile bounds', async () => {
+    await draw(ALPS)
+    expect(requested.length).toBeGreaterThan(1)
+    expect(images()).toHaveLength(requested.length)
+    for (const [index, image] of images().entries()) {
+      const path = requested[index].slice(RELIEF_HOST.length, -'.png'.length)
+      const [z, x, y] = path.split('/').map(Number)
+      const lon = x / 2 ** z * 360 - 180
+      const mercatorY = Math.PI * (1 - 2 * y / 2 ** z)
+      const lat = Math.atan(Math.sinh(mercatorY)) * 180 / Math.PI
+      const [left, top] = lastContext.projection([lon, lat])!
+      const side = lastContext.projection.scale() * 2 * Math.PI / 2 ** z
+      expect(image.getAttribute('href')).toMatch(/^data:image\/png;base64,/)
+      // Drawn on whole pixels.
+      expect(Math.abs(numberOf(image, 'x') - left)).toBeLessThan(0.51)
+      expect(Math.abs(numberOf(image, 'y') - top)).toBeLessThan(0.51)
+      expect(Math.abs(numberOf(image, 'width') - side)).toBeLessThan(1.01)
+      expect(Math.abs(numberOf(image, 'height') - side)).toBeLessThan(1.01)
+    }
+  })
+
+  it('leaves no gap between two tiles', async () => {
+    await draw({ ...ALPS, zoom: '11.3' })
+    const lefts = images().map(image => numberOf(image, 'x'))
+    const rights = images().map(image => numberOf(image, 'x') + numberOf(image, 'width'))
+    const innerRights = rights.filter(right => right < Math.max(...rights))
+    expect(innerRights.length).toBeGreaterThan(0)
+    expect(lefts).toEqual(expect.arrayContaining(innerRights))
+  })
+
+  it('stands above the fills of the tiles and below their lines', async () => {
+    await draw({ ...PARIS, tiles: 'light' })
+    const group = relief()!
+    expect(group.parentElement!.getAttribute('class')).toBe('bc-map__tiles')
+    expect(group.previousElementSibling!.getAttribute('fill')).not.toBe('none')
+    expect(group.nextElementSibling!.getAttribute('fill')).toBe('none')
+    expect(group.nextElementSibling!.getAttribute('stroke')).not.toBeNull()
+  })
+
+  it('shades the land of a basemap without tiles, from scene to scene', async () => {
+    await draw(PARIS_ON_WORLD)
+    expect(all('.bc-map__region').length).toBeGreaterThan(100)
+    expect(relief()!.previousElementSibling?.classList).toContain('bc-map__region')
+    expect(all('.bc-map__relief ~ .bc-map__region')).toHaveLength(0)
+    render(container, NO_DATA, { ...PARIS_ON_WORLD, zoom: '14.8' }, true)
+    await settle()
+    expect(all('g.bc-map__relief')).toHaveLength(1)
+    expect(relief()!.previousElementSibling?.classList).toContain('bc-map__region')
+    expect(all('.bc-map__relief ~ .bc-map__region')).toHaveLength(0)
+  })
+
+  it('stays under the colors of a choropleth, which it would change', async () => {
+    const data = { labels: ['FRA'], values: [1] }
+    await draw(PARIS_ON_WORLD, [{ kind: 'regions', props: {} }], data)
+    expect(container.querySelector('.bc-map__plane')!.firstElementChild).toBe(relief())
+  })
+
+  it('never asks for more than zoom 12', async () => {
+    await draw(STREET)
+    expect(requested).toEqual([`${RELIEF_HOST}12/2074/1408.png`])
+  })
+
+  it('shades a tile once per tone', async () => {
+    const encode = vi.fn(nodeImageCodec.encode)
+    setImageCodec({ ...nodeImageCodec, encode })
+    await draw({ ...STREET, tiles: 'light' })
+    await draw({ ...STREET, tiles: 'minimal' })
+    expect(encode).toHaveBeenCalledTimes(1)
+    const light = images()[0].getAttribute('href')
+    await draw({ ...STREET, tiles: 'dark' })
+    expect(encode).toHaveBeenCalledTimes(2)
+    expect(images()[0].getAttribute('href')).not.toBe(light)
+    expect(requested).toHaveLength(1)
+  })
+
+  it('relief is skipped with a notice on non-mercator projections', async () => {
+    await draw({ ...PARIS_ON_WORLD, projection: 'equal-earth' })
+    expect(notice()).toBe('Relief needs the mercator projection')
+    expect(relief()).toBeNull()
+    expect(requested).toEqual([])
+    expect(source()).toBe('Map: Natural Earth')
+  })
+
+  it('is skipped with a notice below zoom 3', async () => {
+    await draw({ ...PARIS_ON_WORLD, zoom: '2.9' })
+    expect(notice()).toBe('Relief needs a zoom of 3 or more')
+    expect(requested).toEqual([])
+  })
+
+  it('a failed relief tile leaves the map intact, with a notice', async () => {
+    stubServer(index => index === 0 ? new Response('', { status: 500 }) : answerRelief())
+    const marker = { kind: 'marker', target: 'Turin', props: { at: '7.03,45.09' } }
+    await draw({ ...ALPS, basemap: 'world-countries', projection: 'mercator' }, [marker])
+    expect(requested.length).toBeGreaterThan(1)
+    expect(images()).toHaveLength(requested.length - 1)
+    expect(notice()).toBe(FAILURE_NOTICE)
+    expect(all('.bc-map__marker')).toHaveLength(1)
+    expect(all('.bc-map__region').length).toBeGreaterThan(100)
+  })
+
+  it('a tile that cannot be read counts as one that failed, once', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    stubServer(() => new Response('not a picture'))
+    await draw(STREET)
+    await draw(STREET)
+    expect(notice()).toBe(FAILURE_NOTICE)
+    expect(relief()).toBeNull()
+    expect(warn).toHaveBeenCalledTimes(1)
+    warn.mockRestore()
+  })
+
+  it('credits the terrain source when relief is on', async () => {
+    await draw(PARIS_ON_WORLD)
+    expect(source()).toBe(`Map: Natural Earth, ${CREDIT}`)
+    await draw({ ...PARIS_ON_WORLD, relief: false })
+    expect(source()).toBe('Map: Natural Earth')
+  })
+
+  it('asks the configured server and credits it', async () => {
+    const defaults = mapSources()
+    const fetched = vi.fn(async (_url: string) => answerRelief())
+    vi.stubGlobal('fetch', fetched)
+    configureMapSources({ reliefTemplate: 'https://relief.test/{z}/{x}/{y}.png', reliefAttribution: 'City of Paris' })
+    await draw(STREET)
+    configureMapSources(defaults)
+    expect(fetched).toHaveBeenCalledExactlyOnceWith('https://relief.test/12/2074/1408.png')
+    expect(source()).toBe('Map: City of Paris')
+  })
+})

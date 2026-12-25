@@ -21,6 +21,8 @@ const WORLD_EXTENT: [[number, number], [number, number]] = [[-180, CONIC_SOUTH_L
 const AIM_TURNS = 5
 const DEGREES_PER_RADIAN = 180 / Math.PI
 const US_REGION_ID = 'USA'
+/** A zoom read back from the projection is not exact. */
+const ZOOM_TOLERANCE = 1e-6
 
 const PROJECTIONS: Record<ProjectionName, () => d3.GeoProjection> = {
   'equal-earth': d3.geoEqualEarth,
@@ -318,4 +320,9 @@ export function currentView(projection: d3.GeoProjection, size: [number, number]
   const worldSize = projection.scale() * 2 * Math.PI
   const zoom = Math.log2(worldSize / TILE_SIZE)
   return { center, zoom: clamp(zoom, ...ZOOM_RANGE) }
+}
+
+export function reachesZoom(projection: d3.GeoProjection, size: [number, number], minZoom: number): boolean {
+  const { zoom } = currentView(projection, size)
+  return zoom >= minZoom - ZOOM_TOLERANCE
 }
