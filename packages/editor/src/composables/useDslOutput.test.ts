@@ -34,6 +34,36 @@ describe('useDslOutput', () => {
       expect(layers.value).toEqual(written)
     })
 
+    it('a basemap name with quotes survives in the base chart and in a scene', () => {
+      const { currentOptions, setOption } = useChartTypeOptions()
+      const { scenes, add, setActive } = useScenes()
+      useChartConfig().chartType.value = ChartType.Map
+      setOption('basemap', 'geometry:a "b" \\ c')
+      add()
+      setActive(0)
+      setOption('basemap', 'geometry:"d"')
+
+      const dsl = useDslOutput().generateDsl()
+      expect(useDslSync().applyDsl(dsl).success).toBe(true)
+      expect(scenes.value[0].chartTypeOptions?.basemap).toBe('geometry:"d"')
+      setActive(-1)
+      expect(currentOptions.value.basemap).toBe('geometry:a "b" \\ c')
+    })
+
+    it('a scene can go back to the automatic projection', () => {
+      const { setOption } = useChartTypeOptions()
+      const { scenes, add, setActive } = useScenes()
+      useChartConfig().chartType.value = ChartType.Map
+      setOption('projection', 'albers-usa')
+      add()
+      setActive(0)
+      setOption('projection', '')
+
+      const dsl = useDslOutput().generateDsl()
+      expect(useDslSync().applyDsl(dsl).success).toBe(true)
+      expect(scenes.value[0].chartTypeOptions?.projection).toBe('')
+    })
+
     it('switching away from map drops the layers from the DSL', () => {
       const config = useChartConfig()
       const { generateDsl } = useDslOutput()
