@@ -16,12 +16,12 @@
         @update:model-value="model = String($event)"
       />
       <BFormInput
-        :model-value="model"
+        :model-value="draft ?? model"
         class="form-control-slider-input__row__number"
         size="sm"
         :aria-label="label"
-        @update:model-value="model = String($event)"
-        @blur="showModel"
+        @update:model-value="type(String($event))"
+        @blur="draft = undefined"
       />
       <slot name="suffix">
         <small
@@ -50,10 +50,12 @@ withDefaults(defineProps<{
   suffix: undefined,
 })
 
-/** The parent may refuse or limit what is typed, which leaves the text as it was. */
-function showModel(event: globalThis.FocusEvent) {
-  const box = event.target as HTMLInputElement
-  box.value = String(model.value)
+/** The text being typed, which the parent may refuse, limit or replace with a default. */
+const draft = shallowRef<string>()
+
+function type(text: string) {
+  draft.value = text
+  model.value = text
 }
 </script>
 
