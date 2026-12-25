@@ -7,7 +7,7 @@ import { BC_TRANSITION_NAME } from '../../../transitions/types'
 import type { AnnotationContext } from './context'
 import { snapshotAnnotations, readLineGeometry } from './snapshots'
 import type { AnnotationSnapshot, LineGeometry } from './snapshots'
-import { ensureArrowMarker, markPosition } from './shared'
+import { ensureArrowMarker, ensureDefaultMarkers, markPosition } from './shared'
 import { renderPointAnnotation } from './point-renderer'
 import { renderRangeAnnotation } from './range-renderer'
 import { renderFreeAnnotation } from './free-renderer'
@@ -263,6 +263,9 @@ function applyRangeMoveTransition(rect: Element, prev: Element, durationMs: numb
 // Apply annotation transitions
 // ---------------------------------------------------------------------------
 
+const LINES_SELECTOR = '.bc-annotation-line, .bc-annotation-line-halo'
+const TEXT_AND_CIRCLE_SELECTORS = ['.bc-annotation-text', '.bc-annotation-circle', '.bc-annotation-circle-halo']
+
 function applyAnnotationTransitions(
   container: Element,
   rangeContainer: Element,
@@ -285,12 +288,13 @@ function applyAnnotationTransitions(
 
     const old = oldSnapshots.get(id)
     if (old) {
-      const lineEl = el.querySelector('.bc-annotation-line') as SVGElement | null
-      if (lineEl && old.line) {
-        applyLineMoveTransition(lineEl, old.line, durationMs)
+      if (old.line) {
+        for (const lineEl of el.querySelectorAll<SVGElement>(LINES_SELECTOR)) {
+          applyLineMoveTransition(lineEl, old.line, durationMs)
+        }
       }
 
-      for (const selector of ['.bc-annotation-text', '.bc-annotation-circle']) {
+      for (const selector of TEXT_AND_CIRCLE_SELECTORS) {
         const child = el.querySelector(selector)
         const prev = old.element.querySelector(selector)
         if (child && prev) {
@@ -305,12 +309,11 @@ function applyAnnotationTransitions(
       }
     }
     else {
-      const lineEl = el.querySelector('.bc-annotation-line') as SVGElement | null
-      if (lineEl) {
+      for (const lineEl of el.querySelectorAll<SVGElement>(LINES_SELECTOR)) {
         applyDrawEntrance(lineEl, durationMs)
       }
 
-      const textAndCircle = el.querySelectorAll('.bc-annotation-text, .bc-annotation-circle')
+      const textAndCircle = el.querySelectorAll(TEXT_AND_CIRCLE_SELECTORS.join(', '))
       for (const child of textAndCircle) {
         const g = child as SVGElement
         g.style.opacity = '0'
@@ -417,7 +420,7 @@ export function renderAnnotations(
   if (!ctx.confined) {
     d3.select(svg).style('overflow', 'visible')
   }
-  ensureArrowMarker(svg)
+  ensureDefaultMarkers(svg, ctx.connector)
 
   const base = d3.select(parent)
 

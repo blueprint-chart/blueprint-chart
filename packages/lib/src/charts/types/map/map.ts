@@ -6,7 +6,7 @@ import { ensureClipPath } from '../../clip-path-helper'
 import { createFrame } from '../../frame/frame'
 import { setRenderTransition } from '../../motion'
 import { setCachedChart } from '../../transition-cache'
-import { addAnnotationList, ANNOTATION_GROUPS_SELECTOR } from './annotations'
+import { addAnnotationList, ANNOTATION_GROUPS_SELECTOR, clearAnnotationList } from './annotations'
 import { creditFrame } from './attribution'
 import { loadBasemap, peekMapBasemap, type Basemap } from './basemaps'
 import { layersOf, readMapConfig, type MapConfig, type MapView } from './config'
@@ -100,6 +100,7 @@ function outsideMessage(subject: string): string {
 function resetPlot(stage: MapStage, drawnLegend?: SVGGElement): MapPlot {
   const { chartArea, margin } = stage
   chartArea.replaceChildren()
+  clearAnnotationList(stage.container)
   chartArea.setAttribute('transform', `translate(${margin.left},${margin.top})`)
   const plane = appendGroup(stage, 'plane')
   const overlay = appendGroup(stage, 'overlay')

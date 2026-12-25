@@ -2,6 +2,7 @@ import * as d3 from 'd3'
 import { AnnotationKind } from '../../../enums'
 import { featureJoin, getSceneTransition } from '../../../transitions'
 import { contentSize } from '../../canvas/canvas'
+import { containerId } from '../../clip-path-helper'
 import { resolveBackgroundColor } from '../../contrast'
 import { annotationTextBox, renderAnnotations, type AnnotationContext } from '../../plugins/annotations'
 import type { AnnotationConfig, PointAnnotationConfig } from '../../types'
@@ -120,6 +121,9 @@ function annotationData(ctx: MapContext): AnnotationData {
 function pluginContext(ctx: MapContext, transition: boolean): AnnotationContext {
   const { width, height } = ctx
   const background = resolveBackgroundColor(ctx.container)
+  // An export has no stylesheet, so the fallback has to suit its theme.
+  const halo = `var(--bc-map-halo, ${background})`
+  const markerPrefix = containerId(ctx.container, 'map-arrow', 'bc-arrow')
   return {
     // Every anchor comes from the map: a mark has no place on an axis.
     scaleX: d3.scaleLinear(),
@@ -131,8 +135,8 @@ function pluginContext(ctx: MapContext, transition: boolean): AnnotationContext 
     },
     width,
     height,
-    // An export has no stylesheet, so the fallback has to suit its theme.
-    backgroundColor: `var(--bc-map-halo, ${background})`,
+    backgroundColor: halo,
+    connector: { color: 'currentColor', halo, markerPrefix },
     confined: true,
     transition,
   }
@@ -244,6 +248,14 @@ export function addAnnotationList(container: HTMLElement, body: HTMLElement, ann
     const footerHeight = Number(body.dataset.footerH)
     list.style.bottom = `${footerHeight}px`
     body.dataset.footerH = String(footerHeight + list.offsetHeight)
+  }
+}
+
+/** Until the map is drawn, nothing tells which annotations are in view. */
+export function clearAnnotationList(container: HTMLElement): void {
+  const list = findList(container)
+  if (list) {
+    fillList(list, [])
   }
 }
 

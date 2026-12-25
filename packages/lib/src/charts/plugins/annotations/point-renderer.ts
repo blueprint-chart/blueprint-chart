@@ -13,6 +13,7 @@ import {
   resolveCircleRadius,
   renderAnnotationText,
   renderConnectingLine,
+  renderConnectorHalo,
   scaleXValue,
 } from './shared'
 
@@ -100,7 +101,7 @@ export function renderPointAnnotation(
     ty = anchor.y + (lineConfig.textOffsetY ?? -42)
   }
 
-  const lineColor = (ann as unknown as Record<string, unknown>).circleColor as string | undefined ?? '#666'
+  const lineColor = (ann as unknown as Record<string, unknown>).circleColor as string | undefined ?? ctx.connector?.color ?? '#666'
 
   const circleConfig = ann as { showCircle?: boolean, circleSize?: number, circleStyle?: StrokeStyle }
   if (circleConfig.showCircle) {
@@ -179,6 +180,11 @@ export function renderPointAnnotation(
       lineWeight: lineConfig.lineWeight,
       color: lineColor,
       departVertical,
+      markerPrefix: ctx.connector?.markerPrefix,
     })
+  }
+
+  if (ctx.connector) {
+    renderConnectorHalo(annG, ctx.connector)
   }
 }

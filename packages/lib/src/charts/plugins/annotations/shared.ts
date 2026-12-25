@@ -2,7 +2,7 @@ import * as d3 from 'd3'
 import { RangeAnchor } from '../../types'
 import type { CompassDirection } from '../../types'
 import { StrokeStyle, AnnotationLineStyle } from '../../../enums'
-import type { AnnotationContext } from './context'
+import type { AnnotationContext, ConnectorStyle } from './context'
 import { DIRECTION_VECTORS, RECT_ANCHOR } from './direction-helpers'
 import { measureMaxTextWidth, measureTextWidth, truncateToWidth } from '../../text-measure'
 
@@ -149,13 +149,24 @@ export function bboxEdgeToward(
 // Arrow marker
 // ---------------------------------------------------------------------------
 
-export function ensureArrowMarker(svg: SVGElement | null, color?: string): string {
+const ARROW_STROKE_WIDTH = 1.5
+/** In units of the marker, which is drawn at 80%. */
+const HALO_ARROW_STROKE_WIDTH = 5.5
+/** Added to the width of a line or circle, half of it on each side. */
+const HALO_EXTRA_WIDTH = 4
+
+export function ensureArrowMarker(
+  svg: SVGElement | null,
+  color?: string,
+  prefix: string = 'bc-arrow',
+  strokeWidth: number = ARROW_STROKE_WIDTH,
+): string {
   if (!svg) {
-    return 'bc-arrow'
+    return prefix
   }
 
   const safeColor = color ?? '#666'
-  const id = `bc-arrow-${safeColor.replace(/[^a-zA-Z0-9]/g, '')}`
+  const id = `${prefix}-${safeColor.replace(/[^a-zA-Z0-9]/g, '')}`
 
   if (svg.querySelector(`#${id}`)) {
     return id
@@ -165,7 +176,12 @@ export function ensureArrowMarker(svg: SVGElement | null, color?: string): strin
     ? d3.select(svg).append('defs')
     : d3.select(svg).select('defs')
 
-  defs.append('marker')
+  const marker = defs.append('marker')
+  if (strokeWidth > ARROW_STROKE_WIDTH) {
+    marker.attr('overflow', 'visible')
+  }
+
+  marker
     .attr('id', id)
     .attr('viewBox', '0 0 10 10')
     .attr('refX', 9)
@@ -178,11 +194,41 @@ export function ensureArrowMarker(svg: SVGElement | null, color?: string): strin
     .attr('d', 'M 1 1 L 9 5 L 1 9')
     .attr('fill', 'none')
     .attr('stroke', safeColor)
-    .attr('stroke-width', 1.5)
+    .attr('stroke-width', strokeWidth)
     .attr('stroke-linecap', 'round')
     .attr('stroke-linejoin', 'round')
 
   return id
+}
+
+function ensureHaloMarker(svg: SVGElement | null, { halo, markerPrefix }: ConnectorStyle): string {
+  return ensureArrowMarker(svg, halo, `${markerPrefix}-halo`, HALO_ARROW_STROKE_WIDTH)
+}
+
+/** Also needed by the annotations of the previous scene, which keep their arrow while they leave. */
+export function ensureDefaultMarkers(svg: SVGElement | null, connector?: ConnectorStyle): void {
+  ensureArrowMarker(svg, connector?.color, connector?.markerPrefix)
+  if (connector) {
+    ensureHaloMarker(svg, connector)
+  }
+}
+
+/** Outlines the line, arrow and circle of an annotation, below its text. */
+export function renderConnectorHalo(g: d3.Selection<SVGGElement, unknown, null, undefined>, connector: ConnectorStyle): void {
+  const group = g.node()!
+  for (const mark of group.querySelectorAll('.bc-annotation-line, .bc-annotation-circle')) {
+    const outline = mark.cloneNode() as SVGElement
+    const width = Number(mark.getAttribute('stroke-width')) + HALO_EXTRA_WIDTH
+    outline.setAttribute('class', `${mark.getAttribute('class')}-halo`)
+    outline.setAttribute('stroke', connector.halo)
+    outline.setAttribute('stroke-width', String(width))
+    outline.removeAttribute('stroke-dasharray')
+    if (mark.hasAttribute('marker-end')) {
+      const markerId = ensureHaloMarker(group.ownerSVGElement, connector)
+      outline.setAttribute('marker-end', `url(#${markerId})`)
+    }
+    group.prepend(outline)
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -280,6 +326,7 @@ export function renderConnectingLine(
     lineWeight?: number
     color?: string
     departVertical?: boolean
+    markerPrefix?: string
   } = {},
 ): void {
   let d: string
@@ -321,7 +368,7 @@ export function renderConnectingLine(
 
   if (opts.showArrow === true) {
     const svg = g.node()?.ownerSVGElement ?? null
-    const markerId = ensureArrowMarker(svg, lineColor)
+    const markerId = ensureArrowMarker(svg, lineColor, opts.markerPrefix)
     line.attr('marker-end', `url(#${markerId})`)
   }
 }

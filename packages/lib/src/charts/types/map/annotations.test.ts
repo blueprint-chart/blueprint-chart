@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { parse } from '../../../dsl/parser'
 import { AnnotationKind, AnnotationLineStyle, CompassDirection } from '../../../enums'
 import { astToDefinition } from '../../../render/ast-to-definition'
@@ -127,6 +127,60 @@ describe('map annotations', () => {
     expect(line.getAttribute('data-line-style')).toBe(AnnotationLineStyle.CurveLeft)
     expect(line.getAttribute('marker-end')).toMatch(/^url/)
     expectNear(positionOf(line, ['data-line-to-x', 'data-line-to-y']), [x + 2, y])
+  })
+
+  it('outlines the line, arrow and circle, which cross regions of any color', () => {
+    draw([annotation('FRA', { showArrow: true, showCircle: true })])
+    const halo = texts()[0].getAttribute('stroke')
+    for (const name of ['line', 'circle']) {
+      const mark = q(`.bc-annotation-${name}`)
+      const outline = q(`.bc-annotation-${name}-halo`)
+      expect(mark.getAttribute('stroke')).toBe('currentColor')
+      expect(outline.getAttribute('stroke')).toBe(halo)
+      expect(Number(outline.getAttribute('stroke-width'))).toBeGreaterThan(Number(mark.getAttribute('stroke-width')))
+      expect(outline.compareDocumentPosition(mark) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    }
+    const arrowStrokes = ['line-halo', 'line'].map((name) => {
+      const id = q(`.bc-annotation-${name}`).getAttribute('marker-end')!.slice('url('.length, -1)
+      return q(`${id} path`).getAttribute('stroke')
+    })
+    expect(arrowStrokes).toEqual([halo, 'currentColor'])
+  })
+
+  it('keeps the authored color of a line', () => {
+    draw([annotation('FRA', { showArrow: true, circleColor: '#c00' })])
+    expect(q('.bc-annotation-line').getAttribute('stroke')).toBe('#c00')
+  })
+
+  it('does not share its arrows with another map, whose theme may differ', () => {
+    const arrow = () => q('.bc-annotation-line').getAttribute('marker-end')
+    draw([annotation('FRA', { showArrow: true })])
+    const first = arrow()
+    draw([annotation('FRA', { showArrow: true })])
+    expect(arrow()).toBe(first)
+    container = document.createElement('div')
+    document.body.append(container)
+    draw([annotation('FRA', { showArrow: true })])
+    expect(arrow()).not.toBe(first)
+  })
+
+  it.each([
+    ['moves', 'a'],
+    ['enters', 'b'],
+  ])('the outline of a line follows it when it %s between scenes', (_, key) => {
+    const props = { showArrow: true, showCircle: true }
+    draw([annotation('FRA', { ...props, key: 'a' })])
+    draw([annotation('FRA', { ...props, key })], FRANCE_VIEW, true)
+    const group = q(`[data-annotation-id="${key}"]`)
+    const line = group.querySelector('.bc-annotation-line')!
+    const lineOutline = group.querySelector('.bc-annotation-line-halo')!
+    const [toX, toY] = positionOf(line, ['data-line-to-x', 'data-line-to-y'])
+    expect(line.getAttribute('d')).not.toContain(`L ${toX} ${toY}`)
+    expect(lineOutline.getAttribute('d')).toBe(line.getAttribute('d'))
+    const circle = group.querySelector<SVGElement>('.bc-annotation-circle')!
+    const circleOutline = group.querySelector<SVGElement>('.bc-annotation-circle-halo')!
+    expect(circleOutline.getAttribute('transform')).toBe(circle.getAttribute('transform'))
+    expect(circleOutline.style.transition).toBe(circle.style.transition)
   })
 
   it('adds nothing to a map without annotations', () => {
@@ -280,6 +334,28 @@ describe('map annotations', () => {
       draw([annotation('Atlantis')])
       const list = q('ol.bc-map__annotation-list') as HTMLElement
       expect(list.style.display).toBe('none')
+    })
+
+    it('hides the list when the basemap cannot be loaded', async () => {
+      clearAssets()
+      setAssetLoader(() => Promise.reject(new Error('offline')))
+      draw([annotation('FRA')])
+      const list = q('ol.bc-map__annotation-list') as HTMLElement
+      expect(list.style.display).toBe('none')
+      await vi.waitFor(() => expect(notice()).not.toBe('Loading map…'))
+      expect(list.style.display).toBe('none')
+      expect(listItems()).toEqual([])
+    })
+
+    it('shows the list once the basemap has loaded', async () => {
+      clearAssets()
+      setAssetLoader(loadGeoAsset)
+      draw([annotation('FRA'), annotation('Atlantis')])
+      expect(listItems()).toEqual([])
+      await vi.waitFor(() => expect(listItems()).toEqual(['About FRA']))
+      const list = q('ol.bc-map__annotation-list') as HTMLElement
+      expect(list.style.display).toBe('')
+      expect(refNumbers()).toEqual(['1'])
     })
 
     it('leaves the free notes on the map', () => {
