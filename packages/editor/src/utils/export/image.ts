@@ -125,6 +125,8 @@ function measureFrameLayout(rootElement: HTMLElement, svgEl: SVGElement): { layo
 
   const svgRect = svgEl.getBoundingClientRect()
   const svgClone = svgEl.cloneNode(true) as SVGElement
+  svgClone.removeAttribute('tabindex')
+  svgClone.querySelectorAll('.bc-map__controls, .bc-map__hint').forEach(el => el.remove())
   svgClone.setAttribute('width', String(svgRect.width))
   svgClone.setAttribute('height', String(svgRect.height))
   const serializer = new XMLSerializer()

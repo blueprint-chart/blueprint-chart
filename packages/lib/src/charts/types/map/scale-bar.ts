@@ -66,10 +66,17 @@ export function scaleBarSpec(projection: d3.GeoProjection, [width, height]: [num
   return { meters, px, label: distanceLabel(meters) }
 }
 
-function freeCorner(ctx: MapContext): Corner {
+/** Where the inset and the legend are. */
+export function takenCorners(ctx: MapContext): string[] {
   const hasInset = layersOf(ctx.config, 'inset').length > 0
   const hasLegend = ctx.legend.childElementCount > 0
-  const taken = [hasInset && insetCorner(ctx), hasLegend && positionOf(ctx)]
+  const insetCorners = hasInset ? [insetCorner(ctx)] : []
+  const legendCorners = hasLegend ? [positionOf(ctx)] : []
+  return [...insetCorners, ...legendCorners]
+}
+
+function freeCorner(ctx: MapContext): Corner {
+  const taken = takenCorners(ctx)
   return CORNERS.find(corner => !taken.includes(corner))!
 }
 

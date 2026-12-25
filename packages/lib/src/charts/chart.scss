@@ -575,10 +575,30 @@
   --bc-map-halo: #1c1c1c;
   --bc-map-inset-frame: #6b6b6b;
   --bc-map-symbol-stroke: #fff;
+  --bc-map-focus-ring: #8ab4ff;
 }
 
 .bc-map--dimmed {
   opacity: 0.25;
+}
+
+.bc-map--interactive {
+  cursor: grab;
+}
+
+.bc-map:focus-visible {
+  outline: 2px solid var(--bc-map-focus-ring, #1a5fb4);
+  outline-offset: -2px;
+}
+
+.bc-map__controls [role="button"] {
+  cursor: pointer;
+  outline: none;
+}
+
+.bc-map__controls [role="button"]:focus-visible rect {
+  stroke: var(--bc-map-focus-ring, #1a5fb4);
+  stroke-width: 3;
 }
 
 @media (prefers-reduced-motion: no-preference) {

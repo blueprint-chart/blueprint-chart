@@ -1,4 +1,5 @@
 import type { Ref } from 'vue'
+import { getReaderView, setReaderView } from '@blueprint-chart/lib'
 import { exportSvg, exportPng, exportFramePng, exportFrameSvg } from '@/utils/export/image'
 
 const NO_CHART_MESSAGE = 'There\'s no chart to export yet. Add data first.'
@@ -26,12 +27,32 @@ export function useImageExport(containerRef: Ref<HTMLElement | null>, cardRef?: 
     return Boolean(root ? root.querySelector('svg') : getSvgElement())
   }
 
+  /** Both downloads copy the chart before they first wait, so a map can move back right after. */
+  function withAuthoredView<T>(copyChart: () => T): T {
+    const container = containerRef.value
+    const readerView = container && getReaderView(container)
+    if (!readerView) {
+      return copyChart()
+    }
+    setReaderView(container, undefined)
+    try {
+      return copyChart()
+    }
+    finally {
+      setReaderView(container, readerView)
+    }
+  }
+
   function downloadSvg() {
     error.value = ''
     if (!hasChart()) {
       error.value = NO_CHART_MESSAGE
       return
     }
+    withAuthoredView(copySvg)
+  }
+
+  function copySvg() {
     const root = getExportRoot()
     if (root) {
       exportFrameSvg(root)
@@ -50,19 +71,22 @@ export function useImageExport(containerRef: Ref<HTMLElement | null>, cardRef?: 
       return
     }
     try {
-      const root = getExportRoot()
-      if (root) {
-        await exportFramePng(root, scale)
-        return
-      }
-      const svg = getSvgElement()!
-      const { width, height } = svg.getBoundingClientRect()
-      await exportPng(svg, width * scale, height * scale)
+      await withAuthoredView(() => copyPng(scale))
     }
     catch (e) {
       console.error(e)
       error.value = PNG_FAILED_MESSAGE
     }
+  }
+
+  function copyPng(scale: number): Promise<void> {
+    const root = getExportRoot()
+    if (root) {
+      return exportFramePng(root, scale)
+    }
+    const svg = getSvgElement()!
+    const { width, height } = svg.getBoundingClientRect()
+    return exportPng(svg, width * scale, height * scale)
   }
 
   return { downloadSvg, downloadPng, error }

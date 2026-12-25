@@ -98,6 +98,7 @@ watch([chartRender, resolvedTheme, container, visible], draw, { flush: 'post' })
         <div
           v-if="chartRender?.kind === 'chart'"
           ref="container"
+          data-bc-static
           class="w-100 h-100"
         />
       </ChartCard>

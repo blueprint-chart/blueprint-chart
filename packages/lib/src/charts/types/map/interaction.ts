@@ -1,0 +1,554 @@
+import * as d3 from 'd3'
+import { registerMapLayer, type MapContext } from './context'
+import { continuousProjection, reachFrom, toLonLat, type Corner } from './inset'
+import { MAP_BACKGROUND, reserveBoxes, type LabelBox } from './labels'
+import { currentView, isMovable, moveView, zoomOf } from './projection'
+import { takenCorners } from './scale-bar'
+import { groundPoint, tiltPoint } from './tilt'
+
+type Point = [number, number]
+
+export interface ReaderView {
+  center: [number, number]
+  zoom: number
+}
+
+export interface MapViewDetail extends ReaderView {
+  source: 'reader' | 'reset'
+}
+
+/** What a drawn map tells about the view the reader starts from. */
+export interface AuthoredFrame {
+  /** Of the plot in the SVG. */
+  origin: Point
+  /** Zoom of the view without the zoom set by the author. */
+  fitZoom: () => number
+}
+
+interface DrawnMap {
+  ctx: MapContext
+  origin: Point
+  authored: ReaderView
+  fittedZoom: number
+}
+
+interface Reader {
+  /** Tells whether two renders share the same authored view. */
+  authoredKey: string
+  redraw: () => void
+  view?: ReaderView
+  drawn?: DrawnMap
+  isWaitingForFrame: boolean
+  /** Touch events go to the element first touched, even once a redraw has replaced it. */
+  touched: Element[]
+  hintTimer?: ReturnType<typeof setTimeout>
+}
+
+interface Control {
+  name: string
+  label: string
+  icon: string
+  run: (container: HTMLElement) => void
+}
+
+export const MAP_VIEW_EVENT = 'bc:mapview'
+
+const INTERACTIVE_CLASS = 'bc-map--interactive'
+const CONTROLS_CLASS = 'bc-map__controls'
+const HELD_CLASS = 'bc-map__held'
+const HINT_CLASS = 'bc-map__hint'
+/** Before every label, which then makes room. */
+const ROOM_ORDER = 4
+const CONTROLS_ORDER = 95
+const CONTROL_SIZE = 32
+const CONTROL_GAP = 4
+const CONTROL_RADIUS = 4
+const CONTROL_FILL = 'var(--bc-map-legend-background, #fff)'
+const CONTROL_STROKE = 'var(--bc-map-inset-frame, #b5b5b2)'
+const TEXT_COLOR = 'var(--bc-text-color, #555)'
+const ICON_WIDTH = 2
+const MARGIN = 12
+/** In order of preference: an inset and a legend take two at most. */
+const CORNERS: Corner[] = ['top-right', 'top-left', 'bottom-right']
+const READER_ZOOM_RANGE: [number, number] = [0, 18]
+const MAX_LEVELS_OUT = 3
+const MAX_LEVELS_PER_NOTCH = 1
+/** The projections stretch the most around the poles, which a center must keep away from. */
+const MAX_CENTER_LATITUDE = 85
+const PAN_SHARE = 0.15
+const MAX_AIM_TURNS = 20
+const AIM_TOLERANCE_PX = 0.01
+const HINT_TEXT = 'Use ctrl + scroll to zoom'
+const HINT_MS = 1500
+const HINT_FONT_PX = 14
+const HINT_HALO_WIDTH = 4
+const PAN_DIRECTIONS = new Map<string, Point>([
+  ['ArrowLeft', [-1, 0]],
+  ['ArrowRight', [1, 0]],
+  ['ArrowUp', [0, -1]],
+  ['ArrowDown', [0, 1]],
+])
+const ZOOM_KEYS = new Map([['+', 1], ['=', 1], ['-', -1]])
+const RESET_KEY = '0'
+const PRESS_KEYS = ['Enter', ' ']
+
+const CONTROLS: Control[] = [
+  { name: 'zoom-in', label: 'Zoom in', icon: 'M10,16H22M16,10V22', run: container => zoomBy(container, 1) },
+  { name: 'zoom-out', label: 'Zoom out', icon: 'M10,16H22', run: container => zoomBy(container, -1) },
+  { name: 'reset', label: 'Reset view', icon: 'M11,12A6.5,6.5 0 1 1 9.5,16M11,7.5V12H15.5', run: container => setReaderView(container, undefined) },
+]
+
+const readers = new WeakMap<HTMLElement, Reader>()
+
+function clamp(value: number, [min, max]: [number, number]): number {
+  return Math.min(Math.max(value, min), max)
+}
+
+function middleOf({ width, height }: MapContext): Point {
+  return [width / 2, height / 2]
+}
+
+/** Starts to follow the reader of a container. The view they moved to is kept as long as the authored one stays the same. */
+export function trackReader(container: HTMLElement, authoredKey: string, redraw: () => void): void {
+  const previous = readers.get(container)
+  const view = previous?.authoredKey === authoredKey ? previous.view : undefined
+  readers.set(container, { authoredKey, redraw, view, isWaitingForFrame: false, touched: [] })
+}
+
+export function forgetReader(container: HTMLElement): void {
+  readers.delete(container)
+}
+
+/** The reader's transient view for a container, if they moved the map. `map.ts` applies it over the authored view. */
+export function getReaderView(container: HTMLElement): ReaderView | undefined {
+  return readers.get(container)?.view
+}
+
+function notify(container: HTMLElement, { center, zoom }: ReaderView, source: MapViewDetail['source']): void {
+  const detail: MapViewDetail = { center, zoom, source }
+  const event = new CustomEvent(MAP_VIEW_EVENT, { detail, bubbles: true })
+  container.dispatchEvent(event)
+}
+
+function redrawNow(reader: Reader): void {
+  reader.isWaitingForFrame = false
+  reader.redraw()
+}
+
+function redrawNextFrame(reader: Reader): void {
+  if (reader.isWaitingForFrame) {
+    return
+  }
+  reader.isWaitingForFrame = true
+  requestAnimationFrame(() => {
+    if (reader.isWaitingForFrame) {
+      redrawNow(reader)
+    }
+  })
+}
+
+function clampZoom({ authored, fittedZoom }: DrawnMap, zoom: number): number {
+  const [lowest, highest] = READER_ZOOM_RANGE
+  const farthest = Math.max(lowest, fittedZoom - MAX_LEVELS_OUT)
+  const min = Math.min(farthest, authored.zoom)
+  const max = Math.max(highest, authored.zoom)
+  return clamp(zoom, [min, max])
+}
+
+function isSameView(a: ReaderView, b: ReaderView): boolean {
+  return a.zoom === b.zoom && a.center[0] === b.center[0] && a.center[1] === b.center[1]
+}
+
+function resetView(container: HTMLElement, reader: Reader, { authored }: DrawnMap): void {
+  if (!reader.view) {
+    return
+  }
+  reader.view = undefined
+  notify(container, authored, 'reset')
+  redrawNow(reader)
+}
+
+/** Moves an interactive map that is drawn. Undefined resets it to the authored view, at once; a move waits for the next frame. */
+export function setReaderView(container: HTMLElement, view: ReaderView | undefined): void {
+  const reader = readers.get(container)
+  if (!reader?.drawn) {
+    return
+  }
+  const { drawn } = reader
+  if (!view) {
+    resetView(container, reader, drawn)
+    return
+  }
+  const next: ReaderView = { center: view.center, zoom: clampZoom(drawn, view.zoom) }
+  if (isSameView(next, reader.view ?? drawn.authored)) {
+    return
+  }
+  reader.view = next
+  followView(drawn.ctx, next)
+  notify(container, next, 'reader')
+  redrawNextFrame(reader)
+}
+
+/** Keeps the projection up to date for the moves made before the next frame. */
+function followView({ projection, config, width, height }: MapContext, view: ReaderView): void {
+  if (isMovable(projection)) {
+    moveView(projection, view, [width, height], config.view.tilt)
+  }
+}
+
+/** The projection of a map that cannot be moved, without the gaps between the parts of a composite one. */
+function flatProjection({ projection, basemap }: MapContext): d3.GeoProjection {
+  return basemap?.entry.planar ? projection : continuousProjection(projection)
+}
+
+function flatZoom({ ctx, authored }: DrawnMap, view: ReaderView): d3.ZoomTransform {
+  const { config, width, height } = ctx
+  const project = flatProjection(ctx)
+  const [x, y] = tiltPoint(project(view.center)!, config.view.tilt, [width, height])
+  const [middleX, middleY] = middleOf(ctx)
+  const scale = 2 ** (view.zoom - authored.zoom)
+  return d3.zoomIdentity.translate(middleX - scale * x, middleY - scale * y).scale(scale)
+}
+
+/** What to draw over the authored view of a map whose projection cannot be moved. */
+export function readerTransform(container: HTMLElement): d3.ZoomTransform {
+  const reader = readers.get(container)
+  if (!reader?.view || !reader.drawn || isMovable(reader.drawn.ctx.projection)) {
+    return d3.zoomIdentity
+  }
+  return flatZoom(reader.drawn, reader.view)
+}
+
+function readAuthoredView(ctx: MapContext): ReaderView {
+  const { projection, width, height } = ctx
+  const zoom = zoomOf(projection)
+  if (isMovable(projection)) {
+    const { center } = currentView(projection, [width, height])
+    return { center, zoom }
+  }
+  const [lon, lat] = flatProjection(ctx).invert!(middleOf(ctx))!
+  return { center: [lon, lat], zoom }
+}
+
+/** Takes the authored view just framed as the one to reset to, then moves the map to where the reader left it. */
+export function applyReaderView(ctx: MapContext, { origin, fitZoom }: AuthoredFrame): void {
+  const reader = readers.get(ctx.container)
+  if (!reader) {
+    return
+  }
+  const authored = readAuthoredView(ctx)
+  const fittedZoom = reader.drawn?.fittedZoom ?? fitZoom()
+  reader.drawn = { ctx, origin, authored, fittedZoom }
+  if (reader.view) {
+    followView(ctx, reader.view)
+  }
+}
+
+/** The center that brings a place to a point. Moving the center turns the projection, which moves the place again. */
+function aimCenter(ctx: MapContext, place: Point, target: Point, { center: start, zoom }: ReaderView): Point {
+  const { projection, config, width, height } = ctx
+  const { tilt } = config.view
+  const [middleX, middleY] = middleOf(ctx)
+  const size: Point = [width, height]
+  const [targetX, targetY] = groundPoint(target, tilt, size)
+  let center = start
+  for (let turn = 0; turn < MAX_AIM_TURNS; turn += 1) {
+    moveView(projection, { center, zoom }, size, tilt)
+    const [x, y] = projection(place)!
+    const missX = x - targetX
+    const missY = y - targetY
+    if (Math.hypot(missX, missY) < AIM_TOLERANCE_PX) {
+      return center
+    }
+    const next = reachFrom(projection, [middleX, middleY], [middleX + missX, middleY + missY])
+    if (!next) {
+      return center
+    }
+    const [lon, lat] = next
+    center = [lon, clamp(lat, [-MAX_CENTER_LATITUDE, MAX_CENTER_LATITUDE])]
+  }
+  return center
+}
+
+function turnGlobe({ ctx }: DrawnMap, view: ReaderView, from: Point, to: Point, zoom: number): Point {
+  const { projection, config, width, height } = ctx
+  const ground = groundPoint(from, config.view.tilt, [width, height])
+  const place = toLonLat(projection, ground)
+  if (place) {
+    return aimCenter(ctx, place, to, { center: view.center, zoom })
+  }
+  const [middleX, middleY] = middleOf(ctx)
+  const target: Point = [middleX + to[0] - from[0], middleY + to[1] - from[1]]
+  return aimCenter(ctx, view.center, target, { center: view.center, zoom })
+}
+
+/** The center stays on the authored map, which cannot be lost out of sight then. */
+function slideMap(drawn: DrawnMap, view: ReaderView, from: Point, to: Point, zoom: number): Point {
+  const { ctx, authored } = drawn
+  const { config, width, height } = ctx
+  const [heldX, heldY] = flatZoom(drawn, view).invert(from)
+  const [middleX, middleY] = middleOf(ctx)
+  const scale = 2 ** (zoom - authored.zoom)
+  const x = clamp(heldX + (middleX - to[0]) / scale, [0, width])
+  const y = clamp(heldY + (middleY - to[1]) / scale, [0, height])
+  const ground = groundPoint([x, y], config.view.tilt, [width, height])
+  const [lon, lat] = flatProjection(ctx).invert!(ground)!
+  return [lon, lat]
+}
+
+/** Brings what is drawn at one point of the plot to another, zooming by so many levels on the way. */
+function moveMap(container: HTMLElement, from: Point, to: Point, levels = 0): void {
+  const reader = readers.get(container)
+  if (!reader?.drawn) {
+    return
+  }
+  const { drawn } = reader
+  const view = reader.view ?? drawn.authored
+  const zoom = clampZoom(drawn, view.zoom + levels)
+  const move = isMovable(drawn.ctx.projection) ? turnGlobe : slideMap
+  const center = move(drawn, view, from, to, zoom)
+  setReaderView(container, { center, zoom })
+}
+
+function zoomBy(container: HTMLElement, levels: number): void {
+  const reader = readers.get(container)
+  const view = reader?.view ?? reader?.drawn?.authored
+  if (view) {
+    setReaderView(container, { center: view.center, zoom: view.zoom + levels })
+  }
+}
+
+function panBy(container: HTMLElement, ctx: MapContext, [right, down]: Point): void {
+  const middle = middleOf(ctx)
+  const from: Point = [middle[0] + right * PAN_SHARE * ctx.width, middle[1] + down * PAN_SHARE * ctx.height]
+  moveMap(container, from, middle)
+}
+
+function hasModifier(event: KeyboardEvent): boolean {
+  return event.ctrlKey || event.metaKey || event.altKey
+}
+
+function handleKey(container: HTMLElement, event: KeyboardEvent): void {
+  const drawn = readers.get(container)?.drawn
+  const direction = PAN_DIRECTIONS.get(event.key)
+  const levels = ZOOM_KEYS.get(event.key)
+  const isHandled = direction || levels || event.key === RESET_KEY
+  if (!drawn || !isHandled || hasModifier(event)) {
+    return
+  }
+  event.preventDefault()
+  if (direction) {
+    panBy(container, drawn.ctx, direction)
+  }
+  else if (levels) {
+    zoomBy(container, levels)
+  }
+  else {
+    setReaderView(container, undefined)
+  }
+}
+
+function hasFocus(svg: SVGSVGElement): boolean {
+  const { activeElement } = svg.getRootNode() as Document | ShadowRoot
+  return svg.contains(activeElement)
+}
+
+/** The wheel scrolls the page unless the reader clearly means the map. */
+function isMeantForMap(svg: SVGSVGElement, event: WheelEvent): boolean {
+  return event.ctrlKey || event.metaKey || hasFocus(svg)
+}
+
+function acceptsGesture(svg: SVGSVGElement, event: MouseEvent): boolean {
+  if (event.type === 'wheel') {
+    return isMeantForMap(svg, event as WheelEvent)
+  }
+  const isOnControls = (event.target as Element).closest(`.${CONTROLS_CLASS}`) !== null
+  return !isOnControls && !event.ctrlKey && !event.button
+}
+
+function showHint(reader: Reader): void {
+  const { ctx } = reader.drawn!
+  const [x, y] = middleOf(ctx)
+  clearTimeout(reader.hintTimer)
+  const hint = d3.select(ctx.plane.parentNode as SVGGElement)
+    .selectAll(`text.${HINT_CLASS}`)
+    .data([HINT_TEXT])
+    .join('text')
+    .attr('class', HINT_CLASS)
+    .attr('x', x)
+    .attr('y', y)
+    .attr('text-anchor', 'middle')
+    .attr('font-size', `${HINT_FONT_PX}px`)
+    .attr('fill', TEXT_COLOR)
+    .attr('stroke', MAP_BACKGROUND)
+    .attr('stroke-width', HINT_HALO_WIDTH)
+    .attr('stroke-linejoin', 'round')
+    .attr('paint-order', 'stroke')
+    .attr('pointer-events', 'none')
+    .text(text => text)
+  reader.hintTimer = setTimeout(() => hint.remove(), HINT_MS)
+}
+
+/** Keeps the elements under the fingers in the page, or their events would no longer reach the map. */
+function holdTouched(svg: SVGSVGElement, { touched }: Reader): void {
+  const replaced = touched.filter(element => !svg.contains(element))
+  if (replaced.length === 0) {
+    return
+  }
+  const held = d3.select(svg)
+    .selectAll(`g.${HELD_CLASS}`)
+    .data([null])
+    .join('g')
+    .attr('class', HELD_CLASS)
+    .attr('display', 'none')
+    .node() as SVGGElement
+  held.append(...replaced)
+}
+
+function releaseTouched(svg: SVGSVGElement, reader: Reader): void {
+  reader.touched = []
+  svg.querySelector(`g.${HELD_CLASS}`)?.remove()
+}
+
+/** Where the pointer is, or the middle of the fingers. */
+function pointerOf(event: unknown, svg: SVGSVGElement): Point {
+  const pointers = d3.pointers(event, svg).slice(0, 2)
+  const x = d3.mean(pointers, pointer => pointer[0])!
+  const y = d3.mean(pointers, pointer => pointer[1])!
+  return [x, y]
+}
+
+/** Each zoom event only tells how the map moves since the last one, as the projection does not move like a plain transform. */
+function createZoom({ container, svg, width, height }: MapContext, reader: Reader): d3.ZoomBehavior<SVGSVGElement, unknown> {
+  const zoom = d3.zoom<SVGSVGElement, unknown>()
+  const wheelLevels = zoom.wheelDelta()
+  let last = d3.zoomIdentity
+  return zoom
+    .extent([[0, 0], [width, height]])
+    .filter(event => acceptsGesture(svg, event))
+    .wheelDelta(function (event, datum) {
+      const levels = wheelLevels.call(this, event, datum)
+      return clamp(levels, [-MAX_LEVELS_PER_NOTCH, MAX_LEVELS_PER_NOTCH])
+    })
+    .on('start', ({ transform }) => {
+      last = transform
+    })
+    .on('zoom', ({ transform, sourceEvent }) => {
+      const [originX, originY] = reader.drawn!.origin
+      const [toX, toY] = pointerOf(sourceEvent, svg)
+      const [fromX, fromY] = last.apply(transform.invert([toX, toY]))
+      const levels = Math.log2(transform.k / last.k)
+      last = transform
+      moveMap(container, [fromX - originX, fromY - originY], [toX - originX, toY - originY], levels)
+    })
+    .on('end', () => {
+      d3.select(svg).property('__zoom', d3.zoomIdentity)
+      releaseTouched(svg, reader)
+    })
+}
+
+function listenToReader(ctx: MapContext, reader: Reader): void {
+  const { container, svg } = ctx
+  const zoom = createZoom(ctx, reader)
+  d3.select(svg)
+    .classed(INTERACTIVE_CLASS, true)
+    .attr('tabindex', 0)
+    .on('keydown.reader', event => handleKey(container, event))
+    // Before those of the zoom, which stop the events it handles.
+    .on('wheel.reader', (event) => {
+      if (!isMeantForMap(svg, event)) {
+        showHint(reader)
+      }
+    })
+    .on('touchstart.reader', (event) => {
+      if (acceptsGesture(svg, event)) {
+        reader.touched.push(event.target)
+      }
+    })
+    .call(zoom)
+    .on('dblclick.zoom', null)
+}
+
+function controlsBox(ctx: MapContext): LabelBox {
+  const taken = takenCorners(ctx)
+  const corner = CORNERS.find(name => !taken.includes(name))!
+  const height = CONTROLS.length * (CONTROL_SIZE + CONTROL_GAP) - CONTROL_GAP
+  const x = corner.endsWith('left') ? MARGIN : ctx.width - CONTROL_SIZE - MARGIN
+  const y = corner.startsWith('top') ? MARGIN : ctx.height - height - MARGIN
+  return { x, y, width: CONTROL_SIZE, height }
+}
+
+function appendControl(parent: SVGGElement, container: HTMLElement, { name, label, icon, run }: Control, index: number): void {
+  const top = index * (CONTROL_SIZE + CONTROL_GAP)
+  const button = d3.select(parent)
+    .append('g')
+    .attr('class', `${CONTROLS_CLASS}__${name}`)
+    .attr('role', 'button')
+    .attr('tabindex', 0)
+    .attr('aria-label', label)
+    .attr('transform', `translate(0,${top})`)
+    .on('click', () => run(container))
+    .on('keydown', (event) => {
+      if (PRESS_KEYS.includes(event.key)) {
+        event.preventDefault()
+        run(container)
+      }
+    })
+  button.append('rect')
+    .attr('width', CONTROL_SIZE)
+    .attr('height', CONTROL_SIZE)
+    .attr('rx', CONTROL_RADIUS)
+    .attr('fill', CONTROL_FILL)
+    .attr('stroke', CONTROL_STROKE)
+  button.append('path')
+    .attr('d', icon)
+    .attr('fill', 'none')
+    .attr('stroke', TEXT_COLOR)
+    .attr('stroke-width', ICON_WIDTH)
+    .attr('stroke-linecap', 'round')
+    .attr('stroke-linejoin', 'round')
+}
+
+/** Out of the plot, which each redraw replaces, so that a control keeps the focus. */
+function appendControls({ svg, container }: MapContext): SVGGElement {
+  const group = d3.select(svg).append('g').attr('class', CONTROLS_CLASS).node()!
+  CONTROLS.forEach((control, index) => appendControl(group, container, control, index))
+  return group
+}
+
+/** The transform that moves the marks of a flat map would move its inset too. */
+function pinInset({ container, overlay }: MapContext): void {
+  const inset = overlay.querySelector('.bc-map__inset')
+  const { k, x, y } = readerTransform(container)
+  const isMoved = k !== 1 || x !== 0 || y !== 0
+  if (inset && isMoved) {
+    overlay.after(inset)
+  }
+}
+
+function drawControls(ctx: MapContext): void {
+  const reader = readers.get(ctx.container)
+  if (!reader?.drawn) {
+    return
+  }
+  const { svg } = ctx
+  const existing = svg.querySelector<SVGGElement>(`g.${CONTROLS_CLASS}`)
+  if (!existing) {
+    listenToReader(ctx, reader)
+  }
+  const controls = existing ?? appendControls(ctx)
+  const [originX, originY] = reader.drawn.origin
+  const { x, y } = controlsBox(ctx)
+  controls.setAttribute('transform', `translate(${originX + x},${originY + y})`)
+  pinInset(ctx)
+  holdTouched(svg, reader)
+}
+
+function reserveRoom(ctx: MapContext): void {
+  if (readers.has(ctx.container)) {
+    reserveBoxes(ctx, [controlsBox(ctx)])
+  }
+}
+
+registerMapLayer('controls-room', reserveRoom, ROOM_ORDER, true)
+registerMapLayer('controls', drawControls, CONTROLS_ORDER, true)

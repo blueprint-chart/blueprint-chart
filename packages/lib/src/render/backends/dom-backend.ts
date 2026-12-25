@@ -12,6 +12,7 @@ export function createDomBackend(): RenderBackend {
       container.style.cssText = `position:absolute;left:-99999px;top:0;width:${width}px;height:${height}px`
       container.dataset.bcContentWidth = String(width)
       container.dataset.bcContentHeight = String(height)
+      container.dataset.bcStatic = ''
       document.body.appendChild(container)
       return { container, cleanup: () => container.remove() }
     },
