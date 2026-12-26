@@ -42,6 +42,11 @@ it('counts columns in code points', () => {
   const morph = morphTokens(source, source)
   expect(morph.tokens.find(t => t.text === '=')!.to).toEqual({ line: 3, column: 10 })
 })
+it('counts an astral character as one column', () => {
+  const source = 'chart bar {\n  data {\n    "a😀" = 1\n  }\n}'
+  const morph = morphTokens(source, source)
+  expect(morph.tokens.find(t => t.text === '=')!.to).toEqual({ line: 3, column: 9 })
+})
 it('reports both line counts', () => {
   const morph = morphTokens(BASE, 'chart bar {\n}')
   expect([morph.previousLines, morph.sourceLines]).toEqual([7, 2])
