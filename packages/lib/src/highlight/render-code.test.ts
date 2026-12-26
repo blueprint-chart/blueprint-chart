@@ -77,12 +77,12 @@ describe('renderCode', () => {
     expect(token(morph(1), '}')).toContain('translate(0ch, calc(2 * var(--bc-code-line-height, 1.6em)))')
   })
   it('keeps entering tokens hidden until half way', () => {
-    expect(token(morph(0.5), 'title')).toContain('opacity: 0')
+    expect(token(morph(0.5), 'title')).toMatch(/opacity: 0$/)
     expect(token(morph(1), 'title')).toContain('opacity: 1')
   })
   it('fades leaving tokens out by half way', () => {
     const html = renderCode({ file: 'a', source: BEFORE, previous: AFTER, progress: 0.5 })
-    expect(token(html, 'title')).toContain('opacity: 0')
+    expect(token(html, 'title')).toMatch(/opacity: 0$/)
   })
   it('tints added lines and keeps the tint at the end', () => {
     expect(morph(1).match(/__line--added/g)).toHaveLength(1)
@@ -93,8 +93,8 @@ describe('renderCode', () => {
     expect(morph(0)).not.toBe(morph(1))
   })
   it('scrolls from the old anchor to the new one', () => {
-    expect(morph(0)).toContain('--bc-code-anchor: 2')
-    expect(morph(1)).toContain('--bc-code-anchor: 3')
+    expect(morph(0)).toContain('--bc-code-anchor: 2"')
+    expect(morph(1)).toContain('--bc-code-anchor: 3"')
   })
   it('ignores typed, caret and focus while morphing', () => {
     expect(morph(0.5, { typed: 3, caret: true, focus: [2, 2] })).toBe(morph(0.5))
