@@ -111,6 +111,27 @@ describe('useDslOutput', () => {
     })
   })
 
+  describe('highlight serialization', () => {
+    function rewrite(highlight: string): string {
+      const dsl = `chart bar-vertical {\n  ${highlight}\n  scene "Focus" {\n    ${highlight}\n  }\n}`
+      expect(useDslSync().applyDsl(dsl).success).toBe(true)
+      return useDslOutput().generateDsl()
+    }
+
+    it('keeps a highlight with an empty body, in the chart and in a scene', () => {
+      const output = rewrite('highlight "MLI" { }')
+      expect(output.match(/highlight "MLI"/g)).toHaveLength(2)
+      expect(output).not.toContain('colorize')
+      expect(output).not.toContain('color =')
+    })
+
+    it('keeps the keyword and the color of a highlight with a color, in the chart and in a scene', () => {
+      const output = rewrite('highlight "MLI" { color = "#00ff00" }')
+      expect(output.match(/highlight "MLI" \{\s+color = "#00ff00"\s+\}/g)).toHaveLength(2)
+      expect(output).not.toContain('colorize')
+    })
+  })
+
   describe('area fill serialization', () => {
     it('emits area-fill blocks', () => {
       const config = useChartConfig()

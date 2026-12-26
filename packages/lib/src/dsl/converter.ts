@@ -179,6 +179,7 @@ export function convertColorizes(nodes: ColorizeNode[]): ColorizeConfig[] {
     target: h.target,
     color: readProp(h.properties, 'color') ?? '#e15759',
     label: readProp(h.properties, 'label'),
+    ...(h.fromHighlight ? { fromHighlight: true } : {}),
   }))
 }
 
