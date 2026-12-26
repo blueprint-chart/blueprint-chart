@@ -292,6 +292,30 @@ describe('camera between scenes', () => {
     expect(mapLonLatAt(container, 300, 200)).toBeDefined()
   })
 
+  it.each([
+    ['without a legend', ''],
+    ['with a legend', `${DATA_BLOCK} regions { }`],
+  ])('stays inside its plot during the move, %s', async (_, layers) => {
+    const goToScene = play(`${layers} scene "In" { center = "10,15" zoom = 5 }`)
+    const isClipped = (name: string) => container.querySelector(`.bc-map__${name}`)!.hasAttribute('clip-path')
+    goToScene()
+    await advance(DURATION / 2)
+    expect(isClipped('plane')).toBe(true)
+    expect(isClipped('overlay')).toBe(true)
+  })
+
+  it('a map back to the whole world shows the labels at its edge again', async () => {
+    const goToScene = play('scene "In" { center = "10,15" zoom = 5 }')
+    const isClipped = () => container.querySelector('.bc-map__overlay')!.hasAttribute('clip-path')
+    goToScene(0)
+    await advance(DURATION * 2)
+    goToScene(-1)
+    await advance(DURATION / 2)
+    expect(isClipped()).toBe(true)
+    await advance(DURATION * 2)
+    expect(isClipped()).toBe(false)
+  })
+
   it('a second scene change mid-tween starts from the current interpolated camera', async () => {
     const goToScene = play('scene "In" { center = "10,15" zoom = 5 } scene "Away" { center = "100,40" zoom = 3 }')
     goToScene(0)

@@ -11,6 +11,7 @@ import type { ChartData, ChartOptions } from '../../types'
 import { clearAssets, setAssetLoader } from './asset-store'
 import { loadBasemap } from './basemaps'
 import { registerMapLayer, type MapContext } from './context'
+import { setReaderView } from './interaction'
 import { labelSize } from './labels'
 import { render } from './map'
 import { groundPoint, tiltMatrix } from './tilt'
@@ -203,7 +204,7 @@ describe('map chart', () => {
     await loadBasemap('world-countries')
     render(container, NO_DATA, { ...WORLD, clip: 'Atlantis' })
     expect(notice()).toBe('Region "Atlantis" not found')
-    expect(plane().hasAttribute('clip-path')).toBe(false)
+    expect(container.querySelector('clipPath > path')).toBeNull()
   })
 
   it.each([
@@ -213,7 +214,71 @@ describe('map chart', () => {
     await loadBasemap('world-countries')
     render(container, NO_DATA, { ...WORLD, ...view, clip: 'FRA' })
     expect(notice()).toBe('Region "FRA" is outside this view')
-    expect(plane().hasAttribute('clip-path')).toBe(false)
+    expect(container.querySelector('clipPath > path')).toBeNull()
+  })
+
+  describe('inside its plot', () => {
+    const PARIS = 'projection = "mercator" center = "2.35,48.86" zoom = 6'
+
+    async function draw(source: string): Promise<MapContext> {
+      await loadBasemap('world-countries')
+      const contexts: MapContext[] = []
+      registerMapLayer('test-plot', ctx => contexts.push(ctx), 5, true)
+      const definition = astToDefinition(parse(`chart map { ${source} }`))
+      renderChart(container, definition)
+      return contexts[0]
+    }
+
+    function clipSize(name: string): number[] | undefined {
+      const clip = container.querySelector(`.bc-map__${name}`)!.getAttribute('clip-path')
+      if (!clip) {
+        return undefined
+      }
+      const id = clip.slice('url('.length, -1)
+      const rect = container.querySelector(`${id} rect`)!
+      return ['x', 'y', 'width', 'height'].map(side => Number(rect.getAttribute(side)))
+    }
+
+    it('clips a map with a center and a zoom, without a legend', async () => {
+      const { width, height } = await draw(PARIS)
+      expect(clipSize('overlay')).toEqual([0, 0, width, height])
+      expect(clipSize('plane')).toEqual([0, 0, width, height])
+    })
+
+    it('stays between the header and the footer of a fixed height', async () => {
+      const offsetHeight = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
+      offsetHeight.mockImplementation(function (this: HTMLElement) {
+        return this.matches('.bc-frame-header, .bc-frame-footer') ? 30 : 0
+      })
+      const { svg, width, height } = await draw(`title = "Paris" heightMode = "fixed" fixedHeight = 400 ${PARIS}`)
+      offsetHeight.mockRestore()
+      expect(svg.getAttribute('viewBox')).toBe('0 0 600 400')
+      expect(height).toBe(340)
+      expect(clipSize('overlay')).toEqual([0, 0, width, height])
+      expect(clipSize('plane')).toEqual([0, 0, width, height])
+    })
+
+    it.each([
+      'fit = "FRA"',
+      'clip = "FRA"',
+      'crop = "data" legend = false regions { } data { "FRA" = 1 }',
+    ])('clips a map framed on a part of its basemap (%s)', async (source) => {
+      const { width, height } = await draw(source)
+      expect(clipSize('overlay')).toEqual([0, 0, width, height])
+    })
+
+    it('clips the ground of a whole-world map, but not its labels and symbols', async () => {
+      const { width, height } = await draw('marker "Edge" { at = "179,0" }')
+      expect(clipSize('plane')).toEqual([0, 0, width, height])
+      expect(clipSize('overlay')).toBeUndefined()
+    })
+
+    it('clips a whole-world map once the reader has zoomed in', async () => {
+      await draw('interactive = true')
+      expect(clipSize('overlay')).toBeUndefined()
+      setReaderView(container, { center: [2.35, 48.86], zoom: 5 })
+      await vi.waitFor(() => expect(clipSize('overlay')).toBeDefined())
+    })
   })
 
   describe('framing', () => {
@@ -316,7 +381,7 @@ describe('map chart', () => {
         const ctx = await draw({ projection: 'albers-usa', [key]: id })
         expect(notice(), key).toBe(`Region "${id}" is outside this view`)
         expect(ctx.projection.scale(), key).toBe(whole.projection.scale())
-        expect(plane().hasAttribute('clip-path'), key).toBe(false)
+        expect(container.querySelector('clipPath > path'), key).toBeNull()
       }
     })
 
