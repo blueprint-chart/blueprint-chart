@@ -9,6 +9,11 @@ export interface BpcSpan {
   classes: string
 }
 
+export interface Piece {
+  text: string
+  classes?: string
+}
+
 export const bpcParser: LRParser = parser.configure({
   props: [
     styleTags({
@@ -47,6 +52,34 @@ export function bpcSpans(source: string): BpcSpan[] {
     spans.push({ from, to, classes })
   })
   return spans
+}
+
+export function bpcLines(source: string, end: number): Piece[][] {
+  const lines: Piece[][] = [[]]
+  const push = (from: number, to: number, classes?: string) => {
+    const stop = Math.min(to, end)
+    const text = source.slice(from, stop)
+    const parts = text.split('\n')
+    parts.forEach((part, index) => {
+      if (index > 0) {
+        lines.push([])
+      }
+      if (part) {
+        lines.at(-1)!.push({ text: part, classes })
+      }
+    })
+  }
+  let pos = 0
+  for (const { from, to, classes } of bpcSpans(source)) {
+    if (from >= end) {
+      break
+    }
+    push(pos, from)
+    push(from, to, classes)
+    pos = to
+  }
+  push(pos, end)
+  return lines
 }
 
 export function highlightBpc(source: string): string {

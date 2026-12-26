@@ -1,4 +1,4 @@
-import { bpcSpans, escapeHtml } from './highlight'
+import { bpcLines, escapeHtml, type Piece } from './highlight'
 
 export interface CodeFrame {
   file: string
@@ -8,41 +8,8 @@ export interface CodeFrame {
   focus?: [number, number]
 }
 
-interface Piece {
-  text: string
-  classes?: string
-}
-
 const DOT = '<span class="bc-code__bar__dot"></span>'
 const CARET = '<span class="bc-code__body__line__caret"></span>'
-
-function piecesByLine(source: string, end: number): Piece[][] {
-  const lines: Piece[][] = [[]]
-  const push = (from: number, to: number, classes?: string) => {
-    const stop = Math.min(to, end)
-    const text = source.slice(from, stop)
-    const parts = text.split('\n')
-    parts.forEach((part, index) => {
-      if (index > 0) {
-        lines.push([])
-      }
-      if (part) {
-        lines.at(-1)!.push({ text: part, classes })
-      }
-    })
-  }
-  let pos = 0
-  for (const { from, to, classes } of bpcSpans(source)) {
-    if (from >= end) {
-      break
-    }
-    push(pos, from)
-    push(from, to, classes)
-    pos = to
-  }
-  push(pos, end)
-  return lines
-}
 
 function renderPiece({ text, classes }: Piece): string {
   const escaped = escapeHtml(text)
@@ -63,7 +30,7 @@ export function renderCode(frame: CodeFrame): string {
   const { file, source, caret, focus } = frame
   const wanted = frame.typed ?? source.length
   const typed = Math.min(Math.max(wanted, 0), source.length)
-  const lines = piecesByLine(source, typed)
+  const lines = bpcLines(source, typed)
   const lastLine = lines.length
   const anchor = Math.min(focus?.[1] ?? lastLine, lastLine)
   const rows = lines.map((pieces, index) => {
