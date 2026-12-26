@@ -130,6 +130,12 @@ describe('useDslOutput', () => {
       expect(output.match(/highlight "MLI" \{\s+color = "#00ff00"\s+\}/g)).toHaveLength(2)
       expect(output).not.toContain('colorize')
     })
+
+    it('writes the default red of a highlight with only a label, in the chart and in a scene', () => {
+      const output = rewrite('highlight "MLI" { label = "Mali" }')
+      expect(output.match(/highlight "MLI" \{\s+color = "#e15759"\s+label = "Mali"\s+\}/g)).toHaveLength(2)
+      expect(output).not.toContain('colorize')
+    })
   })
 
   describe('area fill serialization', () => {
