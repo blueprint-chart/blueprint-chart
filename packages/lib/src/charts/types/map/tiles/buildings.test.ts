@@ -47,7 +47,7 @@ describe('buildings layer', () => {
   const all = (selector: string) => [...container.querySelectorAll(selector)]
   const roofs = () => all('g.bc-map__buildings path.bc-map__building__roof')
   const walls = () => all('g.bc-map__buildings path.bc-map__building__wall')
-  const notice = () => container.querySelector('.bc-map__notice')!.textContent
+  const notice = () => container.querySelector('.bc-map__notice')?.textContent ?? ''
   const overlayGroups = () => all('.bc-map__overlay > g').map(group => group.getAttribute('class'))
 
   async function draw(options: ChartOptions, layers: LayerConfig[] = []): Promise<void> {

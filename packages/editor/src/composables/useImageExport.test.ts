@@ -130,6 +130,20 @@ describe('buildFrameSvgFromDom (#69)', () => {
     expect(built!.markup).toContain('class="bc-bar"')
   })
 
+  it('keeps the colors that the theme of the page gives to a map', () => {
+    const frame = buildFrame()
+    const svg = frame.querySelector('svg')!
+    svg.style.setProperty('--bc-map-border', '#1c1c1c')
+    const mark = frame.querySelector('.bc-bar')!
+    mark.setAttribute('stroke', 'var(--bc-map-border, #fff)')
+    mark.setAttribute('fill', 'var(--bc-map-land, #e9e9e6)')
+    const built = buildFrameSvgFromDom(frame)
+    frame.remove()
+
+    expect(built!.markup).toContain('stroke="#1c1c1c"')
+    expect(built!.markup).toContain('fill="var(--bc-map-land, #e9e9e6)"')
+  })
+
   it('numbers the annotations listed below a narrow map', () => {
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 20))
     const frame = buildFrame()

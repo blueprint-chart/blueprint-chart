@@ -48,7 +48,7 @@ describe('markers layer', () => {
   const labels = () => all('.bc-map__marker-labels text')
   const label = (name: string) => q(`.bc-map__marker-labels text[data-label-id="${name}"]`)
   const callouts = () => all('.bc-map__marker-labels line.bc-map__callout')
-  const notice = () => q('.bc-map__notice').textContent
+  const notice = () => container.querySelector('.bc-map__notice')?.textContent ?? ''
 
   function positionOf(element: Element): Point {
     const [x, y] = element.getAttribute('transform')!.match(/-?[\d.]+/g)!

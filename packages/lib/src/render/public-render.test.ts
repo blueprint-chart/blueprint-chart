@@ -3,6 +3,8 @@ import { render } from './public-render'
 import { loadGeoAsset } from './backends/geo-loader'
 import { ChartParseError, PngBrowserUnsupportedError } from './errors'
 import { clearAssets, setAssetLoader } from '../charts/types/map/asset-store'
+import { goOffline, MAP_SAMPLE_IDS, stubTileServer } from '../charts/types/map/test-helpers'
+import { samples } from '../samples'
 
 beforeAll(() => {
   ;(window.SVGElement.prototype as unknown as { getBBox: () => DOMRect }).getBBox
@@ -83,6 +85,92 @@ describe('map geometry', () => {
     const pending = handle.toHtml()
     handle.scene(0)
     expect(await pending).not.toContain('Later')
+  })
+})
+
+describe('map samples', () => {
+  const NOTICE = 'bc-map__notice'
+  const CORE_SAMPLE_IDS = MAP_SAMPLE_IDS.filter(id => id !== 'paris-locator')
+  const dslOf = (id: string) => samples.find(sample => sample.id === id)!.dsl
+
+  async function svgOf(id: string, theme?: string): Promise<string> {
+    const handle = await render(dslOf(id), { theme })
+    return handle.toSvg()
+  }
+
+  beforeEach(() => {
+    clearAssets()
+    setAssetLoader(loadGeoAsset)
+    stubTileServer()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it.each(MAP_SAMPLE_IDS)('%s renders headlessly to SVG with no notice', async (id) => {
+    const svg = await svgOf(id)
+    expect(svg.includes('bc-map__plane')).toBe(true)
+    expect(svg.includes(NOTICE)).toBe(false)
+    expect(svg.includes('NaN')).toBe(false)
+  })
+
+  it.each(MAP_SAMPLE_IDS)('headless SVG is deterministic: two renders of %s are byte-identical', async (id) => {
+    const first = await svgOf(id)
+    const second = await svgOf(id)
+    expect(second === first).toBe(true)
+  })
+
+  it('keeps the ids of two maps on one page apart', async () => {
+    const idsOf = (svg: string) => [...svg.matchAll(/ id="([^"]+)"/g)].map(([, id]) => id)
+    const europe = idsOf(await svgOf('europe-combined'))
+    const counties = idsOf(await svgOf('us-county-unemployment'))
+    expect(europe).not.toEqual([])
+    expect(counties).not.toEqual([])
+    expect(europe.filter(id => counties.includes(id))).toEqual([])
+  })
+
+  it('offline, core-basemap samples render fully and remote-dependent ones render with a notice instead of failing', async () => {
+    goOffline()
+    for (const id of CORE_SAMPLE_IDS) {
+      const svg = await svgOf(id)
+      expect(svg.includes('bc-map__region'), id).toBe(true)
+      expect(svg.includes(NOTICE), id).toBe(false)
+    }
+    const paris = await svgOf('paris-locator')
+    expect(paris).toContain('Detailed basemap unavailable')
+    expect(paris).toContain('Grande Arche')
+  })
+
+  it.each([
+    ['light', '#ffffff', '#fff', '#d9d9d6'],
+    ['dark', '#1c1c1c', '#1c1c1c', '#5a5a5a'],
+  ])('theme %s changes the map surface and border colors', async (theme, surface, border, noData) => {
+    const page = document.createElement('div')
+    page.innerHTML = await svgOf('world-life-expectancy', theme)
+    // The fallback is what a viewer without the stylesheet paints.
+    const paintOf = (selector: string, name: string) => {
+      const paint = page.querySelector(selector)!.getAttribute(name)!
+      return paint.replace(/^var\([^,]+, (.*)\)$/, '$1')
+    }
+    expect(paintOf('rect', 'fill')).toBe(surface)
+    expect(paintOf('.bc-map__region', 'stroke')).toBe(border)
+    expect(paintOf('.bc-map__region--no-data', 'fill')).toBe(noData)
+  })
+
+  it('each scene of the story renders through handle.scene(i)', async () => {
+    const handle = await render(dslOf('sahel-story'))
+    const scenes: string[] = []
+    for (const index of [0, 1, 2, 3]) {
+      const svg = await handle.scene(index).toSvg()
+      expect(svg.includes('bc-map__region')).toBe(true)
+      expect(svg.includes(NOTICE)).toBe(false)
+      expect(svg.includes('NaN')).toBe(false)
+      scenes.push(svg)
+    }
+    expect(new Set(scenes).size).toBe(4)
+    expect(scenes[2].includes('>Sikasso<')).toBe(true)
+    expect(scenes[3].includes('>Sikasso<')).toBe(false)
   })
 })
 

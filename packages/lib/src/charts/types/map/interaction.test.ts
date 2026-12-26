@@ -605,7 +605,7 @@ describe('interactive map', () => {
       const clip = container.querySelector('.bc-map__plane')!.getAttribute('clip-path')!
       const outline = container.querySelector(`clipPath[id="${clip.slice('url(#'.length, -1)}"] path`)!
       expect(outline.getAttribute('d')).toBe('')
-      expect(container.querySelector('.bc-map__notice')!.textContent).toBe('')
+      expect(container.querySelector('.bc-map__notice')).toBeNull()
     })
 
     it('a move still waiting for its frame does not redraw a map rendered since', async () => {

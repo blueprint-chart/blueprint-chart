@@ -33,6 +33,12 @@ function extractChartSvg(container: HTMLElement): string {
   clone.removeAttribute('aria-label')
   clone.querySelector('title')?.remove()
   clone.querySelector('desc')?.remove()
+  // A map thumbnail is a picture: only the live map makes its markers keyboard reachable.
+  for (const marker of clone.querySelectorAll('.bc-map__marker')) {
+    marker.removeAttribute('role')
+    marker.removeAttribute('aria-label')
+    marker.removeAttribute('tabindex')
+  }
   return normalizeRandomIds(clone.outerHTML)
 }
 
@@ -67,7 +73,7 @@ function renderLiveEquivalent(container: HTMLElement, dsl: string): void {
     delete data.series
   }
 
-  if (data.labels.length === 0) {
+  if (data.labels.length === 0 && useMapLayers().layers.value.length === 0) {
     throw new Error(`renderLiveEquivalent: no labels parsed from DSL for ${config.chartType.value}`)
   }
 
@@ -107,8 +113,13 @@ function renderLiveEquivalent(container: HTMLElement, dsl: string): void {
 // jsdom does not implement SVGElement.getBBox — stub it to prevent unhandled
 // rejections from the async annotation expansion path in non-skipped tests.
 beforeAll(() => {
+  vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')))
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ;(window.SVGElement as any).prototype.getBBox = () => ({ x: 0, y: 0, width: 0, height: 0 })
+})
+
+afterAll(() => {
+  vi.unstubAllGlobals()
 })
 
 // Samples whose annotation or constrained-height rendering relies on jsdom APIs

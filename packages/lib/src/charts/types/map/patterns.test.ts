@@ -22,7 +22,7 @@ describe('pattern layer', () => {
   const overlays = () => [...container.querySelectorAll('path.bc-map__region-pattern')]
   const overlayIds = () => overlays().map(path => path.getAttribute('data-region-id'))
   const patterns = () => [...container.querySelectorAll('defs pattern')]
-  const notice = () => container.querySelector('.bc-map__notice')!.textContent
+  const notice = () => container.querySelector('.bc-map__notice')?.textContent ?? ''
   const outline = (id: string) => container.querySelector(`path.bc-map__region[data-region-id="${id}"]`)!.getAttribute('d')
 
   function renderLayers(...layers: LayerConfig[]): void {

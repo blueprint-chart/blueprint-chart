@@ -1,0 +1,130 @@
+import { readFileSync } from 'node:fs'
+import { test, expect, type Page } from '@playwright/test'
+import { urlSafeB64Encode } from './support/bpc64'
+
+const SAMPLES = new URL('../packages/lib/src/samples/', import.meta.url)
+const TILE = readFileSync(new URL('../packages/lib/src/charts/types/map/tiles/__fixtures__/14-8299-5634.pbf', import.meta.url))
+const TILE_JSON = { tiles: ['https://tiles.openfreemap.org/{z}/{x}/{y}.pbf'] }
+const REGION = '.bc-frame-body path.bc-map__region'
+const THEMES = ['light', 'dark'] as const
+const MAP_SAMPLES = [
+  { id: 'world-life-expectancy', mark: 'path.bc-map__region[data-region-id="FRA"]' },
+  { id: 'us-county-unemployment', mark: 'path.bc-map__region[data-region-id="01001"]:not(.bc-map__region--no-data)' },
+  { id: 'earthquakes-symbols', mark: '.bc-map__symbol' },
+  { id: 'paris-locator', mark: 'g.bc-map__marker' },
+  { id: 'europe-combined', mark: '.bc-map__symbol' },
+  { id: 'sahel-story', mark: 'path.bc-map__region[data-region-id="MLI"]' },
+]
+
+const readSample = (id: string) => readFileSync(new URL(`${id}.bpc`, SAMPLES), 'utf8')
+
+function titleOf(id: string): string {
+  const [, title] = /title = "(.+)"/.exec(readSample(id))!
+  return title
+}
+
+async function setTheme(page: Page, theme: typeof THEMES[number]) {
+  await page.goto('/')
+  await page.evaluate(value => localStorage.setItem('bc-theme', JSON.stringify({ theme: value })), theme)
+  await page.reload()
+}
+
+async function openExport(page: Page, id: string) {
+  await page.goto(`/#/copy?bpc64=${urlSafeB64Encode(readSample(id))}`)
+  await expect(page.locator(REGION).first()).toBeVisible()
+  await page.locator('.navigation-stepper-tabs__step', { hasText: 'Export' }).click()
+  await expect(page).toHaveURL(/\/export$/)
+  await expect(page.locator(REGION).first()).toBeVisible()
+}
+
+async function download(page: Page, format: string): Promise<Buffer> {
+  await page.locator('[title="Download"], [aria-label="Download"]').first().click()
+  const card = page.locator('.format-card', { hasText: format })
+  const pending = page.waitForEvent('download')
+  await card.getByRole('button', { name: 'Download', exact: true }).click()
+  const file = await pending
+  return readFileSync(await file.path())
+}
+
+/** Colors of a picture, on a blank page. */
+async function countColors(page: Page, png: Buffer): Promise<number> {
+  await page.goto('about:blank')
+  return page.evaluate(async (source) => {
+    const image = new Image()
+    image.src = source
+    await image.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = image.width
+    canvas.height = image.height
+    const context = canvas.getContext('2d')!
+    context.drawImage(image, 0, 0)
+    const { data } = context.getImageData(0, 0, image.width, image.height)
+    return new Set(new Uint32Array(data.buffer)).size
+  }, `data:image/png;base64,${png.toString('base64')}`)
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.route('https://tiles.openfreemap.org/**', (route) => {
+    const isTile = route.request().url().endsWith('.pbf')
+    const headers = { 'Access-Control-Allow-Origin': '*' }
+    return route.fulfill(isTile ? { headers, body: TILE } : { headers, json: TILE_JSON })
+  })
+})
+
+for (const theme of THEMES) {
+  test(`SVG download of a ${theme} map opens standalone`, async ({ page }) => {
+    await setTheme(page, theme)
+    await openExport(page, 'world-life-expectancy')
+    await expect(page.locator('html')).toHaveAttribute('data-bs-theme', theme)
+    const strokeOf = () => page.locator('path.bc-map__region').first().evaluate(region => getComputedStyle(region).stroke)
+    const stroke = await strokeOf()
+    const svg = (await download(page, 'SVG')).toString('utf8')
+    const references = [...svg.matchAll(/(?:href|src)="([^"]*)"|url\(([^)]*)\)/g)].map(([, link, url]) => link ?? url)
+    expect(references.filter(reference => !/^["']?(#|data:|&quot;#)/.test(reference))).toEqual([])
+
+    await page.goto(`data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`)
+    await expect(page.locator('path.bc-map__region')).toHaveCount(177)
+    expect(await strokeOf()).toBe(stroke)
+  })
+}
+
+test('PNG download is not blank', async ({ page }) => {
+  await openExport(page, 'world-life-expectancy')
+  const png = await download(page, 'PNG')
+  expect(await countColors(page, png)).toBeGreaterThan(3)
+})
+
+test('the embed code renders the map and its scenes in an iframe', async ({ page, baseURL }) => {
+  await openExport(page, 'sahel-story')
+  await page.locator('[title="Embed"], [aria-label="Embed"]').first().click()
+  const code = await page.locator('.export-embed-block__pre code').innerText()
+  expect(code).toContain('<iframe')
+  await page.route(`${baseURL}/embed-host`, route => route.fulfill({ contentType: 'text/html', body: `<!doctype html>${code}` }))
+  await page.goto('/embed-host')
+
+  const chart = page.frameLocator('iframe')
+  const mali = chart.locator('path.bc-map__region[data-region-id="MLI"]')
+  await expect(mali).toBeVisible()
+  const width = async () => (await mali.boundingBox())!.width
+  const start = await width()
+  const next = chart.getByRole('button', { name: 'Next scene' })
+  await next.click()
+  await next.click()
+  await expect.poll(width).toBeGreaterThan(start * 2)
+})
+
+for (const theme of THEMES) {
+  test(`each map sample opens from the new-chart flow and renders in ${theme}`, async ({ page }) => {
+    test.slow()
+    await setTheme(page, theme)
+    for (const { id, mark } of MAP_SAMPLES) {
+      await page.goto('/#/new')
+      await page.locator('.data-upload-samples__card', { hasText: titleOf(id) }).click()
+      const visualize = page.locator('.navigation-stepper-tabs__step', { hasText: 'Visualize' })
+      await visualize.click()
+      await expect(page.locator(`.bc-frame-body ${mark}`).first()).toBeVisible()
+      await expect(page.locator('.bc-frame-body .bc-map__notice')).toHaveCount(0)
+      await expect(page.locator('html')).toHaveAttribute('data-bs-theme', theme)
+    }
+  })
+}

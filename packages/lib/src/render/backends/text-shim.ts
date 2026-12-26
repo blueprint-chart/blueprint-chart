@@ -31,6 +31,29 @@ function fontFor(el: Element) {
   return { fontSize, fontFamily, fontWeight }
 }
 
+function numberAttribute(el: Element, name: string): number {
+  return parseFloat(el.getAttribute(name) ?? '') || 0
+}
+
+/** Each `tspan` is a line of its own, `dy` below the previous one. */
+function textBox(text: SVGElement): DOMRect {
+  const { fontSize, fontFamily, fontWeight } = fontFor(text)
+  const tspans = [...text.querySelectorAll('tspan')]
+  const lines = tspans.length > 0 ? tspans : [text]
+  const widths = lines.map(line => measure(line.textContent ?? '', fontSize, fontFamily, fontWeight).width)
+  const width = Math.max(...widths)
+  const leadings = tspans.slice(1).map((line) => {
+    const dy = numberAttribute(line, 'dy')
+    return line.getAttribute('dy')?.endsWith('em') ? dy * fontSize : dy
+  })
+  const height = leadings.reduce((total, leading) => total + leading, fontSize)
+  const anchorShares: Record<string, number> = { middle: 0.5, end: 1 }
+  const share = anchorShares[text.getAttribute('text-anchor') ?? ''] ?? 0
+  const x = numberAttribute(text, 'x') - width * share
+  const y = numberAttribute(text, 'y') - fontSize
+  return { x, y, width, height } as DOMRect
+}
+
 /**
  * Patch jsdom's SVG element prototypes so D3 layout primitives that rely on
  * text measurement (axes, legends, annotations) return realistic widths.
@@ -63,9 +86,7 @@ export function installTextShim(window: DOMWindow): void {
 
   const getBBox = function (this: SVGElement) {
     if (this.tagName === 'text') {
-      const { fontSize, fontFamily, fontWeight } = fontFor(this)
-      const m = measure(this.textContent ?? '', fontSize, fontFamily, fontWeight)
-      return { x: 0, y: -fontSize, width: m.width, height: fontSize } as DOMRect
+      return textBox(this)
     }
     // For non-text elements, fall back to declared attrs.
     const x = parseFloat(this.getAttribute('x') ?? '0') || 0

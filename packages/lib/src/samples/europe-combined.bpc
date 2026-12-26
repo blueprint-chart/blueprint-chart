@@ -1,0 +1,80 @@
+chart map {
+  title = "Unemployment is highest on Europe's southern edge"
+  description = "Unemployment rate by country in 2023, and inhabitants of each capital"
+  altText = "Map of Europe with countries colored by unemployment rate and a circle on each capital sized by population. North Macedonia, Montenegro, Spain and Greece are the darkest, all above 11%. Czechia and Poland are the palest, below 3%."
+  source = "Eurostat, GeoNames"
+  sourceUrl = "https://ec.europa.eu/eurostat/databrowser/view/une_rt_a/default/table"
+  basemap = "nuts-0"
+  colors = "#E07B39"
+  center = "22,52"
+  zoom = 3.55
+  legendPosition = "bottom-right"
+
+  data {
+    series = "Unemployment rate","Capital","Inhabitants"
+    "AT" = 5.1,"Vienna",1691468
+    "BE" = 5.5,"Brussels",1019022
+    "BG" = 4.3,"Sofia",1152556
+    "CH" = 4.1,"Bern",121631
+    "CY" = 5.8,"Nicosia",200452
+    "CZ" = 2.6,"Prague",1165581
+    "DE" = 3.1,"Berlin",3426354
+    "DK" = 5.1,"Copenhagen",1153615
+    "EE" = 6.4,"Tallinn",394024
+    "EL" = 11.1,"Athens",664046
+    "ES" = 12.2,"Madrid",3255944
+    "FI" = 7.2,"Helsinki",658864
+    "FR" = 7.4,"Paris",2138551
+    "HR" = 6.1,"Zagreb",663592
+    "HU" = 4.1,"Budapest",1741041
+    "IE" = 4.3,"Dublin",1024027
+    "IS" = 3.5,"Reykjavík",118918
+    "IT" = 7.7,"Rome",2318895
+    "LT" = 6.9,"Vilnius",542366
+    "LU" = 5.2,"Luxembourg",76684
+    "LV" = 6.5,"Riga",742572
+    "ME" = 12.8,"Podgorica",236852
+    "MK" = 13.1,"Skopje",474889
+    "MT" = 3.3,"Valletta",6794
+    "NL" = 3.6,"Amsterdam",741636
+    "NO" = 3.6,"Oslo",1082575
+    "PL" = 2.8,"Warsaw",1702139
+    "PT" = 6.5,"Lisbon",517802
+    "RO" = 5.6,"Bucharest",1877155
+    "RS" = 9.5,"Belgrade",1273651
+    "SE" = 7.7,"Stockholm",1515017
+    "SI" = 3.7,"Ljubljana",272220
+    "SK" = 5.8,"Bratislava",423737
+    "TR" = 9.4,"Ankara",3517182
+  }
+
+  regions {
+    value = "Unemployment rate"
+    key = "nuts"
+    palette = "Blueprint"
+    steps = "custom"
+    breaks = "4,6,8,11"
+    legendTitle = "Unemployment rate, %"
+  }
+
+  symbols {
+    at = "place"
+    place = "Capital"
+    size = "Inhabitants"
+    maxSize = 12
+    numberFormat = ".1s"
+  }
+
+  annotation "ES" {
+    text = "Spain: 12.2%"
+    textOffsetX = -60
+    textOffsetY = 40
+    showLine = true
+  }
+  annotation "MK" {
+    text = "North Macedonia: 13.1%"
+    textOffsetX = -80
+    textOffsetY = 90
+    showLine = true
+  }
+}

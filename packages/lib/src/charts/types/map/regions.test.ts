@@ -24,7 +24,7 @@ describe('regions layer', () => {
   const q = (selector: string) => container.querySelector(selector)!
   const region = (id: string) => q(`path.bc-map__region[data-region-id="${id}"]`)
   const fill = (id: string) => region(id).getAttribute('fill')
-  const notice = () => q('.bc-map__notice').textContent
+  const notice = () => container.querySelector('.bc-map__notice')?.textContent ?? ''
   const legendItems = () => [...container.querySelectorAll('g.bc-map__legend__item')]
   const plotTransform = () => q('svg.bc-map > g').getAttribute('transform')!
   const planeClip = () => q('.bc-map__plane').getAttribute('clip-path')!

@@ -39,7 +39,7 @@ describe('inset map', () => {
   const frame = () => q('.bc-map__inset rect.bc-map__inset__frame')
   const land = () => q('.bc-map__inset path.bc-map__inset__land')
   const extent = () => q('.bc-map__inset path.bc-map__inset__extent')
-  const notice = () => q('.bc-map__notice').textContent
+  const notice = () => container.querySelector('.bc-map__notice')?.textContent ?? ''
 
   function setSize(width: number, height: number): void {
     const rect = { width, height } as DOMRect

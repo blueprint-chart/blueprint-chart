@@ -5,6 +5,11 @@ import { parse } from '../dsl/parser'
 import { validateChart } from '../dsl/validate'
 import { getChart, getChartOptions } from '../charts/registry'
 import { listPalettes } from '../charts/palettes'
+import type { ChartOptions } from '../charts/types'
+import { layersOf, readMapConfig } from '../charts/types/map/config'
+import { MAP_SAMPLE_IDS } from '../charts/types/map/test-helpers'
+import { astToDefinition, resolveScene } from '../render'
+import { samples } from '../samples'
 
 const SAMPLES_DIR = join(__dirname)
 const bpcFiles = readdirSync(SAMPLES_DIR).filter(f => f.endsWith('.bpc'))
@@ -13,7 +18,7 @@ const paletteNames = new Set(listPalettes().map(p => p.name))
 
 // Frame-level and layout properties accepted by all chart types
 const FRAME_KEYS = new Set([
-  'title', 'description', 'byline', 'note',
+  'title', 'description', 'altText', 'byline', 'note',
   'source', 'sourceUrl',
   'sort', 'theme',
   // Layout properties
@@ -22,6 +27,73 @@ const FRAME_KEYS = new Set([
   'padding', 'transparentBackground',
   'player', 'playerPosition',
 ])
+
+describe('map samples', () => {
+  const dslOf = (id: string) => samples.find(sample => sample.id === id)!.dsl
+  const definitionOf = (id: string) => astToDefinition(parse(dslOf(id)))
+
+  function configOf(id: string) {
+    const definition = definitionOf(id)
+    const { options, layers } = resolveScene(definition, undefined)
+    return readMapConfig({ ...options, layers } as ChartOptions)
+  }
+
+  function kindsOf(id: string) {
+    const { layers } = configOf(id)
+    return new Set(layers.map(({ kind }) => kind))
+  }
+
+  it('are the ones tested here', () => {
+    const maps = samples.filter(({ chartType }) => chartType === 'map')
+    const ids = maps.map(({ id }) => id)
+    expect(ids.sort()).toEqual([...MAP_SAMPLE_IDS].sort())
+  })
+
+  it.each(MAP_SAMPLE_IDS)('%s is valid with no error and no warning', (id) => {
+    const ast = parse(dslOf(id))
+    const { errors, warnings } = validateChart(ast)
+    expect(errors).toEqual([])
+    expect(warnings).toEqual([])
+  })
+
+  it('cover a choropleth, a symbol map, a locator map, a combined map and a multi-scene story', () => {
+    expect(kindsOf('us-county-unemployment')).toEqual(new Set(['regions']))
+    expect(kindsOf('earthquakes-symbols')).toEqual(new Set(['symbols']))
+    expect(kindsOf('paris-locator')).toEqual(new Set(['geometry', 'area', 'marker', 'inset']))
+    expect(kindsOf('europe-combined')).toEqual(new Set(['regions', 'symbols']))
+    expect(definitionOf('sahel-story').scenes!.length).toBeGreaterThan(1)
+  })
+
+  it('no world choropleth sample uses mercator, and none colors regions by raw counts', () => {
+    for (const id of MAP_SAMPLE_IDS) {
+      const config = configOf(id)
+      const isChoropleth = layersOf(config, 'regions').length > 0
+      if (isChoropleth) {
+        expect(config.projection, id).not.toBe('mercator')
+      }
+      const { warnings } = validateChart(parse(dslOf(id)))
+      const codes = warnings.map(({ code }) => code)
+      expect(codes, id).not.toContain('map-raw-counts')
+    }
+  })
+
+  it('locates Paris with tiles, four markers, an area, a scale bar and an inset', () => {
+    const config = configOf('paris-locator')
+    expect(config.tiles).toBe('light')
+    expect(config.scaleBar).toBe(true)
+    expect(layersOf(config, 'marker')).toHaveLength(4)
+    expect(layersOf(config, 'area')).toHaveLength(1)
+    expect(layersOf(config, 'inset')).toHaveLength(1)
+  })
+
+  it('has a rate for every US county, in quantiles', () => {
+    const { data } = definitionOf('us-county-unemployment')
+    const [regions] = layersOf(configOf('us-county-unemployment'), 'regions')
+    expect(data.labels).toHaveLength(3142)
+    expect(data.values.every(Number.isFinite)).toBe(true)
+    expect(regions.props.steps).toBe('quantile')
+  })
+})
 
 describe('sample .bpc files', () => {
   it('discovers at least one .bpc file', () => {

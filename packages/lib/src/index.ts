@@ -161,7 +161,7 @@ export { renderBpc, renderChart, astToDefinition, mergeLayers, resolveScene, sce
 export type { ChartDefinition, RenderOptions, ResolvedChartState, ChartHandle, RenderApiOptions, OutputOptions } from './render'
 export { settleAssets } from './render/assets'
 export { ChartParseError, PngBrowserUnsupportedError, MissingNodeRenderDepsError } from './render'
-export { buildFrameSvg } from './render'
+export { buildFrameSvg, inlineThemeColors } from './render'
 export type { FrameSvgLayout, FrameSvgTextBlock, FrameSvgPlot, ChartAccessibility } from './render'
 
 // Runtime

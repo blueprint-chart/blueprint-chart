@@ -1,4 +1,4 @@
-import { buildFrameSvg } from '@blueprint-chart/lib'
+import { buildFrameSvg, inlineThemeColors } from '@blueprint-chart/lib'
 import type { ChartAccessibility, FrameSvgLayout, FrameSvgTextBlock } from '@blueprint-chart/lib'
 
 export function triggerDownload(blob: Blob, filename: string) {
@@ -130,6 +130,8 @@ function measureFrameLayout(rootElement: HTMLElement, svgEl: SVGElement): { layo
   svgClone.setAttribute('width', String(svgRect.width))
   svgClone.setAttribute('height', String(svgRect.height))
   const serializer = new XMLSerializer()
+  const svgStyle = globalThis.getComputedStyle(svgEl)
+  const colorOf = (variable: string) => svgStyle.getPropertyValue(variable).trim()
 
   return {
     layout: {
@@ -146,7 +148,7 @@ function measureFrameLayout(rootElement: HTMLElement, svgEl: SVGElement): { layo
       color: globalThis.getComputedStyle(rootElement).color || '#333333',
       fontFamily: globalThis.getComputedStyle(rootElement).fontFamily || 'sans-serif',
     },
-    plot: serializer.serializeToString(svgClone),
+    plot: inlineThemeColors(serializer.serializeToString(svgClone), colorOf),
   }
 }
 

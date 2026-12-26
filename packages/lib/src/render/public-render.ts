@@ -9,7 +9,8 @@ import { readMapConfig } from '../charts/types/map/config'
 import type { ChartDefinition, ResolvedChartState } from './types'
 import { ChartParseError } from './errors'
 import { resolveScene } from './resolve-scene'
-import { layoutFrameSvg, buildFrameSvg, resolveFrameTheme } from './frame-svg'
+import { layoutFrameSvg, buildFrameSvg, resolveFrameTheme, themeColor } from './frame-svg'
+import { inlineThemeColors, stabilizeIds } from './standalone-svg'
 import { buildChartAccessibility } from './chart-a11y'
 import { darkSchemeQuery } from '../charts/themes'
 
@@ -46,6 +47,11 @@ function exportFrame({ chartType, frame, options, layers }: ResolvedChartState):
   const mapOptions = { ...options, layers } as ChartOptions
   const config = readMapConfig(mapOptions)
   return creditFrame(frame, config)
+}
+
+function toStandalone(svg: string, theme?: string): string {
+  const themed = inlineThemeColors(svg, variable => themeColor(variable, theme))
+  return stabilizeIds(themed)
 }
 
 function hasDom(): boolean {
@@ -144,7 +150,7 @@ export async function render(source: string, options: RenderApiOptions = {}): Pr
       try {
         applyThemeSurface(container, theme)
         await renderSettled(container, true, sceneIndex)
-        return backend.serializeSvg(container)
+        return toStandalone(backend.serializeSvg(container), theme)
       }
       finally {
         cleanup()
@@ -157,7 +163,8 @@ export async function render(source: string, options: RenderApiOptions = {}): Pr
       await renderSettled(container, true, sceneIndex)
       const { bcMapParts } = container as MapContainer
       const a11y = buildChartAccessibility(scene.chartType, scene.frame, scene.data, scene.overlays, scene.options.stackMode, bcMapParts)
-      return buildFrameSvg(layout, backend.serializeSvg(container), a11y)
+      const svg = buildFrameSvg(layout, backend.serializeSvg(container), a11y)
+      return toStandalone(svg, theme)
     }
     finally {
       cleanup()
