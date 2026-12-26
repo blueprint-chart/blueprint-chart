@@ -1,0 +1,779 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import * as d3 from 'd3'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { parse } from '../../../dsl/parser'
+import { astToDefinition } from '../../../render/ast-to-definition'
+import { needAsset, settleAssets } from '../../../render/assets'
+import { loadGeoAsset } from '../../../render/backends/geo-loader'
+import { render as renderSource } from '../../../render/public-render'
+import { renderChart } from '../../../render/render-chart'
+import { CHART_CSS } from '../../../runtime/chart-css'
+import { getSceneTransition } from '../../../transitions'
+import type { ChartData, ChartOptions } from '../../types'
+import { clearAssets, setAssetLoader } from './asset-store'
+import { loadBasemap } from './basemaps'
+import { registerMapLayer, type MapContext } from './context'
+import { getReaderView, MAP_VIEW_EVENT, setReaderView, type MapViewDetail } from './interaction'
+import { render } from './map'
+import { currentView } from './projection'
+import { groundPoint } from './tilt'
+
+type Point = [number, number]
+
+const NO_DATA: ChartData = { labels: [], values: [] }
+const EUROPE: ChartOptions = { basemap: 'world-countries', projection: 'mercator', center: '10,48', zoom: '4', interactive: true }
+const MOVABLE_PROJECTIONS = ['equal-earth', 'natural-earth', 'mercator', 'conic-conformal', 'orthographic']
+const CHART_SCSS = readFileSync(join(import.meta.dirname, '../../chart.scss'), 'utf8')
+const HINT = 'Use ctrl + scroll to zoom'
+
+describe('interactive map', () => {
+  let container: HTMLElement
+  let contexts: MapContext[]
+  let events: MapViewDetail[]
+
+  const svg = () => container.querySelector<SVGSVGElement>('svg.bc-map')!
+  const latest = () => contexts.at(-1)!
+  const control = (name: string) => container.querySelector<SVGGElement>(`.bc-map__controls__${name}`)!
+  const click = (name: string) => control(name).dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  const regionOutline = (id: string) => container.querySelector(`[data-region-id="${id}"]`)!.getAttribute('d')
+
+  function viewOf({ projection, width, height }: MapContext): { center: Point, zoom: number } {
+    return currentView(projection, [width, height])
+  }
+
+  function placeAt({ projection, config, width, height }: MapContext, point: Point): Point {
+    const ground = groundPoint(point, config.view.tilt, [width, height])
+    return projection.invert!(ground)!
+  }
+
+  function expectAt(ctx: MapContext, place: Point, [x, y]: Point): void {
+    const drawn = ctx.project(place)!
+    expect(Math.abs(drawn[0] - x)).toBeLessThan(0.5)
+    expect(Math.abs(drawn[1] - y)).toBeLessThan(0.5)
+  }
+
+  async function nextFrame(): Promise<void> {
+    await new Promise(resolve => requestAnimationFrame(resolve))
+  }
+
+  function wheel([clientX, clientY]: Point, init: WheelEventInit = { ctrlKey: true }): WheelEvent {
+    const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX, clientY, deltaY: -30, ...init })
+    svg().dispatchEvent(event)
+    return event
+  }
+
+  function mouse(type: string, target: EventTarget, [clientX, clientY]: Point): void {
+    const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY })
+    Object.defineProperty(event, 'view', { value: window })
+    target.dispatchEvent(event)
+  }
+
+  async function drag(from: Point, ...stops: Point[]): Promise<void> {
+    mouse('mousedown', svg(), from)
+    for (const stop of stops) {
+      mouse('mousemove', window, stop)
+      await nextFrame()
+    }
+    mouse('mouseup', window, stops.at(-1)!)
+    // Clicks are ignored until a timer of the zoom has run, which a frame may come before.
+    await new Promise(resolve => setTimeout(resolve))
+  }
+
+  function press(key: string, init: KeyboardEventInit = {}): KeyboardEvent {
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
+    document.activeElement!.dispatchEvent(event)
+    return event
+  }
+
+  function draw(options: ChartOptions = EUROPE, data = NO_DATA, transition = false): MapContext {
+    render(container, data, options, transition)
+    return latest()
+  }
+
+  beforeEach(async () => {
+    clearAssets()
+    setAssetLoader(loadGeoAsset)
+    await loadBasemap('world-countries')
+    container = document.createElement('div')
+    document.body.replaceChildren(container)
+    contexts = []
+    events = []
+    registerMapLayer('test-interaction', ctx => contexts.push(ctx), 5, true)
+    container.addEventListener(MAP_VIEW_EVENT, event => events.push((event as CustomEvent<MapViewDetail>).detail))
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  describe('controls', () => {
+    it('interactive = false adds no controls and no listeners', async () => {
+      const listen = vi.spyOn(SVGSVGElement.prototype, 'addEventListener')
+      draw({ ...EUROPE, interactive: false })
+      expect(container.querySelector('.bc-map__controls')).toBeNull()
+      expect(svg().hasAttribute('tabindex')).toBe(false)
+      expect(listen).not.toHaveBeenCalled()
+      listen.mockRestore()
+      setReaderView(container, { center: [0, 0], zoom: 3 })
+      expect(getReaderView(container)).toBeUndefined()
+      expect(events).toHaveLength(0)
+    })
+
+    it('exposes three labelled buttons in the top right corner', () => {
+      const { width } = draw()
+      const buttons = [...container.querySelectorAll('g.bc-map__controls > g[role="button"][tabindex="0"]')]
+      const labels = buttons.map(button => button.getAttribute('aria-label'))
+      expect(labels).toEqual(['Zoom in', 'Zoom out', 'Reset view'])
+      const [x, y] = container.querySelector('.bc-map__controls')!.getAttribute('transform')!.match(/-?[\d.]+/g)!.map(Number)
+      expect(x + 32).toBeLessThanOrEqual(width)
+      expect(x).toBeGreaterThan(width - 60)
+      expect(y).toBeLessThan(30)
+    })
+
+    it('is a group, as assistive technology ignores the buttons of an image', () => {
+      const definition = astToDefinition(parse('chart map { title = "Europe" interactive = true }'))
+      renderChart(container, definition)
+      expect(svg().getAttribute('role')).toBe('group')
+      expect(svg().getAttribute('aria-label')).toBe('Europe')
+    })
+
+    it('is a group once its basemap has loaded', async () => {
+      clearAssets()
+      renderChart(container, astToDefinition(parse('chart map { interactive = true }')))
+      await settleAssets(container)
+      await nextFrame()
+      expect(control('zoom-in')).not.toBeNull()
+      expect(svg().getAttribute('role')).toBe('group')
+    })
+
+    it('stays an image when drawn as a picture', () => {
+      container.dataset.bcStatic = ''
+      renderChart(container, astToDefinition(parse('chart map { interactive = true }')))
+      expect(svg().getAttribute('role')).toBe('img')
+    })
+
+    it('controls are 32 px targets with visible focus rings in light and dark', () => {
+      draw()
+      const targets = [...container.querySelectorAll('.bc-map__controls [role="button"] rect')]
+      expect(targets).toHaveLength(3)
+      for (const target of targets) {
+        expect(target.getAttribute('width')).toBe('32')
+        expect(target.getAttribute('height')).toBe('32')
+      }
+      for (const css of [CHART_SCSS, CHART_CSS]) {
+        expect(css).toMatch(/\.bc-map__controls \[role="button"\]:focus-visible rect\s*\{[^}]*stroke: var\(--bc-map-focus-ring, #\w+\)/)
+        expect(css).toMatch(/\.bc-map:focus-visible\s*\{[^}]*outline: [^;]*var\(--bc-map-focus-ring, #\w+\)/)
+        expect(css).toMatch(/\[data-bs-theme="dark"\] \.bc-map[^{]*\{[^}]*--bc-map-focus-ring: #\w+/)
+      }
+    })
+
+    it.each(['legend', 'inset'])('leaves the top right corner to the %s', (kind) => {
+      const inset = { kind: 'inset', props: { position: 'top-right' } }
+      const regions = { kind: 'regions', props: {} }
+      const layers = kind === 'inset' ? [inset] : [regions]
+      const { width } = draw({ ...EUROPE, legendPosition: 'top-right', layers }, { labels: ['FRA', 'DEU'], values: [1, 2] })
+      const [x] = container.querySelector('.bc-map__controls')!.getAttribute('transform')!.match(/-?[\d.]+/g)!.map(Number)
+      expect(x).toBeLessThan(width / 2)
+    })
+
+    it('zoom-in doubles the scale about the centre and dispatches bc:mapview', async () => {
+      const authored = draw()
+      const { center } = viewOf(authored)
+      const scale = authored.projection.scale()
+      click('zoom-in')
+      await nextFrame()
+      expect(events).toHaveLength(1)
+      expect(events[0].source).toBe('reader')
+      expect(events[0].zoom).toBeCloseTo(5)
+      expect(latest().projection.scale()).toBeCloseTo(scale * 2)
+      expectAt(latest(), center, [latest().width / 2, latest().height / 2])
+      expect(getReaderView(container)!.zoom).toBeCloseTo(5)
+    })
+
+    it('zoom-out halves the scale', async () => {
+      draw()
+      click('zoom-out')
+      await nextFrame()
+      expect(viewOf(latest()).zoom).toBeCloseTo(3)
+    })
+
+    it('reset restores the authored view and dispatches source "reset"', async () => {
+      const authored = draw()
+      const outline = regionOutline('FRA')
+      const { center, zoom } = viewOf(authored)
+      click('zoom-in')
+      await nextFrame()
+      expect(regionOutline('FRA')).not.toBe(outline)
+      click('reset')
+      await nextFrame()
+      const event = events.at(-1)!
+      expect(event.source).toBe('reset')
+      expect(event.zoom).toBeCloseTo(zoom)
+      expect(event.center[0]).toBeCloseTo(center[0])
+      expect(event.center[1]).toBeCloseTo(center[1])
+      expect(regionOutline('FRA')).toBe(outline)
+      expect(getReaderView(container)).toBeUndefined()
+    })
+
+    it.each(['Enter', ' '])('a control works with the "%s" key and keeps the focus', async (key) => {
+      draw()
+      control('zoom-in').focus()
+      expect(press(key).defaultPrevented).toBe(true)
+      await nextFrame()
+      press(key)
+      await nextFrame()
+      expect(viewOf(latest()).zoom).toBeCloseTo(6)
+      expect(document.activeElement).toBe(control('zoom-in'))
+    })
+
+    it('the event bubbles', () => {
+      const listener = vi.fn()
+      document.body.addEventListener(MAP_VIEW_EVENT, listener)
+      draw()
+      click('zoom-in')
+      expect(listener).toHaveBeenCalledOnce()
+      document.body.removeEventListener(MAP_VIEW_EVENT, listener)
+    })
+  })
+
+  describe('pointer', () => {
+    it.each(MOVABLE_PROJECTIONS)('wheel zooms about the pointer: the lon/lat under the cursor stays under the cursor (%s)', async (projection) => {
+      const pointer: Point = [180, 130]
+      const place = placeAt(draw({ ...EUROPE, projection }), pointer)
+      for (let step = 0; step < 3; step += 1) {
+        expect(wheel(pointer).defaultPrevented).toBe(true)
+        await nextFrame()
+      }
+      expect(viewOf(latest()).zoom).toBeGreaterThan(4.5)
+      expectAt(latest(), place, pointer)
+    })
+
+    it.each(MOVABLE_PROJECTIONS)('drag pans: the lon/lat grabbed follows the pointer (%s)', async (projection) => {
+      const place = placeAt(draw({ ...EUROPE, projection }), [200, 150])
+      await drag([200, 150], [260, 190], [330, 240])
+      expect(viewOf(latest()).zoom).toBeCloseTo(4)
+      expectAt(latest(), place, [330, 240])
+      expect(events.at(-1)!.source).toBe('reader')
+    })
+
+    it.each(MOVABLE_PROJECTIONS)('follows the pointer on a map of the world (%s)', async (projection) => {
+      const world = { ...EUROPE, projection, center: undefined, zoom: undefined }
+      const place = placeAt(draw(world), [280, 170])
+      await drag([280, 170], [300, 190], [320, 200])
+      expectAt(latest(), place, [320, 200])
+      expect(container.innerHTML).not.toMatch(/NaN|Infinity/)
+    })
+
+    it('follows the pointer on a tilted map', async () => {
+      const place = placeAt(draw({ ...EUROPE, tilt: '50' }), [200, 150])
+      await drag([200, 150], [330, 240])
+      expectAt(latest(), place, [330, 240])
+    })
+
+    it('follows several moves of the pointer within one frame', async () => {
+      const place = placeAt(draw(), [200, 150])
+      const drawCount = contexts.length
+      mouse('mousedown', svg(), [200, 150])
+      mouse('mousemove', window, [220, 160])
+      mouse('mousemove', window, [250, 180])
+      mouse('mousemove', window, [300, 220])
+      await nextFrame()
+      mouse('mouseup', window, [300, 220])
+      expect(contexts).toHaveLength(drawCount + 1)
+      expectAt(latest(), place, [300, 220])
+    })
+
+    it('never breaks the map, wherever it is dragged', async () => {
+      for (const projection of MOVABLE_PROJECTIONS) {
+        draw({ ...EUROPE, projection, center: undefined, zoom: undefined })
+        await drag([5, 5], [590, 390], [300, 5000], [-4000, -3000], [300, 200])
+        const { center } = getReaderView(container)!
+        expect(center.every(Number.isFinite), projection).toBe(true)
+        expect(/NaN|Infinity/.test(container.innerHTML), projection).toBe(false)
+      }
+    })
+
+    it('does not drag the map from its controls', async () => {
+      draw()
+      mouse('mousedown', control('zoom-in'), [580, 20])
+      mouse('mousemove', window, [400, 200])
+      await nextFrame()
+      expect(events).toHaveLength(0)
+    })
+
+    it('keeps the touched element in the page until the finger is lifted', async () => {
+      vi.stubGlobal('navigator', { ...navigator, maxTouchPoints: 5 })
+      const place = placeAt(draw(), [200, 150])
+      const touched = container.querySelector('[data-region-id="FRA"]')!
+      const touch = (type: string, clientX: number, clientY: number, isDown = true) => {
+        const event = new Event(type, { bubbles: true, cancelable: true })
+        const finger = { identifier: 1, target: touched, clientX, clientY }
+        Object.assign(event, { touches: isDown ? [finger] : [], changedTouches: [finger] })
+        touched.dispatchEvent(event)
+      }
+      touch('touchstart', 200, 150)
+      touch('touchmove', 250, 180)
+      await nextFrame()
+      expect(touched.isConnected).toBe(true)
+      touch('touchmove', 300, 220)
+      await nextFrame()
+      expectAt(latest(), place, [300, 220])
+      touch('touchend', 300, 220, false)
+      expect(touched.isConnected).toBe(false)
+      expect(container.querySelectorAll('[data-region-id="FRA"]')).toHaveLength(1)
+    })
+  })
+
+  describe('page scroll', () => {
+    const hint = () => container.querySelector('.bc-map__hint')
+
+    it('wheel does not hijack page scroll: a hint appears for 1.5 s', () => {
+      draw()
+      vi.useFakeTimers()
+      const event = wheel([200, 150], {})
+      expect(event.defaultPrevented).toBe(false)
+      expect(events).toHaveLength(0)
+      expect(hint()!.textContent).toBe(HINT)
+      vi.advanceTimersByTime(1400)
+      wheel([200, 150], {})
+      expect(container.querySelectorAll('.bc-map__hint')).toHaveLength(1)
+      vi.advanceTimersByTime(1400)
+      expect(hint()).not.toBeNull()
+      vi.advanceTimersByTime(100)
+      expect(hint()).toBeNull()
+    })
+
+    it.each([{ ctrlKey: true }, { metaKey: true }])('wheel zooms with %o', (modifier) => {
+      draw()
+      expect(wheel([200, 150], modifier).defaultPrevented).toBe(true)
+      expect(events).toHaveLength(1)
+      expect(hint()).toBeNull()
+    })
+
+    it('wheel zooms a focused map', () => {
+      draw()
+      svg().focus()
+      expect(wheel([200, 150], {}).defaultPrevented).toBe(true)
+      expect(events).toHaveLength(1)
+      expect(hint()).toBeNull()
+    })
+
+    it('one notch of the wheel is at most one zoom level', () => {
+      draw()
+      wheel([200, 150], { ctrlKey: true, deltaY: -240 })
+      expect(events[0].zoom).toBeCloseTo(5)
+    })
+  })
+
+  describe('keyboard', () => {
+    it.each<[string, Point]>([
+      ['ArrowRight', [0.65, 0.5]],
+      ['ArrowLeft', [0.35, 0.5]],
+      ['ArrowDown', [0.5, 0.65]],
+      ['ArrowUp', [0.5, 0.35]],
+    ])('%s pans by 15%% of the plot', async (key, [shareX, shareY]) => {
+      const { width, height } = draw()
+      const place = placeAt(latest(), [width * shareX, height * shareY])
+      svg().focus()
+      expect(press(key).defaultPrevented).toBe(true)
+      await nextFrame()
+      expectAt(latest(), place, [width / 2, height / 2])
+    })
+
+    it('+ and - zoom, 0 resets', async () => {
+      draw()
+      svg().focus()
+      press('+')
+      press('=')
+      expect(events.at(-1)!.zoom).toBeCloseTo(6)
+      press('-')
+      expect(events.at(-1)!.zoom).toBeCloseTo(5)
+      press('0')
+      expect(events.at(-1)).toMatchObject({ source: 'reset' })
+      await nextFrame()
+      expect(viewOf(latest()).zoom).toBeCloseTo(4)
+      expect(document.activeElement).toBe(svg())
+    })
+
+    it('keeps listening when the redraw replaces the focused legend item', async () => {
+      draw({ ...EUROPE, layers: [{ kind: 'regions', props: {} }] }, { labels: ['FRA', 'DEU'], values: [1, 2] })
+      container.querySelector<SVGGElement>('.bc-map__legend__item')!.focus()
+      press('+')
+      await nextFrame()
+      expect(document.activeElement).toBe(svg())
+      press('+')
+      expect(events.at(-1)!.zoom).toBeCloseTo(6)
+    })
+
+    it('leaves the shortcuts of the browser and the other keys alone', () => {
+      draw()
+      svg().focus()
+      const shortcuts = [press('+', { ctrlKey: true }), press('0', { metaKey: true }), press('ArrowLeft', { altKey: true }), press('a')]
+      expect(shortcuts.some(event => event.defaultPrevented)).toBe(false)
+      expect(events).toHaveLength(0)
+    })
+  })
+
+  describe('limits', () => {
+    it('zoom is clamped to 0..18', () => {
+      draw()
+      for (let step = 0; step < 20; step += 1) {
+        click('zoom-in')
+      }
+      expect(events.at(-1)!.zoom).toBe(18)
+      for (let step = 0; step < 25; step += 1) {
+        click('zoom-out')
+      }
+      expect(events.at(-1)!.zoom).toBe(0)
+    })
+
+    it('zoom is clamped to at most 3 levels out from the fitted view', () => {
+      const fitted = viewOf(draw({ ...EUROPE, center: undefined, zoom: undefined, fit: 'BEL' })).zoom
+      expect(fitted).toBeGreaterThan(4)
+      for (let step = 0; step < 6; step += 1) {
+        click('zoom-out')
+      }
+      expect(events.at(-1)!.zoom).toBeCloseTo(fitted - 3)
+    })
+
+    it('the fitted view does not depend on the zoom the author set', () => {
+      const fitted = viewOf(draw({ ...EUROPE, center: undefined, zoom: undefined, fit: 'BEL' })).zoom
+      draw({ ...EUROPE, center: undefined, zoom: '10', fit: 'BEL' })
+      for (let step = 0; step < 12; step += 1) {
+        click('zoom-out')
+      }
+      expect(events.at(-1)!.zoom).toBeCloseTo(fitted - 3)
+    })
+
+    it('a zoom the author set beyond the limits is within reach', () => {
+      draw({ ...EUROPE, zoom: '19' })
+      click('zoom-out')
+      click('zoom-in')
+      click('zoom-in')
+      expect(events.map(event => Math.round(event.zoom))).toEqual([18, 19])
+    })
+
+    it('setReaderView is clamped too', async () => {
+      draw()
+      setReaderView(container, { center: [2, 48], zoom: 40 })
+      expect(getReaderView(container)).toEqual({ center: [2, 48], zoom: 18 })
+      await nextFrame()
+      expect(viewOf(latest()).zoom).toBeCloseTo(18)
+    })
+
+    it.each<[string, Point, number]>([
+      ['longitude', [Number.NaN, 48], 5],
+      ['latitude', [2, Number.POSITIVE_INFINITY], 5],
+      ['zoom', [2, 48], Number.NaN],
+    ])('setReaderView ignores a %s that is not finite', async (_, center, zoom) => {
+      draw()
+      click('zoom-in')
+      await nextFrame()
+      const view = getReaderView(container)
+      setReaderView(container, { center, zoom })
+      await nextFrame()
+      expect(getReaderView(container)).toEqual(view)
+      expect(events).toHaveLength(1)
+      expect(regionOutline('FRA')).not.toContain('NaN')
+    })
+  })
+
+  describe('while the basemap loads', () => {
+    beforeEach(() => {
+      clearAssets()
+      render(container, NO_DATA, EUROPE)
+    })
+
+    async function settle(): Promise<void> {
+      await settleAssets(container)
+      await nextFrame()
+    }
+
+    it('setReaderView applies to the first draw, within the limits', async () => {
+      setReaderView(container, { center: [2, 48], zoom: 40 })
+      await settle()
+      expect(getReaderView(container)).toEqual({ center: [2, 48], zoom: 18 })
+      expect(viewOf(latest()).zoom).toBeCloseTo(18)
+    })
+
+    it('setReaderView can be undone', async () => {
+      setReaderView(container, { center: [2, 48], zoom: 7 })
+      setReaderView(container, undefined)
+      await settle()
+      expect(getReaderView(container)).toBeUndefined()
+      expect(viewOf(latest()).zoom).toBeCloseTo(4)
+    })
+
+    it('setReaderView ignores a view that is not finite', async () => {
+      setReaderView(container, { center: [2, 48], zoom: Number.NaN })
+      await settle()
+      expect(getReaderView(container)).toBeUndefined()
+    })
+  })
+
+  describe('re-render', () => {
+    it('keeps the reader view (resize, theme change)', async () => {
+      const definition = astToDefinition(parse('chart map { projection = "mercator" center = "10,48" zoom = 4 interactive = true marker "A" { at = "0,0" } }'))
+      renderChart(container, definition)
+      click('zoom-in')
+      await nextFrame()
+      const view = getReaderView(container)
+      renderChart(container, definition, { theme: 'dark' })
+      expect(getReaderView(container)).toEqual(view)
+      expect(viewOf(latest()).zoom).toBeCloseTo(5)
+      click('reset')
+      expect(viewOf(latest()).zoom).toBeCloseTo(4)
+    })
+
+    it('a scene change clears the reader view', async () => {
+      const source = 'chart map { projection = "mercator" center = "10,48" zoom = 4 interactive = true marker "A" { at = "0,0" } scene "Same view" { title = "Again" } }'
+      const definition = astToDefinition(parse(source))
+      renderChart(container, definition)
+      click('zoom-in')
+      await nextFrame()
+      renderChart(container, definition, { sceneIndex: 0, transition: true })
+      expect(getReaderView(container)).toBeUndefined()
+      expect(viewOf(latest()).zoom).toBeCloseTo(4)
+    })
+
+    it('a scene shown without a transition clears the reader view', async () => {
+      const source = 'chart map { projection = "mercator" center = "10,48" zoom = 4 interactive = true scene "One" { title = "One" } scene "Two" { title = "Two" } }'
+      const definition = astToDefinition(parse(source))
+      renderChart(container, definition)
+      for (const sceneIndex of [0, 1]) {
+        click('zoom-in')
+        await nextFrame()
+        expect(getReaderView(container)).toBeDefined()
+        renderChart(container, definition, { sceneIndex })
+        expect(getReaderView(container)).toBeUndefined()
+        expect(viewOf(latest()).zoom).toBeCloseTo(4)
+      }
+    })
+
+    it('another chart type leaves no reader view behind', async () => {
+      draw()
+      click('zoom-in')
+      await nextFrame()
+      renderChart(container, astToDefinition(parse('chart bar-vertical { data { "A" = 1 } }')))
+      expect(svg()).toBeNull()
+      expect(getReaderView(container)).toBeUndefined()
+      const eventCount = events.length
+      setReaderView(container, { center: [2, 48], zoom: 7 })
+      expect(events).toHaveLength(eventCount)
+      draw()
+      expect(getReaderView(container)).toBeUndefined()
+    })
+
+    it('a change of the authored view clears the reader view', async () => {
+      draw()
+      click('zoom-in')
+      await nextFrame()
+      draw({ ...EUROPE, zoom: '7' })
+      expect(getReaderView(container)).toBeUndefined()
+      expect(viewOf(latest()).zoom).toBeCloseTo(7)
+    })
+
+    describe('framed on the data', () => {
+      const ON_DATA: ChartOptions = { ...EUROPE, center: undefined, zoom: undefined, crop: 'data', layers: [{ kind: 'regions', props: {} }] }
+
+      beforeEach(async () => {
+        draw(ON_DATA, { labels: ['FRA', 'DEU'], values: [1, 2] })
+        click('zoom-in')
+        await nextFrame()
+      })
+
+      it('new regions clear the reader view', () => {
+        const { center } = viewOf(draw(ON_DATA, { labels: ['BRA', 'ARG'], values: [1, 2] }))
+        expect(getReaderView(container)).toBeUndefined()
+        expect(center[1]).toBeLessThan(0)
+      })
+
+      it('new values keep the reader view', () => {
+        const view = getReaderView(container)
+        draw(ON_DATA, { labels: ['DEU', 'FRA'], values: [3, 4] })
+        expect(view).toBeDefined()
+        expect(getReaderView(container)).toEqual(view)
+      })
+    })
+
+    it.each(['mercator', 'orthographic'])('stays clipped once the region is out of sight (%s)', async (projection) => {
+      draw({ ...EUROPE, projection, clip: 'FRA' })
+      setReaderView(container, { center: [150, -30], zoom: 4 })
+      await nextFrame()
+      const clip = container.querySelector('.bc-map__plane')!.getAttribute('clip-path')!
+      const outline = container.querySelector(`clipPath[id="${clip.slice('url(#'.length, -1)}"] path`)!
+      expect(outline.getAttribute('d')).toBe('')
+      expect(container.querySelector('.bc-map__notice')!.textContent).toBe('')
+    })
+
+    it('a move still waiting for its frame does not redraw a map rendered since', async () => {
+      draw()
+      click('zoom-in')
+      draw({ ...EUROPE, zoom: '7' })
+      const drawCount = contexts.length
+      await nextFrame()
+      expect(contexts).toHaveLength(drawCount)
+    })
+
+    it('a move still waiting for its frame does not stop the transition to the next scene', async () => {
+      draw()
+      click('zoom-in')
+      const transition = getSceneTransition(container)
+      transition.run(() => draw({ ...EUROPE, zoom: '7' }, NO_DATA, true), { duration: 5000 })
+      expect(transition.state).toBe('animating')
+      await nextFrame()
+      expect(transition.state).toBe('animating')
+      transition.interrupt()
+    })
+
+    it('draws once when assets arrive after several moves', async () => {
+      let arrive = () => {}
+      const arrival = new Promise<void>(resolve => arrive = resolve)
+      let isReady = false
+      registerMapLayer('test-late', (ctx) => {
+        if (!isReady) {
+          needAsset(ctx.container, arrival)
+        }
+      }, 6)
+      draw({ ...EUROPE, layers: [{ kind: 'test-late', props: {} }] })
+      for (let step = 0; step < 3; step += 1) {
+        click('zoom-in')
+        await nextFrame()
+      }
+      const drawCount = contexts.length
+      isReady = true
+      arrive()
+      await settleAssets(container)
+      await nextFrame()
+      expect(contexts).toHaveLength(drawCount + 1)
+    })
+  })
+
+  describe('exports', () => {
+    const SOURCE = 'chart map { projection = "mercator" center = "10,48" zoom = 4 interactive = true marker "A" { at = "0,0" } }'
+
+    /** Ids are drawn from a counter shared by the page. */
+    const withoutIds = (markup: string) => markup.replace(/bc-clip-\d+/g, 'bc-clip')
+
+    it('exports ignore the reader view', async () => {
+      const handle = await renderSource(SOURCE)
+      const before = await handle.toSvg()
+      handle.mount(container)
+      click('zoom-in')
+      await nextFrame()
+      expect(getReaderView(container)).toBeDefined()
+      const after = await handle.toSvg()
+      expect(withoutIds(after)).toBe(withoutIds(before))
+    })
+
+    it('exports have no controls', async () => {
+      const handle = await renderSource(SOURCE)
+      expect(await handle.toSvg()).not.toContain('bc-map__controls')
+      expect(await handle.toHtml()).not.toContain('bc-map__controls')
+      expect(await handle.toHtml()).not.toContain('tabindex')
+    })
+
+    it('a map drawn as a picture has no controls', () => {
+      container.dataset.bcStatic = ''
+      renderChart(container, astToDefinition(parse(SOURCE)))
+      expect(container.querySelector('.bc-map__controls')).toBeNull()
+    })
+
+    it('a live map without a frame keeps its controls, unlike its export', async () => {
+      const handle = await renderSource(SOURCE, { frame: false })
+      handle.mount(container)
+      expect(container.querySelector('.bc-frame')).toBeNull()
+      expect(container.querySelector('.bc-map__controls')).not.toBeNull()
+      expect(await handle.toSvg()).not.toContain('bc-map__controls')
+    })
+  })
+
+  describe('without a rotation', () => {
+    const FLAT: [string, ChartOptions][] = [
+      ['albers-usa', { basemap: 'us-states', projection: 'albers-usa', interactive: true }],
+      ['tilted albers-usa', { basemap: 'us-states', projection: 'albers-usa', tilt: '40', interactive: true }],
+      ['a planar basemap', { basemap: 'us-states-hex', interactive: true }],
+    ]
+
+    /** Where a point of the authored map shows up. */
+    function shown(point: Point): Point {
+      const transform = container.querySelector('.bc-map__overlay')!.getAttribute('transform')!
+      const [x, y, scale] = transform.match(/-?[\d.]+(?:e-?\d+)?/g)!.map(Number)
+      return [x + scale * point[0], y + scale * point[1]]
+    }
+
+    beforeEach(async () => {
+      await loadBasemap('us-states')
+      await loadBasemap('us-states-hex')
+    })
+
+    it.each(FLAT)('zooms %s with a transform and leaves its geometry alone', async (_, options) => {
+      const { width, height } = draw(options)
+      const outline = regionOutline('48')
+      const ground = container.querySelector('.bc-map__plane')!.getAttribute('transform')
+      click('zoom-in')
+      await nextFrame()
+      expect(regionOutline('48')).toBe(outline)
+      expect(container.querySelector('.bc-map__overlay')!.getAttribute('transform')).toContain('scale(2)')
+      expect(container.querySelector('.bc-map__plane')!.getAttribute('transform')).toMatch(/scale\(2\)/)
+      expect(container.querySelector('.bc-map__plane')!.getAttribute('transform')).toContain(ground)
+      const [x, y] = shown([width / 2, height / 2])
+      expect(x).toBeCloseTo(width / 2)
+      expect(y).toBeCloseTo(height / 2)
+      expect(events[0].center.every(Number.isFinite)).toBe(true)
+    })
+
+    it.each(FLAT)('wheel and drag follow the pointer on %s', async (_, options) => {
+      draw(options)
+      wheel([180, 130])
+      await nextFrame()
+      const [x, y] = shown([180, 130])
+      expect(x).toBeCloseTo(180)
+      expect(y).toBeCloseTo(130)
+      await drag([180, 130], [220, 170])
+      const [draggedX, draggedY] = shown([180, 130])
+      expect(draggedX).toBeCloseTo(220)
+      expect(draggedY).toBeCloseTo(170)
+      click('reset')
+      expect(container.querySelector('.bc-map__overlay')!.hasAttribute('transform')).toBe(false)
+    })
+
+    it('the clip that keeps the map off the legend stays in place', async () => {
+      const options = { ...FLAT[1][1], layers: [{ kind: 'regions', props: {} }] }
+      const { width, height } = draw(options, { labels: ['Texas', 'Ohio'], values: [1, 2] })
+      click('zoom-in')
+      await nextFrame()
+      const clipId = container.querySelector('.bc-map__overlay')!.getAttribute('clip-path')!.slice('url(#'.length, -1)
+      const rect = container.querySelector(`clipPath[id="${clipId}"] rect`)!
+      const read = (name: string) => Number(rect.getAttribute(name))
+      const topLeft = shown([read('x'), read('y')])
+      const bottomRight = shown([read('x') + read('width'), read('y') + read('height')])
+      expect(topLeft[0]).toBeCloseTo(0)
+      expect(topLeft[1]).toBeCloseTo(0)
+      expect(bottomRight[0]).toBeCloseTo(width)
+      expect(bottomRight[1]).toBeCloseTo(height)
+    })
+
+    it('an inset does not zoom with the map', async () => {
+      draw({ ...FLAT[0][1], layers: [{ kind: 'inset', props: {} }] })
+      expect(container.querySelector('.bc-map__inset')).not.toBeNull()
+      click('zoom-in')
+      await nextFrame()
+      expect(container.querySelectorAll('.bc-map__inset')).toHaveLength(1)
+      expect(container.querySelector('.bc-map__overlay .bc-map__inset')).toBeNull()
+    })
+  })
+
+  it('keeps the label of a place off the controls', () => {
+    const { projection, width } = draw()
+    const [lon, lat] = projection.invert!([width - 60, 30])!
+    const marker = { kind: 'marker', target: 'A place with a long name', props: { at: `${lon},${lat}` } }
+    draw({ ...EUROPE, layers: [marker] })
+    const labels = d3.select(container).selectAll<SVGTextElement, unknown>('.bc-map__overlay text').nodes()
+    const label = labels.find(({ textContent }) => textContent === 'A place with a long name')
+    const isClear = !label || Number(label.getAttribute('x')) < width - 44 || Number(label.getAttribute('y')) > 110
+    expect(isClear).toBe(true)
+  })
+})

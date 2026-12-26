@@ -224,6 +224,8 @@ export interface SeriesOverride {
 
 export interface ChartOptions {
   frame?: FrameOptions | null
+  /** Undefined outside of a scene. */
+  sceneIndex?: number
   verticalAxis?: AxisOptions
   horizontalAxis?: AxisOptions
   sort?: SortDirection

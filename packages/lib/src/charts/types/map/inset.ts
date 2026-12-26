@@ -44,7 +44,7 @@ const ROUND_TRIP_TOLERANCE = 0.5
 const SPHERE: d3.GeoSphere = { type: 'Sphere' }
 
 /** The composite US projection sends its corners to Alaska and Hawaii, unlike the one it draws the mainland with. */
-function continuousProjection(projection: d3.GeoProjection): d3.GeoProjection {
+export function continuousProjection(projection: d3.GeoProjection): d3.GeoProjection {
   if (isMovable(projection)) {
     return projection
   }
@@ -53,7 +53,7 @@ function continuousProjection(projection: d3.GeoProjection): d3.GeoProjection {
 }
 
 /** Undefined outside the globe, where inverting a projection still gives some coordinates, but those of another place. */
-function toLonLat(projection: d3.GeoProjection, point: Point): Point | undefined {
+export function toLonLat(projection: d3.GeoProjection, point: Point): Point | undefined {
   const lonLat = projection.invert?.(point)
   const back = lonLat && projection(lonLat)
   if (!lonLat || !back) {
@@ -64,7 +64,7 @@ function toLonLat(projection: d3.GeoProjection, point: Point): Point | undefined
 }
 
 /** The point itself, or the edge of the globe on the way to it. */
-function reachFrom(projection: d3.GeoProjection, middle: Point, point: Point): Point | undefined {
+export function reachFrom(projection: d3.GeoProjection, middle: Point, point: Point): Point | undefined {
   const target = toLonLat(projection, point)
   if (target) {
     return target

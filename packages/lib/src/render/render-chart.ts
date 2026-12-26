@@ -100,6 +100,7 @@ export function renderChart(
     frame,
     sort: state.sort,
     ...chartOpts,
+    sceneIndex: options.sceneIndex,
     // Resolved sortMode (a sort transform, else an explicit property, scene
     // before chart) wins over the option passthrough, without clobbering it
     // when nothing resolved.

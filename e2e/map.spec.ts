@@ -45,6 +45,95 @@ test('a map with a marker and no data', async ({ page }) => {
   await expect(page.locator('.bc-map__marker-labels text')).toHaveText('Paris')
 })
 
+test.describe('an interactive map', () => {
+  const PLOT = '.bc-frame-body svg.bc-map'
+  const source = 'chart map { title = "Europe" projection = "mercator" center = "10,48" zoom = 4 interactive = true marker "Paris" { at = "2.35,48.85" } }'
+  const PARIS = '.bc-frame-body g.bc-map__marker'
+
+  /** Found and measured in one go, as a redraw may replace the element in between. */
+  function boxOf(page: Page, selector: string): Promise<{ x: number, y: number, width: number, height: number }> {
+    return page.evaluate((target) => {
+      const { x, y, width, height } = document.querySelector(target)!.getBoundingClientRect()
+      return { x, y, width, height }
+    }, selector)
+  }
+
+  async function widthOfFrance(page: Page): Promise<number> {
+    const { width } = await boxOf(page, FRANCE)
+    return width
+  }
+
+  async function centerOf(page: Page): Promise<{ x: number, y: number }> {
+    await page.waitForSelector(PARIS)
+    const { x, y, width, height } = await boxOf(page, PARIS)
+    return { x: x + width / 2, y: y + height / 2 }
+  }
+
+  async function expectParisAt(page: Page, x: number, y: number) {
+    await expect.poll(async () => Math.abs((await centerOf(page)).x - x)).toBeLessThan(2)
+    await expect.poll(async () => Math.abs((await centerOf(page)).y - y)).toBeLessThan(2)
+  }
+
+  test('follows the mouse and the wheel, and scrolls the page otherwise', async ({ page }) => {
+    await gotoRender(page, source)
+    const start = await centerOf(page)
+    await page.mouse.move(start.x, start.y)
+    await page.mouse.wheel(0, -100)
+    await expect(page.locator('.bc-map__hint')).toHaveText('Use ctrl + scroll to zoom')
+    await expectParisAt(page, start.x, start.y)
+
+    await page.mouse.down()
+    await page.mouse.move(start.x + 60, start.y + 20, { steps: 4 })
+    await page.mouse.move(start.x + 90, start.y + 40, { steps: 4 })
+    await page.mouse.up()
+    await expectParisAt(page, start.x + 90, start.y + 40)
+
+    const width = await widthOfFrance(page)
+    await page.mouse.wheel(0, -500)
+    await expect.poll(() => widthOfFrance(page)).toBeGreaterThan(width * 1.5)
+    await expectParisAt(page, start.x + 90, start.y + 40)
+
+    await page.getByRole('button', { name: 'Reset view' }).click()
+    await expectParisAt(page, start.x, start.y)
+  })
+
+  test('its controls keep the focus and show it', async ({ page }) => {
+    await gotoRender(page, source)
+    await page.locator(PLOT).focus()
+    await page.keyboard.press('Tab')
+    const zoomIn = page.getByRole('button', { name: 'Zoom in' })
+    await expect(zoomIn).toBeFocused()
+    await page.waitForSelector(FRANCE)
+    const width = await widthOfFrance(page)
+    await page.keyboard.press('Enter')
+    await expect.poll(() => widthOfFrance(page)).toBeGreaterThan(width * 1.5)
+    await expect(zoomIn).toBeFocused()
+    await expect(zoomIn.locator('rect')).toHaveCSS('stroke-width', '3px')
+  })
+
+  test('follows two fingers', async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ hasTouch: true, baseURL })
+    const page = await context.newPage()
+    await gotoRender(page, source)
+    const { x, y } = await centerOf(page)
+    const width = await widthOfFrance(page)
+    const session = await context.newCDPSession(page)
+    const fingers = (type: 'touchStart' | 'touchMove', reach: number) => {
+      const touchPoints = [{ x: x - reach, y, id: 1 }, { x: x + reach, y, id: 2 }]
+      return session.send('Input.dispatchTouchEvent', { type, touchPoints })
+    }
+    await fingers('touchStart', 20)
+    for (const reach of [25, 30, 35, 40]) {
+      await fingers('touchMove', reach)
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)))
+    }
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await expect.poll(() => widthOfFrance(page)).toBeGreaterThan(width * 1.8)
+    await expectParisAt(page, x, y)
+    await context.close()
+  })
+})
+
 test('relief is shaded by the browser itself', async ({ page }) => {
   const picture = await page.screenshot()
   await page.route('https://s3.amazonaws.com/elevation-tiles-prod/**', route => route.fulfill({

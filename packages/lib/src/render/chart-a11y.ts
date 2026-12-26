@@ -71,10 +71,13 @@ function setMetadata(svg: SVGSVGElement, tag: 'title' | 'desc', text: string): v
 /**
  * Without this the plot is an unlabelled pile of shapes: assistive technology
  * walks into the marks and announces nothing about the graphic. `role="img"`
- * collapses the subtree to one node, and `aria-label` names it.
+ * collapses the subtree to one node, and `aria-label` names it. A renderer
+ * that draws controls sets its own role, as an image would hide them.
  */
 export function applyChartAccessibility(svg: SVGSVGElement, a11y: ChartAccessibility): void {
-  svg.setAttribute('role', 'img')
+  if (!svg.hasAttribute('role')) {
+    svg.setAttribute('role', 'img')
+  }
   svg.setAttribute('aria-label', a11y.label)
   setMetadata(svg, 'desc', a11y.description)
   setMetadata(svg, 'title', a11y.label)

@@ -1,11 +1,12 @@
 import * as d3 from 'd3'
 import type { ChartData, ChartOptions, Margin } from '../../types'
 import { needAsset, settleAssets } from '../../../render/assets'
+import { getSceneTransition } from '../../../transitions'
 import { createCanvas } from '../../canvas/canvas'
 import { ensureClipPath } from '../../clip-path-helper'
 import { createFrame } from '../../frame/frame'
 import { setRenderTransition } from '../../motion'
-import { setCachedChart } from '../../transition-cache'
+import { getCachedChart, setCachedChart } from '../../transition-cache'
 import { addAnnotationList, ANNOTATION_GROUPS_SELECTOR, clearAnnotationList } from './annotations'
 import { creditFrame } from './attribution'
 import { loadBasemap, peekMapBasemap, type Basemap } from './basemaps'
@@ -17,12 +18,13 @@ import { clearLegends, layoutLegends, raiseLegends } from './legend'
 import { MARKER_GROUPS_SELECTOR } from './markers'
 import { findRegion } from './match'
 import { toPlanarConfig } from './planar'
-import { applyView, canDraw, createProjection, hasFixedView, shrinkView, viewTarget } from './projection'
+import { applyView, canDraw, createProjection, hasFixedView, shrinkView, viewTarget, zoomOf } from './projection'
+import { applyReaderView, forgetReader, getReaderView, readerTransform, trackReader } from './interaction'
 import { afterJoin, matchRows, REGION_SELECTOR } from './regions'
 import { raiseScaleBar } from './scale-bar'
 import { SHAPE_GROUPS_SELECTOR } from './shapes'
 import { clusterTolerance, isPlacedByCoordinates, limitSymbolSizes, spikeFitRatio, SYMBOL_GROUP_SELECTOR, symbolPoints } from './symbols'
-import { groundRect, tiltMatrix, tiltPoint } from './tilt'
+import { groundPoint, tiltMatrix, tiltPoint } from './tilt'
 import './inset'
 import './patterns'
 import './tiles/buildings'
@@ -52,6 +54,7 @@ interface MapStage {
   data: ChartData
   config: MapConfig
   options: ChartOptions
+  drawCount: number
 }
 
 type MapPlot = Pick<MapContext, 'plane' | 'overlay' | 'legend' | 'notice'>
@@ -170,6 +173,13 @@ function croppedExtent(stage: MapStage, basemap: Basemap): DataExtent {
   return { regionIds: [...rowByRegion.keys()], points }
 }
 
+/** The same for the same places, in any order. */
+function nameExtent(stage: MapStage, basemap: Basemap): string {
+  const { regionIds, points } = croppedExtent(stage, basemap)
+  const places = [...regionIds, ...points.map(String)]
+  return JSON.stringify(places.sort())
+}
+
 function frameMap(projection: d3.GeoProjection, stage: MapStage, basemap: Basemap, notice: MapContext['notice']): void {
   const { config, width, height } = stage
   const extent = croppedExtent(stage, basemap)
@@ -221,8 +231,32 @@ function makeRoomForSpikes(ctx: MapContext): void {
   }
 }
 
+/** Zoom of the framed map, had the author not set any. */
+function findFitZoom(projection: d3.GeoProjection, stage: MapStage, basemap: Basemap): number {
+  const { config } = stage
+  if (config.view.zoom === undefined) {
+    return zoomOf(projection)
+  }
+  const ignore = () => {}
+  const view = { ...config.view, zoom: undefined }
+  const fitted = chooseProjection(config, basemap, ignore)
+  frameMap(fitted, { ...stage, config: { ...config, view } }, basemap, ignore)
+  return zoomOf(fitted)
+}
+
+/** Over the ground transform, which it must not tilt. */
+function zoomPlot({ container, plane, overlay }: MapContext): void {
+  const transform = readerTransform(container)
+  if (transform === d3.zoomIdentity) {
+    return
+  }
+  const ground = plane.getAttribute('transform')
+  plane.setAttribute('transform', `${transform} ${ground}`)
+  overlay.setAttribute('transform', String(transform))
+}
+
 function createContext(stage: MapStage, plot: MapPlot, basemap: Basemap, transition: boolean): MapContext {
-  const { container, svg, width, height, data, config, options } = stage
+  const { container, svg, width, height, margin, data, config, options } = stage
   const projection = chooseProjection(config, basemap, plot.notice)
   frameMap(projection, stage, basemap, plot.notice)
   const path = d3.geoPath(projection)
@@ -231,6 +265,12 @@ function createContext(stage: MapStage, plot: MapPlot, basemap: Basemap, transit
   plot.plane.setAttribute('transform', groundTransform)
   const ctx: MapContext = { container, svg, ...plot, width, height, projection, path, project, basemap, data, config, options, transition }
   makeRoomForSpikes(ctx)
+  applyReaderView(ctx, {
+    origin: [margin.left, margin.top],
+    fitZoom: () => findFitZoom(projection, stage, basemap),
+    framedData: () => nameExtent(stage, basemap),
+  })
+  zoomPlot(ctx)
   return ctx
 }
 
@@ -268,11 +308,15 @@ function makeRoomForLegends(stage: MapStage, ctx: LegendContext): MapStage {
 
 /** A zoomed map overflows its plot, which would run under the legend. */
 function clipToPlot({ svg, container, plane, overlay, width, height, config }: MapContext): void {
-  const plotId = ensureClipPath(svg, container, 'map-plot', { x: 0, y: 0, width, height })
+  // The overlay and the plane transform their clip path too.
+  const transform = readerTransform(container)
+  const [left, top] = transform.invert([0, 0])
+  const [right, bottom] = transform.invert([width, height])
+  const plotId = ensureClipPath(svg, container, 'map-plot', { x: left, y: top, width: right - left, height: bottom - top })
   overlay.setAttribute('clip-path', `url(#${plotId})`)
-  // The plane tilts its clip path too.
-  const ground = groundRect(config.view.tilt, [width, height])
-  const groundId = ensureClipPath(svg, container, 'map-ground', ground)
+  const [, groundTop] = groundPoint([left, top], config.view.tilt, [width, height])
+  const [, groundBottom] = groundPoint([left, bottom], config.view.tilt, [width, height])
+  const groundId = ensureClipPath(svg, container, 'map-ground', { x: left, y: groundTop, width: right - left, height: groundBottom - groundTop })
   // A plane already clipped to a region needs both: the plot clips its clip path.
   const regionClip = plane.getAttribute('clip-path')?.slice('url('.length, -1)
   const target = regionClip ? svg.querySelector(regionClip) : plane
@@ -291,11 +335,12 @@ function clipPlane(ctx: MapContext, basemap: Basemap): void {
   }
   const isDrawn = canDraw(ctx.projection, basemap, region)
   const outline = isDrawn && ctx.path(region)
-  if (!outline) {
+  const isLeftByReader = isDrawn && getReaderView(ctx.container) !== undefined
+  if (!outline && !isLeftByReader) {
     ctx.notice(outsideMessage(`Region "${clip}"`))
     return
   }
-  const id = ensureClipPath(ctx.svg, ctx.container, 'map-region', { d: outline })
+  const id = ensureClipPath(ctx.svg, ctx.container, 'map-region', { d: outline || '' })
   ctx.plane.setAttribute('clip-path', `url(#${id})`)
 }
 
@@ -366,9 +411,8 @@ function isOnPage(svg: SVGSVGElement): boolean {
  * Redraws the plot only: the frame around it carries the theme, the accessible
  * name and the scene player, which are set after the renderer returns.
  */
-async function redrawWhenSettled(stage: MapStage): Promise<void> {
-  const wasPending = await settleAssets(stage.container)
-  if (!wasPending || !isOnPage(stage.svg)) {
+function redraw(stage: MapStage): void {
+  if (!isOnPage(stage.svg)) {
     return
   }
   try {
@@ -381,7 +425,25 @@ async function redrawWhenSettled(stage: MapStage): Promise<void> {
   }
 }
 
+/** Of the draws waiting for the same assets, only the latest needs another one. */
+async function redrawWhenSettled(stage: MapStage): Promise<void> {
+  const { drawCount } = stage
+  const wasPending = await settleAssets(stage.container)
+  if (wasPending && stage.drawCount === drawCount) {
+    redraw(stage)
+  }
+}
+
+function redrawForReader(stage: MapStage): void {
+  if (!isOnPage(stage.svg)) {
+    return
+  }
+  getSceneTransition(stage.container).interrupt()
+  redraw(stage)
+}
+
 function drawMap(stage: MapStage, transition = false, prior = NO_PRIOR_MARKS): void {
+  stage.drawCount += 1
   setRenderTransition(transition)
   drawPlot(stage, transition, prior)
   void redrawWhenSettled(stage)
@@ -391,6 +453,26 @@ function findMarks(container: HTMLElement): PriorMarks {
   const plane = [...container.querySelectorAll(PLANE_MARKS_SELECTOR)]
   const overlay = [...container.querySelectorAll(OVERLAY_MARKS_SELECTOR)]
   return { plane, overlay }
+}
+
+/** A thumbnail and an export are pictures: nobody can move them. */
+function isInteractive({ container, config }: MapStage): boolean {
+  const isPicture = container.dataset.bcStatic !== undefined
+  return config.interactive && !isPicture
+}
+
+/** A transition leads to another scene, which starts from its own view. */
+function prepareReader(stage: MapStage, transition: boolean): void {
+  const { container, svg, config, options } = stage
+  const interactive = isInteractive(stage)
+  const wasMap = getCachedChart(container)?.chartType === 'map'
+  if (transition || !wasMap || !interactive) {
+    forgetReader(container)
+  }
+  if (interactive) {
+    const authoredKey = JSON.stringify([options.sceneIndex, config.basemap, config.projection, config.view])
+    trackReader(container, svg, authoredKey, () => redrawForReader(stage))
+  }
 }
 
 export function render(
@@ -409,6 +491,8 @@ export function render(
   }
   const canvas = createCanvas(body, NO_MARGIN)
   canvas.svg.classList.add('bc-map')
-  drawMap({ container, ...canvas, data, config, options }, transition, prior)
+  const stage: MapStage = { container, ...canvas, data, config, options, drawCount: 0 }
+  prepareReader(stage, transition)
+  drawMap(stage, transition, prior)
   setCachedChart(container, { chartType: 'map' })
 }

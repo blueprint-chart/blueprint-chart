@@ -302,15 +302,35 @@ function frameView(projection: d3.GeoProjection, view: MapView, size: [number, n
     rotateTo(projection, view.center)
   }
   if (view.zoom !== undefined) {
-    projection.scale(TILE_SIZE * 2 ** view.zoom / (2 * Math.PI))
+    projection.scale(scaleAt(view.zoom))
   }
   if (center && (view.center || view.zoom !== undefined)) {
-    if (isConic(projection)) {
-      setVisibleParallels(projection, center[1], size[1])
-    }
-    moveToMiddle(projection, center, middle)
+    centerOn(projection, center, size)
   }
   dropOffScreen(projection, size)
+}
+
+function scaleAt(zoom: number): number {
+  return TILE_SIZE * 2 ** zoom / (2 * Math.PI)
+}
+
+function centerOn(projection: d3.GeoProjection, center: [number, number], size: [number, number]): void {
+  if (isConic(projection)) {
+    setVisibleParallels(projection, center[1], size[1])
+  }
+  moveToMiddle(projection, center, middleOf(size))
+}
+
+/** Moves a framed view to another center and zoom, as if it had been applied with them. */
+export function moveView(projection: d3.GeoProjection, { center, zoom }: { center: [number, number], zoom: number }, size: [number, number], tilt: number): void {
+  const { y, width, height } = groundRect(tilt, size)
+  const groundSize: [number, number] = [width, height]
+  projection.clipExtent(null)
+  rotateTo(projection, center)
+  projection.scale(scaleAt(zoom))
+  centerOn(projection, center, groundSize)
+  dropOffScreen(projection, groundSize)
+  moveDown(projection, y)
 }
 
 /** Whether the author set the center or the scale, which some projections ignore. */
@@ -342,13 +362,18 @@ function shrinkToBottom(projection: d3.GeoProjection, ratio: number, size: [numb
   }
 }
 
+/** Negative on a plot smaller than a single tile of the world. */
+export function zoomOf(projection: d3.GeoProjection): number {
+  const worldSize = projection.scale() * 2 * Math.PI
+  return Math.log2(worldSize / TILE_SIZE)
+}
+
 /** Current view as center + zoom, whatever way it was defined, with the zoom kept in its accepted range. Used by scenes and the editor. */
 export function currentView(projection: d3.GeoProjection, size: [number, number]): { center: [number, number], zoom: number } {
   const middle = middleOf(size)
   // The composite US projection has gaps between its parts.
   const center = projection.invert?.(middle) ?? [0, 0]
-  const worldSize = projection.scale() * 2 * Math.PI
-  const zoom = Math.log2(worldSize / TILE_SIZE)
+  const zoom = zoomOf(projection)
   return { center, zoom: clamp(zoom, ...ZOOM_RANGE) }
 }
 

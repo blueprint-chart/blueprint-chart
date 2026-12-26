@@ -1,8 +1,47 @@
+import { getReaderView, renderBpc, setReaderView } from '@blueprint-chart/lib'
 import { exportSvg, buildFrameSvgFromDom } from '@/utils/export/image'
 import { useImageExport } from './useImageExport'
 
 afterEach(() => {
   vi.restoreAllMocks()
+})
+
+describe('an interactive map', () => {
+  const OUTLINE = [[0, 0], [0, 1], [1, 1], [1, 0], [0, 0]]
+  const REGION = { type: 'Polygon', arcs: [[0]], properties: { id: 'A', name: 'A' } }
+  const TOPOLOGY = { type: 'Topology', objects: { regions: { type: 'GeometryCollection', geometries: [REGION] } }, arcs: [OUTLINE] }
+  const GEOMETRY = JSON.stringify(JSON.stringify(TOPOLOGY))
+  const MAP = `chart map {\n basemap = "geometry:shape"\n interactive = true\n geometry "shape" { topojson = ${GEOMETRY} }\n data {\n "A" = 1\n }\n}`
+
+  it('is exported as authored, without its controls, and stays where the reader moved it', async () => {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    renderBpc(container, MAP)
+    const outline = () => container.querySelector('.bc-map__region')!.getAttribute('d')!
+    const authored = outline()
+    setReaderView(container, { center: [0.2, 0.2], zoom: 11 })
+    await new Promise(resolve => requestAnimationFrame(resolve))
+    expect(outline()).not.toBe(authored)
+    const view = getReaderView(container)
+    const createObjectURL = vi.fn((_: Blob) => 'blob:mock-url')
+    vi.stubGlobal('URL', { createObjectURL, revokeObjectURL: vi.fn() })
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+
+    const { downloadSvg } = useImageExport(shallowRef(container))
+    downloadSvg()
+
+    const [blob] = createObjectURL.mock.calls[0]
+    const reader = new FileReader()
+    reader.readAsText(blob)
+    await new Promise(resolve => reader.addEventListener('load', resolve))
+    const markup = String(reader.result)
+    expect(markup).toContain(authored)
+    expect(markup).not.toContain('bc-map__controls')
+    expect(markup).not.toContain('tabindex')
+    expect(getReaderView(container)).toEqual(view)
+    vi.unstubAllGlobals()
+    container.remove()
+  })
 })
 
 describe('exportSvg', () => {
