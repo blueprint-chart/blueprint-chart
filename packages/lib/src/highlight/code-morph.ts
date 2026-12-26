@@ -125,20 +125,15 @@ export function morphTokens(previous: string, source: string): CodeMorph {
   const before = toLines(previous)
   const after = toLines(source)
   const tokens: MorphToken[] = []
-  const added: number[] = []
   const end: Pair = [before.length, after.length]
   const anchors = [...matchLines(before, after), end]
   let beforeStart = 0
   let afterStart = 0
   for (const [i, j] of anchors) {
-    const run = after.slice(afterStart, j)
     const beforeTokens = before.slice(beforeStart, i).flatMap(line => line.tokens)
-    const afterTokens = run.flatMap(line => line.tokens)
+    const afterTokens = after.slice(afterStart, j).flatMap(line => line.tokens)
     const morphed = morphRun(beforeTokens, afterTokens)
     tokens.push(...morphed)
-    const paired = new Set(morphed.filter(token => token.from && token.to).map(token => token.to!.line))
-    const numbers = run.map((_, index) => afterStart + index + 1)
-    added.push(...numbers.filter(number => !paired.has(number)))
     if (i < before.length) {
       const anchored = morphRun(before[i].tokens, after[j].tokens)
       tokens.push(...anchored)
@@ -146,5 +141,8 @@ export function morphTokens(previous: string, source: string): CodeMorph {
     beforeStart = i + 1
     afterStart = j + 1
   }
+  const entering = tokens.filter(token => token.to && !token.from)
+  const lines = entering.map(token => token.to!.line)
+  const added = [...new Set(lines)]
   return { tokens, added, previousLines: before.length, sourceLines: after.length }
 }
