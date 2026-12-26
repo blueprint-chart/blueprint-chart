@@ -55,10 +55,13 @@ describe('mapLayers', () => {
     expect(validateChart(parse(dsl)).errors).toEqual([])
   })
 
-  it('names no column when the data has a single unnamed one', () => {
+  it.each([
+    ['unnamed', '"France" = 82.5\n"Japan" = 84.8'],
+    ['named', 'series = "Rate"\n"France" = 82.5\n"Japan" = 84.8'],
+  ])('points at no column when the data has a single %s one', (_, data) => {
     const config = useChartConfig()
     const { layers } = useMapLayers()
-    config.data.value = '"France" = 82.5\n"Japan" = 84.8'
+    config.data.value = data
     config.chartType.value = ChartType.Map
     expect(layers.value).toEqual([{ kind: 'regions', props: {} }])
     const { generateDsl } = useDslOutput()

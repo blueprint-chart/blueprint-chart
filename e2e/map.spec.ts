@@ -172,6 +172,20 @@ test('relief is shaded by the browser itself', async ({ page }) => {
   await expect(page.locator('.bc-frame-body g.bc-map__scale-bar text')).toHaveText('5 km')
 })
 
+test('a visit to the data step keeps the colors of a single named column', async ({ page }) => {
+  const step = (name: string) => page.locator('.navigation-stepper-tabs__step', { hasText: name })
+  const encoded = urlSafeB64Encode('chart map { data { series = "Rate" "France" = 5 "Japan" = 7 } regions { value = "Rate" } }')
+  await page.goto(`/#/copy?bpc64=${encoded}`)
+  await expect(page.locator(FRANCE)).toBeVisible()
+  const fill = await fillOf(page)
+
+  await step('Data').click()
+  await expect(page.locator(FRANCE)).toHaveCount(0)
+  await step('Visualize').click()
+  await expect(page.locator(FRANCE)).toHaveAttribute('fill', String(fill))
+  await expect(page.locator('.bc-frame-body .bc-map__notice')).toHaveCount(0)
+})
+
 test('every step stays open for a map of background tiles only', async ({ page }) => {
   const step = (name: string) => page.locator('.navigation-stepper-tabs__step', { hasText: name })
   await page.route('https://tiles.openfreemap.org/**', route => route.abort())

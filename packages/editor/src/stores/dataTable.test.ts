@@ -55,7 +55,7 @@ describe('useDataTable', () => {
       rows: [['Apples', '42%'], ['Bananas', '58%']],
     })
     const result = serialize()
-    expect(result).toBe('"Apples" = 42%\n"Bananas" = 58%')
+    expect(result).toBe('series = "Value"\n"Apples" = 42%\n"Bananas" = 58%')
   })
 
   it('resets state', () => {
@@ -127,10 +127,10 @@ describe('useDataTable', () => {
     expect(dt.loadedAt.value).toBeNull()
   })
 
-  it('serializes two-column data without series header', () => {
+  it('serializes unnamed two-column data without series header', () => {
     const { loadParsed, serialize } = useDataTable()
     loadParsed({
-      columns: ['Name', 'Value'],
+      columns: ['label', 'value'],
       rows: [['Apples', '42']],
       columnTypes: ['string', 'number'],
     })
@@ -147,8 +147,8 @@ describe('useDataTable', () => {
       columnTypes: ['string', 'number'],
     })
     useDataTransforms().addStep(TransformType.Sort, { column: 'Value', direction: SortDirection.Descending })
-    expect(serialize()).toBe('"Apples" = 42\n"Bananas" = 58')
-    expect(serializeTransformed()).toBe('"Bananas" = 58\n"Apples" = 42')
+    expect(serialize()).toBe('series = "Value"\n"Apples" = 42\n"Bananas" = 58')
+    expect(serializeTransformed()).toBe('series = "Value"\n"Bananas" = 58\n"Apples" = 42')
   })
 
   it('serializeTransformed is null with no steps, so callers keep their own source string', () => {
@@ -223,7 +223,7 @@ describe('useDataTable', () => {
 describe('serializeTableData', () => {
   it('serializes two-column data', () => {
     const result = serializeTableData(['Label', 'Value'], [['A', '10'], ['B', '20']])
-    expect(result).toBe('"A" = 10\n"B" = 20')
+    expect(result).toBe('series = "Value"\n"A" = 10\n"B" = 20')
   })
 
   it('serializes multi-column data with series header', () => {
@@ -241,17 +241,17 @@ describe('serializeTableData', () => {
       ['Label', 'Date'],
       [['USA', '2022-09-25'], ['China', '2022-10-01']],
     )
-    expect(result).toBe('"USA" = "2022-09-25"\n"China" = "2022-10-01"')
+    expect(result).toBe('series = "Date"\n"USA" = "2022-09-25"\n"China" = "2022-10-01"')
   })
 
   it('escapes a double quote in a row label', () => {
     const result = serializeTableData(['Label', 'Value'], [['5" pipe', '12']])
-    expect(result).toBe('"5\\" pipe" = 12')
+    expect(result).toBe('series = "Value"\n"5\\" pipe" = 12')
   })
 
   it('escapes a backslash in a row label', () => {
     const result = serializeTableData(['Label', 'Value'], [['C:\\x', '12']])
-    expect(result).toBe('"C:\\\\x" = 12')
+    expect(result).toBe('series = "Value"\n"C:\\\\x" = 12')
   })
 
   it('escapes a double quote in a series name', () => {
