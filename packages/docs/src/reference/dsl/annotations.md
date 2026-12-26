@@ -266,8 +266,9 @@ chart map {
   }
 
   annotation "Niger" {
-    text = "Lowest of the three"
-    textOffsetY = -40
+    text = "Lowest: 18%"
+    textOffsetX = 0
+    textOffsetY = -30
     showLine = true
   }
 

@@ -373,7 +373,8 @@ chart map {
 
   annotation "Niger" {
     text = "Niger: 18%"
-    textOffsetY = -40
+    textOffsetX = 0
+    textOffsetY = -30
     showLine = true
   }
 }

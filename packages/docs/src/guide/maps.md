@@ -134,7 +134,7 @@ Terms change, and this table is a summary, not legal advice. Follow the links fo
 | [Eurostat, © EuroGeographics](https://ec.europa.eu/eurostat/web/gisco/geodata) | `nuts-0`, `nuts-1`, `nuts-2` | Free with credit for **non-commercial** use. Ask EuroGeographics about commercial use |
 | Blueprint Chart | Tile grids | MIT |
 | [GeoNames](https://www.geonames.org/) | City names | CC BY 4.0: credit required |
-| [geoBoundaries](https://www.geoboundaries.org/) | `gb:` basemaps | CC BY 4.0: credit required |
+| [geoBoundaries](https://www.geoboundaries.org/) | `gb:` basemaps | CC BY 4.0: credit required. Check the terms of each country you use, as they may differ |
 | [OpenFreeMap](https://openfreemap.org/), with [OpenStreetMap](https://www.openstreetmap.org/copyright) data | `tiles`, `buildings` | ODbL for the data: credit required |
 | [AWS terrain tiles](https://registry.opendata.aws/terrain-tiles/) | `relief` | Several open sources, each with its own credit |
 | [Photon](https://photon.komoot.io/), with OpenStreetMap data | Place search in the editor | ODbL for the data. The public server is for fair use only |
