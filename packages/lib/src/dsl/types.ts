@@ -50,6 +50,8 @@ export interface HighlightNode {
   leadingComments?: string[]
   /** `//` comment authored at the end of this node's own line, text only (no `//`). */
   trailingComment?: string
+  /** `//` comment lines authored inside this node's empty body, text only (no `//`). */
+  trailingComments?: string[]
 }
 
 export interface AreaFillNode {

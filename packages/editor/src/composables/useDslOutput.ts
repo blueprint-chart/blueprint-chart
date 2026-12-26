@@ -199,7 +199,8 @@ export function useDslOutput() {
       if (!h.target) {
         continue
       }
-      output += `\n  colorize "${h.target}" {\n`
+      const keyword = h.fromHighlight ? 'highlight' : 'colorize'
+      output += `\n  ${keyword} "${h.target}" {\n`
       if (h.color) {
         output += `    color = "${
           h.color}"\n`
@@ -535,7 +536,8 @@ export function useDslOutput() {
           if (!h.target) {
             continue
           }
-          output += `\n    colorize "${h.target}" {\n`
+          const keyword = h.fromHighlight ? 'highlight' : 'colorize'
+          output += `\n    ${keyword} "${h.target}" {\n`
           if (h.color) {
             output += `      color = "${h.color}"\n`
           }

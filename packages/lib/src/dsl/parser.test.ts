@@ -740,6 +740,23 @@ describe('parser', () => {
   })
 
   describe('highlight with body', () => {
+    it('parses an empty body as a plain highlight', () => {
+      const ast = parse('chart map {\n  highlight "MLI" { }\n  scene {\n    highlight "NER" {\n    }\n  }\n}')
+      expect(ast.colorizes).toEqual([])
+      expect(ast.highlights).toEqual([{ type: DslNodeType.Highlight, target: 'MLI', properties: [] }])
+      expect(ast.scenes[0].colorizes).toEqual([])
+      expect(ast.scenes[0].highlights.map(h => h.target)).toEqual(['NER'])
+    })
+
+    it('keeps the comments of an empty highlight body', () => {
+      const dsl = 'chart map {\n  highlight "MLI" {\n    // the focus\n  } // closing\n}'
+      const ast = parse(dsl)
+      expect(ast.highlights).toHaveLength(1)
+      const serialized = serialize(ast)
+      expect(serialized).toContain('  highlight "MLI" {\n    // the focus\n  } // closing')
+      expect(parse(serialized)).toEqual(ast)
+    })
+
     it('parses body-form "highlight" as a ColorizeNode tagged fromHighlight', () => {
       const ast = parse('chart bar {\n  highlight "X" {\n    color = "#ff0"\n  }\n}')
       expect(ast.highlights).toHaveLength(0)

@@ -64,6 +64,14 @@ scene "Japan declining" {
 Three scenes share the same data and successively highlight one country each — the canonical "guided tour" pattern.
 :::
 
+An empty body, `highlight "China" { }`, means the same as the short form. A body with a `color` paints the target in that color, like `colorize`, and does not dim the rest of the chart:
+
+```bpc
+highlight "China" {
+  color = "#e15759"
+}
+```
+
 ### `area-fill`
 
 ```bpc
