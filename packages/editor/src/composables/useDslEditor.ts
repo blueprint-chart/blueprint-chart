@@ -13,7 +13,7 @@ import { useDslOutput } from '@/composables/useDslOutput'
 import { useDslSync } from '@/composables/useDslSync'
 import { diffEdit } from '@/utils/dsl/diff'
 import { computePurge } from '@/utils/dsl/purge'
-import '@/dsl-lang/highlight.scss'
+import '@blueprint-chart/lib/code.css'
 
 const DEBOUNCE_MS = 200
 

@@ -49,6 +49,7 @@
     },
     "./charts.scss": "./src/charts/chart.scss",
     "./player.css": "./src/runtime/player.css",
+    "./code.css": "./src/highlight/code.css",
     "./src/charts/chart.scss": "./src/charts/chart.scss",
     "./embed-runtime.js": "./dist/lib/lib.iife.js"
   },
@@ -56,6 +57,7 @@
     "dist",
     "src/charts/chart.scss",
     "src/runtime/player.css",
+    "src/highlight/code.css",
     "README.md",
     "LICENSE"
   ],
@@ -64,7 +66,7 @@
     "provenance": true
   },
   "scripts": {
-    "generate:parser": "peggy --format es -o src/dsl/grammar.js src/dsl/grammar.peggy",
+    "generate:parser": "peggy --format es -o src/dsl/grammar.js src/dsl/grammar.peggy && node src/highlight/build.mjs",
     "prebuild": "pnpm run generate:parser",
     "pretest": "pnpm run generate:parser",
     "build": "vite build && vite build -c vite.lib.config.ts && vite build -c vite.node-backend.config.ts",
@@ -73,6 +75,8 @@
   },
   "dependencies": {
     "@floating-ui/dom": "^1.8.0",
+    "@lezer/highlight": "^1.2.3",
+    "@lezer/lr": "^1.4.10",
     "@types/d3": "^7.4.3",
     "chroma-js": "^3.2.0",
     "d3": "^7.9.0",
@@ -81,6 +85,7 @@
     "dayjs": "^1.11.21"
   },
   "devDependencies": {
+    "@lezer/generator": "^1.8.0",
     "@types/chroma-js": "^3.1.2",
     "peggy": "^5.1.0",
     "typescript": "^5.9.3",
