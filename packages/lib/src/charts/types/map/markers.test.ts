@@ -229,6 +229,29 @@ describe('markers layer', () => {
       expect(labels().map(text => text.textContent)).toEqual(['Edge'])
     })
 
+    it('keeps the whole label of a marker near the right edge inside the plot', () => {
+      const view = { center: '-20,0', zoom: '3' }
+      renderMarkers([], view)
+      const { width } = lastContext
+      const at = lastContext.projection.invert!([width - 20, 50])!.join(',')
+      renderMarkers([marker('Gare du Nord', { at, labelPosition: 'E' })], view)
+      expect(label('Gare du Nord').textContent).toBe('Gare du Nord')
+      expect(labelBox(label('Gare du Nord')).right).toBeLessThanOrEqual(width)
+    })
+
+    it('keeps two labels pinned to the same side apart', () => {
+      renderMarkers([])
+      const beside = lonLatBeside([2, 48], 2)
+      renderMarkers([
+        marker('Pinned to the east', { at: '2,48', labelPosition: 'E' }),
+        marker('Pinned to the east too', { at: beside, labelPosition: 'E' }),
+      ])
+      const [first, second] = labels()
+      const [x] = positionOf(markerNamed('Pinned to the east'))
+      expect(intersect(first, second)).toBe(false)
+      expect(labelBox(first).left).toBeGreaterThan(x)
+    })
+
     it('takes priority over the labels of regions and symbols', () => {
       const data = { labels: ['FRA'], values: [1] }
       const regions = { kind: 'regions', props: { labels: 'name' } }

@@ -110,14 +110,14 @@ export function measureMaxTextWidth(texts: string[], fontSizePx: number, fontWei
  * Longest prefix of `text` that fits in `maxWidth`, with `suffix` appended when
  * anything had to be dropped. Returns `text` unchanged when it already fits.
  */
-export function truncateToWidth(text: string, maxWidth: number, fontSizePx: number, suffix = '…'): string {
-  if (measureTextWidth(text, fontSizePx) <= maxWidth) {
+export function truncateToWidth(text: string, maxWidth: number, fontSizePx: number, suffix = '…', fontWeight: number | string = 'normal'): string {
+  if (measureTextWidth(text, fontSizePx, fontWeight) <= maxWidth) {
     return text
   }
   const chars = [...text]
-  const suffixWidth = measureTextWidth(suffix, fontSizePx)
+  const suffixWidth = measureTextWidth(suffix, fontSizePx, fontWeight)
   let kept = chars.length
-  while (kept > 1 && measureTextWidth(chars.slice(0, kept).join(''), fontSizePx) + suffixWidth > maxWidth) {
+  while (kept > 1 && measureTextWidth(chars.slice(0, kept).join(''), fontSizePx, fontWeight) + suffixWidth > maxWidth) {
     kept--
   }
   return chars.slice(0, kept).join('') + suffix

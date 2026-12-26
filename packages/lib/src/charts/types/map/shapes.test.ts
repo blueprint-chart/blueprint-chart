@@ -3,10 +3,12 @@ import { parse } from '../../../dsl/parser'
 import { astToDefinition } from '../../../render/ast-to-definition'
 import { loadGeoAsset } from '../../../render/backends/geo-loader'
 import { renderChart } from '../../../render/render-chart'
+import { measureTextWidth } from '../../text-measure'
 import type { ChartData, ChartOptions, LayerConfig } from '../../types'
 import { clearAssets, setAssetLoader } from './asset-store'
 import { loadBasemap } from './basemaps'
 import { registerMapLayer, type MapContext } from './context'
+import type { LabelBox } from './labels'
 import { render } from './map'
 import { importGeometry } from './upload'
 
@@ -17,7 +19,25 @@ const ZONE: GeoJSON.Polygon = { type: 'Polygon', coordinates: [[[0, 0], [20, 0],
 const ROUTE: GeoJSON.LineString = { type: 'LineString', coordinates: [[0, 0], [10, 0], [40, 0]] }
 const STOP: GeoJSON.Point = { type: 'Point', coordinates: [5, 5] }
 
+/** Relative to the font size. */
+const LINE_HEIGHT = 1.2
+const CAPITAL_HEIGHT = 0.75
+
 let lastContext: MapContext
+
+function textBox(text: Element, lineHeight: number): LabelBox {
+  const fontSize = parseFloat(text.getAttribute('font-size')!)
+  const width = measureTextWidth(text.textContent!, fontSize)
+  const height = fontSize * lineHeight
+  const shift = { start: 0, middle: width / 2, end: width }[text.getAttribute('text-anchor')!]!
+  const x = Number(text.getAttribute('x')) - shift
+  const y = Number(text.getAttribute('y')) - height / 2
+  return { x, y, width, height }
+}
+
+function intersect(a: LabelBox, b: LabelBox): boolean {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+}
 
 function geometry(target: string, shape: GeoJSON.Geometry): LayerConfig {
   const { topojson } = importGeometry(JSON.stringify(shape))
@@ -139,6 +159,29 @@ describe('areas and paths', () => {
     expect(paths()).toHaveLength(0)
     expect(notice()).toContain('Areas with a geometry need a geographic basemap')
     expect(notice()).toContain('Paths need a geographic basemap')
+  })
+
+  it.each([
+    ['eu-countries-tiles', 'FRA', 'France area'],
+    ['eu-countries-tiles', 'CHE', 'Swiss area'],
+    ['us-states-hex', 'TX', 'Texas'],
+  ])('on %s, the label of %s covers no code', async (basemap, target, text) => {
+    await loadBasemap(basemap)
+    renderLayers([area({ label: text }, target)], { basemap })
+    const placed = textBox(label(text), LINE_HEIGHT)
+    const codes = all('text.bc-map__tile-label')
+    const covered = codes.filter(code => intersect(placed, textBox(code, CAPITAL_HEIGHT)))
+    expect(codes.length).toBeGreaterThan(0)
+    expect(covered.map(code => code.textContent)).toEqual([])
+  })
+
+  it('keeps the values written on a tile grid beside the label of an area', async () => {
+    await loadBasemap('eu-countries-tiles')
+    const regions = { kind: 'regions', props: { labels: 'value' } }
+    const data = { labels: ['FRA', 'DEU'], values: [1, 2] }
+    renderLayers([regions, area({ label: 'France area' }, 'FRA')], { basemap: 'eu-countries-tiles' }, data)
+    const values = all('.bc-map__region-labels text').map(text => text.textContent)
+    expect(values.sort()).toEqual(['1', '2'])
   })
 
   it('fades in and out between scenes, above the regions', async () => {

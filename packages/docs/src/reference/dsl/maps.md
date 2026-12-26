@@ -204,7 +204,7 @@ Points to one place. The name in quotes is also its label.
 | `color` | color | First chart color | Any CSS color | `color = "#C94044"` |
 | `size` | number | `6` | Radius of a dot, in pixels. Other styles grow alike | `size = 9` |
 | `label` | text | The name in quotes | Any text. `\n` starts a new line | `label = "Paris\nHead office"` |
-| `labelPosition` | text | Where there is room | `N`, `NE`, `E`, `SE`, `S`, `SW`, `W`, `NW`, `C` | `labelPosition = "W"` |
+| `labelPosition` | text | Where there is room | `N`, `NE`, `E`, `SE`, `S`, `SW`, `W`, `NW`, `C`. Another side is used when there is no room | `labelPosition = "W"` |
 | `callout` | text | When crowded | `true` always links the label with a line, `false` never does | `callout = true` |
 | `visible` | boolean | `true` | `true`, `false` | `visible = false` |
 
