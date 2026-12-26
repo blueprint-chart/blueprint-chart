@@ -23,7 +23,11 @@ interface RegionPattern {
   type: PatternType
   /** Undefined to contrast with the region. */
   color: string | undefined
+  /** What the pattern says about the region, in words. */
+  meaning: string
 }
+
+const TYPE_WORDS: Record<PatternType, string> = { hatch: 'hatched', cross: 'cross-hatched', dots: 'dotted' }
 
 let patternCounter = 0
 
@@ -78,10 +82,11 @@ function columnPatterns(ctx: MapContext, layer: LayerConfig | undefined): Map<st
     ctx.notice(`Column "${column}" not found`)
     return patterns
   }
+  const meaning = column.toLowerCase()
   const { rowByRegion } = matchRows(ctx, layer)
   for (const [id, row] of rowByRegion) {
     if (isTruthyCell(cells[row])) {
-      patterns.set(id, { type: 'hatch', color: undefined })
+      patterns.set(id, { type: 'hatch', color: undefined, meaning })
     }
   }
   return patterns
@@ -97,8 +102,18 @@ function addBlockPatterns(ctx: MapContext, layers: LayerConfig[], patterns: Map<
       continue
     }
     const type = PATTERN_TYPES.find(name => name === layer.props.type) ?? 'hatch'
-    patterns.set(region.properties.id, { type, color: textProp(layer, 'color') })
+    const { id } = region.properties
+    const meaning = patterns.get(id)?.meaning ?? TYPE_WORDS[type]
+    patterns.set(id, { type, color: textProp(layer, 'color'), meaning })
   }
+}
+
+/** By region id. */
+export function regionPatterns(ctx: MapContext): Map<string, RegionPattern> {
+  const [regionsLayer] = layersOf(ctx.config, 'regions')
+  const patterns = columnPatterns(ctx, regionsLayer)
+  addBlockPatterns(ctx, layersOf(ctx.config, 'pattern'), patterns)
+  return patterns
 }
 
 function regionFills(ctx: MapContext, layer: LayerConfig | undefined): Map<string, string> {
@@ -110,10 +125,9 @@ function regionFills(ctx: MapContext, layer: LayerConfig | undefined): Map<strin
   return new Map(regions.map(({ id, color }) => [id, color ?? noDataFill]))
 }
 
-function drawPatterns(ctx: MapContext, layers: LayerConfig[]): void {
+function drawPatterns(ctx: MapContext): void {
   const [regionsLayer] = layersOf(ctx.config, 'regions')
-  const patterns = columnPatterns(ctx, regionsLayer)
-  addBlockPatterns(ctx, layers, patterns)
+  const patterns = regionPatterns(ctx)
   const group = d3.select(ctx.plane)
     .append('g')
     .attr('class', 'bc-map__patterns')

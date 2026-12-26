@@ -1,5 +1,6 @@
 import type { ChartDefinition, RenderOptions } from './types'
 import type { FrameOptions } from '../charts/types'
+import type { MapContainer } from '../charts/types/map/a11y'
 import { resolveScene } from './resolve-scene'
 import { applyLayoutConstraints } from './layout-constraints'
 import { snapshotIfTypeChanged, commitCrossTypeFade, clearCrossTypeMarker } from './cross-type-fade'
@@ -121,9 +122,10 @@ export function renderChart(
   }
 
   const theme = options.theme ?? state.theme
+  const { bcMapParts } = container as MapContainer
   applyPostRender(container, {
     theme,
-    accessibility: buildChartAccessibility(state.chartType, frame, state.data, state.overlays, state.options.stackMode),
+    accessibility: buildChartAccessibility(state.chartType, frame, state.data, state.overlays, state.options.stackMode, bcMapParts),
   }, layout)
   commitCrossTypeFade(container, state.chartType, overlay)
 }

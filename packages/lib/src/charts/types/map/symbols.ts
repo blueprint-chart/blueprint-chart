@@ -25,7 +25,7 @@ type Cell = number | string | undefined
 type LonLat = [number, number]
 
 export const SYMBOL_GROUP_SELECTOR = 'g.bc-map__symbols'
-const SYMBOL_SELECTOR = 'g.bc-map__symbol'
+export const SYMBOL_SELECTOR = 'g.bc-map__symbol'
 const SHAPE_SELECTOR = 'path.bc-map__symbol__shape'
 const SYMBOLS_ORDER = 40
 const DEFAULT_MAX_RADIUS = 30
@@ -147,7 +147,7 @@ function gazetteerIssue(): string | undefined {
 }
 
 /** Why the layer cannot be drawn at all, or not yet. */
-function layerIssue(source: RegionSource, layer: LayerConfig): string | undefined {
+export function layerIssue(source: RegionSource, layer: LayerConfig): string | undefined {
   const keys = [...placementColumns(layer), 'size']
   const issues = keys.map(key => columnIssue(source, layer, key))
   const issue = issues.find(message => message !== undefined)
@@ -413,7 +413,7 @@ function drawSymbolsLegend(ctx: LegendContext, layers: LayerConfig[]): void {
   layers.forEach((layer, index) => drawLayerLegend(ctx, layer, index))
 }
 
-function outlineOf({ shape, r, angle }: SymbolDatum): string {
+export function symbolOutline({ shape, r, angle }: SymbolDatum): string {
   return symbolPath(shape, r, angle)
 }
 
@@ -451,7 +451,7 @@ function joinSymbols(ctx: MapContext, group: SVGGElement, symbols: SymbolDatum[]
     // Each shape enters with its symbol, in the join above.
     insert: enter => enter.append('path'),
     attrs: symbol => ({
-      'd': outlineOf(symbol),
+      'd': symbolOutline(symbol),
       'fill': symbol.color,
       'fill-opacity': opacity,
       'stroke': SYMBOL_STROKE,
@@ -556,12 +556,12 @@ function clusterTooltip({ members, value }: SymbolDatum, sizeName: string | unde
   return lines.join('\n')
 }
 
-function tooltipFormat(layer: LayerConfig, colorScale: ColorScale | undefined): (datum: unknown) => string {
+/** What to say about each symbol of a layer, on several lines. */
+export function symbolText(layer: LayerConfig, colorScale: ColorScale | undefined): (symbol: SymbolDatum) => string {
   const sizeName = textProp(layer, 'size')
   const colorName = textProp(layer, 'color')
   const numberFormat = textProp(layer, 'numberFormat') ?? ','
-  return (datum) => {
-    const symbol = datum as SymbolDatum
+  return (symbol) => {
     if (isCluster(symbol)) {
       return clusterTooltip(symbol, sizeName, numberFormat)
     }
@@ -604,8 +604,8 @@ function drawLayer(ctx: MapContext, group: SVGGElement, layer: LayerConfig, inde
     }
   }
   if (ctx.options.tooltips) {
-    const format = tooltipFormat(layer, colorScale)
-    afterJoin(ctx, () => addTooltips(ctx, group, symbols, format))
+    const textOf = symbolText(layer, colorScale)
+    afterJoin(ctx, () => addTooltips(ctx, group, symbols, datum => textOf(datum as SymbolDatum)))
   }
 }
 
