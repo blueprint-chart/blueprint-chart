@@ -162,6 +162,19 @@ describe('buildFrameSvgFromDom (#69)', () => {
     expect(built!.markup).toContain('fill="var(--bc-map-land, #e9e9e6)"')
   })
 
+  it('draws the texts over a plot that fills a frame of fixed height', () => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 200))
+    const frame = buildFrame()
+    const svg = frame.querySelector('svg')!
+    svg.style.width = '100%'
+    svg.style.height = '100%'
+    const { markup } = buildFrameSvgFromDom(frame)!
+    frame.remove()
+
+    expect(markup.indexOf('>Headline here</text>')).toBeGreaterThan(markup.indexOf('class="bc-bar"'))
+    expect(markup).not.toContain('100%;')
+  })
+
   it('breaks a long title where the page does, inside its padding', () => {
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 40))
     const frame = buildFrame()

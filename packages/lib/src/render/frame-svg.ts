@@ -289,8 +289,9 @@ export function buildFrameSvg(layout: FrameSvgLayout, plotSvg: string, a11y: Cha
     `<title>${escapeText(a11y.label)}</title>`,
     `<desc>${escapeText(a11y.description)}</desc>`,
     layout.background ? `<rect width="100%" height="100%" fill="${escapeAttribute(layout.background)}"></rect>` : '',
-    ...layout.blocks.map(block => renderTextBlock(block, layout)),
     `<g transform="translate(${layout.plot.x},${layout.plot.y})">${plotSvg}</g>`,
+    // A plot of fixed height spans the whole frame, with a background that would hide the texts.
+    ...layout.blocks.map(block => renderTextBlock(block, layout)),
     '</svg>',
   ].join('')
 }

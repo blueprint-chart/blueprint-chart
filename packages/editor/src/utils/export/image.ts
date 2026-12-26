@@ -198,6 +198,8 @@ function measureFrameLayout(rootElement: HTMLElement, svgEl: SVGElement): { layo
   svgClone.querySelectorAll('.bc-map__controls, .bc-map__hint').forEach(el => el.remove())
   svgClone.setAttribute('width', String(svgRect.width))
   svgClone.setAttribute('height', String(svgRect.height))
+  svgClone.style.removeProperty('width')
+  svgClone.style.removeProperty('height')
   const serializer = new XMLSerializer()
   const svgStyle = globalThis.getComputedStyle(svgEl)
   const colorOf = (variable: string) => svgStyle.getPropertyValue(variable).trim()

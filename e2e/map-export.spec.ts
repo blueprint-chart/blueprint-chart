@@ -112,11 +112,11 @@ for (const { id, mark } of MAP_SAMPLES) {
 
 const FRAMED_MARKS = [
   { id: 'paris-locator', marks: 'g.bc-map__marker', count: 4 },
-  { id: 'europe-combined', marks: '.bc-map__region[data-region-id="ES"], .bc-map__region[data-region-id="TR"]', count: 2 },
+  { id: 'europe-combined', marks: '.bc-map__symbol, .bc-map__region:is([data-region-id="ES"], [data-region-id="TR"])', count: 36 },
   { id: 'earthquakes-symbols', marks: '.bc-map__symbol', count: 53 },
 ]
 
-for (const width of [375, 535, 1280]) {
+for (const width of [320, 375, 535, 1280]) {
   for (const { id, marks, count } of FRAMED_MARKS) {
     test(`${id} shows its marks whole on a screen of ${width} px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })
@@ -141,10 +141,9 @@ for (const width of [375, 535, 1280]) {
   }
 }
 
-test('SVG download keeps a shortened title inside its margins', async ({ page }) => {
-  const longTitle = 'i '.repeat(800).trim()
+async function openFixedHeightSvg(page: Page, title: string) {
   const dsl = readSample('world-life-expectancy')
-    .replace(/title = ".+"/, `title = "${longTitle}"\n  heightMode = "fixed"\n  fixedHeight = 300`)
+    .replace(/title = ".+"/, `title = "${title}"\n  heightMode = "fixed"\n  fixedHeight = 300`)
   await page.goto(`/#/copy?bpc64=${urlSafeB64Encode(dsl)}`)
   await expect(page.locator(REGION).first()).toBeVisible()
   await page.locator('.navigation-stepper-tabs__step', { hasText: 'Export' }).click()
@@ -153,6 +152,25 @@ test('SVG download keeps a shortened title inside its margins', async ({ page })
   const svg = await download(page, 'SVG')
   await page.route('**/export.svg', route => route.fulfill({ contentType: 'image/svg+xml', body: svg }))
   await page.goto('/export.svg')
+}
+
+test('SVG download of a chart with a fixed height shows its texts', async ({ page }) => {
+  await openFixedHeightSvg(page, 'Fixed height')
+  const texts = page.locator('svg > text')
+  await expect(texts.first()).toHaveText('Fixed height')
+  const coveredTexts = await texts.evaluateAll((elements) => {
+    const covered = elements.filter((element) => {
+      const { left, top, width, height } = element.getBoundingClientRect()
+      const topmost = document.elementFromPoint(left + width / 2, top + height / 2)
+      return topmost !== element
+    })
+    return covered.map(element => element.textContent)
+  })
+  expect(coveredTexts).toEqual([])
+})
+
+test('SVG download keeps a shortened title inside its margins', async ({ page }) => {
+  await openFixedHeightSvg(page, 'i '.repeat(800).trim())
   const lastLine = page.locator('svg > text', { hasText: 'i…' })
   await expect(lastLine).toHaveCount(1)
   const margins = await lastLine.evaluate((element) => {
