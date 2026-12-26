@@ -1,4 +1,5 @@
 {
   "supabaseUrl": "https://YOUR-PROJECT.supabase.co",
-  "supabaseAnonKey": "YOUR-PUBLIC-ANON-KEY"
+  "supabaseAnonKey": "YOUR-PUBLIC-ANON-KEY",
+  "placeSearchUrl": "https://photon.komoot.io/api/"
 }

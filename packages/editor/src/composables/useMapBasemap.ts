@@ -3,6 +3,7 @@ import { useChartTypeOptions, type ChartTypeOptions } from '@/stores/chartTypeOp
 import { useMapLayers } from '@/stores/mapLayers'
 import { useScenes } from '@/stores/scenes'
 import { hasAreas } from '@/utils/map/geometryFile'
+import { uniqueName } from '@/utils/map/layers'
 
 const US_PROJECTION = 'albers-usa'
 const NO_BASEMAP = 'none'
@@ -17,14 +18,6 @@ function projectionApplies(projection: string, basemap: string): boolean {
     return false
   }
   return projection !== US_PROJECTION || entry?.defaultProjection === US_PROJECTION
-}
-
-function uniqueName(name: string, taken: (string | undefined)[]): string {
-  let candidate = name
-  for (let suffix = 2; taken.includes(candidate); suffix++) {
-    candidate = `${name}-${suffix}`
-  }
-  return candidate
 }
 
 export function useMapBasemap() {

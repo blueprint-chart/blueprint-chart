@@ -11,6 +11,8 @@ export function useListedLayers() {
     const listed = listLayers(layers.value)
     return hasRegions.value ? listed : listed.filter(({ kind }) => kind !== 'regions')
   })
+  const markerRows = computed(() => rows.value.filter(({ kind }) => kind === 'marker'))
+  const layerRows = computed(() => rows.value.filter(({ kind }) => kind !== 'marker'))
   const selected = computed(() => {
     const picked = rows.value.find(({ index }) => index === pickedIndex.value)
     return picked ?? rows.value.find(isEditable)
@@ -18,5 +20,5 @@ export function useListedLayers() {
   /** -1 when there is no layer to edit. */
   const selectedIndex = computed(() => selected.value?.index ?? -1)
 
-  return { rows, selected, selectedIndex }
+  return { rows, layerRows, markerRows, selected, selectedIndex }
 }

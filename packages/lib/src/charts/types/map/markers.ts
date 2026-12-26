@@ -27,6 +27,8 @@ export interface MarkerDatum {
   /** Radius of a dot. The other styles grow in the same proportion. */
   size: number
   layer: LayerConfig
+  /** Position in the layers of the map, those that are not drawn included. */
+  layerIndex: number
 }
 
 interface MarkerData {
@@ -106,6 +108,7 @@ export function markerData(ctx: MapContext): MarkerData {
       color: textProp(layer, 'color') ?? defaultColor,
       size: parseInRange(props.size, [0, Infinity]) || DEFAULT_SIZE,
       layer,
+      layerIndex: ctx.config.layers.indexOf(layer),
     })
   })
   return result
@@ -150,7 +153,7 @@ function labelPositions({ style, layer }: MarkerDatum): LabelPosition[] {
 }
 
 function labelCandidate(marker: MarkerDatum): LabelCandidate {
-  const { key, id, label, x, y, style, layer } = marker
+  const { key, id, label, x, y, style, layer, layerIndex } = marker
   const { rise, halfWidth, halfHeight } = roomOf(marker)
   const positions = labelPositions(marker)
   const callout = String(layer.props.callout)
@@ -159,6 +162,7 @@ function labelCandidate(marker: MarkerDatum): LabelCandidate {
     ...AUTHORED_LABEL,
     key,
     id,
+    layerIndex,
     text: label,
     anchor: [x, y - rise],
     priority: 0,
@@ -180,7 +184,7 @@ function joinLabels(ctx: MapContext, group: SVGGElement, placements: Placement[]
     data: placements,
     key: ({ candidate }) => `marker-label-${candidate.key}`,
     insert: enter => enter.append('g').attr('class', 'bc-map__marker-label'),
-    attrs: () => ({ opacity: 1 }),
+    attrs: ({ candidate }) => ({ 'opacity': 1, 'data-layer-index': candidate.layerIndex! }),
     enterFrom: () => ({ opacity: 0 }),
   })
   afterJoin(ctx, () => {
@@ -266,8 +270,9 @@ function joinMarkers(ctx: MapContext, group: SVGGElement, markers: MarkerDatum[]
       entered.append('g').attr('class', 'bc-map__marker__body').attr('opacity', 0)
       return entered
     },
-    attrs: ({ id, x, y }) => ({
+    attrs: ({ id, x, y, layerIndex }) => ({
       'data-marker-id': id,
+      'data-layer-index': layerIndex,
       'data-emphasis-id': id,
       'transform': `translate(${x},${y})`,
     }),

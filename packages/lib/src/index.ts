@@ -87,6 +87,7 @@ export { configureMapSources, type MapSources } from './charts/types/map/asset-s
 export { CORE_BASEMAPS, findBasemapEntry, geometryName, inlineBasemap, loadBasemap, type Basemap, type BasemapEntry, type MatchKey } from './charts/types/map/basemaps'
 export { DEFAULT_BASEMAP } from './charts/types/map/config'
 export { getReaderView, setReaderView, MAP_VIEW_EVENT, type MapViewDetail, type ReaderView } from './charts/types/map/interaction'
+export { mapLonLatAt } from './charts/types/map/map'
 export { loadCatalog, searchCatalog, type CatalogEntry } from './charts/types/map/catalog'
 export { loadGazetteer, peekGazetteer, type Gazetteer, type Place } from './charts/types/map/gazetteer'
 export { TILE_STYLES, type TileRule, type TileStyle } from './charts/types/map/tiles/tile-style'

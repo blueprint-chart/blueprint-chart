@@ -12,6 +12,8 @@ export interface LabelCandidate {
   id: string
   /** Follows a label from scene to scene. Unique, unlike the id. */
   key?: string
+  /** Position in the layers of the map, for a label that names a whole layer. */
+  layerIndex?: number
   /** A line break stacks lines. */
   text: string
   anchor: Point

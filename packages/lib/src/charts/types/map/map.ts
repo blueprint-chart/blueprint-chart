@@ -27,7 +27,7 @@ import { raiseScaleBar } from './scale-bar'
 import { SHAPE_GROUPS_SELECTOR } from './shapes'
 import { clusterTolerance, isPlacedByCoordinates, limitSymbolSizes, spikeFitRatio, SYMBOL_GROUP_SELECTOR, symbolPoints } from './symbols'
 import { groundPoint, tiltMatrix, tiltPoint } from './tilt'
-import './inset'
+import { isOverInset, toLonLat } from './inset'
 import './patterns'
 import './tiles/buildings'
 import './tiles/tile-layer'
@@ -72,7 +72,15 @@ interface DataExtent {
   points: [number, number][]
 }
 
+/** The map last drawn in a container, with the origin of its plot in the SVG. */
+interface DrawnPlot {
+  ctx: MapContext
+  margin: Margin
+}
+
 const NO_PRIOR_MARKS: PriorMarks = { plane: [], overlay: [] }
+
+const drawnPlots = new WeakMap<HTMLElement, DrawnPlot>()
 
 function appendGroup(stage: MapStage, name: string): SVGGElement {
   const group = d3.select(stage.chartArea).append('g')
@@ -364,6 +372,7 @@ function uncoverNotice(ctx: MapContext): void {
 }
 
 function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void {
+  drawnPlots.delete(stage.container)
   const { basemap: basemapId } = stage.config
   const state = peekMapBasemap(stage.config)
   if (state.status === 'error') {
@@ -389,6 +398,7 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
   notices.forEach(plot.notice)
   const hasLegendRoom = plotStage.width < stage.width || plotStage.height < stage.height
   const ctx = createContext(plotStage, plot, state.value, transition)
+  drawnPlots.set(stage.container, { ctx, margin: plotStage.margin })
   redrawClusterLegends({ ...legendContext, project: ctx.project })
   ctx.plane.append(...prior.plane)
   ctx.overlay.append(...prior.overlay)
@@ -488,6 +498,26 @@ function prepareReader(stage: MapStage, transition: boolean): void {
     const authoredKey = JSON.stringify([options.sceneIndex, config.basemap, config.projection, config.view])
     trackReader(container, svg, authoredKey, () => redrawForReader(stage))
   }
+}
+
+/** Lon/lat under a client pixel of a rendered map container, or undefined outside the map and over its inset. */
+export function mapLonLatAt(container: HTMLElement, clientX: number, clientY: number): [number, number] | undefined {
+  const drawn = drawnPlots.get(container)
+  if (!drawn || !container.contains(drawn.ctx.svg) || drawn.ctx.basemap?.entry.planar) {
+    return undefined
+  }
+  const { ctx, margin } = drawn
+  const { svg, projection, config, width, height } = ctx
+  const [svgX, svgY] = d3.pointer({ clientX, clientY }, svg)
+  const x = svgX - margin.left
+  const y = svgY - margin.top
+  const isInPlot = x >= 0 && x <= width && y >= 0 && y <= height
+  if (!isInPlot || isOverInset(ctx, [x, y])) {
+    return undefined
+  }
+  const point = readerTransform(container).invert([x, y])
+  const ground = groundPoint(point, config.view.tilt, [width, height])
+  return toLonLat(projection, ground)
 }
 
 export function render(

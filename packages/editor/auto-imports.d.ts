@@ -312,6 +312,9 @@ declare global {
   const useManualRefHistory: typeof import('@vueuse/core').useManualRefHistory
   const useMapBasemap: typeof import('./src/composables/useMapBasemap').useMapBasemap
   const useMapColumns: typeof import('./src/composables/useMapColumns').useMapColumns
+  const useMapMarkers: typeof import('./src/composables/useMapMarkers').useMapMarkers
+  const useMarkerDrag: typeof import('./src/composables/useMarkerDrag').useMarkerDrag
+  const useMarkerPlacement: typeof import('./src/composables/useMarkerPlacement').useMarkerPlacement
   const useMediaControls: typeof import('@vueuse/core').useMediaControls
   const useMediaQuery: typeof import('@vueuse/core').useMediaQuery
   const useMemoize: typeof import('@vueuse/core').useMemoize
@@ -338,6 +341,7 @@ declare global {
   const useParseOptions: typeof import('./src/composables/useParseOptions').useParseOptions
   const usePerformanceObserver: typeof import('@vueuse/core').usePerformanceObserver
   const usePermission: typeof import('@vueuse/core').usePermission
+  const usePlaceSearch: typeof import('./src/composables/usePlaceSearch').usePlaceSearch
   const usePlatformShortcut: typeof import('./src/composables/usePlatformShortcut').usePlatformShortcut
   const usePointer: typeof import('@vueuse/core').usePointer
   const usePointerLock: typeof import('@vueuse/core').usePointerLock
@@ -483,6 +487,9 @@ declare global {
   // @ts-ignore
   export type { LocalChartRef, LocalImportDeps } from './src/composables/useLocalImport'
   import('./src/composables/useLocalImport')
+  // @ts-ignore
+  export type { PlaceResult } from './src/composables/usePlaceSearch'
+  import('./src/composables/usePlaceSearch')
   // @ts-ignore
   export type { PlatformShortcut } from './src/composables/usePlatformShortcut'
   import('./src/composables/usePlatformShortcut')

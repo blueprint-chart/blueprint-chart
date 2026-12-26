@@ -4,7 +4,7 @@ import { useMapBasemap } from '@/composables/useMapBasemap'
 import { useMapLayers } from '@/stores/mapLayers'
 
 const { layers, addLayer, removeLayerAt, selectLayer, setLayerPropAt } = useMapLayers()
-const { rows, selectedIndex } = useListedLayers()
+const { layerRows: rows, selectedIndex } = useListedLayers()
 const { dropUnusedGeometry } = useMapBasemap()
 
 const listRef = useTemplateRef<HTMLElement>('listRef')

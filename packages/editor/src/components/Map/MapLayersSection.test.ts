@@ -22,7 +22,7 @@ async function open() {
 
 type Wrapper = Awaited<ReturnType<typeof open>>
 
-const rowLabels = (wrapper: Wrapper) => wrapper.findAll('.map-layer-row__select').map(row => row.text())
+const rowLabels = (wrapper: Wrapper, list = '.map-layer-list') => wrapper.findAll(`${list} .map-layer-row__select`).map(row => row.text())
 
 function isNamed(root: Element, control: Element): boolean {
   const hasOwnName = control.hasAttribute('aria-label') || control.hasAttribute('title') || control.textContent?.trim()
@@ -44,7 +44,8 @@ describe('MapLayersSection', () => {
     addLayer('marker', 'Paris')
     addLayer('geometry', 'districts', { topojson: '{}' })
     const wrapper = await open()
-    expect(rowLabels(wrapper)).toEqual(['Regions', 'Highlighted area: Japan', 'Symbols', 'Marker: Paris', 'Inset'])
+    expect(rowLabels(wrapper)).toEqual(['Regions', 'Highlighted area: Japan', 'Symbols', 'Inset'])
+    expect(rowLabels(wrapper, '.map-markers-section')).toEqual(['Paris'])
     for (const row of wrapper.findAll('.map-layer-row')) {
       expect(row.find('.map-layer-row__toggle').attributes('aria-label')).toMatch(/^Hide /)
       expect(row.find('.map-layer-row__remove').attributes('aria-label')).toMatch(/^Remove /)
@@ -91,6 +92,14 @@ describe('MapLayersSection', () => {
     await findButton(wrapper, 'Remove Line: North').trigger('click')
     expect(layers.value.slice(1).map(({ props }) => props.label)).toEqual(['Border'])
     expect(wrapper.find<HTMLInputElement>('#map-shape-label').element.value).toBe('Border')
+  })
+
+  it('opens the settings of a marker', async () => {
+    useMapLayers().addLayer('marker', 'Paris', { at: '2.35,48.85' })
+    const wrapper = await open()
+    await findButton(wrapper, 'Paris').trigger('click')
+    expect(wrapper.find<HTMLInputElement>('#map-marker-name').element.value).toBe('Paris')
+    expect(wrapper.find('.map-regions-section').exists()).toBe(false)
   })
 
   it('opens the settings of a layer that was just added', async () => {
@@ -152,6 +161,7 @@ describe('MapLayersSection', () => {
     addLayer('area', 'Japan')
     addLayer('path')
     addLayer('inset')
+    addLayer('marker', 'Paris', { style: 'icon' })
     const wrapper = await open()
     const root: Element = wrapper.element
     for (const index of layers.value.keys()) {
