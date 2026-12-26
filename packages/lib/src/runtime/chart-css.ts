@@ -40,7 +40,7 @@ export const CHART_CSS = `
 }
 
 .bc-frame-header {
-  padding: var(--bc-frame-padding-top) var(--bc-frame-padding-right) 0 var(--bc-frame-padding-left);
+  padding: var(--bc-frame-padding-top) var(--bc-frame-padding-right) var(--bc-frame-header-padding-bottom, 0.5rem) var(--bc-frame-padding-left);
   background: var(--bc-frame-header-bg, transparent);
   border-bottom: var(--bc-frame-header-border-bottom, none);
   margin-bottom: var(--bc-frame-header-margin-bottom, 0);
@@ -106,6 +106,7 @@ export const CHART_CSS = `
   color: var(--bc-frame-title-color);
   font-size: var(--bc-frame-title-font-size);
   font-weight: bold;
+  line-height: 1.2;
   margin: 0;
   white-space: pre-line;
 }
@@ -256,7 +257,7 @@ export const CHART_CSS = `
 
 .bc-theme-blueprint-framed {
   --bc-frame-header-border-bottom: 1px solid #e0e0e0;
-  --bc-frame-header-margin-bottom: 0.5rem;
+  --bc-frame-header-padding-bottom: 0.5rem;
   --bc-frame-footer-bg: #f8f8f8;
   --bc-frame-footer-border-top: 1px solid #e0e0e0;
   --bc-frame-footer-padding-top: 0.625rem;
