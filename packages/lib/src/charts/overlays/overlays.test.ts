@@ -36,6 +36,13 @@ describe('resolveOverlays', () => {
     expect(new Set(keys).size).toBe(3)
   })
 
+  it('keeps overlays with close column names apart', () => {
+    const d = parseData('series = "Value","A","B","A B","A,B","1"\n"X" = 1,2,3,4,5,6')
+    const configs = [{ columns: ['A', 'B'] }, { columns: ['A B'] }, { columns: ['A,B'] }, { columns: ['A'] }, { columns: ['A'] }, { columns: ['A', '1'] }]
+    const keys = resolveOverlays(d, configs).overlays.map(overlay => overlay.key)
+    expect(new Set(keys).size).toBe(6)
+  })
+
   it('keeps a hidden overlay\'s columns out of the bars but draws nothing', () => {
     const d = parseData('series = "Low","Value","High"\n"A" = 1,2,3')
     const r = resolveOverlays(d, [{ columns: ['Low', 'High'], hidden: true }])

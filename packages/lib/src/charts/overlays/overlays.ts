@@ -79,15 +79,16 @@ function targetBar(config: OverlayConfig, barNames: string[]): string {
 }
 
 // Counted over every config, hidden ones included, so hiding an overlay never
-// renames the next one sharing its columns. The record separator cannot occur
-// in a column name, so a suffixed key never matches another column's key.
+// renames the next one sharing its columns. JSON escapes the control characters
+// XML forbids, and its closing bracket keeps a suffixed key apart from the key
+// of any other column.
 function overlayKeys(overlays: OverlayConfig[]): string[] {
   const seen = new Map<string, number>()
   return overlays.map((config) => {
-    const base = config.columns.join('\u001f')
+    const base = JSON.stringify(config.columns)
     const count = seen.get(base) ?? 0
     seen.set(base, count + 1)
-    return count === 0 ? base : `${base}\u001e${count}`
+    return count === 0 ? base : `${base}#${count}`
   })
 }
 
