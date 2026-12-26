@@ -14,7 +14,7 @@ import IPhPlus from '~icons/ph/plus'
 const { layers, selectLayer, removeLayerAt, setLayerPropAt } = useMapLayers()
 const { markerRows, selectedIndex } = useListedLayers()
 const { hasProjection } = useMapBasemap()
-const { addMarker } = useMapMarkers()
+const { canPlace, addMarker } = useMapMarkers()
 const { startPlacing } = useMarkerPlacementStore()
 const { selectTab } = useEditorPanel()
 const { mode: panelMode } = usePanel()
@@ -103,6 +103,7 @@ function setVisible(index: number, isVisible: boolean) {
     </p>
     <MapPlaceSearch
       v-else-if="isSearching"
+      :can-place="canPlace"
       @pick="pick"
       @place="placeOnMap"
     />

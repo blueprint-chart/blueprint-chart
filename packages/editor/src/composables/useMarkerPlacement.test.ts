@@ -1,4 +1,6 @@
 import type { EffectScope } from 'vue'
+import { ChartType } from '@blueprint-chart/lib'
+import { useChartConfig } from '@/stores/chartConfig'
 import { drawMarkers, point } from '@/utils/map/testPreview'
 import { openMap } from '@/utils/map/testMap'
 import { useMarkerPlacement } from './useMarkerPlacement'
@@ -68,6 +70,24 @@ describe('useMarkerPlacement', () => {
     point(container.querySelector('svg')!, 'click', -5, 480)
     expect(markers()).toEqual([])
     expect(placing.value).toBe(true)
+  })
+
+  it.each<[string, () => void]>([
+    ['the chart is no longer a map', () => {
+      useChartConfig().chartType.value = ChartType.BarVertical
+    }],
+    ['the basemap has no coordinates', () => map.options.setOption('basemap', 'us-states-hex')],
+    ['the map is empty', () => {
+      useChartConfig().data.value = ''
+    }],
+  ])('stops when %s', async (_, change) => {
+    const { placing, startPlacing } = open()
+    startPlacing()
+    await nextTick()
+    expect(placing.value).toBe(true)
+    change()
+    await nextTick()
+    expect(placing.value).toBe(false)
   })
 
   it('stops when the preview closes', () => {

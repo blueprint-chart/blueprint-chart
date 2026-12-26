@@ -3,6 +3,10 @@ import { ButtonIcon } from '@blueprint-chart/ui'
 import { usePlaceSearch, type PlaceResult } from '@/composables/usePlaceSearch'
 import IPhCrosshair from '~icons/ph/crosshair'
 
+defineProps<{
+  canPlace: boolean
+}>()
+
 defineEmits<{
   pick: [place: PlaceResult]
   place: []
@@ -15,6 +19,7 @@ const message = computed(() => {
   switch (status.value) {
     case 'loading': return 'Searching…'
     case 'empty': return `No place matches "${query.value.trim()}".`
+    case 'invalid': return 'These coordinates are not valid. Type the latitude first, as in 48.85, 2.35.'
     case 'error': return 'Place search is unavailable. Click the map or type coordinates instead.'
     default: return ''
   }
@@ -42,11 +47,11 @@ const message = computed(() => {
       >
         <button
           type="button"
-          class="map-place-search__results__place"
+          class="map-place-search__results__item__place"
           @click="$emit('pick', place)"
         >
-          <span class="map-place-search__results__place__label">{{ place.label }}</span>
-          <small class="map-place-search__results__place__detail">{{ ` ${place.detail}` }}</small>
+          <span class="map-place-search__results__item__place__label">{{ place.label }}</span>
+          <small class="map-place-search__results__item__place__detail">{{ ` ${place.detail}` }}</small>
         </button>
       </li>
     </ul>
@@ -62,33 +67,42 @@ const message = computed(() => {
       label="Place on map"
       variant="outline-secondary"
       size="sm"
+      :disabled="!canPlace"
       @click="$emit('place')"
     />
+    <p
+      v-if="!canPlace"
+      class="map-place-search__hint mb-0 text-body-secondary"
+    >
+      The map is empty. Search a place or type coordinates instead.
+    </p>
   </div>
 </template>
 
 <style scoped lang="scss">
 .map-place-search {
   &__results {
-    &__place {
-      width: 100%;
-      padding: 0.375rem 0.5rem;
-      color: var(--bs-body-color);
-      text-align: start;
-      background: transparent;
-      border: 0;
-      border-radius: var(--bs-border-radius);
+    &__item {
+      &__place {
+        width: 100%;
+        padding: 0.375rem 0.5rem;
+        color: var(--bs-body-color);
+        text-align: start;
+        background: transparent;
+        border: 0;
+        border-radius: var(--bs-border-radius);
 
-      &:hover {
-        background: var(--bs-secondary-bg);
-      }
+        &:hover {
+          background: var(--bs-secondary-bg);
+        }
 
-      &__label {
-        font-weight: 500;
-      }
+        &__label {
+          font-weight: 500;
+        }
 
-      &__detail {
-        color: var(--bs-secondary-color);
+        &__detail {
+          color: var(--bs-secondary-color);
+        }
       }
     }
   }

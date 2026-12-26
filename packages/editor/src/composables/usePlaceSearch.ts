@@ -6,7 +6,7 @@ export interface PlaceResult {
   lonLat: [number, number]
 }
 
-type SearchStatus = 'idle' | 'loading' | 'ready' | 'empty' | 'error'
+type SearchStatus = 'idle' | 'loading' | 'ready' | 'empty' | 'invalid' | 'error'
 
 interface PlaceFeature {
   geometry: { coordinates: [number, number] }
@@ -56,7 +56,8 @@ async function fetchPlaces(text: string, signal: AbortSignal): Promise<PlaceResu
     throw new Error(`Place search answered ${response.status}`)
   }
   const { features } = await response.json() as { features: PlaceFeature[] }
-  return features.map(toPlace)
+  const places = features.map(toPlace)
+  return places.filter(({ label }) => label !== '')
 }
 
 export function usePlaceSearch() {
@@ -105,6 +106,9 @@ export function usePlaceSearch() {
     const coordinates = readCoordinates(text)
     if (coordinates) {
       show([coordinates], 'ready')
+    }
+    else if (COORDINATES.test(text)) {
+      show([], 'invalid')
     }
     else if (text.length < MIN_LENGTH) {
       show([], 'idle')

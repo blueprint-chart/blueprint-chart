@@ -1,4 +1,5 @@
 import { mount } from '@vue/test-utils'
+import { useChartConfig } from '@/stores/chartConfig'
 import { useChartHistory } from '@/stores/chartHistory'
 import { useChartSession } from '@/stores/chartSession'
 import { useEditorPanel } from '@/stores/editorPanel'
@@ -55,6 +56,16 @@ describe('MapMarkersSection', () => {
     await findButton(wrapper, 'Add marker').trigger('click')
     await findButton(wrapper, 'Place on map').trigger('click')
     expect(activeTab.value).toBe('')
+    wrapper.unmount()
+  })
+
+  it('offers "Place on map" only while a map is drawn', async () => {
+    useChartConfig().data.value = ''
+    const wrapper = await openSearch()
+    expect(findButton(wrapper, 'Place on map').attributes('disabled')).toBeDefined()
+    map.addLayer('marker', 'Paris', { at: '2,48' })
+    await nextTick()
+    expect(findButton(wrapper, 'Place on map').attributes('disabled')).toBeUndefined()
     wrapper.unmount()
   })
 

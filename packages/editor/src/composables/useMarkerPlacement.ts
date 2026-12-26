@@ -11,7 +11,8 @@ export function useMarkerPlacement(container: Ref<HTMLElement | null>) {
   const store = useMarkerPlacementStore()
   const { placing } = storeToRefs(store)
   const { startPlacing, cancel } = store
-  const { addMarker } = useMapMarkers()
+  const { canPlace, addMarker } = useMapMarkers()
+  const isStuck = computed(() => placing.value && !canPlace.value)
 
   function place(event: MouseEvent) {
     const isOnControls = (event.target as Element).closest(MAP_CONTROLS_SELECTOR) !== null
@@ -32,6 +33,7 @@ export function useMarkerPlacement(container: Ref<HTMLElement | null>) {
     }
   }
 
+  whenever(isStuck, cancel)
   useEventListener(container, 'click', place)
   useEventListener(window, 'keydown', cancelOnEscape, { capture: true })
   onScopeDispose(cancel)

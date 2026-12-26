@@ -133,6 +133,25 @@ describe('usePlaceSearch', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
+  it.each(['95, 200', '151.2, -33.9', '10, 181'])('"%s" is nowhere on Earth, and is not searched as an address', async (text) => {
+    const search = open()
+    await type(search, text)
+    expect(search.status.value).toBe('invalid')
+    expect(search.results.value).toEqual([])
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('leaves out the places without any name', async () => {
+    const nameless = { ...PARIS, properties: {} }
+    fetchMock.mockResolvedValue(answer({ features: [nameless, PARIS] }))
+    const search = open()
+    await type(search, 'Paris')
+    expect(search.results.value.map(({ label }) => label)).toEqual(['Paris'])
+    fetchMock.mockResolvedValue(answer({ features: [nameless] }))
+    await type(search, 'Paris 12')
+    expect(search.status.value).toBe('empty')
+  })
+
   it('stops the request when the search closes', async () => {
     fetchMock.mockImplementation(hang)
     const search = open()
