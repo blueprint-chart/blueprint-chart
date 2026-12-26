@@ -83,13 +83,26 @@ describe('useMarkerDrag', () => {
     expect(placeOf(1)).toBe('11,10')
   })
 
-  it('tells markers of the same name apart, past a hidden one', () => {
+  it('tells markers of the same name apart, past those that are not drawn', () => {
     open(['Paris', 'Paris', 'Paris'])
-    map.setLayerPropAt(1, 'visible', 'false')
-    container.querySelector('.bc-map__marker')!.remove()
+    marker(0).remove()
+    label(1).remove()
+    label(0).remove()
     point(marker(1), 'pointerdown', 300, 300)
     point(container, 'pointerup', 310, 300)
     expect([1, 2, 3].map(placeOf)).toEqual(['0,0', '1,0', '31,30'])
+    point(label(0).firstElementChild!, 'pointerdown', 300, 300)
+    point(container, 'pointerup', 320, 300)
+    expect([1, 2, 3].map(placeOf)).toEqual(['0,0', '1,0', '32,30'])
+  })
+
+  it('keeps the page from scrolling under the finger that holds a marker', () => {
+    open(['Paris'])
+    expect(point(marker(0), 'touchstart', 100, 100).defaultPrevented).toBe(true)
+    expect(point(label(0), 'touchstart', 100, 100).defaultPrevented).toBe(true)
+    expect(point(container.querySelector('svg')!, 'touchstart', 100, 100).defaultPrevented).toBe(false)
+    useEditorPanel().selectTab('annotate')
+    expect(point(marker(0), 'touchstart', 100, 100).defaultPrevented).toBe(false)
   })
 
   it('puts the marker back when it is dropped out of the map or the drag is cancelled', () => {

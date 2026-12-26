@@ -1,9 +1,9 @@
-/** A drawn map for tests: each marker with its label, 100 px apart. The map moves by one degree every 10 px. */
+/** A drawn map for tests, after its layer of regions: each marker with its label, 100 px apart. The map moves by one degree every 10 px. */
 export function drawMarkers(ids: string[]): HTMLElement {
   const container = document.createElement('div')
   container.tabIndex = -1
-  const markers = ids.map(id => `<g class="bc-map__marker" data-marker-id="${id}"><circle r="6" /></g>`)
-  const labels = ids.map(id => `<g class="bc-map__marker-label"><text data-label-id="${id}">${id}</text></g>`)
+  const markers = ids.map((id, index) => `<g class="bc-map__marker" data-marker-id="${id}" data-layer-index="${index + 1}"><circle r="6" /></g>`)
+  const labels = ids.map((id, index) => `<g class="bc-map__marker-label" data-layer-index="${index + 1}"><text data-label-id="${id}">${id}</text></g>`)
   container.innerHTML = `<svg class="bc-map"><g class="overlay">${markers.join('')}${labels.join('')}</g><g class="bc-map__controls"><g role="button"></g></g></svg>`
   document.body.replaceChildren(container)
   stubMatrix(container.querySelector('.overlay')!, 0)

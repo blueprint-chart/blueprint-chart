@@ -392,7 +392,7 @@ test('add a marker by search, then drag it', async ({ page }) => {
   await page.locator('[aria-label="Layers"]').click()
   await page.getByRole('button', { name: 'Add marker' }).click()
   await page.getByRole('searchbox', { name: 'Search a place' }).fill('Paris')
-  await page.locator('.map-place-search__results__place').click()
+  await page.locator('.map-place-search__results__item__place').click()
   const marker = page.locator('.bc-frame-body g.bc-map__marker')
   await expect(marker).toHaveCount(1)
 
@@ -429,6 +429,33 @@ test('drag a marker of an interactive map by its label without moving the map', 
   await expect.poll(async () => (await label.boundingBox())!.x - start.x).toBeGreaterThan(20)
   expect(await page.locator(FRANCE).boundingBox()).toEqual(france)
 })
+
+for (const interactive of [false, true]) {
+  test(`drag a marker with a finger, on ${interactive ? 'an interactive' : 'a static'} map`, async ({ browser, baseURL }) => {
+    const context = await browser.newContext({ hasTouch: true, baseURL, viewport: { width: 375, height: 800 } })
+    const page = await context.newPage()
+    const session = await context.newCDPSession(page)
+    const encoded = urlSafeB64Encode(`chart map { projection = "mercator" center = "10,48" zoom = 3 interactive = ${interactive} marker "Paris" { at = "2.35,48.85" } }`)
+    await page.goto(`/#/copy?bpc64=${encoded}`)
+    const marker = page.locator('.bc-frame-body g.bc-map__marker')
+    await expect(page.locator('.preview-chart--draggable')).toBeVisible()
+    await expect(page.locator(FRANCE)).toBeVisible()
+    await expect(marker).toHaveCount(1)
+
+    const start = (await marker.boundingBox())!
+    const x = start.x + start.width / 2
+    const y = start.y + start.height / 2
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+    for (const share of [0.2, 0.4, 0.6, 0.8, 1]) {
+      const finger = { x: x + 48 * share, y: y + 36 * share }
+      await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [finger] })
+    }
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await expect.poll(async () => Math.round((await marker.boundingBox())!.x - start.x)).toBe(48)
+    await expect.poll(async () => Math.round((await marker.boundingBox())!.y - start.y)).toBe(36)
+    await context.close()
+  })
+}
 
 test('place a marker by a tap on a narrow screen', async ({ page }) => {
   await createMap(page, TSV)

@@ -200,7 +200,6 @@ onBeforeUnmount(() => {
   &--draggable :deep(g.bc-map__marker-label) {
     cursor: grab;
     pointer-events: all;
-    touch-action: none;
   }
 }
 </style>

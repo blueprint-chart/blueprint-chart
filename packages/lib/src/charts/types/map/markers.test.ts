@@ -125,6 +125,16 @@ describe('markers layer', () => {
       expect(data[0].size).toBe(6)
     })
 
+    it('a marker and its label tell their layer, past those that are hidden or have no position', () => {
+      const regions: LayerConfig = { kind: 'regions', props: {} }
+      const hidden = marker('A', { at: '0,0', visible: 'false' })
+      const misplaced = marker('A', { at: 'nowhere' })
+      renderMarkers([regions, hidden, misplaced, marker('A', { at: '0,0' }), marker('A', { at: '60,0' })])
+      const layerIndexes = (selector: string) => all(selector).map(element => element.getAttribute('data-layer-index'))
+      expect(layerIndexes('g.bc-map__marker')).toEqual(['3', '4'])
+      expect(layerIndexes('g.bc-map__marker-label')).toEqual(['3', '4'])
+    })
+
     it('an unknown icon falls back to map-pin', () => {
       renderMarkers([marker('A', { at: '0,0', style: 'icon', icon: 'unicorn' })])
       expect(markerNamed('A').querySelector('path')!.getAttribute('d')).toBe(MARKER_ICONS['map-pin'])
