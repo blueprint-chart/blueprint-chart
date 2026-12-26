@@ -51,6 +51,10 @@ describe('installBpcFence brand default', () => {
     expect(html).toContain('<pre v-pre')
   })
 
+  it('keeps the vp-code class off, since VitePress recolours its spans with Shiki variables', () => {
+    expect(render(bar)).not.toContain('vp-code')
+  })
+
   it('still wraps non-bpc fences unchanged (plain code block)', () => {
     const html = render('```js\nconst a = 1\n```')
     expect(html).not.toContain('BpcBlock')

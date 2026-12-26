@@ -43,7 +43,7 @@ export function installBpcFence(md: MarkdownIt): void {
     }
 
     const code = highlightBpc(token.content)
-    const highlighted = `<div class="language-bpc"><button title="Copy Code" class="copy"></button><span class="lang">bpc</span><pre v-pre class="vp-code"><code>${code}</code></pre></div>`
+    const highlighted = `<div class="language-bpc"><button title="Copy Code" class="copy"></button><span class="lang">bpc</span><pre v-pre><code>${code}</code></pre></div>`
     const sourceB64 = Buffer.from(token.content, 'utf-8').toString('base64')
     return `<BpcBlock source-b64="${sourceB64}">${highlighted}</BpcBlock>`
   }
