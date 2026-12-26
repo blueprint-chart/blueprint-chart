@@ -180,7 +180,7 @@ Most of these sources must be credited. The map does it for you: it adds a line 
 
 You have to write the credit yourself when:
 
-- you render without a frame (`frame: false`), or use the SVG from `toSvg()`, which has no footer
+- you render without a frame (`frame: false`)
 - you upload your own geometry: add its origin to `source`
 - you change `tileJsonUrl` or `reliefTemplate`: set `tileAttribution` or `reliefAttribution` too
 

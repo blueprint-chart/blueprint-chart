@@ -59,8 +59,4 @@ A [map](/charts/map) loads its shapes from files. In Node, they are read from th
 
 Street tiles, relief and geographies such as `gb:FRA-ADM1` need the network in both cases. See [Maps in your site](/guide/maps) for the services, their licences, and what happens when one is down.
 
-::: warning Credits
-`toSvg()` returns the chart without its frame, so without the map credits. Add them beside the image, or use `toPng()` or `toHtml()`.
-:::
-
 See the [API reference](/reference/api/) for the full surface of `@blueprint-chart/lib`, including low-level rendering primitives and the chart-type registry.

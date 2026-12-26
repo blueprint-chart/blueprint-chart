@@ -8,10 +8,23 @@ import { validateChart } from '../../lib/src/dsl/validate'
 
 const REFERENCE_PAGE = 'reference/dsl/maps.md'
 const PAGES = ['charts/map.md', 'handbook/maps.md', 'guide/maps.md', REFERENCE_PAGE]
+const SHARED_PAGES = ['guide/scenes.md', 'reference/dsl/annotations.md', 'reference/dsl/scenes-and-transforms.md']
 const BPC_FENCE = /^```bpc[^\n]*\n([\s\S]*?)^```/gm
 
 function readPage(page: string): string {
   return readFileSync(join(__dirname, page), 'utf-8')
+}
+
+function readSamples(page: string): string[] {
+  const fences = readPage(page).matchAll(BPC_FENCE)
+  return [...fences].map(([, code]) => code)
+}
+
+function expectValidMap(sample: string): void {
+  const ast = parse(sample)
+  const { errors } = validateChart(ast)
+  expect(ast.chartType, sample).toBe('map')
+  expect(errors, sample).toEqual([])
 }
 
 /** From a heading down to the next one of the same level or above. */
@@ -44,13 +57,16 @@ describe('maps reference', () => {
 
 describe.each(PAGES)('%s', (page) => {
   it('only has bpc samples that are valid maps', () => {
-    const samples = [...readPage(page).matchAll(BPC_FENCE)].map(([, code]) => code)
+    const samples = readSamples(page)
     expect(samples.length).toBeGreaterThan(0)
-    for (const sample of samples) {
-      const ast = parse(sample)
-      const { errors } = validateChart(ast)
-      expect(ast.chartType, sample).toBe('map')
-      expect(errors, sample).toEqual([])
-    }
+    samples.forEach(expectValidMap)
+  })
+})
+
+describe.each(SHARED_PAGES)('%s', (page) => {
+  it('only has valid map samples', () => {
+    const samples = readSamples(page).filter(sample => sample.startsWith('chart map'))
+    expect(samples.length).toBeGreaterThan(0)
+    samples.forEach(expectValidMap)
   })
 })
