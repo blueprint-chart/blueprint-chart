@@ -94,12 +94,13 @@ export const useChartHistoryStore = defineStore('chartHistory', () => {
   }
 
   /** Adding or removing a scene is not a step: every state takes the scenes there are now, and drops out if it then repeats the next one. */
-  function followScenes(current: Record<string, SceneEdits>) {
+  function followScenes(current: Record<string, SceneEdits>, keepsIds = true) {
     const h = getHistory(activeSessionId)
 
     function follow(json: string): string {
       const state: StateSnapshot = JSON.parse(json)
-      const entries = Object.entries(current).map(([id, edits]) => [id, state.scenes[id] ?? edits])
+      const saved = keepsIds ? state.scenes : {}
+      const entries = Object.entries(current).map(([id, edits]) => [id, saved[id] ?? edits])
       const scenes = Object.fromEntries(entries)
       return JSON.stringify({ ...state, scenes })
     }
@@ -174,7 +175,12 @@ export const useChartHistoryStore = defineStore('chartHistory', () => {
             if (!h.currentState) {
               h.currentState = currentSnap()
             }
-            followScenes(sceneEdits.value)
+            // Opening a chart numbers its scenes again, so the same id can be another scene.
+            const state: StateSnapshot = JSON.parse(h.currentState)
+            const savedIds = Object.keys(state.scenes).join()
+            if (savedIds !== sceneIds.value) {
+              followScenes(sceneEdits.value, false)
+            }
           }
           updateFlags()
           nextTick(() => {

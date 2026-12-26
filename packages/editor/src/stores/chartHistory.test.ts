@@ -360,6 +360,35 @@ describe('chart history of scenes', () => {
     expect(scenes.scenes.value).toHaveLength(1)
   })
 
+  it('never gives a scene the changes of another one when its chart is opened again', async () => {
+    const { session, history, config, scenes } = await openMapWithScene()
+    const titles = () => scenes.scenes.value.map(({ properties }) => properties?.title)
+    async function reopen() {
+      session.save()
+      const id = session.sessionId.value
+      session.prepareNew()
+      await nextTick()
+      session.load(id)
+      await nextTick()
+    }
+    scenes.add()
+    scenes.add()
+    const names = ['One', 'Two', 'Three']
+    names.forEach((title, index) => scenes.update(index, { properties: { title } }))
+    await nextTick()
+    await reopen()
+    config.title.value = 'Chart title'
+    await nextTick()
+    scenes.remove(0)
+    await nextTick()
+    await reopen()
+
+    history.undo()
+    await nextTick()
+    expect(config._base.title.value).toBe('')
+    expect(titles()).toEqual(['Two', 'Three'])
+  })
+
   it('keeps what a scene changes when its chart is opened again', async () => {
     const { session, history, config, scenes, scene } = await openMapWithScene()
     config.title.value = 'Scene title'
