@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { DslNodeType } from '@blueprint-chart/lib'
+import { convertLayers, DslNodeType, type LayerConfig } from '@blueprint-chart/lib'
 import { sceneOverrideToSceneNode } from './scene-to-node'
 
 describe('sceneOverrideToSceneNode', () => {
@@ -25,5 +25,15 @@ describe('sceneOverrideToSceneNode', () => {
     const overlays = [{ columns: ['A', 'B'], title: 'Band', opacity: 30 }]
     const node = sceneOverrideToSceneNode({ id: 's1', name: null, overlays })
     expect(node.overlays).toEqual(overlays)
+  })
+
+  it('carries scene layers onto the node', () => {
+    const layers: LayerConfig[] = [
+      { kind: 'regions', props: { value: 'Total' } },
+      { kind: 'marker', target: 'Paris', props: { size: 4 } },
+    ]
+    const node = sceneOverrideToSceneNode({ id: 's1', name: null, layers })
+    expect(convertLayers(node.layers)).toEqual(layers)
+    expect(node.layers.map(({ type, target }) => [type, target])).toEqual([[DslNodeType.Layer, null], [DslNodeType.Layer, 'Paris']])
   })
 })

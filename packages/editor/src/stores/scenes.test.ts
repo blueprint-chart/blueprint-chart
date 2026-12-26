@@ -305,4 +305,15 @@ describe('useScenes', () => {
     update(0, { annotations })
     expect(scenes.value[0].annotations).toEqual(annotations)
   })
+
+  it('keeps the layers of a scene in a snapshot', () => {
+    const { scenes, add, update, snapshot, reset, hydrate } = useScenes()
+    add()
+    const layers = [{ kind: 'symbols', props: { visible: 'false' } }]
+    update(0, { layers })
+    const saved = snapshot()
+    reset()
+    hydrate(saved)
+    expect(scenes.value[0].layers).toEqual(layers)
+  })
 })

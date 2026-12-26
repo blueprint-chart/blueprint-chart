@@ -1,0 +1,109 @@
+import { mount } from '@vue/test-utils'
+import { useDslSync } from '@/composables/useDslSync'
+import { useScenes } from '@/stores/scenes'
+import { findButton, openMap } from '@/utils/map/testMap'
+import MapViewFields from './MapViewFields.vue'
+
+describe('MapViewFields', () => {
+  function open() {
+    const { options } = openMap()
+    const wrapper = mount(MapViewFields)
+    const field = (name: string) => wrapper.find<HTMLInputElement>(`#map-view-${name}`)
+    async function type(name: string, text: string) {
+      await field(name).setValue(text)
+      await field(name).trigger('change')
+    }
+    return { wrapper, options, field, type }
+  }
+
+  it('edits the center, the zoom and the tilt of the active scene', async () => {
+    const { options, field, type } = open()
+    options.setOption('center', '10,10')
+    useScenes().add()
+    useScenes().setActive(0)
+    await nextTick()
+    expect(field('center').element.value).toBe('10,10')
+    await type('center', '2.35, 48.85')
+    await type('zoom', '5.5')
+    await field('tilt').setValue('45')
+    expect(useScenes().scenes.value[0].chartTypeOptions).toEqual({ center: '2.35, 48.85', zoom: '5.5', tilt: '45' })
+    expect(options.baseOptions.value).toMatchObject({ center: '10,10', zoom: '' })
+  })
+
+  it('keeps what is set in a scene, even when the scene inherits the same', async () => {
+    const { options, field, type } = open()
+    options.setOption('zoom', '4')
+    useScenes().add()
+    useScenes().setActive(0)
+    await nextTick()
+    await type('zoom', '5')
+    await type('zoom', '4')
+    await field('tilt').setValue('45')
+    await field('tilt').setValue('0')
+    expect(useScenes().scenes.value[0].chartTypeOptions).toEqual({ zoom: '4', tilt: '0' })
+  })
+
+  it('says why a view typed in the BPC is refused', async () => {
+    const { wrapper } = open()
+    useDslSync().applyDsl('chart map { basemap = "none" scene { center = "200,95" zoom = "99" } }')
+    useScenes().setActive(0)
+    await nextTick()
+    expect(wrapper.text()).toContain('Enter a longitude and a latitude, such as 2.35,48.85.')
+    expect(wrapper.text()).toContain('Enter a number from 0 to 20.')
+  })
+
+  it('refuses what is out of range, and says why', async () => {
+    const { wrapper, options, type } = open()
+    for (const center of ['200,10', '10', 'Paris']) {
+      await type('center', center)
+      expect(wrapper.text()).toContain('Enter a longitude and a latitude, such as 2.35,48.85.')
+    }
+    for (const zoom of ['21', '-1', 'close']) {
+      await type('zoom', zoom)
+      expect(wrapper.text()).toContain('Enter a number from 0 to 20.')
+    }
+    expect(options.currentOptions.value).toMatchObject({ center: '', zoom: '' })
+    await type('zoom', '20')
+    expect(wrapper.text()).not.toContain('Enter a number')
+    expect(options.currentOptions.value.zoom).toBe('20')
+  })
+
+  it('keeps the tilt between 0 and 60', async () => {
+    const { wrapper, options, field } = open()
+    expect(field('tilt').attributes()).toMatchObject({ min: '0', max: '60' })
+    await field('tilt').setValue('45')
+    const box = wrapper.find('input[aria-label="Tilt"]')
+    await box.setValue('abc')
+    expect(options.currentOptions.value.tilt).toBe('45')
+    await box.setValue('90')
+    expect(options.currentOptions.value.tilt).toBe('60')
+  })
+
+  it('drops a refused text when another scene opens', async () => {
+    const { field, type } = open()
+    useScenes().add()
+    await type('zoom', 'close')
+    useScenes().setActive(0)
+    await nextTick()
+    expect(field('zoom').element.value).toBe('')
+  })
+
+  it('goes back to the automatic view', async () => {
+    const { wrapper, options, type } = open()
+    expect(wrapper.find('.map-view-fields__clear').exists()).toBe(false)
+    await type('center', '2,48')
+    await findButton(wrapper, 'Fit automatically').trigger('click')
+    expect(options.currentOptions.value.center).toBe('')
+    expect(wrapper.find('.map-view-fields__clear').exists()).toBe(false)
+  })
+
+  it('keeps the tilt only for a map with a fixed view', async () => {
+    const { wrapper, options, field } = open()
+    options.setOption('projection', 'albers-usa')
+    await nextTick()
+    expect(field('center').exists()).toBe(false)
+    expect(field('zoom').exists()).toBe(false)
+    expect(field('tilt').exists()).toBe(true)
+    expect(wrapper.text()).toContain('This map always shows its whole area.')
+  })
+})

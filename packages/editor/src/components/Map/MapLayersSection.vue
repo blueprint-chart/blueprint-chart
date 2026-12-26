@@ -4,6 +4,9 @@ import { SettingsSection } from '@blueprint-chart/ui'
 import { useListedLayers } from '@/composables/useListedLayers'
 import { useMapBasemap } from '@/composables/useMapBasemap'
 import { useMapLayers } from '@/stores/mapLayers'
+import { useScenes } from '@/stores/scenes'
+import IPhFilmStrip from '~icons/ph/film-strip'
+import IPhFrameCorners from '~icons/ph/frame-corners'
 import IPhGlobe from '~icons/ph/globe'
 import IPhMapPinArea from '~icons/ph/map-pin-area'
 import IPhStack from '~icons/ph/stack'
@@ -25,6 +28,7 @@ const SETTINGS: Record<string, Component> = {
 const { getLayer } = useMapLayers()
 const { hasRegions } = useMapBasemap()
 const { selected } = useListedLayers()
+const { activeScene } = useScenes()
 
 const settings = computed(() => selected.value && SETTINGS[selected.value.kind])
 // Choosing a key writes it to the regions layer, which a map may not have.
@@ -38,6 +42,19 @@ const hasMatching = computed(() => hasRegions.value && getLayer('regions') !== u
       :icon="IPhGlobe"
     >
       <MapBasemapSection />
+    </SettingsSection>
+    <SettingsSection
+      title="View"
+      :icon="IPhFrameCorners"
+    >
+      <MapViewFields />
+    </SettingsSection>
+    <SettingsSection
+      v-if="activeScene"
+      title="Layers in this scene"
+      :icon="IPhFilmStrip"
+    >
+      <MapSceneLayers />
     </SettingsSection>
     <MapMatchSection v-if="hasMatching" />
     <SettingsSection

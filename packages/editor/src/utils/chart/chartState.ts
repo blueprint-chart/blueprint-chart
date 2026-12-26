@@ -134,6 +134,9 @@ function parseScene(sceneNode: Parameters<typeof extractSceneOverrides>[0], char
   if (extracted.areaFills.length > 0) {
     scene.areaFills = convertAreaFills(extracted.areaFills)
   }
+  if (sceneNode.layers.length > 0) {
+    scene.layers = convertLayers(sceneNode.layers)
+  }
   if (extracted.overlays.length > 0) {
     scene.overlays = convertOverlays(extracted.overlays)
   }
@@ -152,10 +155,11 @@ function parseScene(sceneNode: Parameters<typeof extractSceneOverrides>[0], char
       ),
     }))
   }
-  // Map scene-level properties (title, description, source, etc.)
+  // Map scene-level properties (title, description, source, etc.). An option
+  // kept here too would outlive its removal from the scene options.
   const sceneProps = Object.fromEntries(
     [...extracted.properties.entries()].filter(
-      ([k]) => !['type'].includes(k),
+      ([k]) => k !== 'type' && !(k in extracted.chartTypeOptions),
     ),
   ) as Record<string, string | number>
   if (Object.keys(sceneProps).length > 0) {

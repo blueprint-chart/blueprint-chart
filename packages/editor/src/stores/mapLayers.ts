@@ -1,7 +1,9 @@
 import { ChartType, numericColumns, parseData } from '@blueprint-chart/lib'
 import type { LayerConfig } from '@blueprint-chart/lib'
 import { useChartConfig } from '@/stores/chartConfig'
+import { useScenes } from '@/stores/scenes'
 import { withProp, type LayerProps } from '@/utils/map/layers'
+import { joinOverrides, splitOverrides } from '@/utils/map/sceneLayers'
 
 function createLayer(kind: string, target?: string, props: LayerProps = {}): LayerConfig {
   return target === undefined ? { kind, props } : { kind, target, props }
@@ -20,6 +22,7 @@ export const useMapLayersStore = defineStore('mapLayers', () => {
   /** The layer picked in the panel, which may be hidden from it since. */
   const pickedIndex = shallowRef<number>()
   const { chartType, data } = useChartConfig()._base
+  const { scenes, update: updateScene } = useScenes()
 
   function indexOfLayer(kind: string, target?: string): number {
     return layers.value.findIndex(layer => layer.kind === kind && layer.target === target)
@@ -39,8 +42,24 @@ export const useMapLayersStore = defineStore('mapLayers', () => {
     layers.value = [...layers.value, layer]
   }
 
+  /** The scenes find the layers they change by kind and target, so they must follow a layer that goes away or changes. */
+  function editOverrides(edit: (overrides: LayerConfig[]) => LayerConfig[], layerCount: number) {
+    scenes.value.forEach(({ layers: own }, index) => {
+      if (own?.length) {
+        const overrides = splitOverrides(layers.value, own)
+        const edited = edit(overrides)
+        updateScene(index, { layers: joinOverrides(edited, layerCount) })
+      }
+    })
+  }
+
   /** By position, since several areas or lines may have no target to tell them apart. */
   function updateLayerAt(index: number, changes: Partial<LayerConfig>) {
+    const { target } = { ...layers.value[index], ...changes }
+    if (target !== layers.value[index].target) {
+      const retarget = (overrides: LayerConfig[]) => overrides.map((layer, i) => i === index ? { ...layer, target } : layer)
+      editOverrides(retarget, layers.value.length)
+    }
     layers.value = layers.value.map((layer, i) => i === index ? { ...layer, ...changes } : layer)
   }
 
@@ -66,7 +85,9 @@ export const useMapLayersStore = defineStore('mapLayers', () => {
     else if (pickedIndex.value !== undefined && index < pickedIndex.value) {
       pickedIndex.value -= 1
     }
-    layers.value = layers.value.filter((_, i) => i !== index)
+    const withoutLayer = (list: LayerConfig[]) => list.filter((_, i) => i !== index)
+    editOverrides(withoutLayer, layers.value.length - 1)
+    layers.value = withoutLayer(layers.value)
   }
 
   function removeLayer(kind: string, target?: string) {
@@ -89,6 +110,11 @@ export const useMapLayersStore = defineStore('mapLayers', () => {
   watch(chartType, (type) => {
     const isMap = type === ChartType.Map
     reset(isMap ? [defaultRegions(data.value)] : [])
+    scenes.value.forEach(({ layers: own }, index) => {
+      if (own) {
+        updateScene(index, { layers: undefined })
+      }
+    })
   }, { flush: 'sync' })
 
   return { layers, pickedIndex, getLayer, selectLayer, setLayerProp, setLayerPropAt, updateLayerAt, addLayer, removeLayer, removeLayerAt, reset }
