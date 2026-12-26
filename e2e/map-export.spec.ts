@@ -27,6 +27,8 @@ async function setTheme(page: Page, theme: typeof THEMES[number]) {
   await page.goto('/')
   await page.evaluate(value => localStorage.setItem('bc-theme', JSON.stringify({ theme: value })), theme)
   await page.reload()
+  // The next page only differs by its hash, which the app ignores until it has started.
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
 }
 
 async function openExport(page: Page, id: string, mark = REGION) {
