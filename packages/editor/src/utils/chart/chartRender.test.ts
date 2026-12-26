@@ -64,8 +64,32 @@ describe('buildChartRender', () => {
     expect(buildChartRender({ ...map, activeIndex: 0 }).kind).toBe('chart')
   })
 
-  it('returns empty for another chart type with a leftover tiles option', () => {
-    expect(buildChartRender({ ...emptySnapshot, currentOptions: { tiles: 'light' } })).toEqual({ kind: 'empty' })
+  it.each([
+    'inset { size = 25 }',
+    'annotation "FRA" { text = "France" }',
+    'clip = "FRA"',
+    'fit = "FRA"',
+    'scaleBar = true',
+    'center = "2.35,48.85" zoom = 4',
+    'zoom = 0',
+  ])('draws a map without data that has only: %s', (content) => {
+    const state = parseChartState(`chart map {\n  ${content}\n}`)
+    expect(buildChartRender(snapshotFromState(state)).kind).toBe('chart')
+  })
+
+  it('returns empty for a map without data whose inset is hidden', () => {
+    const state = parseChartState('chart map { inset { size = 25 visible = false } }')
+    expect(buildChartRender(snapshotFromState(state))).toEqual({ kind: 'empty' })
+  })
+
+  it('returns empty in a scene that does not repeat the only annotation', () => {
+    const state = parseChartState('chart map { annotation "FRA" { text = "France" } scene "Next" { } }')
+    const snapshot = snapshotFromState(state)
+    expect(buildChartRender({ ...snapshot, activeIndex: 0 })).toEqual({ kind: 'empty' })
+  })
+
+  it.each([{ tiles: 'light' }, { fit: 'FRA' }])('returns empty for another chart type with a leftover map option: %o', (currentOptions) => {
+    expect(buildChartRender({ ...emptySnapshot, currentOptions })).toEqual({ kind: 'empty' })
   })
 
   it('passes the getTheData flag from the DSL to the frame', () => {

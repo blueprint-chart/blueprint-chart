@@ -45,6 +45,15 @@ test('a map with a marker and no data', async ({ page }) => {
   await expect(page.locator('.bc-map__marker-labels text')).toHaveText('Paris')
 })
 
+test('a map without data that only a scene fills can be exported', async ({ page }) => {
+  const source = 'chart map { title = "Scene only" basemap = "none" scene "Lyon" { title = "Lyon" marker "Lyon" { at = "4.84,45.76" } } }'
+  const payload = urlSafeB64Encode(source)
+  await page.goto(`/#/copy?bpc64=${payload}`)
+  await expect(page).toHaveURL(/\/visualize$/)
+  await page.locator('.navigation-stepper-tabs__step', { hasText: 'Export' }).click()
+  await expect(page).toHaveURL(/\/export$/)
+})
+
 test('the regions of a map are one tab stop, with a ring for the keyboard only', async ({ page }) => {
   const mark = (name: string) => page.locator('.bc-frame-body').getByRole('img', { name })
   const ring = page.locator('.bc-map__focus-ring')

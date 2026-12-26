@@ -5,7 +5,7 @@ import type { ChartTypeOptions } from '@/composables/useChartTypeOptions'
 import { parseBpcData, type ColumnType } from '@/composables/useDataParser'
 import type { TransformStep } from '@/composables/useDataTransforms'
 import type { SceneOverride } from '@/composables/useScenes'
-import { resolveLayers, resolveScene, resolveSortFromTransforms, resolveVisibleAnnotations, resolveVisibleOverlays } from '@/utils/scenes'
+import { resolveLayers, resolveScene, resolveSortFromTransforms, resolveVisibleAnnotations, resolveVisibleOverlays, type VisibleAnnotation } from '@/utils/scenes'
 import type { ChartState } from './chartState'
 
 export interface RenderSnapshot {
@@ -38,7 +38,7 @@ export type ChartRender
 export const SINGLE_SERIES_TYPES: string[] = [ChartType.BarVertical, ChartType.BarHorizontal, ChartType.Line, ChartType.VerticalBar, ChartType.HorizontalBar]
 
 /** Map layers whose blocks hold their own place, instead of rows of data. */
-const DATALESS_LAYERS = ['marker', 'area', 'path']
+const DATALESS_LAYERS = ['marker', 'area', 'path', 'inset']
 
 export function resolveDataString(s: RenderSnapshot, scene: SceneOverride | null): string {
   // Scene data > base pipeline + scene transforms > base pipeline > base
@@ -60,16 +60,55 @@ export function resolveDataString(s: RenderSnapshot, scene: SceneOverride | null
   return s.data
 }
 
-export function drawsWithoutData(chartType: string, layers: LayerConfig[], { tiles = 'none', relief = false }: Partial<ChartTypeOptions>): boolean {
+interface Frame {
+  chartType: string
+  options: Partial<ChartTypeOptions>
+  layers: LayerConfig[]
+  annotations: VisibleAnnotation[]
+}
+
+function resolveFrame(s: RenderSnapshot, scene: SceneOverride | null): Frame {
+  return {
+    chartType: scene?.chartType ?? s.chartType,
+    options: { ...s.currentOptions, ...scene?.chartTypeOptions },
+    layers: resolveLayers(s.layers, s.scenes, s.activeIndex),
+    annotations: resolveVisibleAnnotations(s.baseAnnotations, s.scenes, s.activeIndex),
+  }
+}
+
+function hasDatalessLayer(layers: LayerConfig[]): boolean {
   const shown = layers.filter(({ props }) => props.visible !== 'false')
-  const hasDatalessLayer = shown.some(({ kind }) => DATALESS_LAYERS.includes(kind))
-  const hasBackground = tiles !== 'none' || relief
-  return chartType === ChartType.Map && (hasDatalessLayer || hasBackground)
+  return shown.some(({ kind }) => DATALESS_LAYERS.includes(kind))
+}
+
+function hasBackground({ tiles = 'none', relief = false }: Partial<ChartTypeOptions>): boolean {
+  return tiles !== 'none' || relief
+}
+
+function hasView({ center, zoom, fit, clip, scaleBar = false }: Partial<ChartTypeOptions>): boolean {
+  const isPlaced = [center, zoom, fit, clip].some(value => value !== undefined && value !== '')
+  return isPlaced || scaleBar
+}
+
+function drawsWithoutData({ chartType, options, layers, annotations }: Frame): boolean {
+  const hasContent = hasDatalessLayer(layers) || annotations.length > 0
+  return chartType === ChartType.Map && (hasContent || hasBackground(options) || hasView(options))
+}
+
+/** Whether the base chart or one of its scenes has something to draw without data. */
+export function hasDatalessFrame(s: RenderSnapshot): boolean {
+  const indexes = [-1, ...s.scenes.keys()]
+  return indexes.some((activeIndex) => {
+    const scene = resolveScene(s.scenes, activeIndex)
+    const frame = resolveFrame({ ...s, activeIndex }, scene)
+    return drawsWithoutData(frame)
+  })
 }
 
 export function buildChartRender(s: RenderSnapshot): ChartRender {
   const scene = resolveScene(s.scenes, s.activeIndex)
-  const chartType = scene?.chartType ?? s.chartType
+  const frame = resolveFrame(s, scene)
+  const { chartType, options, layers, annotations } = frame
   const data = parseData(resolveDataString(s, scene))
 
   const overlays = resolveVisibleOverlays(s.overlays, s.scenes, s.activeIndex)
@@ -88,9 +127,7 @@ export function buildChartRender(s: RenderSnapshot): ChartRender {
     delete data.series
   }
 
-  const options = scene?.chartTypeOptions ? { ...s.currentOptions, ...scene.chartTypeOptions } : s.currentOptions
-  const layers = resolveLayers(s.layers, s.scenes, s.activeIndex)
-  if (data.labels.length === 0 && !drawsWithoutData(chartType, layers, options)) {
+  if (data.labels.length === 0 && !drawsWithoutData(frame)) {
     return { kind: 'empty' }
   }
 
@@ -122,8 +159,7 @@ export function buildChartRender(s: RenderSnapshot): ChartRender {
       areaFills: scene?.areaFills ?? s.areaFills,
       layers,
       overlays,
-      annotations: resolveVisibleAnnotations(s.baseAnnotations, s.scenes, s.activeIndex)
-        .map(v => ({ ...v.config, key: v.key })),
+      annotations: annotations.map(v => ({ ...v.config, key: v.key })),
       seriesOverrides: scene?.seriesOverrides ?? s.seriesOverrides,
       sort: resolveSortFromTransforms(scene) ?? s.sort,
       // Explicit overrides only. `buildChartOptions` does not pass the registry
