@@ -52,6 +52,28 @@ describe('bar-horizontal', () => {
     expect(container.querySelectorAll('.bc-bar')).toHaveLength(4)
   })
 
+  const labelsOf = (root: HTMLElement) => Array.from(root.querySelectorAll('.bc-bar')).map(bar => bar.getAttribute('data-label')).sort()
+
+  it('stamps each bar with its label', () => {
+    render(container, data)
+    expect(labelsOf(container)).toEqual(['A', 'B', 'C'])
+  })
+
+  it('stamps waterfall bars with their label', () => {
+    render(container, data, { waterfall: true })
+    expect(labelsOf(container)).toEqual(['A', 'B', 'C'])
+  })
+
+  it('keeps the exact label on bars entering a scene transition', () => {
+    render(container, data)
+    render(container, { labels: ['A', 'B', 'Tan', '2023'], values: [10, 30, 20, 5] }, { transition: true })
+    vi.advanceTimersByTime(100)
+    const bars = Array.from(container.querySelectorAll('.bc-bar'))
+    const mismatched = bars.filter(bar => bar.getAttribute('data-label') !== bar.getAttribute('data-bc-key'))
+    expect(mismatched).toEqual([])
+    expect(labelsOf(container)).toEqual(expect.arrayContaining(['Tan', '2023']))
+  })
+
   // ── Frame title ──────────────────────────────────────────────────
 
   it('renders frame title when provided', () => {
