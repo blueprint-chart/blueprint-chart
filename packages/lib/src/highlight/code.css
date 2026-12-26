@@ -72,6 +72,7 @@
 }
 
 .bc-code__body__line__number {
+  box-sizing: content-box;
   flex: none;
   width: 3ch;
   padding: 0 22px;
@@ -80,7 +81,14 @@
   opacity: 0.6;
 }
 
+.bc-code__body__line__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .bc-code__body__line__caret {
+  flex: none;
   align-self: center;
   width: 3px;
   height: calc(var(--bc-code-line-height, 1.6em) * 0.75);
