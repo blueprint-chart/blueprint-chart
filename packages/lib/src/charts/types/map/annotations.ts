@@ -179,7 +179,10 @@ function drawTexts(ctx: MapContext, annotations: AnnotationConfig[]): void {
   const placedKeys = annotations.filter(isPoint).map(({ key }) => key)
   group?.querySelectorAll('g[data-annotation-id]').forEach((item) => {
     const isPlaced = placedKeys.includes(item.getAttribute('data-annotation-id')!)
-    item.classList.toggle(PLACED_CLASS, isPlaced)
+    // Those on their way out are no longer listed, but keep the class they had.
+    if (isPlaced) {
+      item.classList.add(PLACED_CLASS)
+    }
   })
 }
 

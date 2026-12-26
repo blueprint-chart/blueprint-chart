@@ -255,6 +255,17 @@ describe('camera between scenes', () => {
     expect(texts()).toEqual(['Place', 'Note'])
   })
 
+  it('an annotation still fading out is hidden too when the camera takes off', async () => {
+    const goToScene = play(`annotation "FRA" { text = "Place" }
+      scene "Same view" { title = "Next" } scene "Next" { center = "5,45" zoom = 4 }`)
+    const texts = () => container.querySelectorAll('.bc-annotation-text')
+    goToScene(0)
+    await advance(DURATION / 2)
+    expect(texts()).toHaveLength(1)
+    goToScene(1)
+    expect(texts()).toHaveLength(0)
+  })
+
   it('a narrow map keeps its list of annotations during the move, without the dots', async () => {
     container.dataset.bcContentWidth = '360'
     container.dataset.bcContentHeight = '400'
