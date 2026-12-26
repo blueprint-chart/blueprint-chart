@@ -2,7 +2,8 @@ import type { ColumnType } from '../recommendations/types'
 import type { ChartData } from '../charts/types'
 import type { TransformResult } from './types'
 import { stripDigitGroupSpaces } from '../charts/number-parse'
-import { quoteDslString, splitTopLevelCommas, unquoteDslString, unescapeDslString } from '../dsl/quoting'
+import { readSeriesTable, splitDataLines, UNNAMED_COLUMN } from '../charts/parse-data'
+import { quoteDslString, unquoteDslString, unescapeDslString } from '../dsl/quoting'
 
 const DATE_PATTERNS = [
   /^\d{4}-\d{2}-\d{2}$/,
@@ -19,7 +20,6 @@ const DATE_PATTERNS = [
 // Same label pattern as the canonical parser (parse-data.ts:7), so an escaped
 // quote inside a label does not silently drop the row here but not there.
 const ROW = /^"((?:[^"\\]|\\.)*)"\s*=\s*(.+)$/
-const OLD_ROW = /^"((?:[^"\\]|\\.)*)"\s*=\s*"([^"]*)"$/
 
 export function isDateValue(value: string): boolean {
   if (!value) {
@@ -80,40 +80,22 @@ export function detectColumnTypes(columns: string[], rows: string[][]): ColumnTy
 
 /** Read a `data { … }` body into the table the pipeline operates on. */
 export function parseBpcData(raw: string): TransformResult {
-  const lines = raw.split('\n').map(l => l.trim()).filter(Boolean)
+  const lines = splitDataLines(raw)
   if (lines.length === 0) {
     return { columns: [], rows: [], columnTypes: [] }
   }
 
-  const seriesMatch = lines[0]?.match(/^series\s*=\s*(.+)$/)
-  if (seriesMatch) {
-    const segments = splitTopLevelCommas(seriesMatch[1].trim())
-    const parsed: { cells: string[], label: string, legacy: boolean }[] = []
-    for (let i = 1; i < lines.length; i++) {
-      const matchOld = lines[i].match(OLD_ROW)
-      const match = matchOld ?? lines[i].match(ROW)
-      if (match) {
-        parsed.push({
-          cells: splitTopLevelCommas(match[2]).map(unquoteDslString),
-          label: unescapeDslString(match[1]),
-          legacy: matchOld !== null,
-        })
-      }
-    }
-
-    // Same rule as the canonical parser (parse-data.ts:62): `series = "A,B,C"`
-    // is spelled exactly like one name containing a comma, so only a legacy
-    // value row tells the two apart. `series = "Paris, France"` stays one.
-    const seriesNames = segments.length > 1 || !parsed.some(r => r.legacy)
-      ? segments.map(unquoteDslString)
-      : unquoteDslString(segments[0]).split(',').map(n => n.trim())
-
-    const columns = ['label', ...seriesNames]
-    const rows = parsed.map(r => [r.label, ...seriesNames.map((_n, i) => r.cells[i] ?? '')])
+  const table = readSeriesTable(lines)
+  if (table) {
+    const columns = ['label', ...table.names]
+    const rows = table.rows.map(({ label, cells }) => {
+      const values = table.names.map((_, i) => unquoteDslString(cells[i] ?? ''))
+      return [label, ...values]
+    })
     return withTypes(columns, rows)
   }
 
-  const columns = ['label', 'value']
+  const columns = ['label', UNNAMED_COLUMN]
   const rows: string[][] = []
   for (const line of lines) {
     const match = line.match(ROW)
@@ -137,15 +119,25 @@ function formatValue(v: string): string {
   return quoteDslString(v)
 }
 
+/** Leaves the name out when the column has none, or when the rows would read back as several columns. */
+function withColumnName(name: string | undefined, lines: string[]): string[] {
+  if (!name || name === UNNAMED_COLUMN) {
+    return lines
+  }
+  const named = [`series = ${quoteDslString(name)}`, ...lines]
+  const table = readSeriesTable(named)
+  return table?.names.length === 1 ? named : lines
+}
+
 export function serializeTableData(cols: string[], rows: string[][]): string {
   if (cols.length <= 2) {
-    return rows
-      .map((row) => {
-        const label = row[0] ?? ''
-        const value = row[1] ?? ''
-        return `${quoteDslString(label)} = ${formatValue(value)}`
-      })
-      .join('\n')
+    const lines = rows.map((row) => {
+      const label = row[0] ?? ''
+      const value = row[1] ?? ''
+      return `${quoteDslString(label)} = ${formatValue(value)}`
+    })
+    const named = withColumnName(cols[1], lines)
+    return named.join('\n')
   }
 
   const seriesNames = cols.slice(1)
@@ -165,7 +157,7 @@ export function serializeTableData(cols: string[], rows: string[][]): string {
  */
 export function chartDataToTable(data: ChartData): TransformResult {
   const cell = (v: number | undefined) => (v == null || !Number.isFinite(v) ? '' : String(v))
-  const columns = ['label', ...(data.series ? data.series.map(s => s.name) : ['value'])]
+  const columns = ['label', ...(data.series ? data.series.map(s => s.name) : [UNNAMED_COLUMN])]
   const textByName = new Map(data.textColumns?.map(c => [c.name, c.values]))
   const seriesCell = (name: string, values: (number | undefined)[], i: number) =>
     textByName.has(name) ? (textByName.get(name)?.[i] ?? '') : cell(values[i])

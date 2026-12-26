@@ -187,6 +187,12 @@ test('PNG download is not blank', async ({ page }) => {
   expect(await countColors(page, png)).toBeGreaterThan(3)
 })
 
+test('PNG download of a chart with overlays is not blank', async ({ page }) => {
+  await openExport(page, 'household-income-change', '.bc-frame-body .bc-overlay-range')
+  const png = await download(page, 'PNG')
+  expect(await countColors(page, png)).toBeGreaterThan(3)
+})
+
 test('the embed code renders the map and its scenes in an iframe', async ({ page, baseURL }) => {
   await openExport(page, 'sahel-story')
   await page.locator('[title="Embed"], [aria-label="Embed"]').first().click()

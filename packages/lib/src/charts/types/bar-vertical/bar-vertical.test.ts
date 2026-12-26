@@ -1889,6 +1889,15 @@ describe('bar-vertical', () => {
         expect(mark.getAttribute('fill')).toBe(swatch.getAttribute('fill'))
       })
 
+      it('serializes a striped range overlay to valid XML', () => {
+        render(container, overlayData, { overlays: [{ columns: ['Min', 'Max'], pattern: 'stripes' }] })
+        const svg = container.querySelector('svg')!
+        const markup = new XMLSerializer().serializeToString(svg)
+        const reparsed = new DOMParser().parseFromString(markup, 'image/svg+xml')
+        expect(reparsed.querySelector('parsererror')).toBeNull()
+        expect(reparsed.querySelector('pattern[data-overlay-key]')).not.toBeNull()
+      })
+
       it('colors the key from the current pattern after a stripes overlay moves up', () => {
         const red = { columns: ['Min', 'Max'], title: 'A', pattern: 'stripes' as const, color: '#ff0000' }
         const green = { columns: ['Last', 'Max'], title: 'B', pattern: 'stripes' as const, color: '#00ff00' }
