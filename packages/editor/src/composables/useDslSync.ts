@@ -56,6 +56,7 @@ export function useDslSync() {
       config.highlights.value = state.highlights
       config.areaFills.value = state.areaFills
       mapLayers.reset(state.layers)
+      mapLayers.forgetKeptLayers()
       config.overlays.value = state.overlays
       config.annotations.value = state.annotations
       config.seriesOverrides.value = state.seriesOverrides

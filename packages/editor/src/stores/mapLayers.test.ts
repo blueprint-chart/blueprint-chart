@@ -183,4 +183,127 @@ describe('mapLayers', () => {
       expect(layers.value).toEqual(before)
     })
   })
+
+  describe('when the chart leaves the map type and comes back', () => {
+    const PARIS: LayerConfig = { kind: 'marker', target: 'Paris', props: { at: '2.35,48.85' } }
+    const REGIONS: LayerConfig = { kind: 'regions', props: {} }
+    const HIDDEN: LayerConfig = { kind: 'marker', target: 'Paris', props: { visible: 'false' } }
+    const COLUMNS = 'chart bar-vertical { data { "France" = 1 } scene "One" { title = "One" } }'
+
+    function openMarkerMap() {
+      const { chartType, title } = useChartConfig()
+      const { layers, addLayer } = useMapLayers()
+      const { add, update, scenes } = useScenes()
+      chartType.value = ChartType.Map
+      addLayer('marker', 'Paris', PARIS.props)
+      add()
+      update(0, { layers: [HIDDEN] })
+      const sceneLayers = () => scenes.value.map(scene => scene.layers)
+      return { chartType, title, layers, sceneLayers }
+    }
+
+    it('brings back the layers of a map without data', () => {
+      const { chartType, layers } = openMarkerMap()
+      chartType.value = ChartType.BarVertical
+      expect(layers.value).toEqual([])
+      chartType.value = ChartType.Map
+      expect(layers.value).toEqual([REGIONS, PARIS])
+    })
+
+    it('brings back the layers of a scene', () => {
+      const { chartType, sceneLayers } = openMarkerMap()
+      chartType.value = ChartType.BarVertical
+      expect(sceneLayers()).toEqual([undefined])
+      chartType.value = ChartType.Map
+      expect(sceneLayers()).toEqual([[HIDDEN]])
+    })
+
+    it('brings each scene its own layers after they are reordered', () => {
+      const { chartType, sceneLayers } = openMarkerMap()
+      const { add, reorder } = useScenes()
+      add()
+      chartType.value = ChartType.BarVertical
+      reorder(0, 1)
+      chartType.value = ChartType.Map
+      expect(sceneLayers()).toEqual([undefined, [HIDDEN]])
+    })
+
+    it('brings them back after several other types', () => {
+      const { chartType, layers, sceneLayers } = openMarkerMap()
+      chartType.value = ChartType.BarVertical
+      chartType.value = ChartType.Line
+      chartType.value = ChartType.Map
+      expect(layers.value).toEqual([REGIONS, PARIS])
+      expect(sceneLayers()).toEqual([[HIDDEN]])
+    })
+
+    it('does not bring back the layers the user removed', () => {
+      const { chartType, layers } = openMarkerMap()
+      const { removeLayer } = useMapLayers()
+      removeLayer('regions')
+      removeLayer('marker', 'Paris')
+      chartType.value = ChartType.BarVertical
+      chartType.value = ChartType.Map
+      expect(layers.value).toEqual([])
+    })
+
+    it('leaves the layers out of the BPC of the other type', () => {
+      const { chartType } = openMarkerMap()
+      chartType.value = ChartType.BarVertical
+      const { generateDsl } = useDslOutput()
+      const dsl = generateDsl()
+      expect(dsl).not.toMatch(/marker|regions/)
+    })
+
+    it('brings them back after an undo and a redo', async () => {
+      const { undo, redo } = useChartHistory()
+      useChartSession().createSession()
+      const { chartType, title, layers, sceneLayers } = openMarkerMap()
+      await nextTick()
+      chartType.value = ChartType.BarVertical
+      await nextTick()
+      undo()
+      expect(layers.value).toEqual([REGIONS, PARIS])
+      expect(sceneLayers()).toEqual([[HIDDEN]])
+      await nextTick()
+      redo()
+      expect(layers.value).toEqual([])
+      expect(sceneLayers()).toEqual([undefined])
+      await nextTick()
+      title.value = 'Cities'
+      await nextTick()
+      undo()
+      await nextTick()
+      chartType.value = ChartType.Map
+      expect(layers.value).toEqual([REGIONS, PARIS])
+      expect(sceneLayers()).toEqual([[HIDDEN]])
+    })
+
+    it.each([ChartType.Map, ChartType.BarVertical])('starts afresh in another chart opened from a %s chart', (type) => {
+      const { chartType, layers, sceneLayers } = openMarkerMap()
+      chartType.value = type
+      localStorage.setItem('blueprint-chart:other', COLUMNS)
+      expect(useChartSession().load('other')).toBe(true)
+      chartType.value = ChartType.Map
+      expect(layers.value).toEqual([REGIONS])
+      expect(sceneLayers()).toEqual([undefined])
+    })
+
+    it('starts afresh in a chart saved in the legacy format', () => {
+      const { chartType, layers } = openMarkerMap()
+      const chartConfig = { chartType: ChartType.BarVertical, data: '' }
+      const payload = JSON.stringify({ chartConfig })
+      localStorage.setItem('blueprint-chart:legacy', payload)
+      expect(useChartSession().load('legacy')).toBe(true)
+      chartType.value = ChartType.Map
+      expect(layers.value).toEqual([REGIONS])
+    })
+
+    it('starts afresh in a new chart', () => {
+      const { chartType, layers } = openMarkerMap()
+      useChartSession().prepareNew()
+      chartType.value = ChartType.Map
+      expect(layers.value).toEqual([REGIONS])
+    })
+  })
 })

@@ -17,10 +17,18 @@ function defaultRegions(bpcData: string): LayerConfig {
   return createLayer('regions', undefined, props)
 }
 
+interface KeptLayers {
+  layers: LayerConfig[]
+  /** By scene id, since the scenes can move while the chart is not a map. */
+  sceneLayers: Map<string, LayerConfig[] | undefined>
+}
+
 export const useMapLayersStore = defineStore('mapLayers', () => {
   const layers = shallowRef<LayerConfig[]>([])
   /** The layer picked in the panel, which may be hidden from it since. */
   const pickedIndex = shallowRef<number>()
+  /** The layers of the map this chart was before it took another type. */
+  let kept: KeptLayers | undefined
   const { chartType, data } = useChartConfig()._base
   const { scenes, update: updateScene } = useScenes()
 
@@ -106,18 +114,41 @@ export const useMapLayersStore = defineStore('mapLayers', () => {
     layers.value = next
   }
 
-  // Sync, so that loading a chart can set its own layers right after its type.
-  watch(chartType, (type) => {
-    const isMap = type === ChartType.Map
-    reset(isMap ? [defaultRegions(data.value)] : [])
-    scenes.value.forEach(({ layers: own }, index) => {
-      if (own) {
-        updateScene(index, { layers: undefined })
+  function keepLayers() {
+    const entries = scenes.value.map(scene => [scene.id, scene.layers] as const)
+    kept = { layers: layers.value, sceneLayers: new Map(entries) }
+  }
+
+  /** Another chart must not get the layers of this one. */
+  function forgetKeptLayers() {
+    kept = undefined
+  }
+
+  function resetSceneLayers(sceneLayers?: KeptLayers['sceneLayers']) {
+    scenes.value.forEach(({ id, layers: own }, index) => {
+      const next = sceneLayers?.get(id)
+      if (own || next) {
+        updateScene(index, { layers: next })
       }
     })
+  }
+
+  // Sync, so that loading a chart can set its own layers right after its type.
+  watch(chartType, (type, previousType) => {
+    if (previousType === ChartType.Map) {
+      keepLayers()
+    }
+    if (type === ChartType.Map) {
+      reset(kept?.layers ?? [defaultRegions(data.value)])
+      resetSceneLayers(kept?.sceneLayers)
+    }
+    else {
+      reset()
+      resetSceneLayers()
+    }
   }, { flush: 'sync' })
 
-  return { layers, pickedIndex, getLayer, selectLayer, setLayerProp, setLayerPropAt, updateLayerAt, addLayer, removeLayer, removeLayerAt, reset }
+  return { layers, pickedIndex, getLayer, selectLayer, setLayerProp, setLayerPropAt, updateLayerAt, addLayer, removeLayer, removeLayerAt, reset, forgetKeptLayers }
 })
 
 export function useMapLayers() {
@@ -135,5 +166,6 @@ export function useMapLayers() {
     removeLayer: store.removeLayer,
     removeLayerAt: store.removeLayerAt,
     reset: store.reset,
+    forgetKeptLayers: store.forgetKeptLayers,
   }
 }
