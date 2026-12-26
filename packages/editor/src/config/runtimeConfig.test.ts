@@ -2,6 +2,7 @@ import {
   resolveSupabaseConfig,
   getSupabaseConfig,
   accountsEnabled,
+  getPlaceSearchUrl,
   __resetConfigForTests,
 } from './runtimeConfig'
 
@@ -58,5 +59,29 @@ describe('runtimeConfig', () => {
     const config = await resolveSupabaseConfig({ url: 'https://env.supabase.co', anonKey: undefined })
     expect(config).toBeNull()
     expect(accountsEnabled()).toBe(false)
+  })
+
+  describe('placeSearchUrl', () => {
+    const noAccounts = { url: undefined, anonKey: undefined }
+
+    function serveConfig(json: object) {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(json) }))
+    }
+
+    it('defaults to a public service, even before the config is resolved', async () => {
+      expect(getPlaceSearchUrl()).toBe('https://photon.komoot.io/api/')
+      serveConfig({ placeSearchUrl: '' })
+      await resolveSupabaseConfig(noAccounts)
+      expect(getPlaceSearchUrl()).toBe('https://photon.komoot.io/api/')
+    })
+
+    it('comes from config.json, then window.__BC_CONFIG__, without any account settings', async () => {
+      serveConfig({ placeSearchUrl: 'https://json.example.org/api' })
+      await resolveSupabaseConfig(noAccounts)
+      expect(getPlaceSearchUrl()).toBe('https://json.example.org/api')
+      ;(window as Window).__BC_CONFIG__ = { placeSearchUrl: 'https://inline.example.org/api' }
+      await resolveSupabaseConfig(noAccounts)
+      expect(getPlaceSearchUrl()).toBe('https://inline.example.org/api')
+    })
   })
 })

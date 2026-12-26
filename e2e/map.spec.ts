@@ -356,3 +356,69 @@ test('region settings redraw the map and survive the data step', async ({ page }
   await expect(page.locator(FRANCE)).toBeVisible()
   await expect(page.locator('#map-regions-value')).toHaveValue('Total')
 })
+
+test('add a marker by search, then drag it', async ({ page }) => {
+  const coordinates = [2.3514992, 48.8566101]
+  const place = { type: 'Feature', properties: { name: 'Paris', country: 'France' }, geometry: { type: 'Point', coordinates } }
+  await page.route('https://photon.komoot.io/**', route => route.fulfill({
+    headers: { 'Access-Control-Allow-Origin': '*' },
+    json: { type: 'FeatureCollection', features: [place] },
+  }))
+  await createMap(page, TSV)
+  await page.locator('[aria-label="Layers"]').click()
+  await page.getByRole('button', { name: 'Add marker' }).click()
+  await page.getByRole('searchbox', { name: 'Search a place' }).fill('Paris')
+  await page.locator('.map-place-search__results__place').click()
+  const marker = page.locator('.bc-frame-body g.bc-map__marker')
+  await expect(marker).toHaveCount(1)
+
+  const start = (await marker.boundingBox())!
+  const x = start.x + start.width / 2
+  const y = start.y + start.height / 2
+  const movedBy = async () => Math.round((await marker.boundingBox())!.x - start.x)
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 50, y, { steps: 5 })
+  await page.mouse.up()
+  await expect.poll(movedBy).toBe(50)
+  await page.keyboard.press('Shift+ArrowLeft')
+  await expect.poll(movedBy).toBe(40)
+
+  await page.locator('.chart-edit-toolbar [aria-label="View options"]').click()
+  await page.locator('.canvas-view-picker').getByText('BPC', { exact: true }).click()
+  await expect(page.locator('.cm-content')).toContainText('marker "Paris" {')
+  await expect(page.locator('.cm-content')).not.toContainText('2.3515,48.85661')
+})
+
+test('drag a marker of an interactive map by its label without moving the map', async ({ page }) => {
+  const encoded = urlSafeB64Encode('chart map { projection = "mercator" center = "10,48" zoom = 4 interactive = true marker "Paris" { at = "2.35,48.85" style = "text" } }')
+  await page.goto(`/#/copy?bpc64=${encoded}`)
+  await page.locator('[aria-label="Layers"]').click()
+  const label = page.locator('.bc-frame-body .bc-map__marker-labels text')
+  await expect(label).toHaveText('Paris')
+  const start = (await label.boundingBox())!
+  const france = await page.locator(FRANCE).boundingBox()
+  await label.hover()
+  await page.mouse.down()
+  await page.mouse.move(start.x + 60, start.y + 40, { steps: 5 })
+  await page.mouse.up()
+  await expect.poll(async () => (await label.boundingBox())!.x - start.x).toBeGreaterThan(20)
+  expect(await page.locator(FRANCE).boundingBox()).toEqual(france)
+})
+
+test('place a marker by a tap on a narrow screen', async ({ page }) => {
+  await createMap(page, TSV)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: 'Edit panel' }).click()
+  const drawer = page.locator('.layout-bottom-drawer')
+  await drawer.getByText('Layers', { exact: true }).click()
+  await drawer.getByRole('button', { name: 'Add marker' }).click()
+  await drawer.getByRole('button', { name: 'Place on map' }).click()
+  await expect(drawer).toBeHidden()
+  const hint = page.locator('.preview-placing-hint')
+  await expect(hint).toContainText('Click the map to place the marker')
+  const map = (await page.locator('.bc-frame-body svg.bc-map').boundingBox())!
+  await page.mouse.click(map.x + map.width / 2, map.y + map.height / 2)
+  await expect(hint).toBeHidden()
+  await expect(page.locator('.bc-frame-body g.bc-map__marker')).toHaveCount(1)
+})

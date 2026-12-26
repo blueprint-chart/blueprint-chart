@@ -58,6 +58,14 @@ export function listLayers(layers: LayerConfig[]): ListedLayer[] {
   }))
 }
 
+export function uniqueName(name: string, taken: (string | undefined)[], separator = '-'): string {
+  let candidate = name
+  for (let suffix = 2; taken.includes(candidate); suffix++) {
+    candidate = `${name}${separator}${suffix}`
+  }
+  return candidate
+}
+
 /** An empty value goes back to the default, so its key is left out. */
 export function withProp(props: LayerProps, key: string, value: string | number | undefined): LayerProps {
   const next = { ...props }
