@@ -34,6 +34,7 @@ interface AnnotationData {
 }
 
 const TEXTS_CLASS = 'bc-annotations'
+const PLACED_CLASS = 'bc-map__placed-annotation'
 const REFS_CLASS = 'bc-map__annotation-refs'
 export const ANNOTATION_GROUPS_SELECTOR = `g.${TEXTS_CLASS}, g.${REFS_CLASS}`
 const REF_SELECTOR = 'g.bc-map__annotation-refs__item'
@@ -173,7 +174,18 @@ function drawTexts(ctx: MapContext, annotations: AnnotationConfig[]): void {
   }
   const context = pluginContext(ctx, transition)
   renderAnnotations(overlay, annotations, context)
-  overlay.querySelector(`g.${TEXTS_CLASS}`)?.setAttribute('pointer-events', 'none')
+  const group = overlay.querySelector(`g.${TEXTS_CLASS}`)
+  group?.setAttribute('pointer-events', 'none')
+  const placedKeys = annotations.filter(isPoint).map(({ key }) => key)
+  group?.querySelectorAll('g[data-annotation-id]').forEach((item) => {
+    const isPlaced = placedKeys.includes(item.getAttribute('data-annotation-id')!)
+    item.classList.toggle(PLACED_CLASS, isPlaced)
+  })
+}
+
+/** What points to a place would drift away from it while the camera moves. */
+function removePlaced(overlay: SVGGElement): void {
+  overlay.querySelectorAll(`g.${PLACED_CLASS}, g.${REFS_CLASS}`).forEach(item => item.remove())
 }
 
 function insertRef(enter: d3.Selection<d3.EnterElement, AnnotationRef, SVGElement, unknown>) {
@@ -262,8 +274,14 @@ export function clearAnnotationList(container: HTMLElement): void {
 function drawAnnotations(ctx: MapContext): void {
   const { drawn, refs, notices } = annotationData(ctx)
   notices.forEach(ctx.notice)
-  drawTexts(ctx, drawn)
-  drawRefs(ctx, refs)
+  if (ctx.flight) {
+    removePlaced(ctx.overlay)
+    drawTexts(ctx, drawn.filter(annotation => !isPoint(annotation)))
+  }
+  else {
+    drawTexts(ctx, drawn)
+    drawRefs(ctx, refs)
+  }
   const list = findList(ctx.container)
   if (list) {
     fillList(list, refs.map(({ text }) => text))

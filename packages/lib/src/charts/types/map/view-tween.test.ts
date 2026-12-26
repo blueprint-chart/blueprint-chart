@@ -8,7 +8,7 @@ import { clearAssets, setAssetLoader } from './asset-store'
 import { loadBasemap } from './basemaps'
 import { registerMapLayer, type MapContext } from './context'
 import { setReaderView } from './interaction'
-import './map'
+import { mapLonLatAt } from './map'
 import { controlClock } from './test-helpers'
 import { interpolateCamera, lastCamera, type Camera } from './view-tween'
 
@@ -240,6 +240,45 @@ describe('camera between scenes', () => {
     expect(labels()).toHaveLength(0)
     await advance(DURATION)
     expect(labels().length).toBeGreaterThan(1)
+  })
+
+  it('annotations of a place only come back at the end, free notes stay', async () => {
+    const goToScene = play(`annotation "FRA" { text = "Place" repeat = true } annotation "ESP" { text = "Leaving place" }
+      note { text = "Note" x = 50% y = 25% repeat = true } note { text = "Leaving note" x = 50% y = 75% }
+      scene "Next" { center = "5,45" zoom = 4 }`)
+    const texts = () => [...container.querySelectorAll('.bc-annotation-text')].map(text => text.textContent)
+    expect(texts()).toEqual(['Place', 'Leaving place', 'Note', 'Leaving note'])
+    goToScene()
+    await advance(DURATION / 2)
+    expect(texts()).toEqual(['Note', 'Leaving note'])
+    await advance(DURATION)
+    expect(texts()).toEqual(['Place', 'Note'])
+  })
+
+  it('a narrow map keeps its list of annotations during the move, without the dots', async () => {
+    container.dataset.bcContentWidth = '360'
+    container.dataset.bcContentHeight = '400'
+    const goToScene = play('annotation "FRA" { text = "Place" repeat = true } scene "Next" { center = "5,45" zoom = 4 }')
+    const dots = () => container.querySelectorAll('.bc-map__annotation-ref')
+    const list = () => container.querySelector('.bc-map__annotation-list')!.textContent
+    expect(dots()).toHaveLength(1)
+    goToScene()
+    await advance(DURATION / 2)
+    expect(dots()).toHaveLength(0)
+    expect(list()).toBe('Place')
+    await advance(DURATION)
+    expect(dots()).toHaveLength(1)
+    expect(list()).toBe('Place')
+  })
+
+  it('finds no place under a pixel until the end of the move', async () => {
+    const goToScene = play(SAHEL)
+    expect(mapLonLatAt(container, 300, 200)).toBeDefined()
+    goToScene()
+    await advance(DURATION / 2)
+    expect(mapLonLatAt(container, 300, 200)).toBeUndefined()
+    await advance(DURATION)
+    expect(mapLonLatAt(container, 300, 200)).toBeDefined()
   })
 
   it('a second scene change mid-tween starts from the current interpolated camera', async () => {

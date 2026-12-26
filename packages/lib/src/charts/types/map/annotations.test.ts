@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { parse } from '../../../dsl/parser'
 import { AnnotationKind, AnnotationLineStyle, CompassDirection } from '../../../enums'
 import { astToDefinition } from '../../../render/ast-to-definition'
@@ -11,6 +11,7 @@ import { clearAssets, setAssetLoader } from './asset-store'
 import { loadBasemap } from './basemaps'
 import { registerMapLayer, type MapContext } from './context'
 import { render } from './map'
+import { controlClock } from './test-helpers'
 
 type Point = [number, number]
 
@@ -237,24 +238,25 @@ describe('map annotations', () => {
     expect(textContents()).toEqual(['Within'])
   })
 
-  it('annotations follow the view between scenes', () => {
+  it('annotations follow the view between scenes', async () => {
+    onTestFinished(() => {
+      vi.restoreAllMocks()
+    })
+    const advance = controlClock()
     const scenes = 'scene "Zoom" { center = "10,45" zoom = 4 } scene "Away" { center = "140,35" zoom = 5 }'
     const source = `chart map { annotation "FRA" { text = "Rate" repeat = true } ${scenes} }`
     const definition = astToDefinition(parse(source))
     renderChart(container, definition)
     const before = positionOf(texts()[0])
     renderChart(container, definition, { sceneIndex: 0, transition: true })
+    await advance(600)
     const [x, y] = annotationAnchor(lastContext, 'FRA')!
-    const [text] = texts()
     expect(texts()).toHaveLength(1)
-    expectNear(positionOf(text), [x - 42, y - 48])
-    // Starts from where it was in the previous scene.
-    const [dx, dy] = numbersIn(text.getAttribute('transform'))
-    expectNear([x - 42 + dx, y - 48 + dy], before)
+    expect(positionOf(texts()[0])).not.toEqual(before)
+    expectNear(positionOf(texts()[0]), [x - 42, y - 48])
     renderChart(container, definition, { sceneIndex: 1, transition: true })
-    const leaving = all('.bc-annotations > g') as SVGElement[]
-    expect(leaving).toHaveLength(1)
-    expect(leaving[0].style.opacity).toBe('0')
+    await advance(600)
+    expect(texts()).toHaveLength(0)
   })
 
   it('annotations follow the tilt', () => {

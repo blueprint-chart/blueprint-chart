@@ -26,7 +26,7 @@ export interface MapContext {
   notice: (message: string) => void
   /**
    * Only set while a scene change moves the camera: what to redraw on each frame.
-   * Labels and tiles wait for the map to be drawn again at the end.
+   * Labels, annotations and tiles wait for the map to be drawn again at the end.
    */
   flight?: FrameUpdate[]
 }

@@ -1,8 +1,9 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, onTestFinished, vi } from 'vitest'
 import { createSceneController } from './scenes'
 import type { SceneDefinition } from './scenes'
 import { clearAssets, setAssetLoader } from '../charts/types/map/asset-store'
 import { loadBasemap } from '../charts/types/map/basemaps'
+import { controlClock } from '../charts/types/map/test-helpers'
 import { lastCamera } from '../charts/types/map/view-tween'
 import { parse } from '../dsl/parser'
 import { astToDefinition } from '../render/ast-to-definition'
@@ -267,6 +268,9 @@ describe('createSceneController', () => {
   })
 
   it('plays the sahel-story sample through all scenes without error', async () => {
+    onTestFinished(() => {
+      vi.restoreAllMocks()
+    })
     clearAssets()
     setAssetLoader(loadGeoAsset)
     await loadBasemap('world-countries')
@@ -280,10 +284,11 @@ describe('createSceneController', () => {
     })
     renderChart(chart, definition, { sceneIndex: 0 })
     expect(controller.totalScenes).toBe(4)
+    const advance = controlClock()
     const zooms: number[] = []
     for (let step = 0; step < story.length; step += 1) {
       controller.next()
-      await new Promise(resolve => setTimeout(resolve, 700))
+      await advance(600)
       expect(chart.querySelectorAll('.bc-map__region').length).toBeGreaterThan(170)
       expect(chart.innerHTML).not.toContain('NaN')
       const { zoom } = lastCamera(chart)!
@@ -294,6 +299,5 @@ describe('createSceneController', () => {
     expect(city).toBeGreaterThan(sahel)
     expect(world).toBeCloseTo(start, 1)
     expect(warn).not.toHaveBeenCalled()
-    warn.mockRestore()
-  }, 10_000)
+  })
 })
