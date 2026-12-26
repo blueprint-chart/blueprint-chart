@@ -1,5 +1,5 @@
 import * as d3 from 'd3'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parse } from '../../../dsl/parser'
 import { serialize } from '../../../dsl/serializer'
 import { needAsset, settleAssets } from '../../../render/assets'
@@ -7,6 +7,7 @@ import { astToDefinition } from '../../../render/ast-to-definition'
 import { loadGeoAsset } from '../../../render/backends/geo-loader'
 import { renderChart } from '../../../render/render-chart'
 import { contrastTextColor } from '../../contrast'
+import { measureTextWidth } from '../../text-measure'
 import type { ChartData, ChartOptions } from '../../types'
 import { clearAssets, setAssetLoader } from './asset-store'
 import { loadBasemap } from './basemaps'
@@ -167,6 +168,61 @@ describe('map chart', () => {
   it('names an unknown basemap in the notice', () => {
     render(container, NO_DATA, { basemap: 'nope' })
     expect(notice()).toBe('Unknown basemap "nope"')
+  })
+
+  describe('in a narrow plot', () => {
+    const WIDTH = 200
+    const HEIGHT = 300
+    const INSET = 6
+    const FONT_PX = 11
+    const LINE_PX = 15
+    const LONG_NAME = 'Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogoch'
+
+    const lines = () => [...container.querySelectorAll('.bc-map__notice tspan')]
+    const lineTexts = () => lines().map(line => line.textContent!)
+
+    beforeEach(() => {
+      const box = { width: WIDTH, height: HEIGHT } as DOMRect
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(box)
+    })
+
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    function expectInsidePlot(): void {
+      const widths = lineTexts().map(text => measureTextWidth(text, FONT_PX))
+      const firstBaseline = Number(container.querySelector('.bc-map__notice')!.getAttribute('y'))
+      const lastBaseline = firstBaseline + (lines().length - 1) * LINE_PX
+      const steps = lines().map(line => Number(line.getAttribute('dy')))
+      expect(Math.max(...widths)).toBeLessThanOrEqual(WIDTH - 2 * INSET)
+      expect(firstBaseline).toBeGreaterThan(FONT_PX)
+      expect(lastBaseline).toBe(HEIGHT - INSET)
+      expect(steps).toEqual(steps.map((_, index) => index === 0 ? 0 : LINE_PX))
+    }
+
+    it('splits a long notice over several lines, all inside the plot', () => {
+      render(container, NO_DATA, { basemap: 'a basemap with quite a long name' })
+      expect(lineTexts().length).toBeGreaterThan(1)
+      expect(lineTexts().join(' ')).toBe('Unknown basemap "a basemap with quite a long name"')
+      expectInsidePlot()
+    })
+
+    it('breaks a word that is wider than the plot', () => {
+      render(container, NO_DATA, { basemap: LONG_NAME })
+      expect(lineTexts().join('')).toContain(LONG_NAME)
+      expectInsidePlot()
+    })
+
+    it('stacks several notices when some are split', async () => {
+      await loadBasemap('world-countries')
+      const messages = ['The first message is far too long for one line', 'Short', 'The last message is also too long for one line']
+      registerMapLayer('test-notices', ctx => messages.forEach(ctx.notice), 40)
+      render(container, NO_DATA, { ...WORLD, layers: [{ kind: 'test-notices', props: {} }] })
+      expect(lineTexts().length).toBeGreaterThan(messages.length)
+      expect(lineTexts().join(' ')).toBe(messages.join(' '))
+      expectInsidePlot()
+    })
   })
 
   it('reads the view from the DSL', async () => {
