@@ -18,7 +18,8 @@ import { drawColorLegend, drawSizeLegend, NO_DATA_FILL } from './legend'
 import { clippedRegion, regionCentre } from './region-labels'
 import { addTooltips, afterJoin, formatCell, legendKeyOf, matchRows, noticeRows, textProp, type RegionSource } from './regions'
 import { buildSizeScale, sizeLegendValues, type SizeScale } from './size-scale'
-import { resolveShape, symbolExtent, symbolPath, symbolTop, type SymbolShapeName } from './symbol-shapes'
+import { fitMarks, type MarkReach, type ViewFit } from './symbol-room'
+import { resolveShape, symbolExtent, symbolPath, type SymbolShapeName } from './symbol-shapes'
 import { labelFill } from './tile-labels'
 import { groundPoint } from './tilt'
 import { followPlaces } from './view-tween'
@@ -492,17 +493,23 @@ export function isInView({ width, height }: MapContext, { x, y }: Pick<SymbolDat
   return x >= 0 && x <= width && y >= 0 && y <= height
 }
 
-/** How much to shrink a fitted map toward its bottom edge for its spikes, whose height is their value, to stand in the plot. */
-export function spikeFitRatio(ctx: MapContext): number {
+function symbolReach({ x, y, r, shape, angle }: SymbolDatum): MarkReach {
+  const { top, bottom, halfWidth } = symbolExtent(shape, r, angle)
+  const side = halfWidth + SYMBOL_STROKE_WIDTH
+  return {
+    x: { place: x, before: side, after: side },
+    y: { place: y, before: top + SYMBOL_STROKE_WIDTH, after: bottom + SYMBOL_STROKE_WIDTH },
+  }
+}
+
+/** How to shrink a fitted map for the symbols in sight to be whole. Undefined when none is cut. */
+export function fitSymbols(ctx: MapContext, minRatio: number): ViewFit | undefined {
   const layers = layersOf(ctx.config, 'symbols')
-  const spikeLayers = layers.filter(layer => layerShape(layer) === 'spike' && !layerIssue(ctx, layer))
-  const spikes = spikeLayers.flatMap(layer => symbolData(ctx, layer).symbols)
-  const shown = spikes.filter(spike => isInView(ctx, spike))
-  const ratios = shown.map(({ y, r }) => {
-    const top = symbolTop('spike', r) + SYMBOL_STROKE_WIDTH
-    return top > y ? (ctx.height - top) / (ctx.height - y) : 1
-  })
-  return d3.min(ratios) ?? 1
+  const drawable = layers.filter(layer => !layerIssue(ctx, layer))
+  const symbols = drawable.flatMap(layer => symbolData(ctx, layer).symbols)
+  const shown = symbols.filter(symbol => isInView(ctx, symbol))
+  const reaches = shown.map(symbolReach)
+  return fitMarks(reaches, [ctx.width, ctx.height], minRatio)
 }
 
 function labelCandidate({ id, label, x, y, r, shape, angle }: SymbolDatum, callout: boolean): LabelCandidate {

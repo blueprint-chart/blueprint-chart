@@ -25,7 +25,7 @@ import { applyReaderView, forgetReader, getReaderView, readerTransform, trackRea
 import { afterJoin, matchRows, REGION_SELECTOR } from './regions'
 import { raiseScaleBar } from './scale-bar'
 import { SHAPE_GROUPS_SELECTOR } from './shapes'
-import { clusterTolerance, isPlacedByCoordinates, limitSymbolSizes, spikeFitRatio, SYMBOL_GROUP_SELECTOR, symbolPoints } from './symbols'
+import { clusterTolerance, fitSymbols, isPlacedByCoordinates, limitSymbolSizes, SYMBOL_GROUP_SELECTOR, symbolPoints } from './symbols'
 import { groundPoint, tiltMatrix, tiltPoint } from './tilt'
 import { RELIEF_SELECTOR } from './tiles/relief'
 import { TILES_SELECTOR } from './tiles/tile-layer'
@@ -43,9 +43,9 @@ const PLANE_MARKS_SELECTOR = `${REGION_SELECTOR}, ${SHAPE_GROUPS_SELECTOR}`
 /** The relief may also be a part of the tiles, which then move it. */
 const GROUND_SELECTOR = [TILES_SELECTOR, RELIEF_SELECTOR].map(name => `.bc-map__plane > ${name}`).join()
 const OVERLAY_MARKS_SELECTOR = `${SYMBOL_GROUP_SELECTOR}, ${MARKER_GROUPS_SELECTOR}, ${ANNOTATION_GROUPS_SELECTOR}`
-/** On a very small map, cut spikes are better than hardly any map. */
-const MIN_SPIKE_FIT_RATIO = 0.5
-/** Shrinking the map merges more symbols, whose spike may then need more room. */
+/** On a very small map, cut symbols are better than hardly any map. */
+const MIN_SYMBOL_FIT_RATIO = 0.5
+/** Shrinking the map merges more symbols into larger ones, which may then need more room. */
 const MAX_CLUSTER_PASSES = 5
 
 /** What it takes to draw the plot again in place once an asset has arrived. */
@@ -234,7 +234,7 @@ function hasClusters(config: MapConfig): boolean {
   return symbolLayers.some(layer => clusterTolerance(layer) > 0)
 }
 
-function makeRoomForSpikes(ctx: MapContext): void {
+function makeRoomForSymbols(ctx: MapContext): void {
   const { projection, config, width, height } = ctx
   if (hasFixedView(projection, config.view)) {
     return
@@ -242,12 +242,12 @@ function makeRoomForSpikes(ctx: MapContext): void {
   const passCount = hasClusters(config) ? MAX_CLUSTER_PASSES : 1
   let shrunk = 1
   for (let pass = 0; pass < passCount; pass += 1) {
-    const ratio = Math.max(spikeFitRatio(ctx), MIN_SPIKE_FIT_RATIO / shrunk)
-    if (ratio >= 1) {
+    const fit = fitSymbols(ctx, MIN_SYMBOL_FIT_RATIO / shrunk)
+    if (!fit) {
       return
     }
-    shrinkView(projection, ratio, [width, height], config.view.tilt)
-    shrunk *= ratio
+    shrinkView(projection, fit, [width, height], config.view.tilt)
+    shrunk *= fit.ratio
   }
 }
 
@@ -284,7 +284,7 @@ function createContext(stage: MapStage, plot: MapPlot, basemap: Basemap, transit
   const groundTransform = tiltMatrix(config.view.tilt, [width, height])
   plot.plane.setAttribute('transform', groundTransform)
   const ctx: MapContext = { container, svg, ...plot, width, height, projection, path, project, basemap, data, config, options, transition }
-  makeRoomForSpikes(ctx)
+  makeRoomForSymbols(ctx)
   applyReaderView(ctx, {
     origin: [margin.left, margin.top],
     fitZoom: () => findFitZoom(projection, stage, basemap),
