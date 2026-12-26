@@ -120,7 +120,7 @@ For any value the grammar accepts, `parse(serialize(parse(x)))` is structurally 
 
 ## See it in action
 
-Every snippet across these DSL pages is taken verbatim from a runnable sample in `packages/lib/src/samples/`. The corresponding chart-type pages document the option surface and render live previews:
+Except for maps, every snippet across these DSL pages is taken verbatim from a runnable sample in `packages/lib/src/samples/`. The corresponding chart-type pages document the option surface and render live previews:
 
 | Feature shown | Sample file | Chart-type page |
 | --- | --- | --- |
@@ -131,8 +131,6 @@ Every snippet across these DSL pages is taken verbatim from a runnable sample in
 | Scene-by-scene `highlight` tour | `co2-emissions-story.bpc` | [Bar horizontal](/charts/bar-horizontal) |
 | Scenes overriding chart `type` | `farm-compass.bpc` | [Area stacked](/charts/area-stacked) |
 | `transform sort` | `coffee-production.bpc` | [Bar vertical](/charts/bar-vertical) |
-| `regions` layer | `world-life-expectancy.bpc` | [Map](/charts/map) |
-| Map view and layers across scenes | `sahel-story.bpc` | [Map](/charts/map) |
 
 ## Next steps
 

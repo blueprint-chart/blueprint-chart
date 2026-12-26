@@ -35,7 +35,7 @@ Readers see surface first. Russia fills a map of Europe and Asia, while Singapor
 Three ways out:
 
 - **Symbols**, sized by the number of people concerned.
-- **A tile grid**, where each region is a square or a hexagon of the same size. Small countries become readable. Shapes and distances are lost, so each tile carries its code.
+- **A tile grid**, where each region is a square or a hexagon of the same size. Small countries become readable. Shapes and distances are lost, so each tile carries its code. On a phone, the codes of a world grid are too small to read.
 - **An inset**, to enlarge a small but important area.
 
 ```bpc

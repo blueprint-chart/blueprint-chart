@@ -42,7 +42,7 @@ chart map {
 
 `crop = "data"` zooms to the countries in your data. Without it, the map shows the whole world. Figures: World Bank, 2023.
 
-Rows match regions by name or by code (`MLI`, `ML`). A row that matches nothing is named in a notice on the map, so you can fix its spelling.
+Rows match regions by name or by code (`MLI`, `ML`). Use the same kind for every row: do not mix `"Mali"` and `"TCD"`. A row that matches nothing is named in a notice on the map, so you can fix its spelling.
 
 ## Regions
 

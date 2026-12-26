@@ -69,7 +69,7 @@ When several keys frame the map, the order is `fit`, then `crop = "data"`, then 
 | `scaleBar` | boolean | `false` | Shows a distance in meters or kilometers | `scaleBar = true` |
 | `interactive` | boolean | `false` | Lets readers zoom and pan | `interactive = true` |
 
-Some of these only work in certain views. The map says so in a short notice, except for the scale bar, which stays hidden.
+Some of these only work in certain views. The map says so in a short notice, with two exceptions. The scale bar stays hidden without a notice. So do tiles below a zoom of 3, unless `basemap = "none"`.
 
 | Option | Needs |
 | --- | --- |
@@ -152,6 +152,7 @@ Colors each region by a value. This is a choropleth.
 - **Which colors are used.** A sequential scale goes from a pale tint to the *first* color. A diverging scale goes from the first color to the second, through a neutral one. A categorical scale uses them in order.
 - **Labels** that do not fit inside their region are left out.
 - **Hatched cells.** Empty, `0`, `false` and `no` mean no. Anything else means yes.
+- **Names or codes, not both.** With `key = "auto"`, the map picks the one kind that matches the most rows and uses it for all of them. If most rows are names, a row such as `"TCD"` matches nothing.
 - **Spelling.** Common variants match (`Ivory Coast`, `Türkiye`, `DRC`), and so does a name with a single typo. Rows that match nothing are named in a notice on the map.
 
 ### `symbols`
