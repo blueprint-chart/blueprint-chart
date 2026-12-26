@@ -82,6 +82,48 @@ A top-level annotation or overlay (declared on the chart, outside any scene) anc
 
 An overlay's columns stay overlay columns in every frame, even where the overlay is not shown, so they never turn into bars.
 
+### Scenes on a map
+
+On a [`map`](/charts/map), a scene can move the view and change the layers. It keeps the layers of the scenes before it.
+
+```bpc
+chart map {
+  title = "Mali and its neighbors"
+  center = "-2,17"
+  zoom = 3.5
+
+  area "Mali" {
+    fill = "#2563A0"
+  }
+
+  scene "Bamako" {
+    title = "Bamako, the capital"
+    center = "-7.98,12.61"
+    zoom = 6
+
+    marker "Bamako" {
+      at = "-7.98,12.61"
+    }
+  }
+
+  scene "Back to the start" {
+    title = "Mali, without its capital marked"
+    center = "-2,17"
+    zoom = 3.5
+
+    marker "Bamako" {
+      visible = false
+    }
+  }
+}
+```
+
+- A layer with the same kind and name updates the earlier one: `area "Mali" { fill = "#C94044" }` changes its color.
+- `visible = false` hides a layer from that scene on.
+- `center = ""` and `zoom = ""` go back to the automatic view.
+
+All the layer keys are in [Maps](/reference/dsl/maps#layers).
+
 ## Transforms
 
 Transforms describe data-pipeline operations applied before rendering.

@@ -58,12 +58,15 @@ chart <chartType> {
   <data block>
   <series>
   <colorize / highlight / area-fill / overlay / annotation / range / note>
+  <map layers>
   <scenes>
   <transforms>
 }
 ```
 
-Where `<chartType>` is one of the registered chart-type identifiers (`line`, `bar-vertical`, `bar-horizontal`, `bar-grouped`, `bar-stacked`, `bar-multi`, `bar-split`, `column-stacked`, `area`, `area-stacked`, `line-multi`, `pie`, `donut`, `scatter`, `dot-plot`). The authoritative list is exported as `ChartType` from [`@blueprint-chart/lib`](/reference/api/).
+Where `<chartType>` is one of the registered chart-type identifiers (`line`, `bar-vertical`, `bar-horizontal`, `bar-grouped`, `bar-stacked`, `bar-multi`, `bar-split`, `column-stacked`, `area`, `area-stacked`, `line-multi`, `pie`, `donut`, `scatter`, `dot-plot`, `map`). The authoritative list is exported as `ChartType` from [`@blueprint-chart/lib`](/reference/api/).
+
+`<map layers>` are the blocks `regions`, `symbols`, `marker`, `area`, `path`, `inset`, `geometry` and `pattern`. They only work in a `chart map`. See [Maps](/reference/dsl/maps).
 
 ## Lexical grammar
 
@@ -117,7 +120,7 @@ For any value the grammar accepts, `parse(serialize(parse(x)))` is structurally 
 
 ## See it in action
 
-Every snippet across these DSL pages is taken verbatim from a runnable sample in `packages/lib/src/samples/`. The corresponding chart-type pages document the option surface and render live previews:
+Except for maps, every snippet across these DSL pages is taken verbatim from a runnable sample in `packages/lib/src/samples/`. The corresponding chart-type pages document the option surface and render live previews:
 
 | Feature shown | Sample file | Chart-type page |
 | --- | --- | --- |
@@ -131,8 +134,9 @@ Every snippet across these DSL pages is taken verbatim from a runnable sample in
 
 ## Next steps
 
-The rest of the DSL specification is split across three chapter pages:
+The rest of the DSL specification is split across four chapter pages:
 
 - [Properties & data](/reference/dsl/properties) — value-bearing constructs.
 - [Color directives & annotations](/reference/dsl/annotations) — `colorize`, `highlight`, `area-fill`, `overlay`, and the three annotation kinds.
 - [Scenes & transforms](/reference/dsl/scenes-and-transforms) — story-level constructs and data-pipeline operations.
+- [Maps](/reference/dsl/maps): basemaps, views and map layers.

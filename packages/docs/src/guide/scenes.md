@@ -191,6 +191,40 @@ anchors at the base chart frame, the first thing a reader sees. With no
 `repeat` it appears only there; `repeat` carries it forward into the scenes
 that follow.
 
+### Move a map
+
+On a [map](/charts/map), each scene can set its own `center`, `zoom` and `tilt`. The camera glides from one view to the next, and labels come back when it lands.
+
+```bpc
+chart map {
+  title = "Mali is one of the countries of the Sahel"
+  center = "4,16"
+  zoom = 3.5
+
+  area "Mali" {
+    fill = "#2563A0"
+  }
+
+  scene "Bamako" {
+    title = "Its capital, Bamako, is in the south"
+    center = "-7.98,12.61"
+    zoom = 6
+    tilt = 45
+
+    marker "Bamako" {
+      at = "-7.98,12.61"
+      style = "pin"
+    }
+  }
+}
+```
+
+- Layers stay from one scene to the next. Hide one with `visible = false`.
+- Readers who ask for reduced motion go straight to the new view.
+- With `albers-usa` and the tile grids, the view is fixed. Colors and symbols still change.
+
+See [Scenes on a map](/reference/dsl/scenes-and-transforms#scenes-on-a-map) for the grammar, and the [maps handbook](/handbook/maps#move-with-a-purpose) for when movement helps.
+
 ### Drive playback from your own UI
 
 The controller is decoupled from the nav DOM it inserts — you can ignore the built-in buttons and call `next()`, `previous()`, or `goTo(index)` from any custom UI:
