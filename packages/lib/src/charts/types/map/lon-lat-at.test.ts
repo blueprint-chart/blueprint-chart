@@ -91,6 +91,19 @@ describe('mapLonLatAt', () => {
     expect(mapLonLatAt(container, 10, 100_000)).toBeUndefined()
   })
 
+  it.each<ChartOptions>([EUROPE, { basemap: 'us-states', interactive: true }])('is undefined over an inset, which shows other places: %o', async (options) => {
+    const inset = { kind: 'inset', props: { position: 'bottom-left', basemap: 'world-countries' } }
+    render(container, NO_DATA, { ...options, layers: [inset] })
+    setReaderView(container, { center: [-100, 40], zoom: 5 })
+    await nextFrame()
+    const frame = container.querySelector('.bc-map__inset__frame')!
+    const [x, y, width] = ['x', 'y', 'width'].map(name => Number(frame.getAttribute(name)))
+    const chartArea = contexts.at(-1)!.overlay.parentElement!
+    const [left, top] = chartArea.getAttribute('transform')!.match(/-?[\d.]+/g)!.map(Number)
+    expect(mapLonLatAt(container, left + x + 2, top + y + 2)).toBeUndefined()
+    expect(mapLonLatAt(container, left + x + width + 5, top + y + 2)).toBeDefined()
+  })
+
   it('is undefined without a geographic map', async () => {
     expect(mapLonLatAt(container, 100, 100)).toBeUndefined()
     render(container, NO_DATA, EUROPE)

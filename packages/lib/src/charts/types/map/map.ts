@@ -27,7 +27,7 @@ import { raiseScaleBar } from './scale-bar'
 import { SHAPE_GROUPS_SELECTOR } from './shapes'
 import { clusterTolerance, isPlacedByCoordinates, limitSymbolSizes, spikeFitRatio, SYMBOL_GROUP_SELECTOR, symbolPoints } from './symbols'
 import { groundPoint, tiltMatrix, tiltPoint } from './tilt'
-import { toLonLat } from './inset'
+import { isOverInset, toLonLat } from './inset'
 import './patterns'
 import './tiles/buildings'
 import './tiles/tile-layer'
@@ -500,7 +500,7 @@ function prepareReader(stage: MapStage, transition: boolean): void {
   }
 }
 
-/** Lon/lat under a client pixel of a rendered map container, or undefined outside the map. */
+/** Lon/lat under a client pixel of a rendered map container, or undefined outside the map and over its inset. */
 export function mapLonLatAt(container: HTMLElement, clientX: number, clientY: number): [number, number] | undefined {
   const drawn = drawnPlots.get(container)
   if (!drawn || !container.contains(drawn.ctx.svg) || drawn.ctx.basemap?.entry.planar) {
@@ -512,7 +512,7 @@ export function mapLonLatAt(container: HTMLElement, clientX: number, clientY: nu
   const x = svgX - margin.left
   const y = svgY - margin.top
   const isInPlot = x >= 0 && x <= width && y >= 0 && y <= height
-  if (!isInPlot) {
+  if (!isInPlot || isOverInset(ctx, [x, y])) {
     return undefined
   }
   const point = readerTransform(container).invert([x, y])
