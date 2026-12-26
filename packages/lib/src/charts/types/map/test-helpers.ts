@@ -26,9 +26,12 @@ export function goOffline(): void {
   })
 }
 
-/** Drives the d3 transitions by hand: d3 reads the time of each frame from `performance`. */
+/**
+ * Drives the d3 transitions by hand: d3 reads the time of each frame from `performance`.
+ * Starts on a whole millisecond, since sums of fractions can stop just short of the end.
+ */
 export function controlClock(): (ms: number) => Promise<void> {
-  let time = performance.now()
+  let time = Math.ceil(performance.now())
   vi.spyOn(performance, 'now').mockImplementation(() => time)
   const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve))
   return async (ms) => {
