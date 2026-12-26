@@ -2,6 +2,7 @@ chart map {
   title = "Two of the six strongest earthquakes of 2023 hit Türkiye within ten hours"
   description = "Earthquakes of magnitude 6.5 or more in 2023, by energy released"
   altText = "World map of the earthquakes of magnitude 6.5 or more in 2023, as circles sized by the energy they released. Most follow the edge of the Pacific Ocean, from Alaska to Tonga. Two of the largest circles overlap in southern Türkiye: magnitudes 7.8 and 7.5, both on 6 February."
+  note = "Energy is calculated from the USGS magnitude, relative to an earthquake of magnitude 6.5."
   source = "US Geological Survey"
   sourceUrl = "https://earthquake.usgs.gov/earthquakes/search/"
   basemap = "world-countries"

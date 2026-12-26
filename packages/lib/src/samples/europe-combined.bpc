@@ -1,7 +1,7 @@
 chart map {
   title = "Unemployment is highest on Europe's southern edge"
   description = "Unemployment rate by country in 2023, and inhabitants of each capital"
-  altText = "Map of Europe with countries colored by unemployment rate and a circle on each capital sized by population. North Macedonia, Montenegro, Spain and Greece are the darkest, all above 11%. Czechia and Poland are the palest, below 3%."
+  altText = "Map of Europe with countries colored by unemployment rate and a circle on each capital sized by population. North Macedonia, Montenegro, Spain and Greece are the darkest, all above 11%. Czechia and Poland have the lowest rates, below 3%."
   source = "Eurostat, GeoNames"
   sourceUrl = "https://ec.europa.eu/eurostat/databrowser/view/une_rt_a/default/table"
   basemap = "nuts-0"
