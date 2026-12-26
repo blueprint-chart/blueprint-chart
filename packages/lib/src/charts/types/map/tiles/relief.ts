@@ -5,6 +5,7 @@ import { loadBinaryAsset, mapSources, peekBinaryAsset } from '../asset-store'
 import { registerMapLayer, type MapContext } from '../context'
 import { reachesZoom } from '../projection'
 import { groundPoint, groundRect, tiltPoint } from '../tilt'
+import { groundAnchor } from '../view-tween'
 import { imageCodec, type Pixels } from './image-codec'
 import { MIN_ZOOM, TILES_SELECTOR, visibleBounds } from './tile-layer'
 import { coveringTiles, tileCenter, tileZoom, type TileId } from './tile-math'
@@ -179,11 +180,13 @@ function visibleTiles(ctx: MapContext): TileId[] {
 }
 
 /** Between the fills and the lines of the tiles, or alone on the ground, where the regions then find their place. */
-function insertGroup({ plane }: MapContext): SVGGElement {
+function insertGroup(ctx: MapContext): SVGGElement {
+  const { plane } = ctx
   const tiles = plane.querySelector(TILES_SELECTOR)
   const parent = tiles ?? plane
   const next = tiles ? tiles.querySelector(LINE_SELECTOR) : plane.firstChild
   const group = d3.create<SVGGElement>('svg:g')
+    .datum(groundAnchor(ctx))
     .attr('class', RELIEF_CLASS)
     .attr('pointer-events', 'none')
     .node()!
@@ -220,7 +223,7 @@ function drawRelief(ctx: MapContext): void {
   }
   const tiles = visibleTiles(ctx).map(tile => readTile(ctx, tile))
   const shaded = tiles.filter(tile => tile !== undefined)
-  if (shaded.length === 0) {
+  if (shaded.length === 0 || ctx.flight) {
     return
   }
   const { svg, container, config, width, height } = ctx

@@ -6,6 +6,7 @@ import { drawLabels, type LabelCandidate } from '../labels'
 import { isMovable, reachesZoom } from '../projection'
 import { clippedRegion } from '../region-labels'
 import { groundRect } from '../tilt'
+import { groundAnchor } from '../view-tween'
 import { coveringTiles, tileZoom, type LonLatBounds, type TileId } from './tile-math'
 import { decodeTile, loadTileSource, sourceMaxZoom, tileUrl, type TileFeatures } from './tile-source'
 import { TILE_STYLES, type TileLabelStyle, type TileRule, type TileStyle } from './tile-style'
@@ -151,7 +152,8 @@ function featuresOf({ layer, filter, minzoom = 0 }: TileRule, { zoom, tiles }: D
 function drawTiles(ctx: MapContext): void {
   const style = tileStyle(ctx)
   const drawn = style ? readTiles(ctx) : NO_TILES
-  if (!style || drawn.tiles.length === 0) {
+  // While the camera moves, the tiles are only asked for: those of the previous scene are held until then.
+  if (!style || drawn.tiles.length === 0 || ctx.flight) {
     return
   }
   const { plane, projection, width, height, config } = ctx
@@ -159,6 +161,7 @@ function drawTiles(ctx: MapContext): void {
   // The regions of the previous scene may already be there.
   const group = d3.select(plane)
     .insert('g', ':first-child')
+    .datum(groundAnchor(ctx))
     .attr('class', TILES_CLASS)
     .attr('pointer-events', 'none')
   group.append('rect')

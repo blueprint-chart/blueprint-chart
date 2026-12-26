@@ -1,0 +1,343 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { parse } from '../../../dsl/parser'
+import { needAsset } from '../../../render/assets'
+import { astToDefinition } from '../../../render/ast-to-definition'
+import { loadGeoAsset } from '../../../render/backends/geo-loader'
+import { renderChart } from '../../../render/render-chart'
+import { clearAssets, setAssetLoader } from './asset-store'
+import { loadBasemap } from './basemaps'
+import { registerMapLayer, type MapContext } from './context'
+import { setReaderView } from './interaction'
+import './map'
+import { controlClock } from './test-helpers'
+import { interpolateCamera, lastCamera, type Camera } from './view-tween'
+
+const SIZE: [number, number] = [800, 500]
+const PARIS: Camera = { center: [2.35, 48.85], zoom: 5, tilt: 0 }
+const BAMAKO: Camera = { center: [-8, 12.65], zoom: 9, tilt: 45 }
+const TOKYO: Camera = { center: [139.7, 35.7], zoom: 6, tilt: 0 }
+
+describe('interpolateCamera', () => {
+  it('interpolates endpoints exactly', () => {
+    const cameraAt = interpolateCamera(PARIS, BAMAKO, SIZE)
+    expect(cameraAt(0)).toEqual(PARIS)
+    expect(cameraAt(1)).toEqual(BAMAKO)
+  })
+
+  it('zooms out then in when panning far', () => {
+    const { zoom } = interpolateCamera(PARIS, TOKYO, SIZE)(0.5)
+    expect(zoom).toBeLessThan(PARIS.zoom)
+    expect(zoom).toBeLessThan(TOKYO.zoom)
+  })
+
+  it.each([[170, -170], [-170, 170]])('takes the short way across the antimeridian, from %d to %d', (start, end) => {
+    const from: Camera = { center: [start, 0], zoom: 4, tilt: 0 }
+    const to: Camera = { center: [end, 0], zoom: 4, tilt: 0 }
+    const cameraAt = interpolateCamera(from, to, SIZE)
+    expect(Math.abs(cameraAt(0.5).center[0])).toBeCloseTo(180)
+    const longitudes = [0.1, 0.3, 0.7, 0.9].map(time => Math.abs(cameraAt(time).center[0]))
+    longitudes.forEach((longitude) => {
+      expect(longitude).toBeGreaterThanOrEqual(170)
+      expect(longitude).toBeLessThanOrEqual(180)
+    })
+  })
+
+  it('a pure tilt change keeps centre and zoom fixed', () => {
+    const { center, zoom, tilt } = interpolateCamera(PARIS, { ...PARIS, tilt: 40 }, SIZE)(0.25)
+    expect(center[0]).toBeCloseTo(PARIS.center[0])
+    expect(center[1]).toBeCloseTo(PARIS.center[1])
+    expect(zoom).toBeCloseTo(PARIS.zoom)
+    expect(tilt).toBeCloseTo(10)
+  })
+
+  it('stays finite from pole to pole', () => {
+    const cameraAt = interpolateCamera({ ...PARIS, center: [0, 90] }, { ...PARIS, center: [0, -90] }, SIZE)
+    const { center, zoom } = cameraAt(0.5)
+    expect(center[1]).toBeCloseTo(0)
+    expect(Number.isFinite(zoom)).toBe(true)
+  })
+})
+
+describe('camera between scenes', () => {
+  const DURATION = 500
+  const DATA_BLOCK = 'data { series = "A","B" "FRA" = 10,30 "DEU" = 20,10 "ESP" = 30,20 }'
+  const SAHEL = 'marker "A" { at = "0,0" } scene "Sahel" { center = "10,15" zoom = 4 }'
+
+  let container: HTMLElement
+  let advance: (ms: number) => Promise<void>
+  let lastContext: MapContext
+
+  const plane = () => container.querySelector('.bc-map__plane')!
+  const outline = (id: string) => container.querySelector(`path.bc-map__region[data-region-id="${id}"]`)!.getAttribute('d')
+  const symbol = (id: string) => container.querySelector(`.bc-map__symbol[data-emphasis-id="${id}"]`)!
+  const symbolOutline = (id: string) => symbol(id).querySelector('path')!.getAttribute('d')
+  const marker = (id: string) => container.querySelector(`[data-marker-id="${id}"]`)!
+  const labels = () => container.querySelectorAll('.bc-map__label')
+  const notice = () => container.querySelector('.bc-map__notice')!.textContent
+  const pointOf = (mark: Element) => numbersIn(mark.getAttribute('transform')!)
+  const tiltRatio = () => numbersIn(plane().getAttribute('transform')!)[3]
+  const camera = () => lastCamera(container)!
+
+  function numbersIn(text: string): number[] {
+    return text.match(/-?[\d.]+(e-?\d+)?/g)!.map(Number)
+  }
+
+  function distance([x1, y1]: number[], [x2, y2]: number[]): number {
+    return Math.hypot(x2 - x1, y2 - y1)
+  }
+
+  /** Goes to the scenes of a map one by one. */
+  function play(body: string): (sceneIndex?: number) => void {
+    const definition = astToDefinition(parse(`chart map { ${body} }`))
+    renderChart(container, definition)
+    return (sceneIndex = 0) => renderChart(container, definition, { sceneIndex, transition: true })
+  }
+
+  /** France, when the map opens on its first scene. */
+  function openedOutline(body: string): string | null {
+    const other = document.createElement('div')
+    document.body.append(other)
+    const definition = astToDefinition(parse(`chart map { ${body} }`))
+    renderChart(other, definition, { sceneIndex: 0 })
+    return other.querySelector('path[data-region-id="FRA"]')!.getAttribute('d')
+  }
+
+  beforeEach(async () => {
+    clearAssets()
+    setAssetLoader(loadGeoAsset)
+    await loadBasemap('world-countries')
+    container = document.createElement('div')
+    document.body.replaceChildren(container)
+    registerMapLayer('test-context', (ctx) => {
+      lastContext = ctx
+    }, 95, true)
+    vi.spyOn(console, 'warn')
+    advance = controlClock()
+  })
+
+  afterEach(() => {
+    expect(console.warn).not.toHaveBeenCalled()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it('has no last camera before the first map', () => {
+    expect(lastCamera(container)).toBeUndefined()
+  })
+
+  it('a scene with a new view animates the camera over the transition duration', async () => {
+    const goToScene = play(SAHEL)
+    const before = outline('FRA')
+    const start = camera()
+    goToScene()
+    expect(outline('FRA')).toBe(before)
+    await advance(DURATION / 2)
+    const midway = outline('FRA')
+    expect(midway).not.toBe(before)
+    expect(camera().zoom).toBeGreaterThan(start.zoom)
+    expect(camera().zoom).toBeLessThan(4)
+    await advance(DURATION)
+    expect(outline('FRA')).not.toBe(midway)
+    expect(outline('FRA')).toBe(openedOutline(SAHEL))
+    expect(camera().zoom).toBeCloseTo(4)
+  })
+
+  it('fill, size, camera and tilt finish on the same frame', async () => {
+    const goToScene = play(`${DATA_BLOCK} regions { value = "A" steps = "continuous" } symbols { size = "A" sizeLegend = false }
+      scene "Next" { center = "5,45" zoom = 4 tilt = 45 regions { value = "B" } symbols { size = "B" } }`)
+    const look = () => [
+      container.querySelector('[data-region-id="FRA"]')!.getAttribute('fill'),
+      symbolOutline('FRA'),
+      symbol('FRA').getAttribute('transform'),
+      outline('FRA'),
+      plane().getAttribute('transform'),
+    ]
+    const before = look()
+    goToScene()
+    await advance(DURATION - 60)
+    const almost = look()
+    await advance(60)
+    const settled = look()
+    await advance(DURATION)
+    expect(look()).toEqual(settled)
+    almost.forEach((value, index) => {
+      expect(value).not.toBe(before[index])
+      expect(value).not.toBe(settled[index])
+    })
+  })
+
+  it('starts from the tilt of the previous scene', async () => {
+    const goToScene = play('fit = "ARG" scene "Oblique" { tilt = 60 }')
+    goToScene()
+    expect(tiltRatio()).toBeCloseTo(1)
+    await advance(DURATION / 2)
+    expect(tiltRatio()).toBeCloseTo(Math.cos(Math.PI / 6))
+    await advance(DURATION)
+    expect(tiltRatio()).toBeCloseTo(0.5)
+  })
+
+  it('marker and layer visibility changes fade in and out', async () => {
+    const goToScene = play(`${DATA_BLOCK} symbols { size = "A" sizeLegend = false } marker "Old" { at = "0,40" }
+      scene "Next" { center = "5,45" zoom = 4 symbols { visible = false } marker "Old" { visible = false } marker "New" { at = "5,45" } }`)
+    const opacity = (id: string) => Number(marker(id).querySelector('.bc-map__marker__body')!.getAttribute('opacity'))
+    const outlineBefore = symbolOutline('FRA')
+    goToScene()
+    await advance(DURATION / 2)
+    expect(opacity('Old')).toBeCloseTo(0.5, 1)
+    expect(opacity('New')).toBeCloseTo(0.5, 1)
+    expect(symbolOutline('FRA')).not.toBe(outlineBefore)
+    await advance(DURATION)
+    expect(marker('Old')).toBeNull()
+    expect(symbol('FRA')).toBeNull()
+    expect(opacity('New')).toBe(1)
+  })
+
+  it('marks stay on their place during the move, also those that leave', async () => {
+    const goToScene = play(`marker "Stays" { at = "2.35,48.85" } marker "Leaves" { at = "2.35,48.85" }
+      scene "Next" { center = "5,45" zoom = 4 tilt = 30 marker "Leaves" { visible = false } }`)
+    const start = pointOf(marker('Stays'))
+    goToScene()
+    await advance(DURATION / 2)
+    const midway = pointOf(marker('Stays'))
+    expect(distance(start, midway)).toBeGreaterThan(5)
+    expect(distance(pointOf(marker('Leaves')), midway)).toBeCloseTo(0)
+    await advance(DURATION)
+    const end = lastContext.project([2.35, 48.85])!
+    expect(distance(pointOf(marker('Stays')), end)).toBeCloseTo(0)
+  })
+
+  it('a cluster does not jump when the camera takes off or lands', async () => {
+    const goToScene = play(`${DATA_BLOCK} symbols { size = "A" sizeLegend = false cluster = 200 } scene "Next" { zoom = 2.5 }`)
+    const position = () => pointOf(container.querySelector('.bc-map__symbol')!)
+    const start = position()
+    goToScene()
+    await advance(1)
+    expect(distance(position(), start)).toBeLessThan(1)
+    await advance(DURATION - 2)
+    const almost = position()
+    await advance(DURATION)
+    expect(distance(position(), start)).toBeGreaterThan(5)
+    expect(distance(position(), almost)).toBeLessThan(1)
+  })
+
+  it('shapes, patterns and clipped regions follow the camera', async () => {
+    const goToScene = play('clip = "FRA" pattern "FRA" { type = "hatch" } area "FRA" { fill = "red" } scene "Next" { zoom = 3 center = "2,46" }')
+    goToScene()
+    await advance(DURATION / 2)
+    const midway = outline('FRA')
+    const followers = ['.bc-map__region-pattern', '.bc-map__area', 'clipPath path']
+    followers.forEach((selector) => {
+      expect(container.querySelector(selector)!.getAttribute('d')).toBe(midway)
+    })
+  })
+
+  it('labels only come back at the end', async () => {
+    const goToScene = play(`${DATA_BLOCK} symbols { size = "A" sizeLegend = false labels = "name" } marker "M" { at = "0,40" }
+      scene "Next" { center = "5,45" zoom = 4 }`)
+    expect(labels().length).toBeGreaterThan(1)
+    goToScene()
+    await advance(DURATION / 2)
+    expect(labels()).toHaveLength(0)
+    await advance(DURATION)
+    expect(labels().length).toBeGreaterThan(1)
+  })
+
+  it('a second scene change mid-tween starts from the current interpolated camera', async () => {
+    const goToScene = play('scene "In" { center = "10,15" zoom = 5 } scene "Away" { center = "100,40" zoom = 3 }')
+    goToScene(0)
+    await advance(DURATION / 2)
+    const interrupted = camera()
+    const midway = outline('FRA')
+    goToScene(1)
+    expect(camera()).toEqual(interrupted)
+    expect(outline('FRA')).toBe(midway)
+    await advance(DURATION * 2)
+    expect(camera().zoom).toBeCloseTo(3)
+    expect(camera().center[0]).toBeCloseTo(100)
+  })
+
+  it('a new render in the middle of the move, on a resize for example, goes on to the same view', async () => {
+    const definition = astToDefinition(parse('chart map { scene "In" { center = "10,15" zoom = 5 } scene "Away" { center = "100,40" zoom = 3 } }'))
+    renderChart(container, definition)
+    renderChart(container, definition, { sceneIndex: 0, transition: true })
+    await advance(DURATION / 2)
+    const midway = camera()
+    renderChart(container, definition, { sceneIndex: 0 })
+    expect(camera()).toEqual(midway)
+    await advance(DURATION * 2)
+    expect(camera().zoom).toBeCloseTo(5)
+    renderChart(container, definition, { sceneIndex: 1, transition: true })
+    await advance(DURATION / 2)
+    expect(camera().center[0]).toBeGreaterThan(10)
+    expect(camera().center[0]).toBeLessThan(100)
+  })
+
+  it('a reader who moves the map ends the move', async () => {
+    const goToScene = play('interactive = true scene "Next" { center = "10,15" zoom = 4 }')
+    goToScene()
+    await advance(DURATION / 2)
+    setReaderView(container, { center: [100, 40], zoom: 5 })
+    await advance(50)
+    expect(camera().center[0]).toBeCloseTo(100, 0)
+    await advance(DURATION)
+    expect(camera().center[0]).toBeCloseTo(100, 0)
+  })
+
+  it('reduced motion jumps to the end state', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }))
+    const goToScene = play(SAHEL)
+    goToScene()
+    expect(outline('FRA')).toBe(openedOutline(SAHEL))
+    expect(labels()).toHaveLength(1)
+  })
+
+  it('transition = false renders the final view at once', async () => {
+    const definition = astToDefinition(parse(`chart map { ${SAHEL} }`))
+    renderChart(container, definition)
+    renderChart(container, definition, { sceneIndex: 0 })
+    const opened = outline('FRA')
+    expect(camera().zoom).toBeCloseTo(4)
+    await advance(DURATION)
+    expect(outline('FRA')).toBe(opened)
+  })
+
+  it('a fit region in a scene resolves to a camera, so fit-to-fit transitions animate too', async () => {
+    const goToScene = play('fit = "DEU" scene "Brazil" { fit = "BRA" }')
+    const start = camera()
+    goToScene()
+    await advance(DURATION / 2)
+    expect(camera().center[0]).toBeLessThan(start.center[0] - 5)
+    expect(camera().center[0]).toBeGreaterThan(-50)
+    expect(camera().zoom).toBeLessThan(start.zoom)
+    await advance(DURATION)
+    expect(camera().center[0]).toBeLessThan(-50)
+  })
+
+  it('an asset that arrives during the move waits for the end', async () => {
+    const goToScene = play('scene "Next" { center = "10,15" zoom = 4 }')
+    let isReady = false
+    registerMapLayer('test-late', (ctx) => {
+      if (!isReady) {
+        needAsset(ctx.container, Promise.resolve())
+      }
+      ctx.notice(isReady ? 'Ready' : 'Waiting')
+    }, 30, true)
+    goToScene()
+    isReady = true
+    await advance(DURATION / 2)
+    expect(notice()).toBe('Waiting')
+    expect(camera().zoom).toBeLessThan(4)
+    await advance(DURATION)
+    expect(notice()).toBe('Ready')
+    registerMapLayer('test-late', () => {}, 30)
+  })
+
+  it('takes off from where the reader left the map', async () => {
+    const goToScene = play('interactive = true scene "Next" { center = "10,15" zoom = 4 }')
+    setReaderView(container, { center: [100, 40], zoom: 5 })
+    await advance(16)
+    goToScene()
+    await advance(1)
+    expect(camera().center[0]).toBeCloseTo(100, 0)
+  })
+})

@@ -1,0 +1,166 @@
+import * as d3 from 'd3'
+import type { MapContext } from './context'
+import { currentView, isMovable, zoomOf } from './projection'
+
+type Point = [number, number]
+type Size = [number, number]
+
+export interface Camera {
+  center: [number, number]
+  zoom: number
+  tilt: number
+}
+
+interface Shot {
+  svg: SVGSVGElement
+  camera: Camera
+}
+
+/** Where the tiles were drawn, to hold them on their place while the camera moves. */
+interface GroundAnchor {
+  lonLat: Point
+  point: Point
+  scale: number
+}
+
+const TILE_SIZE = 256
+/** Mercator sends the poles to infinity. */
+const MAX_LATITUDE = 85
+const SAME_VIEW_TOLERANCE = 1e-6
+
+const shots = new WeakMap<HTMLElement, Shot>()
+
+function mercatorOf([lon, lat]: Point): Point {
+  const latitude = Math.min(Math.max(lat, -MAX_LATITUDE), MAX_LATITUDE)
+  const [x, y] = d3.geoMercatorRaw(lon * Math.PI / 180, latitude * Math.PI / 180)
+  return [x, y]
+}
+
+function lonLatOf([x, y]: Point): Point {
+  const [lambda, phi] = d3.geoMercatorRaw.invert!(x, y)
+  const lon = lambda * 180 / Math.PI
+  return [wrapLongitude(lon), phi * 180 / Math.PI]
+}
+
+/** Of a longitude at most one and a half turns away. */
+function wrapLongitude(lon: number): number {
+  return (lon + 540) % 360 - 180
+}
+
+/** In radians of longitude at the equator. */
+function visibleWidth(zoom: number, [width]: Size): number {
+  return width * 2 * Math.PI / (TILE_SIZE * 2 ** zoom)
+}
+
+function zoomFor(visible: number, size: Size): number {
+  return Math.log2(visibleWidth(0, size) / visible)
+}
+
+/** Smooth zoom-and-pan between two cameras (d3.interpolateZoom on centre and scale in mercator space, linear on tilt). t in 0..1. */
+export function interpolateCamera(from: Camera, to: Camera, size: Size): (t: number) => Camera {
+  const [startX, startY] = mercatorOf(from.center)
+  const nearestLon = from.center[0] + wrapLongitude(to.center[0] - from.center[0])
+  const [endX, endY] = mercatorOf([nearestLon, to.center[1]])
+  const viewAt = d3.interpolateZoom(
+    [startX, startY, visibleWidth(from.zoom, size)],
+    [endX, endY, visibleWidth(to.zoom, size)],
+  )
+  const tiltAt = d3.interpolateNumber(from.tilt, to.tilt)
+  return (t) => {
+    if (t <= 0) {
+      return from
+    }
+    if (t >= 1) {
+      return to
+    }
+    const [x, y, visible] = viewAt(t)
+    return { center: lonLatOf([x, y]), zoom: zoomFor(visible, size), tilt: tiltAt(t) }
+  }
+}
+
+/** The camera of what a container shows now, even in the middle of a move. Undefined without a map whose view can move. */
+export function lastCamera(container: HTMLElement): Camera | undefined {
+  const shot = shots.get(container)
+  return shot && container.contains(shot.svg) ? shot.camera : undefined
+}
+
+/** Undefined when the projection has a single view. */
+export function cameraOf({ projection, config, width, height }: MapContext): Camera | undefined {
+  if (!isMovable(projection)) {
+    return undefined
+  }
+  const { center } = currentView(projection, [width, height])
+  return { center, zoom: zoomOf(projection), tilt: config.view.tilt }
+}
+
+export function rememberCamera({ container, svg }: MapContext, camera: Camera | undefined): void {
+  if (camera) {
+    shots.set(container, { svg, camera })
+  }
+  else {
+    shots.delete(container)
+  }
+}
+
+export function isSameCamera(a: Camera, b: Camera): boolean {
+  const differences = [a.center[0] - b.center[0], a.center[1] - b.center[1], a.zoom - b.zoom, a.tilt - b.tilt]
+  return differences.every(difference => Math.abs(difference) < SAME_VIEW_TOLERANCE)
+}
+
+/** Draws the outline of marks for each frame of a camera move. */
+export function followOutlines<D>(ctx: MapContext, parent: SVGGElement, selector: string, outlineOf: (frame: MapContext, datum: D) => string): void {
+  ctx.flight?.push((frame, time) => {
+    const marks = d3.select(parent).selectAll<SVGPathElement, D>(selector)
+    // The marks of the previous scene already have the outline to start from.
+    const moved = time === 0 ? marks.filter(':not([d])') : marks
+    moved.attr('d', datum => outlineOf(frame, datum))
+  })
+}
+
+function translationOf(mark: SVGGElement): Point | undefined {
+  const transform = mark.getAttribute('transform')
+  if (!transform || mark.getAttribute('display') === 'none') {
+    return undefined
+  }
+  const [x, y] = transform.slice('translate('.length, -1).split(',').map(Number)
+  return [x, y]
+}
+
+/** Keeps marks on their place for each frame of a camera move. One that was drawn elsewhere, such as a cluster, gets there little by little. */
+export function followPlaces<D extends { lonLat: Point }>(ctx: MapContext, group: SVGGElement, selector: string): void {
+  const shifts = new Map<SVGGElement, Point>()
+  ctx.flight?.push((frame, time) => {
+    d3.select(group).selectAll<SVGGElement, D>(selector).each(({ lonLat }, index, marks) => {
+      const mark = marks[index]
+      const point = frame.project(lonLat)
+      if (!shifts.has(mark)) {
+        const start = translationOf(mark)
+        shifts.set(mark, start && point ? [start[0] - point[0], start[1] - point[1]] : [0, 0])
+      }
+      if (!point) {
+        mark.setAttribute('display', 'none')
+        return
+      }
+      const [shiftX, shiftY] = shifts.get(mark)!
+      const left = 1 - time
+      mark.removeAttribute('display')
+      mark.setAttribute('transform', `translate(${point[0] + shiftX * left},${point[1] + shiftY * left})`)
+    })
+  })
+}
+
+export function groundAnchor({ projection, width, height }: MapContext): GroundAnchor {
+  const point: Point = [width / 2, height / 2]
+  const lonLat = projection.invert!(point)!
+  return { lonLat, point, scale: projection.scale() }
+}
+
+/** Moves and scales the tiles of the previous scene, which only a new drawing would put exactly on their place. */
+export function holdGround({ projection }: MapContext, groups: Element[]): void {
+  for (const group of groups) {
+    const { lonLat, point, scale } = d3.select<Element, GroundAnchor>(group).datum()
+    const [x, y] = projection(lonLat)!
+    const ratio = projection.scale() / scale
+    group.setAttribute('transform', `translate(${x - ratio * point[0]},${y - ratio * point[1]}) scale(${ratio})`)
+  }
+}

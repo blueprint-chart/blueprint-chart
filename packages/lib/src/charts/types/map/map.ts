@@ -20,17 +20,19 @@ import { clearLegends, layoutLegends, raiseLegends } from './legend'
 import { MARKER_GROUPS_SELECTOR } from './markers'
 import { findRegion } from './match'
 import { toPlanarConfig } from './planar'
-import { applyView, canDraw, createProjection, hasFixedView, shrinkView, viewTarget, zoomOf } from './projection'
+import { applyView, canDraw, createProjection, hasFixedView, moveView, shrinkView, viewTarget, zoomOf } from './projection'
 import { applyReaderView, forgetReader, getReaderView, readerTransform, trackReader } from './interaction'
 import { afterJoin, matchRows, REGION_SELECTOR } from './regions'
 import { raiseScaleBar } from './scale-bar'
 import { SHAPE_GROUPS_SELECTOR } from './shapes'
 import { clusterTolerance, isPlacedByCoordinates, limitSymbolSizes, spikeFitRatio, SYMBOL_GROUP_SELECTOR, symbolPoints } from './symbols'
 import { groundPoint, tiltMatrix, tiltPoint } from './tilt'
+import { RELIEF_SELECTOR } from './tiles/relief'
+import { TILES_SELECTOR } from './tiles/tile-layer'
+import { cameraOf, holdGround, interpolateCamera, isSameCamera, lastCamera, rememberCamera, type Camera } from './view-tween'
 import './inset'
 import './patterns'
 import './tiles/buildings'
-import './tiles/tile-layer'
 
 const NO_MARGIN: Margin = { top: 0, right: 0, bottom: 0, left: 0 }
 const NOTICE_FONT_PX = 11
@@ -38,6 +40,8 @@ const NOTICE_LINE_PX = 15
 const NOTICE_INSET = 6
 const NOTICE_HALO_WIDTH = 3
 const PLANE_MARKS_SELECTOR = `${REGION_SELECTOR}, ${SHAPE_GROUPS_SELECTOR}`
+/** The relief may also be a part of the tiles, which then move it. */
+const GROUND_SELECTOR = [TILES_SELECTOR, RELIEF_SELECTOR].map(name => `.bc-map__plane > ${name}`).join()
 const OVERLAY_MARKS_SELECTOR = `${SYMBOL_GROUP_SELECTOR}, ${MARKER_GROUPS_SELECTOR}, ${ANNOTATION_GROUPS_SELECTOR}`
 /** On a very small map, cut spikes are better than hardly any map. */
 const MIN_SPIKE_FIT_RATIO = 0.5
@@ -57,6 +61,8 @@ interface MapStage {
   config: MapConfig
   options: ChartOptions
   drawCount: number
+  /** While a scene change moves the camera. The map is drawn again when it lands. */
+  isFlying: boolean
 }
 
 type MapPlot = Pick<MapContext, 'plane' | 'overlay' | 'legend' | 'notice'>
@@ -65,6 +71,9 @@ type MapPlot = Pick<MapContext, 'plane' | 'overlay' | 'legend' | 'notice'>
 interface PriorMarks {
   plane: Element[]
   overlay: Element[]
+  /** Tiles and relief, only held while the camera moves. */
+  ground: Element[]
+  camera?: Camera
 }
 
 interface DataExtent {
@@ -72,7 +81,7 @@ interface DataExtent {
   points: [number, number][]
 }
 
-const NO_PRIOR_MARKS: PriorMarks = { plane: [], overlay: [] }
+const NO_PRIOR_MARKS: PriorMarks = { plane: [], overlay: [], ground: [] }
 
 function appendGroup(stage: MapStage, name: string): SVGGElement {
   const group = d3.select(stage.chartArea).append('g')
@@ -124,7 +133,7 @@ function resetPlot(stage: MapStage, drawnLegend?: SVGGElement): MapPlot {
   return { plane, overlay, legend, notice: appendNotice(stage) }
 }
 
-function createProject(path: d3.GeoPath, { config, width, height }: MapStage): MapContext['project'] {
+function createProject(path: d3.GeoPath, { config, width, height }: Pick<MapStage, 'config' | 'width' | 'height'>): MapContext['project'] {
   const { tilt } = config.view
   return (lonLat) => {
     // Unlike the projection itself, a path honours the clipping of the far side of the globe.
@@ -337,8 +346,9 @@ function clipPlane(ctx: MapContext, basemap: Basemap): void {
   }
   const isDrawn = canDraw(ctx.projection, basemap, region)
   const outline = isDrawn && ctx.path(region)
-  const isLeftByReader = isDrawn && getReaderView(ctx.container) !== undefined
-  if (!outline && !isLeftByReader) {
+  const hasMoved = getReaderView(ctx.container) !== undefined || ctx.flight !== undefined
+  const isOutOfSight = isDrawn && hasMoved
+  if (!outline && !isOutOfSight) {
     ctx.notice(outsideMessage(`Region "${clip}"`))
     return
   }
@@ -361,6 +371,61 @@ function uncoverNotice(ctx: MapContext): void {
   const noticeHeight = lineCount * NOTICE_LINE_PX
   raiseLegends(ctx, noticeHeight)
   raiseScaleBar(ctx, noticeHeight)
+}
+
+/** Where the camera takes off from. Undefined when there is no scene change, or none that moves it. */
+function takeOffCamera({ container, transition }: MapContext, target: Camera | undefined, { camera }: PriorMarks): Camera | undefined {
+  const isSceneChange = transition && getSceneTransition(container).state === 'committing'
+  const isMoving = isSceneChange && camera && target && !isSameCamera(camera, target)
+  return isMoving ? camera : undefined
+}
+
+/** The map as a camera sees it. The projection is moved, so it must not be the one of the context. */
+function createFrameContext(ctx: MapContext, projection: d3.GeoProjection, camera: Camera): MapContext {
+  const { width, height } = ctx
+  const { tilt } = camera
+  moveView(projection, camera, [width, height], tilt)
+  const path = d3.geoPath(projection)
+  const config = { ...ctx.config, view: { ...ctx.config.view, tilt } }
+  const project = createProject(path, { config, width, height })
+  return { ...ctx, projection, path, project, config, notice: () => {} }
+}
+
+/** Moves the camera to the view just drawn, on the clock of the scene change, then draws the map again. */
+function flyFrom(from: Camera, to: Camera, stage: MapStage, ctx: MapContext, basemap: Basemap, ground: Element[], isClipped: boolean): void {
+  const { container, svg, plane, width, height, config } = ctx
+  const size: [number, number] = [width, height]
+  const cameraAt = interpolateCamera(from, to, size)
+  const projection = chooseProjection(config, basemap, () => {})
+  const showFrame = (time: number) => {
+    const camera = cameraAt(time)
+    const frame = createFrameContext(ctx, projection, camera)
+    plane.setAttribute('transform', tiltMatrix(camera.tilt, size))
+    plane.removeAttribute('clip-path')
+    clipPlane(frame, basemap)
+    if (isClipped) {
+      clipToPlot(frame)
+    }
+    holdGround(frame, ground)
+    ctx.flight?.forEach(update => update(frame, time))
+    rememberCamera(ctx, camera)
+  }
+  const { activeTransition } = getSceneTransition(container)
+  if (!activeTransition) {
+    land(stage)
+    return
+  }
+  showFrame(0)
+  d3.select(svg)
+    .transition(activeTransition)
+    .tween('camera', () => showFrame)
+    .on('end', () => land(stage))
+}
+
+/** Marks keep their element, so that the scene change goes unnoticed by what holds them. */
+function land(stage: MapStage): void {
+  const marks = findMarks(stage.container)
+  redraw(stage, marks)
 }
 
 function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void {
@@ -390,6 +455,14 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
   const hasLegendRoom = plotStage.width < stage.width || plotStage.height < stage.height
   const ctx = createContext(plotStage, plot, state.value, transition)
   redrawClusterLegends({ ...legendContext, project: ctx.project })
+  const camera = cameraOf(ctx)
+  const start = takeOffCamera(ctx, camera, prior)
+  if (start) {
+    ctx.flight = []
+    ctx.plane.append(...prior.ground)
+  }
+  stage.isFlying = start !== undefined
+  rememberCamera(ctx, start ?? camera)
   ctx.plane.append(...prior.plane)
   ctx.overlay.append(...prior.overlay)
   clipPlane(ctx, state.value)
@@ -405,6 +478,10 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
       enableKeyboardNavigation(ctx)
     }
   })
+  if (start) {
+    // Last, once every mark has entered and started its own tween.
+    afterJoin(ctx, () => flyFrom(start, camera!, stage, ctx, state.value, prior.ground, hasLegendRoom))
+  }
 }
 
 /**
@@ -425,12 +502,12 @@ function describeStage({ container, svg, data, options }: MapStage): void {
  * Redraws the plot only: the frame around it carries the theme and the scene
  * player, which are set after the renderer returns.
  */
-function redraw(stage: MapStage): void {
+function redraw(stage: MapStage, prior = NO_PRIOR_MARKS): void {
   if (!isOnPage(stage.svg)) {
     return
   }
   try {
-    keepMarkFocus(stage.svg, () => drawMap(stage))
+    keepMarkFocus(stage.svg, () => drawMap(stage, false, prior))
     describeStage(stage)
   }
   catch (error) {
@@ -444,7 +521,7 @@ function redraw(stage: MapStage): void {
 async function redrawWhenSettled(stage: MapStage): Promise<void> {
   const { drawCount } = stage
   const wasPending = await settleAssets(stage.container)
-  if (wasPending && stage.drawCount === drawCount) {
+  if (wasPending && stage.drawCount === drawCount && !stage.isFlying) {
     redraw(stage)
   }
 }
@@ -467,7 +544,8 @@ function drawMap(stage: MapStage, transition = false, prior = NO_PRIOR_MARKS): v
 function findMarks(container: HTMLElement): PriorMarks {
   const plane = [...container.querySelectorAll(PLANE_MARKS_SELECTOR)]
   const overlay = [...container.querySelectorAll(OVERLAY_MARKS_SELECTOR)]
-  return { plane, overlay }
+  const ground = [...container.querySelectorAll(GROUND_SELECTOR)]
+  return { plane, overlay, ground, camera: lastCamera(container) }
 }
 
 /** A thumbnail and an export are pictures: nobody can move them. */
@@ -507,7 +585,7 @@ export function render(
   }
   const canvas = createCanvas(body, NO_MARGIN)
   canvas.svg.classList.add('bc-map')
-  const stage: MapStage = { container, ...canvas, data, config, options, drawCount: 0 }
+  const stage: MapStage = { container, ...canvas, data, config, options, drawCount: 0, isFlying: false }
   if (isExplorable(stage)) {
     canvas.svg.setAttribute('role', 'group')
   }

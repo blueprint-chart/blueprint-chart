@@ -24,7 +24,15 @@ export interface MapContext {
   transition: boolean
   /** Adds one line to the on-map notice (missing data, offline, unsupported combination). */
   notice: (message: string) => void
+  /**
+   * Only set while a scene change moves the camera: what to redraw on each frame.
+   * Labels and tiles wait for the map to be drawn again at the end.
+   */
+  flight?: FrameUpdate[]
 }
+
+/** Gets the map as the camera sees it at a time from 0 to 1. */
+export type FrameUpdate = (frame: MapContext, time: number) => void
 
 /** What a legend can use: it is drawn first, so that the map is projected into the room it leaves. */
 export type LegendContext = Pick<MapContext, 'svg' | 'legend' | 'width' | 'height' | 'basemap' | 'data' | 'config' | 'options'> & {

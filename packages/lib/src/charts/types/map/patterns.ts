@@ -8,6 +8,7 @@ import { NO_DATA_FILL } from './legend'
 import { findRegion } from './match'
 import { matchRows, regionData, textProp } from './regions'
 import { labelFill } from './tile-labels'
+import { followOutlines } from './view-tween'
 
 const PATTERN_TYPES = ['hatch', 'cross', 'dots'] as const
 const PATTERN_ORDER = 12
@@ -129,7 +130,7 @@ function drawPatterns(ctx: MapContext): void {
   const [regionsLayer] = layersOf(ctx.config, 'regions')
   const patterns = regionPatterns(ctx)
   const group = d3.select(ctx.plane)
-    .append('g')
+    .append<SVGGElement>('g')
     .attr('class', 'bc-map__patterns')
     .attr('pointer-events', 'none')
   if (patterns.size === 0) {
@@ -150,8 +151,9 @@ function drawPatterns(ctx: MapContext): void {
     .attr('class', 'bc-map__region-pattern')
     .attr('data-region-id', ({ properties }) => properties.id)
     .attr('data-emphasis-id', ({ properties }) => properties.id)
-    .attr('d', feature => ctx.path(feature))
+    .attr('d', feature => ctx.flight ? null : ctx.path(feature))
     .attr('fill', patternFill)
+  followOutlines<RegionFeature>(ctx, group.node()!, 'path', (frame, feature) => frame.path(feature) ?? '')
 }
 
 registerMapLayer('pattern', drawPatterns, PATTERN_ORDER, true)

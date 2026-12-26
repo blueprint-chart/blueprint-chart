@@ -80,11 +80,11 @@ function freeCorner(ctx: MapContext): Corner {
   return CORNERS.find(corner => !taken.includes(corner))!
 }
 
-/** Undefined where a single scale would be wrong: on a drawing, a composite projection or a view of the world. */
+/** Undefined where a single scale would be wrong: on a drawing, a composite projection or a view of the world, or while the scale changes. */
 function planScaleBar(ctx: MapContext): ScaleBarPlan | undefined {
   const { projection, config, width, height } = ctx
   const hasOneScale = isMovable(projection) && reachesZoom(projection, [width, height], MIN_ZOOM)
-  if (!config.scaleBar || !hasOneScale) {
+  if (!config.scaleBar || !hasOneScale || ctx.flight) {
     return undefined
   }
   const spec = scaleBarSpec(projection, [width, height])

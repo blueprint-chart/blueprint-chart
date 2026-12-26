@@ -20,6 +20,8 @@ import { addTooltips, afterJoin, formatCell, legendKeyOf, matchRows, noticeRows,
 import { buildSizeScale, sizeLegendValues, type SizeScale } from './size-scale'
 import { resolveShape, symbolExtent, symbolPath, symbolTop, type SymbolShapeName } from './symbol-shapes'
 import { labelFill } from './tile-labels'
+import { groundPoint } from './tilt'
+import { followPlaces } from './view-tween'
 
 type Cell = number | string | undefined
 type LonLat = [number, number]
@@ -342,6 +344,15 @@ function depthOrder(shape: SymbolShapeName): SymbolOrder {
   return shape === 'spike' ? (a, b) => a.y - b.y : (a, b) => b.r - a.r
 }
 
+/** A cluster stands between its rows rather than on the largest one. */
+function placeOf({ projection, config, width, height }: MapContext, { x, y, lonLat, members }: Omit<ProjectedRow, 'row'>): LonLat {
+  if (members.length === 1) {
+    return lonLat
+  }
+  const ground = groundPoint([x, y], config.view.tilt, [width, height])
+  return projection.invert?.(ground) ?? lonLat
+}
+
 export function symbolData(ctx: MapContext, layer: LayerConfig): SymbolLayerData {
   const { placed, projected, skipped, unmatched, sizeScale, colorColumn, colorScale } = scaleLayer(ctx, layer)
   const [singleColor] = ctx.options.colors ?? DEFAULT_COLORS
@@ -355,6 +366,7 @@ export function symbolData(ctx: MapContext, layer: LayerConfig): SymbolLayerData
     const scaledColor = colorScale?.color(colorValue) ?? NO_DATA_FILL
     return {
       ...mark,
+      lonLat: placeOf(ctx, mark),
       r: sizeScale.radius(mark.value),
       color: colorScale ? scaledColor : singleColor,
       colorValue,
@@ -437,11 +449,12 @@ function joinSymbols(ctx: MapContext, group: SVGGElement, symbols: SymbolDatum[]
     attrs: ({ id, legendKey, x, y }) => ({
       'data-emphasis-id': id,
       'data-legend-key': `${keyPrefix}${legendKey}`,
-      'transform': `translate(${x},${y})`,
+      ...(ctx.flight ? {} : { transform: `translate(${x},${y})` }),
     }),
     // Its shape shrinks instead: the emphasis owns the opacity.
     exitTo: () => ({}),
   })
+  followPlaces<SymbolDatum>(ctx, group, SYMBOL_SELECTOR)
   featureJoin<SymbolDatum>(scene, {
     role: 'mark-per-category',
     parent: group,

@@ -2,14 +2,18 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import * as d3 from 'd3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { parse } from '../../../../dsl/parser'
 import { settleAssets } from '../../../../render/assets'
+import { astToDefinition } from '../../../../render/ast-to-definition'
 import { loadGeoAsset } from '../../../../render/backends/geo-loader'
 import { render as renderSource } from '../../../../render/public-render'
+import { renderChart } from '../../../../render/render-chart'
 import { measureTextWidth } from '../../../text-measure'
 import type { ChartData, ChartOptions, LayerConfig } from '../../../types'
 import { clearAssets, configureMapSources, mapSources, setAssetLoader } from '../asset-store'
 import { registerMapLayer, type MapContext } from '../context'
 import { render } from '../map'
+import { controlClock } from '../test-helpers'
 import { coveringTiles } from './tile-math'
 import { TILE_STYLES } from './tile-style'
 
@@ -295,6 +299,36 @@ describe('tiles layer', () => {
     await settle()
     expect(all('g.bc-map__tiles')).toHaveLength(1)
     expect(plane().firstElementChild).toBe(tiles())
+  })
+
+  it('holds the old tiles, scaled, while the camera moves, then swaps them', async () => {
+    const source = `chart map { basemap = "none" tiles = "light" center = "${CENTER}" zoom = 14
+      scene "Closer" { zoom = 16 } scene "Wider" { zoom = 13 } }`
+    const definition = astToDefinition(parse(source))
+    const goToScene = (sceneIndex: number) => renderChart(container, definition, { sceneIndex, transition: true })
+    const scale = () => Number(tiles()!.getAttribute('transform')!.match(/scale\((.+)\)/)![1])
+    renderChart(container, definition)
+    await settle()
+    const held = tiles()
+    const advance = controlClock()
+    goToScene(0)
+    const requestCount = requested.length
+    await advance(250)
+    expect(tiles()).toBe(held)
+    expect(scale()).toBeGreaterThan(1)
+    expect(scale()).toBeLessThan(4)
+    expect(places()).toHaveLength(0)
+    expect(requested).toHaveLength(requestCount)
+    const interruptedScale = scale()
+    goToScene(1)
+    expect(tiles()).toBe(held)
+    expect(scale()).toBeCloseTo(interruptedScale)
+    await advance(1000)
+    await settle()
+    expect(all('g.bc-map__tiles')).toHaveLength(1)
+    expect(tiles()).not.toBe(held)
+    expect(tiles()!.hasAttribute('transform')).toBe(false)
+    vi.restoreAllMocks()
   })
 
   it('renders headlessly through render().toSvg()', async () => {

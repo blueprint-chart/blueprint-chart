@@ -114,7 +114,7 @@ function drawBuildings(ctx: MapContext): void {
   }
   const { tiles } = readTiles(ctx)
   const features = tiles.flatMap(({ building }) => building ?? [])
-  if (features.length === 0) {
+  if (features.length === 0 || ctx.flight) {
     return
   }
   // Labels and marks of the previous scene may already be there.

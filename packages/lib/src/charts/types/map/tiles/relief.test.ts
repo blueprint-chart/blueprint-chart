@@ -2,13 +2,17 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import * as d3 from 'd3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { parse } from '../../../../dsl/parser'
 import { settleAssets } from '../../../../render/assets'
+import { astToDefinition } from '../../../../render/ast-to-definition'
 import { loadGeoAsset } from '../../../../render/backends/geo-loader'
 import { nodeImageCodec } from '../../../../render/backends/node-image-codec'
+import { renderChart } from '../../../../render/render-chart'
 import type { ChartData, ChartOptions, LayerConfig } from '../../../types'
 import { clearAssets, configureMapSources, mapSources, setAssetLoader } from '../asset-store'
 import { registerMapLayer, type MapContext } from '../context'
 import { render } from '../map'
+import { controlClock } from '../test-helpers'
 import { setImageCodec, type Pixels } from './image-codec'
 import { hillshade } from './relief'
 
@@ -205,6 +209,26 @@ describe('relief layer', () => {
     expect(all('g.bc-map__relief')).toHaveLength(1)
     expect(relief()!.previousElementSibling?.classList).toContain('bc-map__region')
     expect(all('.bc-map__relief ~ .bc-map__region')).toHaveLength(0)
+  })
+
+  it('is held, scaled, while the camera moves', async () => {
+    const source = 'chart map { basemap = "none" projection = "mercator" relief = true center = "7.03,45.09" zoom = 11 scene "Closer" { zoom = 12 } }'
+    const definition = astToDefinition(parse(source))
+    renderChart(container, definition)
+    await settle()
+    const held = relief()
+    const advance = controlClock()
+    renderChart(container, definition, { sceneIndex: 0, transition: true })
+    const requestCount = requested.length
+    await advance(250)
+    expect(relief()).toBe(held)
+    expect(relief()!.getAttribute('transform')).toMatch(/scale\(1\.\d+\)/)
+    expect(requested).toHaveLength(requestCount)
+    await advance(500)
+    await settle()
+    expect(all('g.bc-map__relief')).toHaveLength(1)
+    expect(relief()).not.toBe(held)
+    vi.restoreAllMocks()
   })
 
   it('stays under the colors of a choropleth, which it would change', async () => {
