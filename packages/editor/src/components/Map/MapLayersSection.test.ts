@@ -1,0 +1,167 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { loadBasemap } from '@blueprint-chart/lib'
+import { useDslOutput } from '@/composables/useDslOutput'
+import { useDslSync } from '@/composables/useDslSync'
+import { useMapLayers } from '@/stores/mapLayers'
+import { WORLD } from '@/utils/map/testBasemap'
+import { findButton, openMap } from '@/utils/map/testMap'
+import MapColorScaleFields from './MapColorScaleFields.vue'
+import MapLayerAddMenu from './MapLayerAddMenu.vue'
+import MapLayersSection from './MapLayersSection.vue'
+
+vi.mock('@blueprint-chart/lib', async (importOriginal) => {
+  const lib = await importOriginal<typeof import('@blueprint-chart/lib')>()
+  return { ...lib, loadBasemap: vi.fn() }
+})
+
+async function open() {
+  const wrapper = mount(MapLayersSection, { global: { stubs: { MapBasemapBrowser: true } } })
+  await flushPromises()
+  return wrapper
+}
+
+type Wrapper = Awaited<ReturnType<typeof open>>
+
+const rowLabels = (wrapper: Wrapper) => wrapper.findAll('.map-layer-row__select').map(row => row.text())
+
+function isNamed(root: Element, control: Element): boolean {
+  const hasOwnName = control.hasAttribute('aria-label') || control.hasAttribute('title') || control.textContent?.trim()
+  const hasLabel = control.id !== '' && root.querySelector(`label[for="${control.id}"]`)
+  return Boolean(hasOwnName || hasLabel || control.closest('label'))
+}
+
+describe('MapLayersSection', () => {
+  beforeEach(() => {
+    vi.mocked(loadBasemap).mockReset().mockResolvedValue(WORLD)
+    openMap()
+  })
+
+  it('lists the layers of the chart in drawing order with a visibility toggle and a remove button', async () => {
+    const { addLayer, layers } = useMapLayers()
+    addLayer('inset')
+    addLayer('symbols')
+    addLayer('area', 'Japan')
+    addLayer('marker', 'Paris')
+    addLayer('geometry', 'districts', { topojson: '{}' })
+    const wrapper = await open()
+    expect(rowLabels(wrapper)).toEqual(['Regions', 'Highlighted area: Japan', 'Symbols', 'Marker: Paris', 'Inset'])
+    for (const row of wrapper.findAll('.map-layer-row')) {
+      expect(row.find('.map-layer-row__toggle').attributes('aria-label')).toMatch(/^Hide /)
+      expect(row.find('.map-layer-row__remove').attributes('aria-label')).toMatch(/^Remove /)
+    }
+
+    await findButton(wrapper, 'Remove Symbols').trigger('click')
+    expect(layers.value.map(({ kind }) => kind)).toEqual(['regions', 'inset', 'area', 'marker', 'geometry'])
+  })
+
+  it('toggling visibility writes visible = "false" and removes the key when shown again', async () => {
+    const { getLayer } = useMapLayers()
+    const wrapper = await open()
+    await findButton(wrapper, 'Hide Regions').trigger('click')
+    expect(getLayer('regions')?.props.visible).toBe('false')
+    await findButton(wrapper, 'Show Regions').trigger('click')
+    expect(getLayer('regions')?.props).not.toHaveProperty('visible')
+  })
+
+  it('selecting a layer row opens its settings; the selection survives a DSL round trip', async () => {
+    useMapLayers().addLayer('symbols')
+    const wrapper = await open()
+    expect(wrapper.find('#map-regions-value').exists()).toBe(true)
+    await findButton(wrapper, 'Symbols').trigger('click')
+    expect(wrapper.find('.map-symbols-section').exists()).toBe(true)
+    expect(wrapper.find('#map-regions-value').exists()).toBe(false)
+
+    const dsl = useDslOutput().generateDsl()
+    expect(useDslSync().applyDsl(dsl).success).toBe(true)
+    await flushPromises()
+    expect(wrapper.find('.map-symbols-section').exists()).toBe(true)
+    expect(findButton(wrapper, 'Symbols').attributes('aria-pressed')).toBe('true')
+  })
+
+  it('edits, hides and removes the right one of two lines without a name', async () => {
+    const { addLayer, layers } = useMapLayers()
+    addLayer('path', undefined, { label: 'North' })
+    addLayer('path', undefined, { label: 'South' })
+    const wrapper = await open()
+    await findButton(wrapper, 'Line: South').trigger('click')
+    await wrapper.find('#map-shape-label').setValue('Border')
+    await findButton(wrapper, 'Hide Line: Border').trigger('click')
+    expect(layers.value.slice(1).map(({ props }) => props)).toEqual([{ label: 'North' }, { label: 'Border', visible: 'false' }])
+
+    await findButton(wrapper, 'Remove Line: North').trigger('click')
+    expect(layers.value.slice(1).map(({ props }) => props.label)).toEqual(['Border'])
+    expect(wrapper.find<HTMLInputElement>('#map-shape-label').element.value).toBe('Border')
+  })
+
+  it('opens the settings of a layer that was just added', async () => {
+    const wrapper = await open()
+    wrapper.findComponent(MapLayerAddMenu).vm.$emit('add', 'inset')
+    await nextTick()
+    expect(wrapper.find('.map-inset-section').exists()).toBe(true)
+  })
+
+  it('color scale fields are shared: same controls under regions and symbols', async () => {
+    useMapLayers().addLayer('symbols', undefined, { color: 'Rate' })
+    const wrapper = await open()
+    const labels = () => wrapper.findComponent(MapColorScaleFields).findAll('label, legend').map(label => label.text())
+    const underRegions = labels()
+    await findButton(wrapper, 'Symbols').trigger('click')
+    expect(underRegions).toEqual(expect.arrayContaining(['Scale', 'Steps', 'Classes', 'Palette']))
+    expect(labels()).toEqual(underRegions)
+  })
+
+  it('a map with tiles only (basemap none) hides region-specific sections', async () => {
+    const { options, addLayer } = openMap()
+    options.setOption('basemap', 'none')
+    options.setOption('tiles', 'light')
+    addLayer('symbols')
+    const wrapper = await open()
+    expect(wrapper.find('.map-match-section').exists()).toBe(false)
+    expect(wrapper.find('.map-regions-section').exists()).toBe(false)
+    expect(wrapper.find('.map-locator-section').exists()).toBe(true)
+    expect(rowLabels(wrapper)).toEqual(['Symbols'])
+    expect(wrapper.find('.map-symbols-section').exists()).toBe(true)
+    await wrapper.find('#map-symbols-size').setValue('Total')
+    expect(useMapLayers().getLayer('symbols')?.props).toEqual({ size: 'Total' })
+    expect(useMapLayers().getLayer('regions')?.props).toEqual({ value: 'Rate' })
+  })
+
+  it('removes a geometry along with the last layer that draws it', async () => {
+    const { addLayer, layers } = useMapLayers()
+    addLayer('geometry', 'border', { topojson: '{}' })
+    addLayer('path', undefined, { label: 'North', geometry: 'border' })
+    addLayer('path', undefined, { label: 'South', geometry: 'border' })
+    const wrapper = await open()
+    await findButton(wrapper, 'Remove Line: North').trigger('click')
+    expect(layers.value.map(({ kind }) => kind)).toEqual(['regions', 'geometry', 'path'])
+    await findButton(wrapper, 'Remove Line: South').trigger('click')
+    expect(layers.value.map(({ kind }) => kind)).toEqual(['regions'])
+  })
+
+  it('leaves the matching out of a map without a regions layer', async () => {
+    const wrapper = await open()
+    expect(wrapper.find('.map-match-section').exists()).toBe(true)
+    await findButton(wrapper, 'Remove Regions').trigger('click')
+    expect(wrapper.find('.map-match-section').exists()).toBe(false)
+    expect(wrapper.find('.map-layer-row').exists()).toBe(false)
+  })
+
+  it('every control has a label and is reachable by keyboard', async () => {
+    const { addLayer, layers, selectLayer } = useMapLayers()
+    addLayer('symbols', undefined, { color: 'Rate', shape: 'arrow', at: 'lonlat' })
+    addLayer('area', 'Japan')
+    addLayer('path')
+    addLayer('inset')
+    const wrapper = await open()
+    const root: Element = wrapper.element
+    for (const index of layers.value.keys()) {
+      selectLayer(index)
+      await flushPromises()
+      const controls = [...root.querySelectorAll('button, input, select')]
+      const unnamed = controls.filter(control => !isNamed(root, control))
+      const unreachable = controls.filter(control => control.getAttribute('tabindex') === '-1')
+      expect(unnamed.map(control => control.outerHTML)).toEqual([])
+      expect(unreachable.map(control => control.outerHTML)).toEqual([])
+    }
+  })
+})

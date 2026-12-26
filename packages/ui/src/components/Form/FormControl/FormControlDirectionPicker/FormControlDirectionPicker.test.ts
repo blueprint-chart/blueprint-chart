@@ -17,6 +17,20 @@ describe('FormControlDirectionPicker rendering', () => {
     expect(handles).toHaveLength(9)
   })
 
+  it('renders only the directions asked for', () => {
+    const wrapper = mount(FormControlDirectionPicker, {
+      props: { modelValue: 'NW', label: 'Position', only: ['NW', 'SE'] },
+    })
+    const handles = wrapper.findAllComponents(DirectionPickerHandle)
+    expect(handles.map(handle => handle.props('pos'))).toEqual(['nw', 'se'])
+  })
+
+  it('says which direction is picked without color', () => {
+    const wrapper = mountPicker('N')
+    expect(wrapper.find('[title="Top"]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.find('[title="Bottom"]').attributes('aria-pressed')).toBe('false')
+  })
+
   it('renders the field sub-component', () => {
     const wrapper = mountPicker()
     expect(wrapper.findComponent(DirectionPickerField).exists()).toBe(true)

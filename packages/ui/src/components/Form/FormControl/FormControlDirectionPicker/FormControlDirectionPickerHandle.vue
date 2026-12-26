@@ -5,6 +5,7 @@
     :class="[shapeClass, { 'direction-picker-handle--active': active }]"
     :data-d="pos"
     :title="label"
+    :aria-pressed="active"
     @click.stop.prevent="$emit('select')"
   />
 </template>

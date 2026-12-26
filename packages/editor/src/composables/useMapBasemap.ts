@@ -2,8 +2,10 @@ import { ChartType, DEFAULT_BASEMAP, findBasemapEntry } from '@blueprint-chart/l
 import { useChartTypeOptions, type ChartTypeOptions } from '@/stores/chartTypeOptions'
 import { useMapLayers } from '@/stores/mapLayers'
 import { useScenes } from '@/stores/scenes'
+import { hasAreas } from '@/utils/map/geometryFile'
 
 const US_PROJECTION = 'albers-usa'
+const NO_BASEMAP = 'none'
 
 export function geometryBasemap(name: string): string {
   return `geometry:${name}`
@@ -27,12 +29,13 @@ function uniqueName(name: string, taken: (string | undefined)[]): string {
 
 export function useMapBasemap() {
   const { currentOptions, setOption, store: baseOptions } = useChartTypeOptions()
-  const { layers, addLayer, removeLayer } = useMapLayers()
+  const { layers, getLayer, addLayer, removeLayer } = useMapLayers()
   const { scenes, update: updateScene } = useScenes()
 
   const basemap = computed(() => currentOptions.value.basemap || DEFAULT_BASEMAP)
   const projection = computed(() => currentOptions.value.projection ?? '')
   const hasProjection = computed(() => !findBasemapEntry(basemap.value)?.planar)
+  const hasRegions = computed(() => basemap.value !== NO_BASEMAP)
 
   function setProjection(name: string) {
     setOption('projection', name)
@@ -45,12 +48,19 @@ export function useMapBasemap() {
     }
   }
 
-  function addGeometry(name: string, topojson: string) {
+  /** Keeps the geometry in the chart and returns the name it got. */
+  function storeGeometry(name: string, topojson: string): string {
     const geometries = layers.value.filter(layer => layer.kind === 'geometry')
     const taken = geometries.map(layer => layer.target)
     const target = uniqueName(name, taken)
     addLayer('geometry', target, { topojson })
-    selectBasemap(geometryBasemap(target))
+    return target
+  }
+
+  function addGeometry(name: string, topojson: string) {
+    const target = storeGeometry(name, topojson)
+    const id = geometryBasemap(target)
+    selectBasemap(id)
   }
 
   function withoutBasemap(options: Partial<ChartTypeOptions>, id: string): Partial<ChartTypeOptions> {
@@ -73,5 +83,40 @@ export function useMapBasemap() {
     })
   }
 
-  return { basemap, projection, hasProjection, selectBasemap, setProjection, addGeometry, removeGeometry }
+  /** Whether an area or a line has this geometry. */
+  function isGeometryDrawn(name: string): boolean {
+    return layers.value.some(({ props }) => String(props.geometry ?? '') === name)
+  }
+
+  function isBasemapOfAnyScene(id: string): boolean {
+    const sceneOptions = scenes.value.map(({ chartTypeOptions }) => chartTypeOptions)
+    const allOptions = [baseOptions[ChartType.Map], ...sceneOptions]
+    return allOptions.some(options => options?.basemap === id)
+  }
+
+  /**
+   * An uploaded file can be large, so it leaves the chart along with the last thing that shows it.
+   * One with areas stays, since the basemap browser offers it and can remove it.
+   */
+  function dropUnusedGeometry(name: string) {
+    const id = geometryBasemap(name)
+    const topojson = String(getLayer('geometry', name)?.props.topojson)
+    if (!isGeometryDrawn(name) && !isBasemapOfAnyScene(id) && !hasAreas(topojson)) {
+      removeLayer('geometry', name)
+    }
+  }
+
+  return {
+    basemap,
+    projection,
+    hasProjection,
+    hasRegions,
+    selectBasemap,
+    setProjection,
+    storeGeometry,
+    addGeometry,
+    removeGeometry,
+    isGeometryDrawn,
+    dropUnusedGeometry,
+  }
 }

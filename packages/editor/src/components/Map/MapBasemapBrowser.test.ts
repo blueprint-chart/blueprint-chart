@@ -85,6 +85,14 @@ describe('MapBasemapBrowser', () => {
     expect(wrapper.emitted('update:open')).toBeUndefined()
   })
 
+  it('keeps the current basemap while a layer draws it', async () => {
+    const wrapper = open()
+    wrapper.findComponent(MapBasemapUpload).vm.$emit('imported', { name: 'communes', topojson: '{}' })
+    useMapLayers().addLayer('area', undefined, { geometry: 'communes' })
+    await nextTick()
+    expect(cardOf(wrapper, 'communes').props()).toMatchObject({ selected: true, removable: false })
+  })
+
   it('removes an uploaded geometry from its card', async () => {
     const wrapper = open()
     wrapper.findComponent(MapBasemapUpload).vm.$emit('imported', { name: 'communes', topojson: '{}' })

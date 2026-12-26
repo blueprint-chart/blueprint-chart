@@ -15,6 +15,10 @@
       @shown="matchMenuWidth"
     >
       <template #button-content>
+        <span
+          v-if="label"
+          class="form-control-palette__label visually-hidden"
+        >{{ label }}: </span>
         <span class="form-control-palette__preview pe-1">
           <span class="form-control-palette__preview__name flex-grow-1">
             {{ selectedPalette?.label ?? '' }}

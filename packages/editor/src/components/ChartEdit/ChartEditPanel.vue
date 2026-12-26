@@ -70,6 +70,7 @@
       <EditorChartTypePicker v-if="activeTab === 'type'" />
       <EditorPropertyForm v-else-if="activeTab === 'text'" />
       <EditorAppearanceTab v-else-if="activeTab === 'style'" />
+      <MapLayersSection v-else-if="activeTab === 'layers'" />
       <EditorSeriesPanel v-else-if="activeTab === 'series'" />
       <EditorAxisOptions v-else-if="activeTab === 'axes'" />
       <EditorLayoutTab v-else-if="activeTab === 'layout'" />
@@ -128,6 +129,14 @@ watch(panelMode, (mode) => {
   if (mode === 'drawer' && activeTab.value) {
     setLastNarrowEditTab(activeTab.value)
     selectTab('')
+  }
+}, { immediate: true })
+
+// Another chart, type or scene may not have the open section, which would leave the panel empty.
+watch([activeTab, sections], ([tab, available]) => {
+  const isAvailable = available.some(({ key }) => key === tab)
+  if (tab && !isAvailable) {
+    selectTab('type')
   }
 }, { immediate: true })
 
@@ -223,6 +232,7 @@ const TAB_LABELS: Record<string, string> = {
   type: 'Chart Type',
   text: 'Text',
   style: 'Style',
+  layers: 'Layers',
   layout: 'Layout',
   series: 'Series',
   axes: 'Axes',

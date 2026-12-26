@@ -304,11 +304,14 @@ declare global {
   const useKeyModifier: typeof import('@vueuse/core').useKeyModifier
   const useLastChanged: typeof import('@vueuse/core').useLastChanged
   const useLazyTooltip: typeof import('./src/composables/useLazyTooltip').useLazyTooltip
+  const useListedLayers: typeof import('./src/composables/useListedLayers').useListedLayers
+  const useLoadedBasemap: typeof import('./src/composables/useRegionMatch').useLoadedBasemap
   const useLocalImport: typeof import('./src/composables/useLocalImport').useLocalImport
   const useLocalStorage: typeof import('@vueuse/core').useLocalStorage
   const useMagicKeys: typeof import('@vueuse/core').useMagicKeys
   const useManualRefHistory: typeof import('@vueuse/core').useManualRefHistory
   const useMapBasemap: typeof import('./src/composables/useMapBasemap').useMapBasemap
+  const useMapColumns: typeof import('./src/composables/useMapColumns').useMapColumns
   const useMediaControls: typeof import('@vueuse/core').useMediaControls
   const useMediaQuery: typeof import('@vueuse/core').useMediaQuery
   const useMemoize: typeof import('@vueuse/core').useMemoize
@@ -364,6 +367,7 @@ declare global {
   const useScriptTag: typeof import('@vueuse/core').useScriptTag
   const useScroll: typeof import('@vueuse/core').useScroll
   const useScrollLock: typeof import('@vueuse/core').useScrollLock
+  const useSelectedMapLayer: typeof import('./src/composables/useSelectedMapLayer').useSelectedMapLayer
   const useSessionStorage: typeof import('@vueuse/core').useSessionStorage
   const useShare: typeof import('@vueuse/core').useShare
   const useSheetNumber: typeof import('./src/composables/useSheetNumber').useSheetNumber

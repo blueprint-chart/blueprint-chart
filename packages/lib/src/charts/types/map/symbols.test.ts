@@ -467,9 +467,10 @@ describe('symbols layer', () => {
 
     it('leaves the framing of the other shapes alone', () => {
       const props: Props = { sizeLegend: 'false' }
-      const circles = scaleOf(props, VOTES, US_STATES)
-      expect(scaleOf({ ...props, shape: 'diamond' }, VOTES, US_STATES)).toBe(circles)
-      expect(scaleOf({ ...props, shape: 'spike' }, VOTES, US_STATES)).toBeLessThan(circles)
+      const northern: ChartData = { labels: ['Washington', 'Colorado'], values: [15.8, 3.2] }
+      const circles = scaleOf(props, northern, US_STATES)
+      expect(scaleOf({ ...props, shape: 'diamond' }, northern, US_STATES)).toBe(circles)
+      expect(scaleOf({ ...props, shape: 'spike' }, northern, US_STATES)).toBeLessThan(circles)
     })
 
     it('leaves a map whose spikes already fit alone', () => {
@@ -481,6 +482,20 @@ describe('symbols layer', () => {
       const props: Props = { sizeLegend: 'false' }
       const nordics = { labels: ['NOR', 'SWE'], values: [100, 60] }
       expect(scaleOf({ ...props, shape: 'spike' }, nordics, view)).toBe(scaleOf(props, nordics, view))
+    })
+  })
+
+  describe('oversized symbols', () => {
+    it.each(['circle', 'diamond', 'spike', 'arrow'])('leave the legends and most of the map in sight (%s)', (shapeName) => {
+      const symbolsLayer: LayerConfig = { kind: 'symbols', props: { ...BY_POPULATION, maxSize: 100, shape: shapeName } }
+      const regionsLayer: LayerConfig = { kind: 'regions', props: { value: 'Growth', legendTitle: 'Growth' } }
+      renderLayers([regionsLayer, symbolsLayer], COUNTRIES)
+      const [, plotTop] = positionOf(q('.bc-map__plane').parentElement!)
+      const legendTops = all('.bc-map__legend__block').map(block => positionOf(block)[1] + plotTop)
+      expect(legendTops).toHaveLength(2)
+      expect(Math.min(...legendTops)).toBeGreaterThanOrEqual(0)
+      expect(lastContext.height).toBeGreaterThan(190)
+      expect(q('.bc-map__legend__size path').getAttribute('d')).toBe(outline('FRA'))
     })
   })
 
@@ -559,7 +574,7 @@ describe('symbols layer', () => {
     })
 
     it.each(['square', 'triangle'] as const)('keeps the labels at the corners of a %s off it', (name) => {
-      const maxSize = 60
+      const maxSize = 40
       renderSymbols({ ...LABELLED, maxSize, shape: name }, CROWD)
       const corners = labels().filter((label) => {
         const [, y] = positionOf(symbol(label.textContent!))
@@ -913,10 +928,10 @@ describe('symbols layer', () => {
     })
 
     it('uses the layer shape', () => {
-      renderSymbols({ ...BY_POPULATION, shape: 'spike' })
+      renderSymbols({ ...BY_POPULATION, shape: 'spike', maxSize: 20 })
       const [largest] = legendShapes()
-      expect(largest.getAttribute('d')).toBe(symbolPath('spike', 30))
-      expect(outline('FRA')).toBe(symbolPath('spike', 30))
+      expect(largest.getAttribute('d')).toBe(symbolPath('spike', 20))
+      expect(outline('FRA')).toBe(symbolPath('spike', 20))
     })
 
     it('shows the values and the title asked for', () => {

@@ -77,7 +77,7 @@ export { renderLegend } from './charts/legend/legend'
 export { registerChart, getChart, getChartOptions, listCharts } from './charts/registry'
 
 export { parseData, buildChartOptions, contrastOverlayColors } from './charts/chart-helpers'
-export { stripDigitGroupSpaces } from './charts/number-parse'
+export { parseNumericCell, stripDigitGroupSpaces } from './charts/number-parse'
 export { resolveScatterMapping, numericColumns, MAPPING_NONE, type ScatterMapping } from './charts/types/scatter/mapping'
 export { resolveDotPlotMapping, detectRangeColumn, type DotPlotMapping, type DotPlotMode, type ResolvedDotPlot } from './charts/types/dot-plot/mapping'
 export { matchRegions, suggestRegions, type MatchResult, type RegionSuggestion } from './charts/types/map/match'
@@ -124,7 +124,7 @@ export type { PlaybackSettings, PlaybackOptions, Playback } from './runtime/play
 export { prefersReducedMotion } from './charts/motion'
 export { propertyMap, extractChartTypeOptions, dataEntriesToString, extractSceneOverrides, convertColorizes, convertHighlights, convertAreaFills, convertLayers, convertOverlays, convertAnnotations, convertSeriesOverrides } from './dsl/converter'
 export type { AnnotationNode, PointAnnotationNode, RangeAnnotationNode, FreeAnnotationNode, AreaFillNode, ChartNode, DataNode, ColorizeNode, HighlightNode, LayerNode, OverlayNode, PropertyNode, SceneNode, SeriesNode, TransformNode } from './dsl/types'
-export { LAYER_KINDS } from './dsl/layer-keys'
+export { LAYER_KEYS, LAYER_KINDS } from './dsl/layer-keys'
 export { validateChart } from './dsl/validate'
 export type { ValidationIssue, ValidationResult } from './dsl/validate'
 

@@ -90,6 +90,17 @@ describe('FormControlColorInput validation', () => {
   })
 })
 
+describe('FormControlColorInput clearing', () => {
+  it.each([[true, ''], [false, '#4e79a7']])('with clearable set to %s, an emptied field shows "%s"', async (clearable, expected) => {
+    const wrapper = factory({ clearable })
+    const input = wrapper.find('input')
+    input.element.value = ''
+    await input.trigger('change')
+    expect(input.element.value).toBe(expected)
+    expect(wrapper.emitted('update:modelValue')).toEqual(clearable ? [['']] : undefined)
+  })
+})
+
 describe('FormControlColorInput short hex', () => {
   it('expands a 3-digit hex on change', async () => {
     const wrapper = factory()

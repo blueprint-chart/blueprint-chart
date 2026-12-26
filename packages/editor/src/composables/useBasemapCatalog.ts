@@ -1,7 +1,8 @@
 import { CORE_BASEMAPS, loadCatalog, searchCatalog } from '@blueprint-chart/lib'
-import type { CatalogEntry } from '@blueprint-chart/lib'
-import { geometryBasemap } from '@/composables/useMapBasemap'
+import type { CatalogEntry, LayerConfig } from '@blueprint-chart/lib'
+import { geometryBasemap, useMapBasemap } from '@/composables/useMapBasemap'
 import { useMapLayers } from '@/stores/mapLayers'
+import { hasAreas } from '@/utils/map/geometryFile'
 
 export interface BasemapItem {
   id: string
@@ -42,6 +43,7 @@ function searchHosted(entries: CatalogEntry[], query: string): BasemapItem[] {
 
 export function useBasemapCatalog() {
   const { layers } = useMapLayers()
+  const { basemap, isGeometryDrawn } = useMapBasemap()
   const query = shallowRef('')
   const debouncedQuery = refDebounced(query, SEARCH_DELAY_MS)
   const status = shallowRef<'idle' | 'loading' | 'ready' | 'error'>('idle')
@@ -51,9 +53,18 @@ export function useBasemapCatalog() {
   // Without the online catalog, the local maps are all there is to offer.
   const localSearch = computed(() => status.value === 'error' ? '' : search.value)
 
+  /** A file uploaded for an area or a line is not a basemap, unless it is already the one in use. */
+  function isUsable({ target = '', props }: LayerConfig): boolean {
+    if (geometryBasemap(target) === basemap.value) {
+      return true
+    }
+    return !isGeometryDrawn(target) && hasAreas(String(props.topojson))
+  }
+
   const uploads = computed(() => {
     const geometries = layers.value.filter(layer => layer.kind === 'geometry')
-    return geometries.map(({ target = '' }) => ({ id: geometryBasemap(target), label: target }))
+    const usable = geometries.filter(isUsable)
+    return usable.map(({ target = '' }) => ({ id: geometryBasemap(target), label: target }))
   })
 
   const groups = computed<BasemapGroup[]>(() => {

@@ -175,6 +175,11 @@ describe('colorScaleSpec', () => {
     expect(spec.colors).toEqual(DEFAULT_COLORS)
   })
 
+  it.each(['sequential', 'diverging'])('keeps a text column categorical when the scale is %s', (scale) => {
+    const spec = colorScaleSpec({ scale }, DEFAULT_COLORS, ['a', 'b'])
+    expect(spec).toEqual(colorScaleSpec({}, DEFAULT_COLORS, ['a', 'b']))
+  })
+
   it('auto-picks diverging when values cross zero', () => {
     const spec = colorScaleSpec({}, DEFAULT_COLORS, [-5, 3])
     expect(spec).toMatchObject({ kind: 'diverging', midpoint: 0 })
