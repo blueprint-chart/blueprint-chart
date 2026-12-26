@@ -1,4 +1,5 @@
 import { mount } from '@vue/test-utils'
+import { useDslSync } from '@/composables/useDslSync'
 import { useScenes } from '@/stores/scenes'
 import { findButton, openMap } from '@/utils/map/testMap'
 import MapViewFields from './MapViewFields.vue'
@@ -27,6 +28,28 @@ describe('MapViewFields', () => {
     await field('tilt').setValue('45')
     expect(useScenes().scenes.value[0].chartTypeOptions).toEqual({ center: '2.35, 48.85', zoom: '5.5', tilt: '45' })
     expect(options.baseOptions.value).toMatchObject({ center: '10,10', zoom: '' })
+  })
+
+  it('keeps what is set in a scene, even when the scene inherits the same', async () => {
+    const { options, field, type } = open()
+    options.setOption('zoom', '4')
+    useScenes().add()
+    useScenes().setActive(0)
+    await nextTick()
+    await type('zoom', '5')
+    await type('zoom', '4')
+    await field('tilt').setValue('45')
+    await field('tilt').setValue('0')
+    expect(useScenes().scenes.value[0].chartTypeOptions).toEqual({ zoom: '4', tilt: '0' })
+  })
+
+  it('says why a view typed in the BPC is refused', async () => {
+    const { wrapper } = open()
+    useDslSync().applyDsl('chart map { basemap = "none" scene { center = "200,95" zoom = "99" } }')
+    useScenes().setActive(0)
+    await nextTick()
+    expect(wrapper.text()).toContain('Enter a longitude and a latitude, such as 2.35,48.85.')
+    expect(wrapper.text()).toContain('Enter a number from 0 to 20.')
   })
 
   it('refuses what is out of range, and says why', async () => {

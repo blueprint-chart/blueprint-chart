@@ -4,7 +4,6 @@ import { parseInRange, parseLonLat, ZOOM_RANGE } from '@blueprint-chart/lib'
 import { useMapBasemap } from '@/composables/useMapBasemap'
 import { useMapView } from '@/composables/useMapView'
 import { useMapViewOptions } from '@/composables/useMapViewOptions'
-import { useChartTypeOptions } from '@/stores/chartTypeOptions'
 import { usePreviewContainer } from '@/stores/previewContainer'
 import { useScenes } from '@/stores/scenes'
 import { isNumberText, toNumberProp } from '@/utils/map/layers'
@@ -12,8 +11,7 @@ import { isNumberText, toNumberProp } from '@/utils/map/layers'
 const MAX_TILT = 60
 const [MIN_ZOOM, MAX_ZOOM] = ZOOM_RANGE
 
-const { currentOptions, setOption } = useChartTypeOptions()
-const { center, zoom, setCenter, setZoom } = useMapViewOptions()
+const { center, zoom, tilt, setView, setCenter, setZoom } = useMapViewOptions()
 const { hasMovableView } = useMapBasemap()
 const { activeIndex } = useScenes()
 const { containerRef } = usePreviewContainer()
@@ -23,13 +21,16 @@ const { clearView } = useMapView(containerRef)
 const centerDraft = shallowRef<string>()
 const zoomDraft = shallowRef<string>()
 
+const centerText = computed(() => centerDraft.value ?? center.value)
+const zoomText = computed(() => zoomDraft.value ?? zoom.value)
+
 const isFramed = computed(() => center.value !== '' || zoom.value !== '')
 const centerError = computed(() => {
-  const isValid = !centerDraft.value || parseLonLat(centerDraft.value)
+  const isValid = !centerText.value || parseLonLat(centerText.value)
   return isValid ? undefined : 'Enter a longitude and a latitude, such as 2.35,48.85.'
 })
 const zoomError = computed(() => {
-  const isValid = !zoomDraft.value || parseInRange(zoomDraft.value, ZOOM_RANGE) !== undefined
+  const isValid = !zoomText.value || parseInRange(zoomText.value, ZOOM_RANGE) !== undefined
   return isValid ? undefined : `Enter a number from ${MIN_ZOOM} to ${MAX_ZOOM}.`
 })
 
@@ -56,8 +57,8 @@ function saveZoom() {
 
 function setTilt(value: string | number) {
   if (isNumberText(value)) {
-    const tilt = toNumberProp(value, MAX_TILT)
-    setOption('tilt', String(tilt))
+    const degrees = toNumberProp(value, MAX_TILT)
+    setView({ tilt: String(degrees) })
   }
 }
 
@@ -74,7 +75,7 @@ function clear() {
         id="map-view-center"
         label="Center"
         placeholder="Automatic"
-        :model-value="centerDraft ?? center"
+        :model-value="centerText"
         :error="centerError"
         @update:model-value="(value) => centerDraft = value"
         @change="saveCenter"
@@ -83,7 +84,7 @@ function clear() {
         id="map-view-zoom"
         label="Zoom"
         placeholder="Automatic"
-        :model-value="zoomDraft ?? zoom"
+        :model-value="zoomText"
         :error="zoomError"
         @update:model-value="(value) => zoomDraft = value"
         @change="saveZoom"
@@ -108,7 +109,7 @@ function clear() {
       label="Tilt"
       :max="MAX_TILT"
       suffix="°"
-      :model-value="currentOptions.tilt || '0'"
+      :model-value="tilt"
       @update:model-value="setTilt"
     />
   </div>

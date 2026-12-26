@@ -15,7 +15,7 @@ function formatZoom(zoom: number): string {
 
 /** Frames the active scene, or the chart when no scene is active, by moving the map of the preview. */
 export function useMapView(container: Ref<HTMLElement | null>) {
-  const { center, zoom, setCenter, setZoom } = useMapViewOptions()
+  const { center, zoom, tilt, setView, setCenter, setZoom } = useMapViewOptions()
   const { hasMovableView } = useMapBasemap()
   const canvasView = shallowRef<ReaderView>()
 
@@ -33,12 +33,14 @@ export function useMapView(container: Ref<HTMLElement | null>) {
     return view && hasMovableView.value && !isSaved(view) ? view : undefined
   })
 
-  /** The tilt is not set on the canvas, so the scene already has it. */
   function saveView() {
     if (pending.value) {
       const view = pending.value
-      setCenter(formatLonLat(view.center, CENTER_DIGITS))
-      setZoom(formatZoom(view.zoom))
+      setView({
+        center: formatLonLat(view.center, CENTER_DIGITS),
+        zoom: formatZoom(view.zoom),
+        tilt: tilt.value,
+      })
     }
   }
 
