@@ -10,6 +10,8 @@ else {
 export { initBlueprint }
 export { renderBpc } from '../render/render-bpc'
 export { highlightBpc } from '../highlight/highlight'
+export { renderCode } from '../highlight/render-code'
+export type { CodeFrame } from '../highlight/render-code'
 export { createSceneController, createStepController } from './scenes'
 export type { SceneDefinition, SceneController, StepDefinition, StepController } from './scenes'
 export { mountScenePlayer } from './player'

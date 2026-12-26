@@ -113,6 +113,8 @@ export { propertyMap, extractChartTypeOptions, dataEntriesToString, extractScene
 export type { AnnotationNode, PointAnnotationNode, RangeAnnotationNode, FreeAnnotationNode, AreaFillNode, ChartNode, DataNode, ColorizeNode, HighlightNode, OverlayNode, PropertyNode, SceneNode, SeriesNode, TransformNode } from './dsl/types'
 export { validateChart } from './dsl/validate'
 export { bpcParser, highlightBpc } from './highlight/highlight'
+export { renderCode } from './highlight/render-code'
+export type { CodeFrame } from './highlight/render-code'
 export type { ValidationIssue, ValidationResult } from './dsl/validate'
 
 // Data transforms
