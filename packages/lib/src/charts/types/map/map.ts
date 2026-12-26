@@ -6,7 +6,7 @@ import { createCanvas } from '../../canvas/canvas'
 import { ensureClipPath } from '../../clip-path-helper'
 import { createFrame } from '../../frame/frame'
 import { setRenderTransition } from '../../motion'
-import { setCachedChart } from '../../transition-cache'
+import { getCachedChart, setCachedChart } from '../../transition-cache'
 import { addAnnotationList, ANNOTATION_GROUPS_SELECTOR, clearAnnotationList } from './annotations'
 import { creditFrame } from './attribution'
 import { loadBasemap, peekMapBasemap, type Basemap } from './basemaps'
@@ -463,14 +463,15 @@ function isInteractive({ container, config }: MapStage): boolean {
 
 /** A transition leads to another scene, which starts from its own view. */
 function prepareReader(stage: MapStage, transition: boolean): void {
-  const { container, config } = stage
+  const { container, svg, config, options } = stage
   const interactive = isInteractive(stage)
-  if (transition || !interactive) {
+  const wasMap = getCachedChart(container)?.chartType === 'map'
+  if (transition || !wasMap || !interactive) {
     forgetReader(container)
   }
   if (interactive) {
-    const authoredKey = JSON.stringify([config.basemap, config.projection, config.view])
-    trackReader(container, authoredKey, () => redrawForReader(stage))
+    const authoredKey = JSON.stringify([options.sceneIndex, config.basemap, config.projection, config.view])
+    trackReader(container, svg, authoredKey, () => redrawForReader(stage))
   }
 }
 

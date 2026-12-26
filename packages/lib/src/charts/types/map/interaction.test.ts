@@ -132,6 +132,28 @@ describe('interactive map', () => {
       expect(y).toBeLessThan(30)
     })
 
+    it('is a group, as assistive technology ignores the buttons of an image', () => {
+      const definition = astToDefinition(parse('chart map { title = "Europe" interactive = true }'))
+      renderChart(container, definition)
+      expect(svg().getAttribute('role')).toBe('group')
+      expect(svg().getAttribute('aria-label')).toBe('Europe')
+    })
+
+    it('is a group once its basemap has loaded', async () => {
+      clearAssets()
+      renderChart(container, astToDefinition(parse('chart map { interactive = true }')))
+      await settleAssets(container)
+      await nextFrame()
+      expect(control('zoom-in')).not.toBeNull()
+      expect(svg().getAttribute('role')).toBe('group')
+    })
+
+    it('stays an image when drawn as a picture', () => {
+      container.dataset.bcStatic = ''
+      renderChart(container, astToDefinition(parse('chart map { interactive = true }')))
+      expect(svg().getAttribute('role')).toBe('img')
+    })
+
     it('controls are 32 px targets with visible focus rings in light and dark', () => {
       draw()
       const targets = [...container.querySelectorAll('.bc-map__controls [role="button"] rect')]
@@ -514,6 +536,34 @@ describe('interactive map', () => {
       renderChart(container, definition, { sceneIndex: 0, transition: true })
       expect(getReaderView(container)).toBeUndefined()
       expect(viewOf(latest()).zoom).toBeCloseTo(4)
+    })
+
+    it('a scene shown without a transition clears the reader view', async () => {
+      const source = 'chart map { projection = "mercator" center = "10,48" zoom = 4 interactive = true scene "One" { title = "One" } scene "Two" { title = "Two" } }'
+      const definition = astToDefinition(parse(source))
+      renderChart(container, definition)
+      for (const sceneIndex of [0, 1]) {
+        click('zoom-in')
+        await nextFrame()
+        expect(getReaderView(container)).toBeDefined()
+        renderChart(container, definition, { sceneIndex })
+        expect(getReaderView(container)).toBeUndefined()
+        expect(viewOf(latest()).zoom).toBeCloseTo(4)
+      }
+    })
+
+    it('another chart type leaves no reader view behind', async () => {
+      draw()
+      click('zoom-in')
+      await nextFrame()
+      renderChart(container, astToDefinition(parse('chart bar-vertical { data { "A" = 1 } }')))
+      expect(svg()).toBeNull()
+      expect(getReaderView(container)).toBeUndefined()
+      const eventCount = events.length
+      setReaderView(container, { center: [2, 48], zoom: 7 })
+      expect(events).toHaveLength(eventCount)
+      draw()
+      expect(getReaderView(container)).toBeUndefined()
     })
 
     it('a change of the authored view clears the reader view', async () => {

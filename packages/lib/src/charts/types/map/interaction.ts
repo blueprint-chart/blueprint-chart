@@ -35,6 +35,7 @@ interface DrawnMap {
 }
 
 interface Reader {
+  svg: SVGSVGElement
   /** Tells whether two renders share the same authored view. */
   authoredKey: string
   /** Completes the key, once the map has been drawn. */
@@ -113,19 +114,25 @@ function middleOf({ width, height }: MapContext): Point {
 }
 
 /** Starts to follow the reader of a container. The view they moved to is kept as long as the authored one stays the same. */
-export function trackReader(container: HTMLElement, authoredKey: string, redraw: () => void): void {
+export function trackReader(container: HTMLElement, svg: SVGSVGElement, authoredKey: string, redraw: () => void): void {
   const previous = readers.get(container)
   const kept = previous?.authoredKey === authoredKey ? previous : undefined
-  readers.set(container, { authoredKey, redraw, view: kept?.view, framedData: kept?.framedData, isWaitingForFrame: false, touched: [] })
+  readers.set(container, { svg, authoredKey, redraw, view: kept?.view, framedData: kept?.framedData, isWaitingForFrame: false, touched: [] })
 }
 
 export function forgetReader(container: HTMLElement): void {
   readers.delete(container)
 }
 
+/** Another chart type, or nothing at all, may have replaced the map since. */
+function currentReader(container: HTMLElement): Reader | undefined {
+  const reader = readers.get(container)
+  return reader && container.contains(reader.svg) ? reader : undefined
+}
+
 /** The reader's transient view for a container, if they moved the map. `map.ts` applies it over the authored view. */
 export function getReaderView(container: HTMLElement): ReaderView | undefined {
-  return readers.get(container)?.view
+  return currentReader(container)?.view
 }
 
 function notify(container: HTMLElement, { center, zoom }: ReaderView, source: MapViewDetail['source']): void {
@@ -187,7 +194,7 @@ function isFiniteView({ center, zoom }: ReaderView): boolean {
  * A map that is still loading starts from the view, without an event. A view that is not finite is ignored.
  */
 export function setReaderView(container: HTMLElement, view: ReaderView | undefined): void {
-  const reader = readers.get(container)
+  const reader = currentReader(container)
   if (!reader || (view && !isFiniteView(view))) {
     return
   }
@@ -488,6 +495,7 @@ function listenToReader(ctx: MapContext, reader: Reader): void {
   d3.select(svg)
     .classed(INTERACTIVE_CLASS, true)
     .attr('tabindex', 0)
+    .attr('role', 'group')
     .on('keydown.reader', event => handleKey(container, event))
     // Before those of the zoom, which stop the events it handles.
     .on('wheel.reader', (event) => {
