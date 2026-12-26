@@ -6,6 +6,7 @@ chart map {
   source = "US Geological Survey"
   sourceUrl = "https://earthquake.usgs.gov/earthquakes/search/"
   basemap = "world-countries"
+  crop = "data"
   colors = "#C94044"
 
   data {

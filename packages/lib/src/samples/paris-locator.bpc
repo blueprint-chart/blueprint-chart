@@ -7,7 +7,7 @@ chart map {
   basemap = "none"
   tiles = "light"
   center = "2.286,48.877"
-  zoom = 12.3
+  zoom = 11.8
   scaleBar = true
 
   geometry "eighth" {

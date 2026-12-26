@@ -110,6 +110,59 @@ for (const { id, mark } of MAP_SAMPLES) {
   })
 }
 
+const FRAMED_MARKS = [
+  { id: 'paris-locator', marks: 'g.bc-map__marker', count: 4 },
+  { id: 'europe-combined', marks: '.bc-map__region[data-region-id="ES"], .bc-map__region[data-region-id="TR"]', count: 2 },
+  { id: 'earthquakes-symbols', marks: '.bc-map__symbol', count: 53 },
+]
+
+for (const width of [375, 535, 1280]) {
+  for (const { id, marks, count } of FRAMED_MARKS) {
+    test(`${id} shows its marks whole on a screen of ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto(`/#/render?bpc64=${urlSafeB64Encode(readSample(id))}`)
+      const drawn = page.locator(`.bc-frame-body :is(${marks})`)
+      await expect(drawn).toHaveCount(count)
+      const findCutMarks = () => drawn.evaluateAll((elements) => {
+        const svg = document.querySelector('.bc-frame-body svg.bc-map')!
+        const map = svg.getBoundingClientRect()
+        const legend = svg.querySelector('.bc-map__legend')!.getBoundingClientRect()
+        const cut = elements.filter((element) => {
+          const { left, top, right, bottom } = element.getBoundingClientRect()
+          const isOutside = left < map.left || top < map.top || right > map.right || bottom > map.bottom
+          const isCovered = left < legend.right && right > legend.left && top < legend.bottom && bottom > legend.top
+          return isOutside || isCovered
+        })
+        return cut.map(element => element.outerHTML.slice(0, 150))
+      })
+      // The map is drawn again when its tiles arrive, which detaches the marks being measured.
+      await expect.poll(findCutMarks).toEqual([])
+    })
+  }
+}
+
+test('SVG download keeps a shortened title inside its margins', async ({ page }) => {
+  const longTitle = 'i '.repeat(800).trim()
+  const dsl = readSample('world-life-expectancy')
+    .replace(/title = ".+"/, `title = "${longTitle}"\n  heightMode = "fixed"\n  fixedHeight = 300`)
+  await page.goto(`/#/copy?bpc64=${urlSafeB64Encode(dsl)}`)
+  await expect(page.locator(REGION).first()).toBeVisible()
+  await page.locator('.navigation-stepper-tabs__step', { hasText: 'Export' }).click()
+  await expect(page).toHaveURL(/\/export$/)
+  await expect(page.locator(REGION).first()).toBeVisible()
+  const svg = await download(page, 'SVG')
+  await page.route('**/export.svg', route => route.fulfill({ contentType: 'image/svg+xml', body: svg }))
+  await page.goto('/export.svg')
+  const lastLine = page.locator('svg > text', { hasText: 'i…' })
+  await expect(lastLine).toHaveCount(1)
+  const margins = await lastLine.evaluate((element) => {
+    const { width } = document.documentElement.getBoundingClientRect()
+    const { left, right } = element.getBoundingClientRect()
+    return { left, right: width - right }
+  })
+  expect(margins.right).toBeGreaterThanOrEqual(margins.left)
+})
+
 test('PNG download is not blank', async ({ page }) => {
   await openExport(page, 'world-life-expectancy')
   const png = await download(page, 'PNG')

@@ -7,7 +7,7 @@ chart map {
   basemap = "nuts-0"
   colors = "#E07B39"
   center = "22,52"
-  zoom = 3.55
+  zoom = 3.2
   legendPosition = "bottom-right"
 
   data {
@@ -54,7 +54,7 @@ chart map {
     palette = "Blueprint"
     steps = "custom"
     breaks = "4,6,8,11"
-    legendTitle = "Unemployment rate, %"
+    legendTitle = "Rate, %"
   }
 
   symbols {
