@@ -25,7 +25,7 @@ Every page in this handbook orbits the same set of principles:
 - **Data-ink ratio** — maximize pixels devoted to data; whisper everything else.
 - **Start with grey** — color becomes meaningful only when grey is the default.
 - **Comparisons make the story** — data in isolation has no meaning.
-- **No 3D, ever** — tilted surfaces lie.
+- **No 3D, ever** — tilted surfaces lie. The one exception is a [map that sets a scene](/handbook/maps#tilt-and-buildings) without comparing values.
 
 If you read only one page, read [Design principles](/handbook/design-principles). Everything else is the application of those rules to a specific surface of the chart.
 
@@ -74,6 +74,7 @@ A takeaway title states the insight; a single red hue carries meaning; gridlines
 | Structure the chart frame | [Frame elements](/handbook/frame-elements) |
 | Type for legibility | [Typography](/handbook/typography) |
 | Pick safe, meaningful color | [Color & palettes](/handbook/color) |
+| Draw an honest map | [Maps](/handbook/maps) |
 | Tame axes and grids | [Axes & gridlines](/handbook/axes) |
 | Label directly | [Labels & legends](/handbook/labels) |
 | Tell the story with annotations | [Annotations](/handbook/annotations) |

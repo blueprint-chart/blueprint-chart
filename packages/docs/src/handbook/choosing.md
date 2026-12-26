@@ -28,8 +28,12 @@ Write the chart's main statement first. It becomes a compass for every design de
 | **Show ranking** | Horizontal bar (sorted), lollipop, slope chart | Pie charts |
 | **Show flow / movement** | Sankey diagram, alluvial diagram | Static charts |
 | **Show hierarchy** | Treemap, sunburst, tree diagram | Flat charts |
-| **Show geographic patterns** | Choropleth, symbol map, bubble map | Non-spatial charts |
+| **Show geographic patterns** | [Map](/handbook/maps): colored regions for rates, symbols for totals | Regions colored by raw counts |
 | **Show deviation from baseline** | Diverging bar, bullet graph, surplus/deficit line | Standard bar |
+
+::: tip Data about places does not always need a map
+If your finding is a ranking, such as "Norway leads", a sorted bar chart is clearer. Use a map when neighbors share a pattern, or when readers will look for where they live. See [Maps](/handbook/maps).
+:::
 
 ## Decision by data shape
 

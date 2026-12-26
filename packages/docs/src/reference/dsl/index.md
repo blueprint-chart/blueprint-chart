@@ -58,12 +58,15 @@ chart <chartType> {
   <data block>
   <series>
   <colorize / highlight / area-fill / overlay / annotation / range / note>
+  <map layers>
   <scenes>
   <transforms>
 }
 ```
 
-Where `<chartType>` is one of the registered chart-type identifiers (`line`, `bar-vertical`, `bar-horizontal`, `bar-grouped`, `bar-stacked`, `bar-multi`, `bar-split`, `column-stacked`, `area`, `area-stacked`, `line-multi`, `pie`, `donut`, `scatter`, `dot-plot`). The authoritative list is exported as `ChartType` from [`@blueprint-chart/lib`](/reference/api/).
+Where `<chartType>` is one of the registered chart-type identifiers (`line`, `bar-vertical`, `bar-horizontal`, `bar-grouped`, `bar-stacked`, `bar-multi`, `bar-split`, `column-stacked`, `area`, `area-stacked`, `line-multi`, `pie`, `donut`, `scatter`, `dot-plot`, `map`). The authoritative list is exported as `ChartType` from [`@blueprint-chart/lib`](/reference/api/).
+
+`<map layers>` are the blocks `regions`, `symbols`, `marker`, `area`, `path`, `inset`, `geometry` and `pattern`. They only work in a `chart map`. See [Maps](/reference/dsl/maps).
 
 ## Lexical grammar
 
@@ -128,11 +131,14 @@ Every snippet across these DSL pages is taken verbatim from a runnable sample in
 | Scene-by-scene `highlight` tour | `co2-emissions-story.bpc` | [Bar horizontal](/charts/bar-horizontal) |
 | Scenes overriding chart `type` | `farm-compass.bpc` | [Area stacked](/charts/area-stacked) |
 | `transform sort` | `coffee-production.bpc` | [Bar vertical](/charts/bar-vertical) |
+| `regions` layer | `world-life-expectancy.bpc` | [Map](/charts/map) |
+| Map view and layers across scenes | `sahel-story.bpc` | [Map](/charts/map) |
 
 ## Next steps
 
-The rest of the DSL specification is split across three chapter pages:
+The rest of the DSL specification is split across four chapter pages:
 
 - [Properties & data](/reference/dsl/properties) — value-bearing constructs.
 - [Color directives & annotations](/reference/dsl/annotations) — `colorize`, `highlight`, `area-fill`, `overlay`, and the three annotation kinds.
 - [Scenes & transforms](/reference/dsl/scenes-and-transforms) — story-level constructs and data-pipeline operations.
+- [Maps](/reference/dsl/maps): basemaps, views and map layers.

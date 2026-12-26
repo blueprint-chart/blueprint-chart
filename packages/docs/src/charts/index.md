@@ -4,7 +4,7 @@ title: Chart types
 
 # Chart types
 
-Blueprint Chart ships 15 chart types organized into six families: bar, line, area, part-to-whole, relationship, and ranges and gaps.
+Blueprint Chart ships 16 chart types organized into seven families: bar, line, area, part-to-whole, relationship, ranges and gaps, and map.
 
 ## Bar family
 
@@ -38,6 +38,10 @@ Blueprint Chart ships 15 chart types organized into six families: bar, line, are
 ## Ranges and gaps
 
 - [`dot-plot`](./dot-plot): one dot per row; a line for gaps between values, or a bar for ranges
+
+## Map
+
+- [`map`](./map): regions, symbols, markers and routes, from the whole world down to a street
 
 ::: tip Choosing the right chart
 Not sure which type fits your data? Start with the decision framework in the [choosing the right chart](/handbook/choosing) handbook entry.

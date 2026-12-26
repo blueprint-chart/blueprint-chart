@@ -118,6 +118,7 @@ export default defineConfig({
           collapsed: false,
           items: [
             { text: 'Scenes', link: '/guide/scenes' },
+            { text: 'Maps', link: '/guide/maps' },
             { text: 'Palettes', link: '/guide/palettes' },
             { text: 'Accessibility', link: '/guide/accessibility' },
             { text: 'Data transforms', link: '/guide/data-transforms' },
@@ -182,6 +183,13 @@ export default defineConfig({
             { text: 'Dot plot', link: '/charts/dot-plot' },
           ],
         },
+        {
+          text: 'Map',
+          collapsed: false,
+          items: [
+            { text: 'Map', link: '/charts/map' },
+          ],
+        },
       ],
 
       '/handbook/': [
@@ -212,6 +220,7 @@ export default defineConfig({
           items: [
             { text: 'Typography', link: '/handbook/typography' },
             { text: 'Color & palettes', link: '/handbook/color' },
+            { text: 'Maps', link: '/handbook/maps' },
             { text: 'Effects kit', link: '/handbook/effects-kit' },
             { text: 'Accessibility', link: '/handbook/accessibility' },
           ],
@@ -227,6 +236,7 @@ export default defineConfig({
             { text: 'Properties & data', link: '/reference/dsl/properties' },
             { text: 'Annotations', link: '/reference/dsl/annotations' },
             { text: 'Scenes & transforms', link: '/reference/dsl/scenes-and-transforms' },
+            { text: 'Maps', link: '/reference/dsl/maps' },
           ],
         },
         {

@@ -169,6 +169,17 @@ function checkLabel(labelEl: HTMLElement) {
 }
 ```
 
+### Maps
+
+A [map](/charts/map) does this without any setup:
+
+- **A description.** Screen readers hear a summary, such as "Map of World countries. 42 regions colored by Rate, from 1.2 (Niger) to 84.8 (Japan)".
+- **Keyboard access.** Tab enters the map once. Arrow keys move between regions, symbols and markers. Enter or Space opens the tooltip, Escape goes back to the whole map.
+- **Zoom without a mouse.** On an [`interactive`](/reference/dsl/maps#background-and-controls) map, there are buttons to zoom and to reset the view. The `+`, `-` and `0` keys do the same. After Escape, arrow keys move the map.
+- **Less motion.** Scenes change without a camera flight when the reader's system asks for it.
+
+You still have to pick colors that go from light to dark, and to add labels or a [`pattern`](/reference/dsl/maps#pattern) where color alone carries the meaning. See the [maps handbook](/handbook/maps#make-colors-work-for-everyone).
+
 ## API surface
 
 Exported from `@blueprint-chart/lib`:

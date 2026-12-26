@@ -53,4 +53,14 @@ const chart = await render(bpc, { theme: 'dark', width: 1200, height: 630 })
 | `mount(target)` | ✅ | no-op (warns) | `ChartHandle` |
 | `scene(n)` | ✅ | ✅ | `ChartHandle` |
 
+## Maps
+
+A [map](/charts/map) loads its shapes from files. In Node, they are read from the installed package, so the built-in basemaps render offline. `toSvg()`, `toHtml()` and `toPng()` wait until every file is there. In the browser, they come from a CDN, or from your own server.
+
+Street tiles, relief and geographies such as `gb:FRA-ADM1` need the network in both cases. See [Maps in your site](/guide/maps) for the services, their licences, and what happens when one is down.
+
+::: warning Credits
+`toSvg()` returns the chart without its frame, so without the map credits. Add them beside the image, or use `toPng()` or `toHtml()`.
+:::
+
 See the [API reference](/reference/api/) for the full surface of `@blueprint-chart/lib`, including low-level rendering primitives and the chart-type registry.

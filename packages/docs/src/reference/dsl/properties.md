@@ -24,6 +24,8 @@ Property keys may be identifiers (`title`) or strings (`"data-attribute"`).
 
 The full set of recognized property keys per chart type is defined by the option defs in `@blueprint-chart/lib` and tabulated on each [chart type page](/charts/), generated from `getChartOptions()` at build time.
 
+Maps have more keys: the basemap, the view, and the layers drawn on it. They are listed in [Maps](/reference/dsl/maps).
+
 ### Scene playback
 
 Three chart-level keys control how scenes play:

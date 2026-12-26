@@ -245,4 +245,46 @@ note {                     // free: absolutely positioned
 The bundled samples do not currently exercise `range` or `note` annotations — these are illustrative. The grammar is parser-tested and the AST node types (`RangeAnnotationNode`, `FreeAnnotationNode`) are exported.
 :::
 
+### Annotations on a map
+
+On a [`map`](/charts/map), a point annotation takes a region, by name or code, or `"longitude,latitude"`:
+
+```bpc
+chart map {
+  title = "Niger is the least urban of these three countries"
+  source = "World Bank, 2023"
+  crop = "data"
+
+  data {
+    "Mali" = 31.0
+    "Niger" = 17.8
+    "Burkina Faso" = 27.8
+  }
+
+  regions {
+    legendTitle = "Urban population, %"
+  }
+
+  annotation "Niger" {
+    text = "Lowest of the three"
+    textOffsetY = -40
+    showLine = true
+  }
+
+  annotation "-7.98,12.61" {
+    text = "Bamako"
+    textOffsetX = -30
+    textOffsetY = 40
+    showLine = true
+  }
+}
+```
+
+- `note` works as on any chart. `range` is not drawn, because a map has no axis.
+- On a tile grid, only regions can be annotated.
+- On a map narrower than 480 px, annotations become numbered dots, with their texts listed below.
+- `highlight` takes a region, or the name of a marker, an area, a path or a symbol.
+
+### Types
+
 The full property surface for each annotation kind is documented in the `AnnotationConfig` / `PointAnnotationConfig` / `RangeAnnotationConfig` / `FreeAnnotationConfig` types exported by `@blueprint-chart/lib`.
