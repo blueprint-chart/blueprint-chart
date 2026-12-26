@@ -11,8 +11,9 @@ function createLayer(kind: string, target?: string, props: LayerProps = {}): Lay
 
 function defaultRegions(bpcData: string): LayerConfig {
   const data = parseData(bpcData)
-  // Two-column data loses its column name in BPC, and an unset value reads that only column.
-  const [firstColumn] = data.series ? numericColumns(data) : []
+  // An unset value reads the only column, even after new data renames it.
+  const hasSeveralColumns = (data.series?.length ?? 0) > 1
+  const [firstColumn] = hasSeveralColumns ? numericColumns(data) : []
   const props: LayerProps = firstColumn ? { value: firstColumn } : {}
   return createLayer('regions', undefined, props)
 }

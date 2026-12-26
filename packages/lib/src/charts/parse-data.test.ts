@@ -83,6 +83,16 @@ describe('parseData legacy series header', () => {
     expect(data.series![0].values).toEqual([1, 3])
   })
 
+  it('reads a quoted cell of a single series as one cell', () => {
+    const data = parseData('series = "Rate"\n"x" = "1,234"\n"y" = 3')
+    expect(data.values).toEqual([undefined, 3])
+  })
+
+  it('keeps a lone name containing a comma when a cell is empty', () => {
+    const data = parseData('series = "Paris, France"\n"x" = 1\n"y" = ""')
+    expect(data.series).toEqual([{ name: 'Paris, France', values: [1, undefined] }])
+  })
+
   it('still splits the legacy column list when the rows are legacy too', () => {
     const data = parseData('series = "A,B"\n"Jan" = "10,20"\n"Feb" = "30,40"')
     expect(data.series!.map(s => s.name)).toEqual(['A', 'B'])

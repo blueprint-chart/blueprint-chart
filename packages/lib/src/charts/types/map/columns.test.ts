@@ -23,6 +23,10 @@ describe('columnValues', () => {
     expect(columnValues(SINGLE, undefined)).toEqual([1, 2])
   })
 
+  it('reads the column of unnamed data as "value"', () => {
+    expect(columnValues(SINGLE, 'value')).toEqual([1, 2])
+  })
+
   it('returns undefined for an unknown name', () => {
     expect(columnValues(TABLE, 'Nope')).toBeUndefined()
     expect(columnValues(SINGLE, 'Nope')).toBeUndefined()

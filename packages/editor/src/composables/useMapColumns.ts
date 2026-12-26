@@ -8,7 +8,7 @@ export function useMapColumns() {
   const chartData = computed(() => parseData(data.value))
   const textColumns = computed(() => (chartData.value.textColumns ?? []).map(({ name }) => name))
   const columns = computed(() => {
-    // Two-column data loses its column name in BPC, so only an empty entry can point at it.
+    // Data typed without a column name has none to list, so only an empty entry can point at it.
     const numeric = chartData.value.series ? numericColumns(chartData.value) : []
     return [...new Set([...numeric, ...textColumns.value])]
   })

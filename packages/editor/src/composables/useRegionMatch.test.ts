@@ -10,6 +10,8 @@ import { useDataTransforms, TransformType } from '@/stores/dataTransforms'
 import { useMapLayers } from '@/stores/mapLayers'
 import { useScenes } from '@/stores/scenes'
 import { WORLD } from '@/utils/map/testBasemap'
+import { useDslSync } from './useDslSync'
+import { useMapColumns } from './useMapColumns'
 import { useRawCountsWarning, useRegionMatch } from './useRegionMatch'
 
 vi.mock('@blueprint-chart/lib', async (importOriginal) => {
@@ -97,8 +99,28 @@ describe('useRegionMatch', () => {
     const { renameRow, result } = await matchRows([['Frnc', '40%'], ['Japan', '2']])
     renameRow('Frnc', 'France')
     expect(useDataTable().rows.value).toEqual([['France', '40%'], ['Japan', '2']])
-    expect(useChartConfig()._base.data.value).toBe('"France" = 40%\n"Japan" = 2')
+    expect(useChartConfig()._base.data.value).toBe('series = "Rate"\n"France" = 40%\n"Japan" = 2')
     expect(result.value?.unmatched).toEqual([])
+  })
+
+  it('keeps the column the regions are colored by when a row is renamed', async () => {
+    useDslSync().applyDsl('chart map {\ndata {\nseries = "Rate"\n"Frnc" = 5\n"Japan" = 7\n}\nregions {\nvalue = "Rate"\n}\n}')
+    const { renameRow } = useRegionMatch()
+    await flushPromises()
+    renameRow('Frnc', 'France')
+    expect(useChartConfig()._base.data.value).toBe('series = "Rate"\n"France" = 5\n"Japan" = 7')
+    expect(useMapLayers().getLayer('regions')?.props.value).toBe('Rate')
+    expect(useMapColumns().columns.value).toEqual(['Rate'])
+  })
+
+  it('keeps the column name of a scene when a row is renamed', async () => {
+    const { scenes, add, update, setActive } = useScenes()
+    add()
+    update(0, { data: 'series = "Rate"\n"Frnc" = 1' })
+    setActive(0)
+    const { renameRow } = await matchRows([['Japan', '3']])
+    renameRow('Frnc', 'France')
+    expect(scenes.value[0].data).toBe('series = "Rate"\n"France" = 1')
   })
 
   it('renames a row of the scene that brings its own data, and leaves the chart data alone', async () => {
@@ -110,7 +132,7 @@ describe('useRegionMatch', () => {
     const { renameRow, result } = await matchRows([['Frnc', '3']])
     renameRow('Frnc', 'France')
     expect(scenes.value.map(scene => scene.data)).toEqual(['"France" = 1', undefined])
-    expect(useChartConfig()._base.data.value).toBe('"Frnc" = 3')
+    expect(useChartConfig()._base.data.value).toBe('series = "Rate"\n"Frnc" = 3')
     expect(result.value?.unmatched).toEqual([])
   })
 
@@ -140,7 +162,7 @@ describe('useRegionMatch', () => {
     await nextTick()
     undo()
     await nextTick()
-    expect(useChartConfig()._base.data.value).toBe('"Frnc" = 1')
+    expect(useChartConfig()._base.data.value).toBe('series = "Rate"\n"Frnc" = 1')
     expect(useDataTable().rows.value).toEqual([['Frnc', '1']])
     expect(useDataTable().columns.value).toEqual(['Country', 'Rate'])
   })
@@ -171,10 +193,10 @@ describe('useRawCountsWarning', () => {
   })
 
   it('warns about raw counts and not about small values', () => {
-    loadRows([['France', '68000000'], ['Japan', '124000000']])
+    loadRows([['France', '68000000'], ['Japan', '124000000']], ['Country', 'Population'])
     const warning = useRawCountsWarning()
     expect(warning.value).toContain('Normalize the values')
-    loadRows([['France', '12'], ['Japan', '14']])
+    loadRows([['France', '12'], ['Japan', '14']], ['Country', 'Population'])
     expect(warning.value).toBeUndefined()
   })
 

@@ -29,3 +29,28 @@ describe('chartDataToTable', () => {
       .toContain('"France" = 44000,"Europe"')
   })
 })
+
+describe('serializeTableData with a single series', () => {
+  function rewrite(body: string): string {
+    const { columns, rows } = parseBpcData(body)
+    return serializeTableData(columns, rows)
+  }
+
+  it.each([
+    ['a name', 'series = "Rate"\n"France" = 5\n"Japan" = 7'],
+    ['a name with a comma, and an empty cell', 'series = "Rate, 2020"\n"France" = 5\n"Japan" = ""'],
+    ['a name, and a cell with a comma', 'series = "Rate"\n"France" = "1,234"\n"Japan" = 7'],
+    ['no name', '"France" = 5\n"Japan" = 7'],
+  ])('keeps data with %s as it was', (_, body) => {
+    expect(rewrite(body)).toBe(body)
+  })
+
+  it('writes no name for a column with a blank header', () => {
+    expect(serializeTableData(['Country', ''], [['France', '5']])).toBe('"France" = 5')
+  })
+
+  it('leaves out a name that would split along with its cells', () => {
+    const body = serializeTableData(['Country', 'Rate, 2020'], [['France', '1,234']])
+    expect(body).toBe('"France" = "1,234"')
+  })
+})

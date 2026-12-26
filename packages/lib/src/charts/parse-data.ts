@@ -40,6 +40,9 @@ function detectTextColumns(names: string[], rows: { cells: string[] }[]): NonNul
   })
 }
 
+/** Name the table gives to the column of data typed without a `series` row. */
+export const UNNAMED_COLUMN = 'value'
+
 export interface SeriesRow {
   cells: string[]
   label: string
@@ -63,6 +66,12 @@ export function readSeriesRows(lines: string[]): SeriesRow[] {
   return rows
 }
 
+/** A legacy row lost its quotes and was split on commas. With a single series, it is one quoted cell. */
+function withSingleCell(row: SeriesRow): SeriesRow {
+  const content = row.cells.join(',')
+  return row.legacy ? { ...row, cells: [`"${content}"`] } : row
+}
+
 export function splitDataLines(raw: string): string[] {
   return raw.split('\n').map(l => l.trim()).filter(Boolean)
 }
@@ -76,13 +85,16 @@ export function readSeriesTable(lines: string[]): { names: string[], rows: Serie
   const rows = readSeriesRows(lines)
   // New format: series = "A","B","C", individually quoted names.
   // Legacy format: series = "A,B,C", one quoted string listing the columns,
-  // spelled exactly like a single name containing a comma. Only the legacy
-  // value rows tell the two apart, so require one before splitting:
-  // `series = "Paris, France"` on its own stays one series.
-  const names = segments.length > 1 || !rows.some(r => r.legacy)
-    ? segments.map(unquoteDslString)
-    : unquoteDslString(segments[0]).split(',').map(s => s.trim())
-  return { names, rows }
+  // spelled exactly like a single name containing a comma. Only a legacy
+  // value row with as many cells tells the two apart, so require one before
+  // splitting: `series = "Paris, France"` on its own stays one series.
+  const names = segments.map(unquoteDslString)
+  if (names.length > 1) {
+    return { names, rows }
+  }
+  const listed = names[0].split(',').map(name => name.trim())
+  const isList = listed.length > 1 && rows.some(row => row.legacy && row.cells.length === listed.length)
+  return isList ? { names: listed, rows } : { names, rows: rows.map(withSingleCell) }
 }
 
 export function parseData(raw: string): ChartData {
