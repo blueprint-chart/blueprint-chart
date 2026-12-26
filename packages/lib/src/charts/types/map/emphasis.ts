@@ -1,13 +1,13 @@
 import * as d3 from 'd3'
 import { highlightTargetSet } from '../../plugins/highlight'
-import type { MapContext } from './context'
+import { isExplorable, type MapContext } from './context'
 import { findRegion } from './match'
 
 const MARK_SELECTOR = '[data-emphasis-id]'
 const DIMMED_CLASS = 'bc-map--dimmed'
 const DIMMED_OPACITY = 0.25
 
-type EmphasisContext = Pick<MapContext, 'svg' | 'basemap' | 'options'>
+type EmphasisContext = Pick<MapContext, 'svg' | 'basemap' | 'options' | 'config'>
 
 function emphasisIds(marks: Iterable<SVGElement>): Set<string> {
   const ids = [...marks].map(mark => mark.dataset.emphasisId!)
@@ -28,12 +28,20 @@ function representedIds({ dataset }: SVGElement): string[] {
 /** Dims every element with [data-emphasis-id] that stands for none of the `ids`. Empty set clears. */
 export function setEmphasis({ svg }: Pick<MapContext, 'svg'>, ids: Set<string>): void {
   const isTargeted = (mark: SVGElement) => representedIds(mark).some(id => ids.has(id))
-  const isDimmed = (mark: SVGElement) => ids.size > 0 && !isTargeted(mark)
+  const isLeftOut = (mark: SVGElement) => ids.size > 0 && !isTargeted(mark)
   d3.select(svg)
     .selectAll<SVGElement, unknown>(MARK_SELECTOR)
-    .classed(DIMMED_CLASS, (_, index, marks) => isDimmed(marks[index]))
+    .classed(DIMMED_CLASS, (_, index, marks) => isLeftOut(marks[index]))
     // An exported image has no stylesheet.
-    .attr('opacity', (_, index, marks) => isDimmed(marks[index]) ? DIMMED_OPACITY : null)
+    .attr('opacity', (_, index, marks) => isLeftOut(marks[index]) ? DIMMED_OPACITY : null)
+}
+
+export function isDimmed(mark: Element): boolean {
+  return mark.classList.contains(DIMMED_CLASS)
+}
+
+export function hasDimmedMarks({ svg }: Pick<MapContext, 'svg'>): boolean {
+  return svg.querySelector(`.${DIMMED_CLASS}`) !== null
 }
 
 /** Emphasises the targets of the `highlight` statements. A target is a region name or code, or the id of another mark. */
@@ -58,11 +66,19 @@ function emphasizeLegendKey(ctx: EmphasisContext, key: string): void {
 }
 
 /** Hovering or focusing a legend item shows which marks it covers. */
-export function emphasizeFromLegend(ctx: EmphasisContext, item: SVGGElement, key: string): void {
+export function emphasizeFromLegend(ctx: EmphasisContext, item: SVGGElement, { key, label }: { key: string, label: string }): void {
   const emphasize = () => emphasizeLegendKey(ctx, key)
   const restore = () => emphasizeHighlights(ctx)
   d3.select(item)
+    .on('mouseenter.bcEmphasis', emphasize)
+    .on('mouseleave.bcEmphasis', restore)
+  if (!isExplorable(ctx)) {
+    return
+  }
+  d3.select(item)
+    .attr('role', 'img')
+    .attr('aria-label', label)
     .attr('tabindex', 0)
-    .on('mouseenter.bcEmphasis focus.bcEmphasis', emphasize)
-    .on('mouseleave.bcEmphasis blur.bcEmphasis', restore)
+    .on('focus.bcEmphasis', emphasize)
+    .on('blur.bcEmphasis', restore)
 }

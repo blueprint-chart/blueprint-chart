@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { parseData } from '../charts/parse-data'
-import { buildChartAccessibility } from './chart-a11y'
+import { applyChartAccessibility, buildChartAccessibility } from './chart-a11y'
 import type { OverlayConfig } from '../charts/types'
 
 const DATA = parseData([
@@ -12,7 +12,36 @@ const DATA = parseData([
   '"Japan" = 42000, 84.5, 125, "Asia"',
 ].join('\n'))
 
+describe('applyChartAccessibility', () => {
+  const A11Y = { label: 'Name', description: 'Text.' }
+
+  it('makes an image of a plot', () => {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    applyChartAccessibility(svg, A11Y)
+    expect(svg.getAttribute('role')).toBe('img')
+    expect(svg.hasAttribute('aria-describedby')).toBe(false)
+  })
+
+  it('points a group at its description', () => {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    svg.setAttribute('role', 'group')
+    applyChartAccessibility(svg, A11Y)
+    applyChartAccessibility(svg, A11Y)
+    const descriptions = svg.querySelectorAll('desc')
+    expect(descriptions).toHaveLength(1)
+    expect(descriptions[0].id).toBeTruthy()
+    expect(svg.getAttribute('aria-describedby')).toBe(descriptions[0].id)
+  })
+})
+
 describe('buildChartAccessibility', () => {
+  it('describes a map by its parts, unless it has alt text', () => {
+    const parts = { basemapLabel: 'Continents', markers: ['Paris'] }
+    const describeWith = (altText?: string) => buildChartAccessibility('map', { description: 'Mine.', altText }, DATA, undefined, undefined, parts).description
+    expect(describeWith()).toBe('Mine. Map of Continents. 1 marker: Paris.')
+    expect(describeWith('Alt.')).toBe('Alt.')
+  })
+
   it('summarises a scatter as points', () => {
     expect(buildChartAccessibility('scatter', null, DATA).description).toBe('scatter chart of 5 points.')
   })

@@ -45,6 +45,27 @@ test('a map with a marker and no data', async ({ page }) => {
   await expect(page.locator('.bc-map__marker-labels text')).toHaveText('Paris')
 })
 
+test('the regions of a map are one tab stop, with a ring for the keyboard only', async ({ page }) => {
+  const mark = (name: string) => page.locator('.bc-frame-body').getByRole('img', { name })
+  const ring = page.locator('.bc-map__focus-ring')
+  await gotoRender(page, 'chart map { tooltips = true legend = false data { "France" = 82.5 "Japan" = 84.8 "Nigeria" = 53.9 } regions { } }')
+  await mark('Nigeria: 53.9').click()
+  await expect(mark('Nigeria: 53.9')).toBeFocused()
+  await expect(ring).toBeHidden()
+
+  await page.keyboard.press('ArrowLeft')
+  await expect(mark('Japan: 84.8')).toBeFocused()
+  await expect(ring).toBeVisible()
+  await expect(page.locator('.bc-tooltip')).toHaveText('Japan: 84.8')
+  await page.keyboard.press('Tab')
+  await expect(page.locator('.bc-map :focus')).toHaveCount(0)
+  await page.keyboard.press('Shift+Tab')
+  await expect(mark('Japan: 84.8')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.bc-frame-body svg.bc-map')).toBeFocused()
+  await expect(ring).toHaveCount(0)
+})
+
 test.describe('an interactive map', () => {
   const PLOT = '.bc-frame-body svg.bc-map'
   const source = 'chart map { title = "Europe" projection = "mercator" center = "10,48" zoom = 4 interactive = true marker "Paris" { at = "2.35,48.85" } }'
@@ -99,7 +120,10 @@ test.describe('an interactive map', () => {
 
   test('its controls keep the focus and show it', async ({ page }) => {
     await gotoRender(page, source)
+    await page.waitForSelector(PARIS)
     await page.locator(PLOT).focus()
+    await page.keyboard.press('Tab')
+    await expect(page.locator(PARIS)).toBeFocused()
     await page.keyboard.press('Tab')
     const zoomIn = page.getByRole('button', { name: 'Zoom in' })
     await expect(zoomIn).toBeFocused()

@@ -3,6 +3,7 @@ import { astToDefinition } from './ast-to-definition'
 import { createDomBackend } from './backends/dom-backend'
 import type { RenderBackend } from './backends/types'
 import type { ChartOptions, FrameOptions } from '../charts/types'
+import type { MapContainer } from '../charts/types/map/a11y'
 import { creditFrame } from '../charts/types/map/attribution'
 import { readMapConfig } from '../charts/types/map/config'
 import type { ChartDefinition, ResolvedChartState } from './types'
@@ -154,7 +155,8 @@ export async function render(source: string, options: RenderApiOptions = {}): Pr
     try {
       applyThemeSurface(container, theme)
       await renderSettled(container, true, sceneIndex)
-      const a11y = buildChartAccessibility(scene.chartType, scene.frame, scene.data, scene.overlays, scene.options.stackMode)
+      const { bcMapParts } = container as MapContainer
+      const a11y = buildChartAccessibility(scene.chartType, scene.frame, scene.data, scene.overlays, scene.options.stackMode, bcMapParts)
       return buildFrameSvg(layout, backend.serializeSvg(container), a11y)
     }
     finally {

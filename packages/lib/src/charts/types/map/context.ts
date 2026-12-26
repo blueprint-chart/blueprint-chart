@@ -32,6 +32,13 @@ export type LegendContext = Pick<MapContext, 'svg' | 'legend' | 'width' | 'heigh
   project?: MapContext['project']
 }
 
+/** Whether a reader can move through the marks. An export and a thumbnail are pictures, unless the latter has controls. */
+export function isExplorable({ svg, config, options }: Pick<MapContext, 'svg' | 'config' | 'options'>): boolean {
+  const isExport = svg.closest('[data-bc-static]') !== null
+  const isThumbnail = options.frame === null && !config.interactive
+  return !isExport && !isThumbnail
+}
+
 export type MapLayerRenderer = (ctx: MapContext, layers: LayerConfig[]) => void
 export type MapLegendRenderer = (ctx: LegendContext, layers: LayerConfig[]) => void
 

@@ -91,7 +91,7 @@ export function createTooltipPlugin<TData = unknown>(options?: {
     postDraw(chart: D3Blueprint<TData>) {
       const base = (chart as unknown as { base: d3.Selection<SVGElement, unknown, null, undefined> }).base
 
-      const targets = base.selectAll<SVGElement, unknown>('.bc-bar, .bc-dot, .bc-arc, .bc-map__region, .bc-map__symbol')
+      const targets = base.selectAll<SVGElement, unknown>('.bc-bar, .bc-dot, .bc-arc, .bc-map__region, .bc-map__symbol, .bc-map__marker')
 
       targets.each(function () {
         // eslint-disable-next-line @typescript-eslint/no-this-alias

@@ -5,9 +5,9 @@ import { numberRepeatedLabels } from '../../parse-data'
 import type { LayerConfig } from '../../types'
 import { layersOf, MARKER_STYLES, parseInRange, parseLonLat } from './config'
 import { raiseLayerGroup, registerMapLayer, type MapContext } from './context'
-import { arrangeInOverlay, AUTHORED_LABEL, drawPlacement, MAP_BACKGROUND, POSITIONS_AROUND, reserveBoxes, type LabelBox, type LabelCandidate, type LabelPosition, type Placement } from './labels'
+import { arrangeInOverlay, AUTHORED_LABEL, drawPlacement, labelSize, MAP_BACKGROUND, POSITIONS_AROUND, reserveBoxes, type LabelBox, type LabelCandidate, type LabelPosition, type Placement } from './labels'
 import { MARKER_ICONS } from './marker-icons'
-import { afterJoin, textProp } from './regions'
+import { addTooltips, afterJoin, textProp } from './regions'
 import { isInView, isOutsideProjection } from './symbols'
 import { labelFill } from './tile-labels'
 
@@ -48,7 +48,7 @@ const GROUP_CLASS = 'bc-map__markers'
 const LABELS_CLASS = 'bc-map__marker-labels'
 export const MARKER_GROUPS_SELECTOR = `g.${GROUP_CLASS}, g.${LABELS_CLASS}`
 const LABEL_SELECTOR = 'g.bc-map__marker-label'
-const MARKER_SELECTOR = 'g.bc-map__marker'
+export const MARKER_SELECTOR = 'g.bc-map__marker'
 const BODY_SELECTOR = 'g.bc-map__marker__body'
 /** Before the regions and the symbols, whose labels then make room. */
 const MARKER_LABELS_ORDER = 5
@@ -57,6 +57,7 @@ const DEFAULT_SIZE = 6
 const DEFAULT_ICON = 'map-pin'
 const OUTLINE_WIDTH = 1.5
 const LABEL_GAP = 3
+const FOCUS_GAP = 3
 /** 22 px tall, from its tip. */
 const PIN_OUTLINE = 'M0,0C-1.5,-4 -8,-8.5 -8,-14A8,8 0 1 1 8,-14C8,-8.5 1.5,-4 0,0Z'
 const PIN_HEAD_Y = -14
@@ -124,6 +125,19 @@ function markerBox(marker: MarkerDatum): LabelBox {
     width: halfWidth * 2,
     height: halfHeight * 2,
   }
+}
+
+/** A box around the marker, or around the text that stands for it, from its position. */
+export function markerOutline(marker: MarkerDatum): string {
+  const { rise, halfWidth, halfHeight } = roomOf(marker)
+  const text = labelSize(marker.style === 'text' ? marker.label : '')
+  const right = Math.max(halfWidth, text.width / 2) + FOCUS_GAP
+  const reach = Math.max(halfHeight, text.height / 2) + FOCUS_GAP
+  return `M${-right},${-rise - reach}H${right}V${reach - rise}H${-right}Z`
+}
+
+export function markerName({ label, id }: MarkerDatum): string {
+  return label || id
 }
 
 function labelPositions({ style, layer }: MarkerDatum): LabelPosition[] {
@@ -288,8 +302,12 @@ function drawMarkers(ctx: MapContext): void {
   outside.forEach(id => ctx.notice(`Marker "${id}" is outside this view`))
   raiseLayerGroup(ctx.overlay, LABELS_CLASS, true)
   const group = raiseLayerGroup(ctx.overlay, GROUP_CLASS, markers.length === 0)
-  if (group) {
-    joinMarkers(ctx, group, markers)
+  if (!group) {
+    return
+  }
+  joinMarkers(ctx, group, markers)
+  if (ctx.options.tooltips) {
+    afterJoin(ctx, () => addTooltips(ctx, group, markers, datum => markerName(datum as MarkerDatum)))
   }
 }
 
