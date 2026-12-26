@@ -1,5 +1,5 @@
 /** Ids that count what the page has rendered so far. */
-const COUNTED_ID = /\bbc-(?:clip|description|arrow|map-pattern|map-gradient|overlay-stripes|overlay-mask|overlay-gaps)-\d+/g
+const COUNTED_ID = /\bbc-(?:clip|conn-grad|description|arrow|map-pattern|map-gradient|overlay-stripes|overlay-mask|overlay-gaps)-\d+/g
 const CSS_VARIABLE = /var\(\s*(--bc-[\w-]+)\s*,\s*(?:[^()]|\([^()]*\))*\)/g
 const FNV_OFFSET = 0x811C9DC5
 const FNV_PRIME = 0x01000193

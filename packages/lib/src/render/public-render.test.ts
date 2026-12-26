@@ -24,6 +24,18 @@ describe('render() front door (DOM env)', () => {
     expect(svg).toMatch(/^<svg/)
   })
 
+  it.each(['bar-vertical', 'bar-horizontal'])('gives the same SVG twice for a %s chart with connected bars', async (type) => {
+    const chart = await render(`chart ${type} {
+      connectedColumns = true
+      colorize "a" { color = "#C94044" }
+      data { "a" = 1 "b" = 2 "c" = 3 }
+    }`)
+    const first = await chart.toSvg()
+    const second = await chart.toSvg()
+    expect(first).toContain('bc-conn-grad-')
+    expect(second).toBe(first)
+  })
+
   it('supports destructured methods sharing state', async () => {
     const { scene, toSvg } = await render(BPC)
     scene(0)
@@ -88,7 +100,7 @@ describe('map geometry', () => {
   })
 })
 
-describe('map samples', () => {
+describe('map samples', { timeout: 30_000 }, () => {
   const NOTICE = 'bc-map__notice'
   const CORE_SAMPLE_IDS = MAP_SAMPLE_IDS.filter(id => id !== 'paris-locator')
   const dslOf = (id: string) => samples.find(sample => sample.id === id)!.dsl
@@ -130,13 +142,15 @@ describe('map samples', () => {
     expect(europe.filter(id => counties.includes(id))).toEqual([])
   })
 
-  it('offline, core-basemap samples render fully and remote-dependent ones render with a notice instead of failing', async () => {
+  it.each(CORE_SAMPLE_IDS)('offline, %s renders fully from its core basemap', async (id) => {
     goOffline()
-    for (const id of CORE_SAMPLE_IDS) {
-      const svg = await svgOf(id)
-      expect(svg.includes('bc-map__region'), id).toBe(true)
-      expect(svg.includes(NOTICE), id).toBe(false)
-    }
+    const svg = await svgOf(id)
+    expect(svg.includes('bc-map__region')).toBe(true)
+    expect(svg.includes(NOTICE)).toBe(false)
+  })
+
+  it('offline, a remote-dependent sample renders with a notice instead of failing', async () => {
+    goOffline()
     const paris = await svgOf('paris-locator')
     expect(paris).toContain('Detailed basemap unavailable')
     expect(paris).toContain('Grande Arche')

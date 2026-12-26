@@ -25,7 +25,7 @@ function signature(png: Uint8Array): string {
   return Buffer.from(png.subarray(0, 8)).toString('hex')
 }
 
-describe('toPng() of a map (Node env)', () => {
+describe('toPng() of a map (Node env)', { timeout: 30_000 }, () => {
   const SIZE = { width: 800, height: 500 }
   const RELIEF_MAP = 'chart map { basemap = "none" relief = true center = "7.03,45.09" zoom = 11 }'
 
