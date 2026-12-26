@@ -148,5 +148,39 @@ describe('mapLayers', () => {
       useChartConfig().chartType.value = ChartType.BarVertical
       expect(own()).toBeUndefined()
     })
+
+    it('survives loading a map over a chart of another type', () => {
+      useMapLayers()
+      expect(useChartConfig().chartType.value).not.toBe(ChartType.Map)
+      useDslSync().applyDsl('chart map { regions { } scene { regions { visible = "false" } } }')
+      expect(useScenes().scenes.value[0].layers).toEqual([{ kind: 'regions', props: { visible: 'false' } }])
+    })
+
+    it('survives a reload of the saved chart', async () => {
+      const hidden: LayerConfig = { kind: 'path', props: { visible: 'false' } }
+      const session = useChartSession()
+      const id = session.createSession()
+      openScene([hidden])
+      await nextTick()
+      session.prepareNew()
+      expect(useScenes().scenes.value).toEqual([])
+      session.load(id)
+      expect(useScenes().scenes.value[0].layers).toEqual([hidden])
+    })
+
+    it('comes back when the change of type is undone', async () => {
+      const hidden: LayerConfig = { kind: 'path', props: { visible: 'false' } }
+      const { undo } = useChartHistory()
+      useChartSession().createSession()
+      const { own, layers } = openScene([hidden])
+      await nextTick()
+      const before = layers.value
+      useChartConfig().chartType.value = ChartType.BarVertical
+      await nextTick()
+      expect(own()).toBeUndefined()
+      undo()
+      expect(own()).toEqual([hidden])
+      expect(layers.value).toEqual(before)
+    })
   })
 })

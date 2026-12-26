@@ -10,6 +10,8 @@ import type { LayerConfig } from '@blueprint-chart/lib'
 export interface StateSnapshot {
   config: ChartConfig
   layers: LayerConfig[]
+  /** By scene id. An edit of the chart layers also changes them. */
+  sceneLayers: Record<string, LayerConfig[]>
   typeOptions: Record<string, Partial<ChartTypeOptions>>
 }
 
@@ -38,7 +40,7 @@ export const useChartHistoryStore = defineStore('chartHistory', () => {
     return h
   }
 
-  function takeSnapshot(config: ChartConfig, layers: LayerConfig[], store: Record<string, Partial<ChartTypeOptions>>): string {
+  function takeSnapshot(config: ChartConfig, layers: LayerConfig[], sceneLayers: Record<string, LayerConfig[]>, store: Record<string, Partial<ChartTypeOptions>>): string {
     const snapshot: StateSnapshot = {
       config: {
         chartType: config.chartType,
@@ -61,6 +63,7 @@ export const useChartHistoryStore = defineStore('chartHistory', () => {
         layout: JSON.parse(JSON.stringify(config.layout ?? layoutDefaults)),
       },
       layers,
+      sceneLayers,
       typeOptions: JSON.parse(JSON.stringify(store)),
     }
     return JSON.stringify(snapshot)
@@ -90,9 +93,14 @@ export const useChartHistoryStore = defineStore('chartHistory', () => {
     const chartConfig = useChartConfig()
     const { store, hydrate: hydrateOptions } = useChartTypeOptions()
     const { sessionId } = useChartSession()
-    const { playing, activeIndex, scenes } = useScenes()
+    const { playing, activeIndex, scenes, update: updateScene } = useScenes()
     const { layers, reset: resetLayers } = useMapLayers()
     const dataTable = useDataTable()
+
+    const sceneLayers = computed(() => {
+      const changed = scenes.value.filter(scene => scene.layers?.length)
+      return Object.fromEntries(changed.map(scene => [scene.id, scene.layers!]))
+    })
 
     function currentSnap(): string {
       return takeSnapshot({
@@ -114,7 +122,7 @@ export const useChartHistoryStore = defineStore('chartHistory', () => {
         annotations: chartConfig.annotations.value,
         seriesOverrides: chartConfig.seriesOverrides.value,
         layout: chartConfig.layout.value,
-      }, layers.value, store)
+      }, layers.value, sceneLayers.value, store)
     }
 
     if (!initialized) {
@@ -154,6 +162,7 @@ export const useChartHistoryStore = defineStore('chartHistory', () => {
             chartConfig.colorizes, chartConfig.highlights, chartConfig.areaFills, chartConfig.overlays, chartConfig.annotations,
             chartConfig.layout,
             layers,
+            () => JSON.stringify(sceneLayers.value),
             () => JSON.stringify(store),
             activeIndex,
           ],
@@ -187,12 +196,21 @@ export const useChartHistoryStore = defineStore('chartHistory', () => {
       }
     }
 
+    function restoreSceneLayers(saved: Record<string, LayerConfig[]>) {
+      scenes.value.forEach(({ id, layers: own }, index) => {
+        if (saved[id] || own) {
+          updateScene(index, { layers: saved[id] })
+        }
+      })
+    }
+
     function restoreSnapshot(json: string) {
       isRestoring = true
       const state: StateSnapshot = JSON.parse(json)
       chartConfig.hydrate(state.config)
       restoreRows(state.config.data)
       resetLayers(state.layers)
+      restoreSceneLayers(state.sceneLayers)
       hydrateOptions(state.typeOptions)
       nextTick(() => {
         isRestoring = false
