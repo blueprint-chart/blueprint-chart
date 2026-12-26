@@ -6,8 +6,7 @@ chart map {
   sourceUrl = "https://ec.europa.eu/eurostat/databrowser/view/une_rt_a/default/table"
   basemap = "nuts-0"
   colors = "#E07B39"
-  center = "22,52"
-  zoom = 3.2
+  center = "24,55"
   legendPosition = "bottom-right"
 
   data {
@@ -68,7 +67,7 @@ chart map {
   annotation "ES" {
     text = "Spain: 12.2%"
     textOffsetX = -60
-    textOffsetY = 40
+    textOffsetY = 60
     showLine = true
   }
   annotation "MK" {
