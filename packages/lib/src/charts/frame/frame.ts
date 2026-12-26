@@ -392,9 +392,11 @@ export function createFrame(
       type Ext = HTMLElement & { __bcFooterH?: number }
       const ext = container as Ext
       body.dataset.footerH = String(ext.__bcFooterH ?? (footerH + noteH))
+      wrapper.style.setProperty('--bc-footer-h', `${footerH}px`)
       // Refresh the cache after this render's paint so the next render
       // starts from a settled measurement.
       requestAnimationFrame(() => {
+        wrapper.style.setProperty('--bc-footer-h', `${footer.offsetHeight}px`)
         ext.__bcFooterH = footer.offsetHeight + (note.style.display !== 'none' ? note.offsetHeight : 0)
       })
     }

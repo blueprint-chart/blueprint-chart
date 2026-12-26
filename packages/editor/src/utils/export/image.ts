@@ -1,4 +1,4 @@
-import { buildFrameSvg } from '@blueprint-chart/lib'
+import { buildFrameSvg, inlineThemeColors } from '@blueprint-chart/lib'
 import type { ChartAccessibility, FrameSvgLayout, FrameSvgTextBlock } from '@blueprint-chart/lib'
 
 export function triggerDownload(blob: Blob, filename: string) {
@@ -83,15 +83,82 @@ function resolveBackground(el: HTMLElement): string {
 
 const FRAME_TEXT_SELECTORS = '.bc-frame-title, .bc-frame-description, .bc-frame-note:not(ol), .bc-map__annotation-list > li, .bc-frame-byline, .bc-frame-source, .bc-frame-credit'
 
+interface TextLine {
+  text: string
+  left: number
+  top: number
+  bottom: number
+}
+
+function addCharacter(lines: TextLine[], character: string, rect: DOMRect | undefined) {
+  const line = lines.at(-1)
+  if (/\s/.test(character)) {
+    if (line && !line.text.endsWith(' ')) {
+      line.text += ' '
+    }
+    return
+  }
+  if (!rect) {
+    return
+  }
+  const middle = (rect.top + rect.bottom) / 2
+  if (!line || middle > line.bottom) {
+    lines.push({ text: character, left: rect.left, top: rect.top, bottom: rect.bottom })
+    return
+  }
+  line.text += character
+  line.left = Math.min(line.left, rect.left)
+}
+
+/** SVG text does not wrap, so each line is read where the browser broke it. */
+function readLines(el: Element): TextLine[] {
+  const lines: TextLine[] = []
+  const range = document.createRange()
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+  while (walker.nextNode()) {
+    const node = walker.currentNode
+    let offset = 0
+    for (const character of node.textContent ?? '') {
+      range.setStart(node, offset)
+      offset += character.length
+      range.setEnd(node, offset)
+      const [rect] = range.getClientRects()
+      addCharacter(lines, character, rect)
+    }
+  }
+  return lines.map(line => ({ ...line, text: line.text.trimEnd() }))
+}
+
+/** A clamped title still lays out the lines it hides. */
+function dropHiddenLines(lines: TextLine[], bottom: number): TextLine[] {
+  const visible = lines.filter(line => (line.top + line.bottom) / 2 < bottom)
+  const last = visible.at(-1)
+  if (last && visible.length < lines.length) {
+    last.text += '…'
+  }
+  return visible
+}
+
 /** The number of a list item is a marker, which is not part of its text. */
-function frameText(el: Element): string {
-  const text = el.textContent ?? ''
+function listNumber(el: Element): string {
   if (!el.matches('ol > li')) {
-    return text
+    return ''
   }
   const siblings = [...el.parentElement!.children]
   const position = siblings.indexOf(el) + 1
-  return `${position}. ${text}`
+  return `${position}. `
+}
+
+function frameLines(el: Element): TextLine[] {
+  const { left, bottom } = el.getBoundingClientRect()
+  const lines = dropHiddenLines(readLines(el), bottom)
+  const [first] = lines
+  // On the page, a list number or the credit logo stands before the text.
+  if (first && el.matches('ol > li, .bc-frame-credit')) {
+    first.text = listNumber(el) + first.text
+    first.left = left
+  }
+  return lines
 }
 
 function readAccessibility(svgEl: SVGElement): ChartAccessibility {
@@ -103,7 +170,7 @@ function readAccessibility(svgEl: SVGElement): ChartAccessibility {
 
 /**
  * Measure the live frame and describe it as an SVG layout. The browser owns the
- * real text metrics here, so positions come from getBoundingClientRect rather
+ * real text metrics here, so lines and positions are read from the page rather
  * than from the headless estimator, but both feed the same emitter.
  */
 function measureFrameLayout(rootElement: HTMLElement, svgEl: SVGElement): { layout: FrameSvgLayout, plot: string } {
@@ -115,12 +182,14 @@ function measureFrameLayout(rootElement: HTMLElement, svgEl: SVGElement): { layo
       continue
     }
     const style = getTextStyle(el)
-    blocks.push({
-      text: frameText(el),
-      x: rect.left - rootRect.left,
-      y: rect.top - rootRect.top + style.fontSize,
-      ...style,
-    })
+    for (const line of frameLines(el)) {
+      blocks.push({
+        text: line.text,
+        x: line.left - rootRect.left,
+        y: line.top - rootRect.top + style.fontSize,
+        ...style,
+      })
+    }
   }
 
   const svgRect = svgEl.getBoundingClientRect()
@@ -129,7 +198,11 @@ function measureFrameLayout(rootElement: HTMLElement, svgEl: SVGElement): { layo
   svgClone.querySelectorAll('.bc-map__controls, .bc-map__hint').forEach(el => el.remove())
   svgClone.setAttribute('width', String(svgRect.width))
   svgClone.setAttribute('height', String(svgRect.height))
+  svgClone.style.removeProperty('width')
+  svgClone.style.removeProperty('height')
   const serializer = new XMLSerializer()
+  const svgStyle = globalThis.getComputedStyle(svgEl)
+  const colorOf = (variable: string) => svgStyle.getPropertyValue(variable).trim()
 
   return {
     layout: {
@@ -146,7 +219,7 @@ function measureFrameLayout(rootElement: HTMLElement, svgEl: SVGElement): { layo
       color: globalThis.getComputedStyle(rootElement).color || '#333333',
       fontFamily: globalThis.getComputedStyle(rootElement).fontFamily || 'sans-serif',
     },
-    plot: serializer.serializeToString(svgClone),
+    plot: inlineThemeColors(serializer.serializeToString(svgClone), colorOf),
   }
 }
 

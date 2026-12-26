@@ -36,7 +36,7 @@ describe('map annotations', () => {
   const refs = () => all('circle.bc-map__annotation-ref')
   const refNumbers = () => all('.bc-map__annotation-refs text').map(text => text.textContent)
   const listItems = () => all('ol.bc-map__annotation-list > li').map(item => item.textContent)
-  const notice = () => q('.bc-map__notice').textContent
+  const notice = () => container.querySelector('.bc-map__notice')?.textContent ?? ''
 
   function numbersIn(value: string | null): number[] {
     return value!.match(/-?[\d.]+/g)!.map(Number)

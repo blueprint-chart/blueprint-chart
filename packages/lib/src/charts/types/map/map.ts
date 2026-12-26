@@ -96,9 +96,9 @@ function appendGroup(stage: MapStage, name: string): SVGGElement {
   return group.attr('class', `bc-map__${name}`).node()!
 }
 
-function appendNotice(stage: MapStage): MapContext['notice'] {
-  const text = d3.select(stage.chartArea)
-    .append('text')
+/** Added with the first message, so that a map with nothing to report carries no empty notice. */
+function createNotice(stage: MapStage, legend: SVGGElement): MapContext['notice'] {
+  const text = d3.create('svg:text')
     .attr('class', 'bc-map__notice')
     .attr('font-size', `${NOTICE_FONT_PX}px`)
     .attr('fill', 'var(--bc-text-color, #555)')
@@ -112,6 +112,7 @@ function appendNotice(stage: MapStage): MapContext['notice'] {
     if (messages.has(message)) {
       return
     }
+    legend.after(text.node()!)
     text.append('tspan')
       .attr('x', NOTICE_INSET)
       .attr('dy', messages.size === 0 ? 0 : NOTICE_LINE_PX)
@@ -138,7 +139,7 @@ function resetPlot(stage: MapStage, drawnLegend?: SVGGElement): MapPlot {
   const overlay = appendGroup(stage, 'overlay')
   const legend = drawnLegend ?? appendGroup(stage, 'legend')
   chartArea.append(legend)
-  return { plane, overlay, legend, notice: appendNotice(stage) }
+  return { plane, overlay, legend, notice: createNotice(stage, legend) }
 }
 
 function createProject(path: d3.GeoPath, { config, width, height }: Pick<MapStage, 'config' | 'width' | 'height'>): MapContext['project'] {

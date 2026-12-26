@@ -46,7 +46,7 @@ describe('tiles layer', () => {
   const paths = () => all('g.bc-map__tiles path')
   const places = () => all('g.bc-map__place text')
   const region = (id: string) => container.querySelector(`path[data-region-id="${id}"]`)!
-  const notice = () => container.querySelector('.bc-map__notice')!.textContent
+  const notice = () => container.querySelector('.bc-map__notice')?.textContent ?? ''
   const source = () => container.querySelector('.bc-frame-source')?.textContent ?? ''
 
   const answerFixture = () => new Response(FIXTURE)

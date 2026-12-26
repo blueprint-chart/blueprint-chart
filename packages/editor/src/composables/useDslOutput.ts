@@ -97,6 +97,9 @@ export function useDslOutput() {
     if (base.byline.value) {
       output += `  byline = "${base.byline.value}"\n`
     }
+    if (base.note.value) {
+      output += `  note = ${quoteDslString(base.note.value)}\n`
+    }
     if (base.source.value) {
       output += `  source = "${base.source.value}"\n`
     }

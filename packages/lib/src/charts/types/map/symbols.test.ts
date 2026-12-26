@@ -60,7 +60,7 @@ describe('symbols layer', () => {
   const outline = (id: string) => shape(id).getAttribute('d')!
   const radius = (id: string) => circleRadius(shape(id))
   const ids = () => symbols().map(element => element.getAttribute('data-emphasis-id'))
-  const notice = () => q('.bc-map__notice').textContent
+  const notice = () => container.querySelector('.bc-map__notice')?.textContent ?? ''
   const isDimmed = (element: Element) => element.classList.contains('bc-map--dimmed')
   const legendItem = (label: string) => all('.bc-map__legend__item').find(item => item.textContent === label)!
 

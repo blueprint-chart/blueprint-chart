@@ -73,7 +73,7 @@ describe('camera between scenes', () => {
   const symbolOutline = (id: string) => symbol(id).querySelector('path')!.getAttribute('d')
   const marker = (id: string) => container.querySelector(`[data-marker-id="${id}"]`)!
   const labels = () => container.querySelectorAll('.bc-map__label')
-  const notice = () => container.querySelector('.bc-map__notice')!.textContent
+  const notice = () => container.querySelector('.bc-map__notice')?.textContent ?? ''
   const pointOf = (mark: Element) => numbersIn(mark.getAttribute('transform')!)
   const tiltRatio = () => numbersIn(plane().getAttribute('transform')!)[3]
   const camera = () => lastCamera(container)!

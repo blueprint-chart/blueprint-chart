@@ -105,7 +105,7 @@ describe('relief layer', () => {
   const all = (selector: string) => [...container.querySelectorAll(selector)]
   const relief = () => container.querySelector('g.bc-map__relief')
   const images = () => all('g.bc-map__relief image')
-  const notice = () => container.querySelector('.bc-map__notice')!.textContent
+  const notice = () => container.querySelector('.bc-map__notice')?.textContent ?? ''
   const source = () => container.querySelector('.bc-frame-source')?.textContent ?? ''
   const answerRelief = () => new Response(reliefTile.slice(0))
 

@@ -26,7 +26,7 @@ describe('map chart', () => {
 
   const regions = () => container.querySelectorAll('path.bc-map__region')
   const region = (id: string) => container.querySelector(`path.bc-map__region[data-region-id="${id}"]`)
-  const notice = () => container.querySelector('.bc-map__notice')!.textContent
+  const notice = () => container.querySelector('.bc-map__notice')?.textContent ?? ''
   const plane = () => container.querySelector('.bc-map__plane')!
 
   async function settle(): Promise<void> {

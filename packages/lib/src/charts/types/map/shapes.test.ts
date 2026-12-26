@@ -35,7 +35,7 @@ describe('areas and paths', () => {
   const paths = () => all('.bc-map__plane path.bc-map__path')
   const region = (id: string) => q(`path.bc-map__region[data-region-id="${id}"]`)
   const label = (text: string) => all('.bc-map__shape-labels text').find(element => element.textContent === text)!
-  const notice = () => q('.bc-map__notice').textContent
+  const notice = () => container.querySelector('.bc-map__notice')?.textContent ?? ''
 
   function renderLayers(layers: LayerConfig[], options: ChartOptions = {}, data = NO_DATA): void {
     render(container, data, { basemap: 'world-countries', layers: [...GEOMETRIES, ...layers], ...options })

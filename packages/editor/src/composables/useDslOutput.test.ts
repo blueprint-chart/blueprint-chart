@@ -14,6 +14,17 @@ describe('useDslOutput', () => {
     useChartTypeOptions().reset()
   })
 
+  it('writes the chart note to BPC and reads it back', () => {
+    const { chartType, note } = useChartConfig()
+    chartType.value = ChartType.Map
+    note.value = 'Relative to "magnitude 6.5"'
+
+    const dsl = useDslOutput().generateDsl()
+    useChartConfig().reset()
+    expect(useDslSync().applyDsl(dsl).success).toBe(true)
+    expect(note.value).toBe('Relative to "magnitude 6.5"')
+  })
+
   describe('map layers', () => {
     it('writes layers to BPC and reads them back', () => {
       const { layers, setLayerProp, addLayer, reset } = useMapLayers()

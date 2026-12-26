@@ -1,5 +1,6 @@
 import type { FrameOptions } from '../charts/types'
 import { expandPaddingShorthand } from '../charts/frame/frame'
+import { CHART_CSS } from '../runtime/chart-css'
 import type { ChartAccessibility } from './chart-a11y'
 
 export interface FrameSvgTextBlock {
@@ -47,6 +48,7 @@ const LIGHT_THEME: FrameTheme = { background: '#ffffff', color: '#333333' }
 // Mirrors the `[data-bs-theme="dark"] .bc-frame` block in runtime/chart-css.ts,
 // which is what a browser resolves for the same theme.
 const DARK_THEME: FrameTheme = { background: '#1c1c1c', color: 'rgba(255, 255, 255, 0.9)' }
+const DARK_COLORS = readDarkColors()
 
 const FONT_FAMILY = 'sans-serif'
 const TITLE_FONT_SIZE = 20
@@ -65,6 +67,17 @@ const FALLBACK_CHAR_RATIO = 0.6
 
 export function resolveFrameTheme(theme?: string): FrameTheme {
   return theme === 'dark' ? { ...DARK_THEME } : { ...LIGHT_THEME }
+}
+
+function readDarkColors(): Map<string, string> {
+  const declarations = CHART_CSS.matchAll(/(--bc-map-[\w-]+):\s*([^;]+);/g)
+  const mapColors = [...declarations].map(([, variable, color]) => [variable, color] as const)
+  return new Map([...mapColors, ['--bc-text-color', DARK_THEME.color]])
+}
+
+/** What the stylesheet sets for a theme. The light theme only has the fallbacks. */
+export function themeColor(variable: string, theme?: string): string | undefined {
+  return theme === 'dark' ? DARK_COLORS.get(variable) : undefined
 }
 
 type Measurer = (text: string, fontSize: number, bold: boolean) => number
@@ -276,8 +289,9 @@ export function buildFrameSvg(layout: FrameSvgLayout, plotSvg: string, a11y: Cha
     `<title>${escapeText(a11y.label)}</title>`,
     `<desc>${escapeText(a11y.description)}</desc>`,
     layout.background ? `<rect width="100%" height="100%" fill="${escapeAttribute(layout.background)}"></rect>` : '',
-    ...layout.blocks.map(block => renderTextBlock(block, layout)),
     `<g transform="translate(${layout.plot.x},${layout.plot.y})">${plotSvg}</g>`,
+    // A plot of fixed height spans the whole frame, with a background that would hide the texts.
+    ...layout.blocks.map(block => renderTextBlock(block, layout)),
     '</svg>',
   ].join('')
 }

@@ -24,7 +24,7 @@ test('new map from pasted data', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' })
   await createMap(page, TSV)
   await expect(page.locator('.bc-map__legend__item')).not.toHaveCount(0)
-  await expect(page.locator('.bc-frame-body .bc-map__notice')).toHaveText('')
+  await expect(page.locator('.bc-frame-body .bc-map__notice')).toHaveCount(0)
   const lightStroke = await strokeOf(page)
 
   await page.evaluate(() => localStorage.setItem('bc-theme', JSON.stringify({ theme: 'dark' })))
@@ -168,7 +168,7 @@ test('relief is shaded by the browser itself', async ({ page }) => {
   await gotoRender(page, 'chart map { basemap = "none" relief = true scaleBar = true center = "7.03,45.09" zoom = 11 }')
   const image = page.locator('.bc-frame-body g.bc-map__relief image').first()
   await expect(image).toHaveAttribute('href', /^data:image\/png;base64,/)
-  await expect(page.locator('.bc-frame-body .bc-map__notice')).toHaveText('')
+  await expect(page.locator('.bc-frame-body .bc-map__notice')).toHaveCount(0)
   await expect(page.locator('.bc-frame-body g.bc-map__scale-bar text')).toHaveText('5 km')
 })
 

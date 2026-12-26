@@ -1,0 +1,86 @@
+chart map {
+  title = "Two of the six strongest earthquakes of 2023 hit Türkiye within ten hours"
+  description = "Earthquakes of magnitude 6.5 or more in 2023, by energy released"
+  altText = "World map of the earthquakes of magnitude 6.5 or more in 2023, as circles sized by the energy they released. Most follow the edge of the Pacific Ocean, from Alaska to Tonga. Two of the largest circles overlap in southern Türkiye: magnitudes 7.8 and 7.5, both on 6 February."
+  note = "Energy is calculated from the USGS magnitude, relative to an earthquake of magnitude 6.5."
+  source = "US Geological Survey"
+  sourceUrl = "https://earthquake.usgs.gov/earthquakes/search/"
+  basemap = "world-countries"
+  crop = "data"
+  colors = "#C94044"
+
+  data {
+    series = "Longitude","Latitude","Magnitude","Energy"
+    "8 Jan 12:32 UTC, 23 km WNW of Port-Olry, Vanuatu" = 166.88,-14.95,7,5.6
+    "9 Jan 17:47 UTC, Pulau Pulau Tanimbar, Indonesia" = 130.01,-7.06,7.6,44.7
+    "18 Jan 06:06 UTC, 156 km NW of Tobelo, Indonesia" = 127.02,2.73,7,5.6
+    "20 Jan 22:09 UTC, 29 km SW of Campo Gallo, Argentina" = -63.08,-26.75,6.8,2.8
+    "6 Feb 01:17 UTC, Pazarcik earthquake, Kahramanmaras earthquake sequence" = 37.01,37.23,7.8,89.1
+    "6 Feb 01:28 UTC, 14 km E of Nurdağı, Turkey" = 36.89,37.19,6.7,2
+    "6 Feb 10:24 UTC, Elbistan earthquake, Kahramanmaras earthquake sequence" = 37.2,38.01,7.5,31.6
+    "23 Feb 00:37 UTC, 65 km WSW of Murghob, Tajikistan" = 73.23,38.06,6.9,4
+    "1 Mar 05:36 UTC, 106 km NW of Kimbe, Papua New Guinea" = 149.5,-4.83,6.6,1.4
+    "2 Mar 18:04 UTC, 83 km WSW of Port-Olry, Vanuatu" = 166.39,-15.38,6.5,1
+    "4 Mar 06:41 UTC, Kermadec Islands, New Zealand" = -178.8,-29.5,6.9,4
+    "16 Mar 00:56 UTC, Kermadec Islands region" = -176.2,-30.17,7,5.6
+    "18 Mar 17:12 UTC, 14 km NNW of Baláo, Ecuador" = -79.85,-2.78,6.8,2.8
+    "21 Mar 16:47 UTC, 40 km SSE of Jurm, Afghanistan" = 70.94,36.52,6.5,1
+    "2 Apr 18:04 UTC, 40 km ESE of Ambunti, Papua New Guinea" = 143.17,-4.32,7,5.6
+    "3 Apr 03:06 UTC, 23 km SSE of Vilyuchinsk, Russia" = 158.49,52.72,6.5,1
+    "14 Apr 09:55 UTC, Java, Indonesia" = 112.05,-6.04,7,5.6
+    "18 Apr 04:31 UTC, south of the Fiji Islands" = 179.45,-22.32,6.7,2
+    "24 Apr 00:41 UTC, Kermadec Islands, New Zealand" = -177.84,-29.96,7.1,7.9
+    "24 Apr 20:00 UTC, 171 km SSE of Teluk Dalam, Indonesia" = 98.51,-0.81,7.1,7.9
+    "28 Apr 03:13 UTC, south of the Fiji Islands" = 178.43,-25.15,6.6,1.4
+    "10 May 16:02 UTC, 82 km WNW of Hihifo, Tonga" = -174.49,-15.63,7.6,44.7
+    "19 May 02:57 UTC, southeast of the Loyalty Islands" = 170.74,-23.21,7.7,63.1
+    "20 May 01:50 UTC, southeast of the Loyalty Islands" = 170.56,-23.04,7.1,7.9
+    "20 May 02:09 UTC, southeast of the Loyalty Islands" = 170.55,-22.96,6.5,1
+    "21 May 14:56 UTC, Prince Edward Islands region" = 39.3,-43.4,6.8,2.8
+    "25 May 03:05 UTC, 45 km NE of Puerto Obaldía, Panama" = -77.09,8.92,6.5,1
+    "15 Jun 18:06 UTC, 274 km SW of Houma, Tonga" = -177.11,-22.99,7.2,11.2
+    "2 Jul 10:27 UTC, 132 km NW of Neiafu, Tonga" = -174.95,-17.88,6.9,4
+    "10 Jul 20:28 UTC, 278 km NNE of Codrington, Antigua and Barbuda" = -61.1,20.06,6.6,1.4
+    "16 Jul 06:48 UTC, 2023 Sand Point, Alaska Earthquake" = -160.76,54.39,7.2,11.2
+    "17 Jul 03:05 UTC, 19 km SE of Loncopué, Argentina" = -70.44,-38.19,6.6,1.4
+    "19 Jul 00:22 UTC, 43 km S of Intipucá, El Salvador" = -88.08,12.8,6.5,1
+    "16 Aug 12:47 UTC, 35 km W of Sola, Vanuatu" = 167.22,-13.89,6.5,1
+    "28 Aug 19:55 UTC, 180 km NNE of Gili Air, Indonesia" = 116.52,-6.79,7.1,7.9
+    "8 Sep 09:09 UTC, south of the Kermadec Islands" = -179.37,-32.8,6.6,1.4
+    "8 Sep 22:11 UTC, Al Haouz, Morocco" = -8.38,31.06,6.8,2.8
+    "7 Oct 08:34 UTC, 54 km SE of Madang, Papua New Guinea" = 146.14,-5.57,6.7,2
+    "7 Oct 08:40 UTC, 48 km SE of Madang, Papua New Guinea" = 146.14,-5.47,6.9,4
+    "31 Oct 11:10 UTC, 185 km ENE of Levuka, Fiji" = -179.03,-17.54,6.5,1
+    "31 Oct 12:33 UTC, 80 km WSW of Vallenar, Chile" = -71.56,-28.74,6.6,1.4
+    "8 Nov 04:52 UTC, Banda Sea" = 129.75,-6.44,6.7,2
+    "8 Nov 04:53 UTC, Banda Sea" = 129.55,-6.42,7.1,7.9
+    "8 Nov 13:02 UTC, Banda Sea" = 129.87,-6.13,6.7,2
+    "17 Nov 08:14 UTC, 32 km SW of Kablalan, Philippines" = 125,5.56,6.7,2
+    "22 Nov 04:47 UTC, 97 km E of Port-Olry, Vanuatu" = 167.97,-14.96,6.7,2
+    "24 Nov 09:05 UTC, Maug Islands region, Northern Mariana Islands" = 145.52,20.13,6.9,4
+    "27 Nov 21:46 UTC, 44 km E of Wewak, Papua New Guinea" = 144.03,-3.56,6.5,1
+    "2 Dec 14:37 UTC, 19 km E of Gamut, Philippines" = 126.42,8.53,7.6,44.7
+    "3 Dec 10:35 UTC, 47 km ENE of Hinatuan, Philippines" = 126.75,8.49,6.6,1.4
+    "3 Dec 19:49 UTC, 34 km ENE of Aras-asan, Philippines" = 126.61,8.97,6.9,4
+    "7 Dec 12:56 UTC, 118 km S of Isangel, Vanuatu" = 169.31,-20.62,7.1,7.9
+    "28 Dec 09:15 UTC, 115 km SE of Kuril’sk, Russia" = 149.04,44.6,6.5,1
+  }
+
+  symbols {
+    at = "lonlat"
+    lon = "Longitude"
+    lat = "Latitude"
+    size = "Energy"
+    maxSize = 22
+    opacity = 0.5
+    legendTitle = "Energy, magnitude 6.5 = 1"
+    sizeLegendValues = "1,20,89"
+  }
+
+  annotation "37.1,37.6" {
+    text = "6 February: 7.8, then 7.5"
+    textOffsetX = 0
+    textOffsetY = -70
+    showLine = true
+  }
+}

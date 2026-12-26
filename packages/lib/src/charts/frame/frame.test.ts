@@ -160,6 +160,17 @@ describe('createFrame', () => {
       expect(Number(body.dataset.footerH)).toBe(80)
     })
 
+    it('keeps the note above the footer, also once the footer has grown', async () => {
+      createFrame(host, { note: 'A footnote', source: 'S' })
+      stubHeights(host, 30, 20, 24)
+      const { wrapper } = createFrame(host, { note: 'A footnote', source: 'S' })
+      expect(wrapper.style.getPropertyValue('--bc-footer-h')).toBe('20px')
+
+      stubHeights(host, 30, 56, 24)
+      await flushRaf()
+      expect(wrapper.style.getPropertyValue('--bc-footer-h')).toBe('56px')
+    })
+
     it('footerH dataset settles to a smaller value after note is removed (one-render lag)', async () => {
       createFrame(host, { note: 'A footnote', source: 'S' })
       stubHeights(host, 30, 20, 24)
