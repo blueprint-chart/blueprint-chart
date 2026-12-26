@@ -268,8 +268,8 @@ function addRegionTooltips(ctx: MapContext, regions: RegionDatum[], numberFormat
 }
 
 /** During a scene change, the join only inserts the new regions when the transition commits. */
-export function afterJoin(ctx: MapContext, work: () => void): void {
-  const scene = getSceneTransition(ctx.container)
+export function afterJoin({ container }: Pick<MapContext, 'container'>, work: () => void): void {
+  const scene = getSceneTransition(container)
   if (scene.state === 'committing') {
     scene.register(work)
     return

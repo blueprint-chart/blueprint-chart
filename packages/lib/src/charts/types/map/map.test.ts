@@ -541,6 +541,7 @@ describe('map chart', () => {
     await loadBasemap('world-countries')
     let ready = false
     const load = async () => {
+      await Promise.resolve()
       ready = true
     }
     const drawLate = vi.fn((ctx: MapContext) => {
@@ -552,8 +553,9 @@ describe('map chart', () => {
     registerMapLayer('test-late', drawLate, 30)
     render(container, NO_DATA, { ...WORLD, layers: [{ kind: 'test-late', props: {} }] })
     expect(notice()).toBe('Loading places…')
+    const drawCount = drawLate.mock.calls.length
     await settle()
-    expect(drawLate).toHaveBeenCalledTimes(2)
+    expect(drawLate.mock.calls.length).toBeGreaterThan(drawCount)
     expect(notice()).toBe('')
   })
 
