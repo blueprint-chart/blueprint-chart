@@ -33,9 +33,6 @@ export default defineConfig({
 
   markdown: {
     theme: { light: 'github-light-high-contrast', dark: 'github-dark-high-contrast' },
-    languageAlias: {
-      bpc: 'kotlin',
-    },
     config(md) {
       installBpcFence(md)
     },
