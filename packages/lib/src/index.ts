@@ -114,6 +114,7 @@ export type { AnnotationNode, PointAnnotationNode, RangeAnnotationNode, FreeAnno
 export { validateChart } from './dsl/validate'
 export { bpcParser, highlightBpc } from './highlight/highlight'
 export { renderCode } from './highlight/render-code'
+export { linkCodeToChart } from './highlight/link-code'
 export type { CodeFrame } from './highlight/render-code'
 export type { ValidationIssue, ValidationResult } from './dsl/validate'
 

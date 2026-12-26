@@ -120,3 +120,20 @@
   margin-left: 2px;
   background: var(--bc-accent);
 }
+
+.bc-code-link {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.bc-code-link__path {
+  fill: none;
+  stroke: var(--bc-accent);
+  stroke-width: 2.5;
+}
+
+.bc-code-link__dot {
+  fill: var(--bc-accent);
+}
