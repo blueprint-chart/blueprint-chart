@@ -82,7 +82,7 @@ const RESIZE_THROTTLE_MS = 150
 
 interface PreviewOptions {
   /** Whether a map can be zoomed and panned here, whatever the chart says. */
-  interactive?: Ref<boolean>
+  interactive?: Ref<boolean | undefined>
 }
 
 function withInteractive(definition: ChartDefinition, interactive: boolean | undefined): ChartDefinition {

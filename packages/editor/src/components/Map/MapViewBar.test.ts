@@ -71,10 +71,24 @@ describe('MapViewBar', () => {
     expect(document.activeElement).toBe(canvas())
   })
 
-  it('the preview is pannable even when interactive is off, and "interactive" is not added to the BPC', () => {
+  it('the preview is pannable even when interactive is off, and "interactive" is not added to the BPC', async () => {
     expect(controls().exists()).toBe(true)
+    await pan()
+    expect(getReaderView(canvas())).toMatchObject({ center: [2, 48], zoom: 4 })
     expect(map.options.currentOptions.value.interactive).toBe(false)
     expect(useDslOutput().generateDsl()).not.toContain('interactive = true')
+  })
+
+  it('a map with a fixed view is only pannable when interactive is on', async () => {
+    map.options.setOption('projection', 'albers-usa')
+    await settle()
+    expect(controls().exists()).toBe(false)
+    await pan()
+    expect(getReaderView(canvas())).toBeUndefined()
+
+    map.options.setOption('interactive', true)
+    await settle()
+    expect(controls().exists()).toBe(true)
   })
 
   it('blocks panning while the scenes play', async () => {

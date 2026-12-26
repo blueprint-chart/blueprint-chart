@@ -65,6 +65,9 @@ const isMap = computed(() => chartType.value === ChartType.Map)
 const { currentOptions } = useChartTypeOptions()
 const { hasMovableView } = useMapBasemap()
 const isPannable = computed(() => {
+  if (!isMap.value) {
+    return undefined
+  }
   const canMove = hasMovableView.value || currentOptions.value.interactive === true
   return canMove && !playing.value
 })
