@@ -186,6 +186,17 @@ function planInset(ctx: MapContext): InsetPlan | undefined {
   return { box: cornerBox(ctx, size), projection, basemap }
 }
 
+/** Whether a point of the plot is covered by the inset, which shows other places than the map under it. */
+export function isOverInset(ctx: MapContext, [x, y]: Point): boolean {
+  const box = planInset(ctx)?.box
+  if (!box) {
+    return false
+  }
+  const isInWidth = x >= box.x && x <= box.x + box.width
+  const isInHeight = y >= box.y && y <= box.y + box.height
+  return isInWidth && isInHeight
+}
+
 /** Says what is missing, and asks for a basemap that is not loaded yet. */
 function noticeIssues(ctx: MapContext, config: MapConfig): void {
   const state = peekMapBasemap(config)

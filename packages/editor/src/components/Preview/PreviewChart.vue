@@ -1,8 +1,14 @@
 <template>
   <div
     ref="containerRef"
-    class="w-100 h-100"
+    class="preview-chart w-100 h-100"
+    :class="previewClassList"
     :style="cvdFilterStyle"
+    v-bind="nudgeAttributes"
+  />
+  <PreviewPlacingHint
+    v-if="placing"
+    @cancel="cancel"
   />
   <Teleport
     v-if="playerTarget && showPlayer"
@@ -54,6 +60,17 @@ const { containerRef: sharedContainerRef } = usePreviewContainer()
 watch(containerRef, (el) => {
   sharedContainerRef.value = el
 }, { immediate: true })
+
+const { placing, cancel } = useMarkerPlacement(containerRef)
+const { isEditing: canDragMarkers, canNudge } = useMarkerDrag(containerRef)
+
+const previewClassList = computed(() => ({
+  'preview-chart--placing': placing.value,
+  'preview-chart--draggable': canDragMarkers.value,
+}))
+const nudgeAttributes = computed(() => canNudge.value
+  ? { 'tabindex': 0, 'role': 'group', 'aria-label': 'Chart preview. Arrow keys move the selected marker.' }
+  : { tabindex: -1 })
 
 const { selectAnnotation } = useEditorPanel()
 
@@ -171,3 +188,18 @@ onBeforeUnmount(() => {
   }
 })
 </script>
+
+<style scoped lang="scss">
+.preview-chart {
+  &--placing :deep(svg.bc-map) {
+    cursor: crosshair;
+  }
+
+  // The map lets the pointer through its markers.
+  &--draggable :deep(g.bc-map__marker),
+  &--draggable :deep(g.bc-map__marker-label) {
+    cursor: grab;
+    pointer-events: all;
+  }
+}
+</style>

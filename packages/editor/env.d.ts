@@ -16,6 +16,7 @@ interface Window {
   __BC_CONFIG__?: {
     supabaseUrl?: string
     supabaseAnonKey?: string
+    placeSearchUrl?: string
   }
 }
 

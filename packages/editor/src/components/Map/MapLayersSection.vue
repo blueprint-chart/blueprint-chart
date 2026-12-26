@@ -8,6 +8,7 @@ import IPhGlobe from '~icons/ph/globe'
 import IPhMapPinArea from '~icons/ph/map-pin-area'
 import IPhStack from '~icons/ph/stack'
 import MapInsetSection from './MapInsetSection.vue'
+import MapMarkerForm from './MapMarkerForm.vue'
 import MapRegionsSection from './MapRegionsSection.vue'
 import MapShapeSection from './MapShapeSection.vue'
 import MapSymbolsSection from './MapSymbolsSection.vue'
@@ -18,6 +19,7 @@ const SETTINGS: Record<string, Component> = {
   area: MapShapeSection,
   path: MapShapeSection,
   inset: MapInsetSection,
+  marker: MapMarkerForm,
 }
 
 const { getLayer } = useMapLayers()
@@ -43,6 +45,7 @@ const hasMatching = computed(() => hasRegions.value && getLayer('regions') !== u
       :icon="IPhStack"
     >
       <MapLayerList />
+      <MapMarkersSection />
     </SettingsSection>
     <SettingsSection
       v-if="selected"
