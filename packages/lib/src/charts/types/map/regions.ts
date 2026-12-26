@@ -242,6 +242,10 @@ function formatRegionValue({ value, color }: RegionDatum, numberFormat?: string)
   return formatCell(value, color, numberFormat)
 }
 
+export function regionText(region: RegionDatum, numberFormat?: string): string {
+  return `${region.name}: ${formatRegionValue(region, numberFormat)}`
+}
+
 function removeTooltips(container: HTMLElement): void {
   const tooltips = tooltipsByContainer.get(container) ?? []
   tooltips.forEach(tooltip => tooltip.destroy())
@@ -258,10 +262,7 @@ export function addTooltips(ctx: MapContext, group: SVGGElement, marks: unknown[
 }
 
 function addRegionTooltips(ctx: MapContext, regions: RegionDatum[], numberFormat?: string): void {
-  addTooltips(ctx, ctx.plane, regions, (datum) => {
-    const region = datum as RegionDatum
-    return `${region.name}: ${formatRegionValue(region, numberFormat)}`
-  })
+  addTooltips(ctx, ctx.plane, regions, datum => regionText(datum as RegionDatum, numberFormat))
 }
 
 /** During a scene change, the join only inserts the new regions when the transition commits. */

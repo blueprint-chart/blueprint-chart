@@ -1,17 +1,19 @@
 import * as d3 from 'd3'
 import type { ChartData, ChartOptions, Margin } from '../../types'
 import { needAsset, settleAssets } from '../../../render/assets'
+import { applyChartAccessibility, buildChartAccessibility } from '../../../render/chart-a11y'
 import { getSceneTransition } from '../../../transitions'
 import { createCanvas } from '../../canvas/canvas'
 import { ensureClipPath } from '../../clip-path-helper'
 import { createFrame } from '../../frame/frame'
 import { setRenderTransition } from '../../motion'
 import { getCachedChart, setCachedChart } from '../../transition-cache'
+import { enableKeyboardNavigation, keepMarkFocus, mapParts, type MapContainer } from './a11y'
 import { addAnnotationList, ANNOTATION_GROUPS_SELECTOR, clearAnnotationList } from './annotations'
 import { creditFrame } from './attribution'
 import { loadBasemap, peekMapBasemap, type Basemap } from './basemaps'
 import { layersOf, readMapConfig, type MapConfig, type MapView } from './config'
-import { findMapLegend, orderedMapLayers, type LegendContext, type MapContext } from './context'
+import { findMapLegend, isExplorable, orderedMapLayers, type LegendContext, type MapContext } from './context'
 import { emphasizeHighlights } from './emphasis'
 import { MAP_BACKGROUND } from './labels'
 import { clearLegends, layoutLegends, raiseLegends } from './legend'
@@ -44,7 +46,7 @@ const MAX_CLUSTER_PASSES = 5
 
 /** What it takes to draw the plot again in place once an asset has arrived. */
 interface MapStage {
-  container: HTMLElement
+  container: MapContainer
   svg: SVGSVGElement
   chartArea: SVGGElement
   width: number
@@ -396,7 +398,13 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
   }
   drawLayers(ctx)
   uncoverNotice(ctx)
-  afterJoin(ctx, () => emphasizeHighlights(ctx))
+  stage.container.bcMapParts = mapParts(ctx)
+  afterJoin(ctx, () => {
+    emphasizeHighlights(ctx)
+    if (isExplorable(ctx)) {
+      enableKeyboardNavigation(ctx)
+    }
+  })
 }
 
 /**
@@ -407,16 +415,23 @@ function isOnPage(svg: SVGSVGElement): boolean {
   return svg.isConnected && svg.ownerDocument === globalThis.document
 }
 
+/** What the map shows may depend on assets that arrive after the render. */
+function describeStage({ container, svg, data, options }: MapStage): void {
+  const accessibility = buildChartAccessibility('map', options.frame, data, undefined, undefined, container.bcMapParts)
+  applyChartAccessibility(svg, accessibility)
+}
+
 /**
- * Redraws the plot only: the frame around it carries the theme, the accessible
- * name and the scene player, which are set after the renderer returns.
+ * Redraws the plot only: the frame around it carries the theme and the scene
+ * player, which are set after the renderer returns.
  */
 function redraw(stage: MapStage): void {
   if (!isOnPage(stage.svg)) {
     return
   }
   try {
-    drawMap(stage)
+    keepMarkFocus(stage.svg, () => drawMap(stage))
+    describeStage(stage)
   }
   catch (error) {
     console.warn('[blueprint-chart] Could not draw the map.', error)
@@ -476,13 +491,14 @@ function prepareReader(stage: MapStage, transition: boolean): void {
 }
 
 export function render(
-  container: HTMLElement,
+  container: MapContainer,
   data: ChartData,
   options: ChartOptions = {},
   transition = false,
 ): void {
   const prior = transition ? findMarks(container) : NO_PRIOR_MARKS
   container.replaceChildren()
+  delete container.bcMapParts
   const config = readMapConfig(options)
   const frame = creditFrame(options.frame, config)
   const { body } = createFrame(container, frame)
@@ -492,6 +508,9 @@ export function render(
   const canvas = createCanvas(body, NO_MARGIN)
   canvas.svg.classList.add('bc-map')
   const stage: MapStage = { container, ...canvas, data, config, options, drawCount: 0 }
+  if (isExplorable(stage)) {
+    canvas.svg.setAttribute('role', 'group')
+  }
   prepareReader(stage, transition)
   drawMap(stage, transition, prior)
   setCachedChart(container, { chartType: 'map' })

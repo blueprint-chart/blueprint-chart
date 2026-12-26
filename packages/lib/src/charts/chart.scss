@@ -591,6 +591,15 @@
   outline-offset: -2px;
 }
 
+.bc-map__plane [tabindex],
+.bc-map__overlay [tabindex] {
+  outline: none;
+}
+
+.bc-map:not(:has(:focus-visible)) .bc-map__focus-ring {
+  display: none;
+}
+
 .bc-map__controls [role="button"] {
   cursor: pointer;
   outline: none;

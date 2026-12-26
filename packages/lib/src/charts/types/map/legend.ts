@@ -331,7 +331,7 @@ function drawEntries(ctx: LegendContext, parent: SVGGElement, entries: LegendEnt
     .selectAll<SVGGElement, unknown>('.bc-legend-item')
     .classed('bc-map__legend__item', true)
     .attr('data-legend-key', (_, index) => entries[index].key)
-    .each((_, index, nodes) => emphasizeFromLegend(ctx, nodes[index], entries[index].key))
+    .each((_, index, nodes) => emphasizeFromLegend(ctx, nodes[index], entries[index]))
 }
 
 /** Along the plot the anchor moves each row; beside it, it moves the whole stack down. */
