@@ -1,5 +1,5 @@
 import type { Ref } from 'vue'
-import type { AnnotationConfig } from '@blueprint-chart/lib'
+import { MAP_VIEW_EVENT, type AnnotationConfig } from '@blueprint-chart/lib'
 import { buildPathD, shortenToward, bboxEdgeToward } from '@/utils/geometry'
 export { computeElbowPath, buildPathD, shortenToward, bboxEdgeToward } from '@/utils/geometry'
 
@@ -326,6 +326,13 @@ export function useAnnotationDrag(
       onUpdate(index!, updated as unknown as AnnotationConfig)
     }
 
+    /** A map would move with the finger. */
+    function holdTouch(e: TouchEvent) {
+      e.preventDefault()
+      e.stopPropagation()
+    }
+
+    overlay.addEventListener('touchstart', holdTouch, { passive: false })
     overlay.addEventListener('pointerdown', onPointerDown)
     overlay.addEventListener('pointermove', onPointerMove)
     overlay.addEventListener('pointerup', onPointerUp)
@@ -334,6 +341,7 @@ export function useAnnotationDrag(
       if (rafId) {
         cancelAnimationFrame(rafId)
       }
+      overlay?.removeEventListener('touchstart', holdTouch)
       overlay?.removeEventListener('pointerdown', onPointerDown)
       overlay?.removeEventListener('pointermove', onPointerMove)
       overlay?.removeEventListener('pointerup', onPointerUp)
@@ -349,6 +357,11 @@ export function useAnnotationDrag(
       requestAnimationFrame(setupOverlay)
     }
   }, { deep: true })
+
+  // The map draws itself again in the frame after it moves.
+  useEventListener(containerRef, MAP_VIEW_EVENT, () => {
+    requestAnimationFrame(() => requestAnimationFrame(setupOverlay))
+  })
 
   onScopeDispose(removeOverlay)
 }

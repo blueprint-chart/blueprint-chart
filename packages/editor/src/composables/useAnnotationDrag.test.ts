@@ -1,6 +1,6 @@
 import type { EffectScope, Ref } from 'vue'
 import type { AnnotationConfig } from '@blueprint-chart/lib'
-import { AnnotationKind } from '@blueprint-chart/lib'
+import { AnnotationKind, MAP_VIEW_EVENT } from '@blueprint-chart/lib'
 import { useAnnotationDrag, computeElbowPath, buildPathD, shortenToward, bboxEdgeToward } from './useAnnotationDrag'
 
 function makeSvgContainer(annotations: { id?: string, key?: string, index: number }[]) {
@@ -280,6 +280,25 @@ describe('useAnnotationDrag', () => {
 
     expect(g.querySelector('text')!.getAttribute('x')).toBe('160')
     expect(line.getAttribute('d')).not.toBe('M 100 105 L 200 200')
+  })
+
+  it('can still be dragged once a map has moved, without moving the map under a finger', async () => {
+    const container = makeSvgContainer([{ index: 0 }])
+    const annotations = ref<AnnotationConfig[]>([{ kind: AnnotationKind.Point, target: 'Japan', text: 'Japan' }])
+    const selectedIndex = ref<number | null>(null)
+    scope.run(() => useAnnotationDrag(ref(container), annotations, selectedIndex, vi.fn()))
+    selectedIndex.value = 0
+    await flush()
+
+    container.replaceChildren(...makeSvgContainer([{ index: 0 }]).children)
+    container.querySelector('svg')!.dispatchEvent(new CustomEvent(MAP_VIEW_EVENT, { bubbles: true }))
+    const overlay = container.querySelector('rect')!
+    expect(overlay).toBeTruthy()
+
+    const onTouch = vi.fn()
+    container.addEventListener('touchstart', onTouch)
+    overlay.dispatchEvent(new Event('touchstart', { bubbles: true, cancelable: true }))
+    expect(onTouch).not.toHaveBeenCalled()
   })
 
   it('does not create overlay when id-based lookup finds no match', async () => {

@@ -1,4 +1,5 @@
 import { ChartType, parse, validateChart } from '@blueprint-chart/lib'
+import type { LayerConfig } from '@blueprint-chart/lib'
 import { useDslOutput } from '@/composables/useDslOutput'
 import { useDslSync } from '@/composables/useDslSync'
 import { useChartConfig } from './chartConfig'
@@ -111,5 +112,41 @@ describe('mapLayers', () => {
     const { applyDsl } = useDslSync()
     expect(applyDsl('chart map {\n  data {\n    "France" = 1\n  }\n}').success).toBe(true)
     expect(layers.value).toEqual([])
+  })
+
+  describe('what scenes change of a layer', () => {
+    function openScene(own: LayerConfig[]) {
+      const { addLayer, ...rest } = useMapLayers()
+      useChartConfig().chartType.value = ChartType.Map
+      addLayer('path', undefined, { label: 'North' })
+      addLayer('path', undefined, { label: 'South' })
+      addLayer('area', 'Mali')
+      const { add, update, scenes } = useScenes()
+      add()
+      update(0, { layers: own })
+      return { ...rest, own: () => scenes.value[0].layers }
+    }
+
+    it('goes away with the layer, and stays on the right one of its kind', () => {
+      const south: LayerConfig = { kind: 'path', props: { visible: 'false' } }
+      const mali: LayerConfig = { kind: 'area', target: 'Mali', props: { visible: 'false' } }
+      const { removeLayer, removeLayerAt, own } = openScene([{ kind: 'path', props: {} }, south, mali])
+      removeLayer('area', 'Mali')
+      expect(own()).toEqual([{ kind: 'path', props: {} }, south])
+      removeLayerAt(1)
+      expect(own()).toEqual([south])
+    })
+
+    it('follows a layer that changes its target', () => {
+      const { updateLayerAt, own } = openScene([{ kind: 'area', target: 'Mali', props: { visible: 'false' } }])
+      updateLayerAt(3, { target: 'Niger' })
+      expect(own()).toEqual([{ kind: 'area', target: 'Niger', props: { visible: 'false' } }])
+    })
+
+    it('goes away when the chart takes another type', () => {
+      const { own } = openScene([{ kind: 'path', props: { visible: 'false' } }])
+      useChartConfig().chartType.value = ChartType.BarVertical
+      expect(own()).toBeUndefined()
+    })
   })
 })

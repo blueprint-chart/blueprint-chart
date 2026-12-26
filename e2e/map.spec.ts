@@ -457,6 +457,34 @@ for (const interactive of [false, true]) {
   })
 }
 
+test('two scenes with different views', async ({ page }) => {
+  await createMap(page, TSV)
+  const outline = () => page.locator(FRANCE).getAttribute('d')
+  const setView = page.getByRole('button', { name: 'Set this view for the scene' })
+  const start = await outline()
+  await page.locator('.button-add').click()
+  await page.getByRole('button', { name: 'Zoom in' }).click()
+  await setView.click()
+  await expect(setView).toBeHidden()
+  await expect.poll(outline).not.toBe(start)
+  await page.locator('.button-add').click()
+  await expect(page.locator('.scene-timeline-item')).toHaveCount(3)
+
+  await page.locator('.scene-timeline-item').first().click()
+  await expect.poll(outline).toBe(start)
+  await page.locator('.scene-timeline [aria-label="Play"]').click()
+  await expect(page.getByRole('button', { name: 'Zoom in' })).toBeHidden()
+  await expect.poll(outline, { timeout: 10_000 }).not.toBe(start)
+  await expect(page.getByRole('button', { name: 'Zoom in' })).toBeVisible({ timeout: 15_000 })
+
+  await page.locator('.chart-edit-toolbar [aria-label="View options"]').click()
+  await page.locator('.canvas-view-picker').getByText('BPC', { exact: true }).click()
+  const [chart, first, second] = (await page.locator('.cm-content').innerText()).split(/\bscene \{/)
+  expect(first).toMatch(/center = "[-\d.]+,[-\d.]+"\s+zoom = "[\d.]+"/)
+  expect(chart + second).not.toMatch(/center = "[-\d]|zoom = "\d/)
+  expect(chart).not.toContain('interactive = true')
+})
+
 test('place a marker by a tap on a narrow screen', async ({ page }) => {
   await createMap(page, TSV)
   await page.setViewportSize({ width: 390, height: 844 })

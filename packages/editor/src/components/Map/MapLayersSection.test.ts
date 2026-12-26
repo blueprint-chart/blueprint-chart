@@ -3,6 +3,7 @@ import { loadBasemap } from '@blueprint-chart/lib'
 import { useDslOutput } from '@/composables/useDslOutput'
 import { useDslSync } from '@/composables/useDslSync'
 import { useMapLayers } from '@/stores/mapLayers'
+import { useScenes } from '@/stores/scenes'
 import { WORLD } from '@/utils/map/testBasemap'
 import { findButton, openMap } from '@/utils/map/testMap'
 import MapColorScaleFields from './MapColorScaleFields.vue'
@@ -153,6 +154,16 @@ describe('MapLayersSection', () => {
     await findButton(wrapper, 'Remove Regions').trigger('click')
     expect(wrapper.find('.map-match-section').exists()).toBe(false)
     expect(wrapper.find('.map-layer-row').exists()).toBe(false)
+  })
+
+  it('opens the layers of the active scene', async () => {
+    const wrapper = await open()
+    expect(wrapper.find('.map-view-fields').exists()).toBe(true)
+    expect(wrapper.find('.map-scene-layers').exists()).toBe(false)
+    useScenes().add()
+    useScenes().setActive(0)
+    await nextTick()
+    expect(wrapper.find('.map-scene-layers').exists()).toBe(true)
   })
 
   it('every control has a label and is reachable by keyboard', async () => {

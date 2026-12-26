@@ -74,6 +74,12 @@ export function useMarkerDrag(container: Ref<HTMLElement | null>) {
   const picked = computed(() => layers.value[pickedIndex.value ?? -1])
   const canNudge = computed(() => isEditing.value && picked.value?.kind === 'marker' && picked.value.props.visible !== 'false')
 
+  /** Leaves out the markers a scene adds, which are not among the layers of the chart. */
+  function grabbedIndex(target: EventTarget | null): number | undefined {
+    const index = findIndex(target)
+    return index !== undefined && index < layers.value.length ? index : undefined
+  }
+
   function moveTo(index: number, [x, y]: Point) {
     const at = locate(container.value!, x, y)
     if (at) {
@@ -83,7 +89,7 @@ export function useMarkerDrag(container: Ref<HTMLElement | null>) {
 
   function start(event: PointerEvent) {
     const canStart = isEditing.value && !drag && event.button === 0
-    const index = canStart ? findIndex(event.target) : undefined
+    const index = canStart ? grabbedIndex(event.target) : undefined
     if (index === undefined) {
       return
     }
@@ -134,7 +140,7 @@ export function useMarkerDrag(container: Ref<HTMLElement | null>) {
 
   /** Before the map, which would move with the finger, and the browser, which would scroll the page and cancel the drag. */
   function holdMarker(event: TouchEvent) {
-    if (isEditing.value && findIndex(event.target) !== undefined) {
+    if (isEditing.value && grabbedIndex(event.target) !== undefined) {
       event.stopPropagation()
       event.preventDefault()
     }

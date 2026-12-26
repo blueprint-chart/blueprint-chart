@@ -6,6 +6,10 @@
     :style="cvdFilterStyle"
     v-bind="nudgeAttributes"
   />
+  <MapViewBar
+    v-if="isMap"
+    :container="containerRef"
+  />
   <PreviewPlacingHint
     v-if="placing"
     @cancel="cancel"
@@ -44,8 +48,9 @@ import { useCvdMode } from '@/stores/cvdMode'
 import { usePreviewContainer } from '@/stores/previewContainer'
 import { useEditorPanel } from '@/stores/editorPanel'
 import { useChartConfig } from '@/stores/chartConfig'
+import { useChartTypeOptions } from '@/stores/chartTypeOptions'
 import { useScenes } from '@/stores/scenes'
-import { getCvdFilterId, createCvdSvgFilter, type CvdType } from '@blueprint-chart/lib'
+import { ChartType, getCvdFilterId, createCvdSvgFilter, type CvdType } from '@blueprint-chart/lib'
 import {
   ScenePlayerButtons,
   ScenePlayerProgressBar,
@@ -54,7 +59,16 @@ import {
 } from '@blueprint-chart/ui'
 
 const containerRef = useTemplateRef<HTMLElement>('containerRef')
-useChartPreview(containerRef)
+const { layout, chartType } = useChartConfig()
+const { scenes, activeIndex, playing, setActive, nextScene, previousScene, stopPlayback } = useScenes()
+const isMap = computed(() => chartType.value === ChartType.Map)
+const { currentOptions } = useChartTypeOptions()
+const { hasMovableView } = useMapBasemap()
+const isPannable = computed(() => {
+  const canMove = hasMovableView.value || currentOptions.value.interactive === true
+  return canMove && !playing.value
+})
+useChartPreview(containerRef, { interactive: isPannable })
 
 const { containerRef: sharedContainerRef } = usePreviewContainer()
 watch(containerRef, (el) => {
@@ -124,8 +138,6 @@ const cvdFilterStyle = computed(() => {
 })
 
 // Scene player
-const { layout } = useChartConfig()
-const { scenes, activeIndex, playing, setActive, nextScene, previousScene, stopPlayback } = useScenes()
 const { play } = useScenePlayback()
 
 const playerTarget = ref<HTMLElement | null>(null)

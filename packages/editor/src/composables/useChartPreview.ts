@@ -9,7 +9,7 @@ import { useDataTransforms } from './useDataTransforms'
 import { useChartTheme } from './useChartTheme'
 import { useEditorPanel } from '@/stores/editorPanel'
 import { useMapLayers } from '@/stores/mapLayers'
-import { renderChart } from '@blueprint-chart/lib'
+import { ChartType, renderChart, type ChartDefinition } from '@blueprint-chart/lib'
 import { resolveScene, resolveSortFromTransforms } from '@/utils/scenes'
 import { buildChartRender, type RenderSnapshot } from '@/utils/chart/chartRender'
 
@@ -80,7 +80,19 @@ function showPlaceholder(el: HTMLElement, message: string) {
 
 const RESIZE_THROTTLE_MS = 150
 
-export function useChartPreview(containerRef: Ref<HTMLElement | null>) {
+interface PreviewOptions {
+  /** Whether a map can be zoomed and panned here, whatever the chart says. */
+  interactive?: Ref<boolean>
+}
+
+function withInteractive(definition: ChartDefinition, interactive: boolean | undefined): ChartDefinition {
+  if (interactive === undefined || definition.chartType !== ChartType.Map) {
+    return definition
+  }
+  return { ...definition, options: { ...definition.options, interactive } }
+}
+
+export function useChartPreview(containerRef: Ref<HTMLElement | null>, { interactive }: PreviewOptions = {}) {
   const config = useChartConfig()
   const { currentOptions } = useChartTypeOptions()
   const { scenes, activeScene } = useScenes()
@@ -132,7 +144,8 @@ export function useChartPreview(containerRef: Ref<HTMLElement | null>) {
     // Detect scene change for transition flag; lib handles cross-type fade itself.
     const isSceneTransition = prevActiveScene !== UNSET && rawScene !== prevActiveScene
 
-    renderChart(containerRef.value, r.definition, {
+    const definition = withInteractive(r.definition, interactive?.value)
+    renderChart(containerRef.value, definition, {
       transition: isSceneTransition,
       // Layout is driven by reactive layout config on the container element, not BPC properties.
       // Bypass lib's BPC-property-based layout pass so we don't re-apply.
@@ -153,7 +166,7 @@ export function useChartPreview(containerRef: Ref<HTMLElement | null>) {
   const stepsTrigger = computed(() => JSON.stringify(steps.value))
 
   watch(
-    [containerRef, config.chartType, config.title, config.data, config.sort, config.description, config.altText, config.byline, config.note, config.source, config.sourceUrl, config.selectedColumn, config.colorizes, config.highlights, config.areaFills, layers, config.overlays, config.annotations, config.seriesOverrides, stepsTrigger, layoutTrigger, optionsTrigger, scenes, activeScene, resolvedCanvasMode, chartTheme],
+    [containerRef, config.chartType, config.title, config.data, config.sort, config.description, config.altText, config.byline, config.note, config.source, config.sourceUrl, config.selectedColumn, config.colorizes, config.highlights, config.areaFills, layers, config.overlays, config.annotations, config.seriesOverrides, stepsTrigger, layoutTrigger, optionsTrigger, scenes, activeScene, resolvedCanvasMode, chartTheme, () => interactive?.value],
     render,
     // flush: 'post' ensures Vue has applied the container's style/class bindings
     // (aspect-ratio, flex-direction) before we read them via getComputedStyle.
