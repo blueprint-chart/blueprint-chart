@@ -95,6 +95,24 @@ describe('useImageExport', () => {
 })
 
 describe('buildFrameSvgFromDom (#69)', () => {
+  const LINE_LENGTH = 14
+  const LINE_HEIGHT = 20
+  const TEXT_LEFT = 16
+
+  /** jsdom has no layout: every line gets the same number of characters. */
+  beforeEach(() => {
+    Range.prototype.getClientRects = function (this: Range) {
+      const line = Math.floor(this.startOffset / LINE_LENGTH)
+      const column = this.startOffset % LINE_LENGTH
+      const rect = new DOMRect(TEXT_LEFT + column, line * LINE_HEIGHT, 1, LINE_HEIGHT)
+      return [rect] as unknown as DOMRectList
+    }
+  })
+
+  afterEach(() => {
+    Reflect.deleteProperty(Range.prototype, 'getClientRects')
+  })
+
   function buildFrame(): HTMLElement {
     const frame = document.createElement('div')
     frame.className = 'bc-frame'
@@ -142,6 +160,41 @@ describe('buildFrameSvgFromDom (#69)', () => {
 
     expect(built!.markup).toContain('stroke="#1c1c1c"')
     expect(built!.markup).toContain('fill="var(--bc-map-land, #e9e9e6)"')
+  })
+
+  it('breaks a long title where the page does, inside its padding', () => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 40))
+    const frame = buildFrame()
+    frame.querySelector('.bc-frame-title')!.textContent = 'Two of the six strongest'
+    const built = buildFrameSvgFromDom(frame)
+    frame.remove()
+
+    expect(built!.markup).toMatch(/<text x="16"[^>]*>Two of the six<\/text>/)
+    expect(built!.markup).toMatch(/<text x="17"[^>]*>strongest<\/text>/)
+  })
+
+  it('starts the credit at its edge, in place of the logo that is left out', () => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(4, 0, 300, 20))
+    const frame = buildFrame()
+    const credit = document.createElement('a')
+    credit.className = 'bc-frame-credit'
+    credit.textContent = 'Our credit'
+    frame.appendChild(credit)
+    const built = buildFrameSvgFromDom(frame)
+    frame.remove()
+
+    expect(built!.markup).toMatch(/<text x="0"[^>]*>Our credit<\/text>/)
+  })
+
+  it('ends a clamped title with an ellipsis and leaves its hidden lines out', () => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, LINE_HEIGHT))
+    const frame = buildFrame()
+    frame.querySelector('.bc-frame-title')!.textContent = 'Two of the six strongest'
+    const built = buildFrameSvgFromDom(frame)
+    frame.remove()
+
+    expect(built!.markup).toContain('>Two of the six…</text>')
+    expect(built!.markup).not.toContain('strongest')
   })
 
   it('numbers the annotations listed below a narrow map', () => {

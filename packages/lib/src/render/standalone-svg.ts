@@ -16,7 +16,8 @@ function hashText(text: string): string {
 
 /**
  * Makes the ids depend on the picture alone: the same chart always gives the
- * same file, and two different ones can still be inlined in the same page.
+ * same file, and two different ones can still be inlined in the same page. Two
+ * copies of one chart share their ids, so hiding the first can break the second.
  */
 export function stabilizeIds(svg: string): string {
   const countedIds = new Set(svg.match(COUNTED_ID))

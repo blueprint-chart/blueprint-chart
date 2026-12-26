@@ -29,12 +29,12 @@ async function setTheme(page: Page, theme: typeof THEMES[number]) {
   await page.reload()
 }
 
-async function openExport(page: Page, id: string) {
+async function openExport(page: Page, id: string, mark = REGION) {
   await page.goto(`/#/copy?bpc64=${urlSafeB64Encode(readSample(id))}`)
-  await expect(page.locator(REGION).first()).toBeVisible()
+  await expect(page.locator(mark).first()).toBeVisible()
   await page.locator('.navigation-stepper-tabs__step', { hasText: 'Export' }).click()
   await expect(page).toHaveURL(/\/export$/)
-  await expect(page.locator(REGION).first()).toBeVisible()
+  await expect(page.locator(mark).first()).toBeVisible()
 }
 
 async function download(page: Page, format: string): Promise<Buffer> {
@@ -85,6 +85,26 @@ for (const theme of THEMES) {
     await page.goto(`data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`)
     await expect(page.locator('path.bc-map__region')).toHaveCount(177)
     expect(await strokeOf()).toBe(stroke)
+  })
+}
+
+for (const { id, mark } of MAP_SAMPLES) {
+  test(`SVG download of ${id} keeps every text inside the picture`, async ({ page }) => {
+    await openExport(page, id, `.bc-frame-body ${mark}`)
+    const svg = await download(page, 'SVG')
+    await page.route('**/export.svg', route => route.fulfill({ contentType: 'image/svg+xml', body: svg }))
+    await page.goto('/export.svg')
+    const texts = page.locator('svg > text')
+    await expect(texts.first()).toBeVisible()
+    const cutTexts = await texts.evaluateAll((elements) => {
+      const { width, height } = document.documentElement.getBoundingClientRect()
+      const cut = elements.filter((element) => {
+        const { left, top, right, bottom } = element.getBoundingClientRect()
+        return left < 0 || top < 0 || right > width || bottom > height
+      })
+      return cut.map(element => element.textContent)
+    })
+    expect(cutTexts).toEqual([])
   })
 }
 
