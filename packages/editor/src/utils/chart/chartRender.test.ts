@@ -88,6 +88,24 @@ describe('buildChartRender', () => {
     expect(names).toEqual(['B', 'A', 'C'])
   })
 
+  it('merges the layers of each scene into the ones it inherits', () => {
+    const state = parseChartState(`chart map {
+      data { "France" = 1 }
+      regions { value = "Rate" steps = "natural" }
+      scene { regions { value = "Total" } marker "Paris" { at = "2,48" } }
+      scene { regions { visible = false } }
+    }`)
+    const snapshot = snapshotFromState(state)
+    const layersAt = (activeIndex: number) => {
+      const render = buildChartRender({ ...snapshot, activeIndex })
+      return render.kind === 'chart' && render.definition.layers
+    }
+    const paris = { kind: 'marker', target: 'Paris', props: { at: '2,48' } }
+    expect(layersAt(-1)).toEqual([{ kind: 'regions', props: { value: 'Rate', steps: 'natural' } }])
+    expect(layersAt(0)).toEqual([{ kind: 'regions', props: { value: 'Total', steps: 'natural' } }, paris])
+    expect(layersAt(1)).toEqual([{ kind: 'regions', props: { value: 'Total', steps: 'natural', visible: 'false' } }, paris])
+  })
+
   it('passes the map layers of the DSL to the renderer', () => {
     const state = parseChartState('chart map {\n  data {\n    "France" = 1\n  }\n  regions {\n    steps = "natural"\n  }\n}')
     const render = buildChartRender(snapshotFromState(state))

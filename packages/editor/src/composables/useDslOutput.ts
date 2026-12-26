@@ -63,13 +63,13 @@ function overlayBlock(overlay: OverlayConfig, indent: string): string {
   return block
 }
 
-function layerBlock({ kind, target, props }: LayerConfig): string {
+function layerBlock({ kind, target, props }: LayerConfig, indent: string): string {
   const header = target === undefined ? kind : `${kind} ${quoteDslString(target)}`
   const lines = Object.entries(props).map(([key, value]) => {
     const literal = typeof value === 'string' ? quoteDslString(value) : value
-    return `    ${key} = ${literal}\n`
+    return `${indent}  ${key} = ${literal}\n`
   })
-  return `\n  ${header} {\n${lines.join('')}  }\n`
+  return `\n${indent}${header} {\n${lines.join('')}${indent}}\n`
 }
 
 export function useDslOutput() {
@@ -189,7 +189,7 @@ export function useDslOutput() {
     }
 
     for (const layer of layers.value) {
-      output += layerBlock(layer)
+      output += layerBlock(layer, '  ')
     }
 
     for (const h of base.colorizes.value) {
@@ -506,7 +506,7 @@ export function useDslOutput() {
           if (val === undefined) {
             continue
           }
-          if (key === 'colors' && Array.isArray(val) && val.length > 0) {
+          if (key === 'colors' && Array.isArray(val)) {
             output += `    colors = "${val.join(', ')}"\n`
           }
           else if (typeof val === 'boolean') {
@@ -523,6 +523,9 @@ export function useDslOutput() {
         const lines = scene.data.split('\n').map(l => l.trim()).filter(Boolean)
         output += lines.map(l => `      ${l}`).join('\n')
         output += `\n    }\n`
+      }
+      for (const layer of scene.layers ?? []) {
+        output += layerBlock(layer, '    ')
       }
       if (scene.colorizes) {
         for (const h of scene.colorizes) {

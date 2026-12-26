@@ -6,7 +6,7 @@ const REASON = 'Needs a background map style'
 const ZOOM_HINT = 'Shows from a zoom of 3.'
 
 describe('MapLocatorSection', () => {
-  it('locator section: basemap style (None, Light, Dark, Minimal, Terrain), relief, buildings, scale bar, tilt slider 0-60; relief and buildings are disabled with a reason when tiles are off', async () => {
+  it('locator section: basemap style (None, Light, Dark, Minimal, Terrain), relief, buildings, scale bar; relief and buildings are disabled with a reason when tiles are off', async () => {
     const { currentOptions } = openMap().options
     const wrapper = mount(MapLocatorSection)
     expect(optionTexts(wrapper, '#map-locator-tiles')).toEqual(['None', 'Light', 'Dark', 'Minimal', 'Terrain'])
@@ -22,15 +22,6 @@ describe('MapLocatorSection', () => {
     await findCheckbox(wrapper, 'Relief shading').setValue(true)
     await findCheckbox(wrapper, 'Buildings').setValue(true)
     await findCheckbox(wrapper, 'Scale bar').setValue(true)
-    const tilt = wrapper.find('#map-locator-tilt')
-    expect(tilt.attributes()).toMatchObject({ min: '0', max: '60' })
-    await tilt.setValue('45')
-    expect(currentOptions.value).toMatchObject({ tiles: 'light', relief: true, buildings: true, scaleBar: true, tilt: '45' })
-
-    const tiltBox = wrapper.find('input[aria-label="Tilt"]')
-    await tiltBox.setValue('abc')
-    expect(currentOptions.value.tilt).toBe('45')
-    await tiltBox.setValue('90')
-    expect(currentOptions.value.tilt).toBe('60')
+    expect(currentOptions.value).toMatchObject({ tiles: 'light', relief: true, buildings: true, scaleBar: true })
   })
 })

@@ -96,6 +96,15 @@ describe('useMarkerDrag', () => {
     expect([1, 2, 3].map(placeOf)).toEqual(['0,0', '1,0', '32,30'])
   })
 
+  it('leaves a marker that only a scene has alone', () => {
+    open(['Paris'])
+    marker(0).setAttribute('data-layer-index', '2')
+    const down = point(marker(0), 'pointerdown', 100, 100)
+    point(container, 'pointerup', 150, 100)
+    expect(down.defaultPrevented).toBe(false)
+    expect(placeOf(1)).toBe('0,0')
+  })
+
   it('keeps the page from scrolling under the finger that holds a marker', () => {
     open(['Paris'])
     expect(point(marker(0), 'touchstart', 100, 100).defaultPrevented).toBe(true)

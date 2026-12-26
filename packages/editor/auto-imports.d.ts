@@ -313,6 +313,8 @@ declare global {
   const useMapBasemap: typeof import('./src/composables/useMapBasemap').useMapBasemap
   const useMapColumns: typeof import('./src/composables/useMapColumns').useMapColumns
   const useMapMarkers: typeof import('./src/composables/useMapMarkers').useMapMarkers
+  const useMapView: typeof import('./src/composables/useMapView').useMapView
+  const useMapViewOptions: typeof import('./src/composables/useMapViewOptions').useMapViewOptions
   const useMarkerDrag: typeof import('./src/composables/useMarkerDrag').useMarkerDrag
   const useMarkerPlacement: typeof import('./src/composables/useMarkerPlacement').useMarkerPlacement
   const useMediaControls: typeof import('@vueuse/core').useMediaControls
@@ -362,6 +364,7 @@ declare global {
   const useSSRWidth: typeof import('@vueuse/core').useSSRWidth
   const useSavedChartPreview: typeof import('./src/composables/useSavedChartPreview').useSavedChartPreview
   const useSavedChartThumbnails: typeof import('./src/composables/useSavedChartThumbnails').useSavedChartThumbnails
+  const useSceneLayers: typeof import('./src/composables/useSceneLayers').useSceneLayers
   const useScenePlayback: typeof import('./src/composables/useScenePlayback').useScenePlayback
   const useScenes: typeof import('./src/composables/useScenes').useScenes
   const useScenesAutoplay: typeof import('./src/composables/useScenePlayback').useScenesAutoplay

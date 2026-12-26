@@ -1,5 +1,5 @@
-import { SortDirection, repeatVisible, sceneOverlays } from '@blueprint-chart/lib'
-import type { AnnotationConfig, OverlayConfig } from '@blueprint-chart/lib'
+import { SortDirection, mergeLayers, repeatVisible, sceneOverlays } from '@blueprint-chart/lib'
+import type { AnnotationConfig, LayerConfig, OverlayConfig } from '@blueprint-chart/lib'
 import { TransformType } from '../enums'
 import type { SceneOverride } from '@/composables/useScenes'
 
@@ -55,6 +55,12 @@ export function resolveVisibleOverlays(
 ): OverlayConfig[] {
   const sceneLists = scenes.map(scene => scene.overlays ?? [])
   return sceneOverlays(baseOverlays, sceneLists, activeIndex)
+}
+
+/** Map layers of the frame at `activeIndex`, where each scene changes the ones it inherits. */
+export function resolveLayers(baseLayers: LayerConfig[], scenes: SceneOverride[], activeIndex: number): LayerConfig[] {
+  const shown = scenes.slice(0, activeIndex + 1)
+  return shown.reduce((inherited, { layers = [] }) => mergeLayers(inherited, layers), baseLayers)
 }
 
 /**

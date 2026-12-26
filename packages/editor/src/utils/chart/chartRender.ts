@@ -5,7 +5,7 @@ import type { ChartTypeOptions } from '@/composables/useChartTypeOptions'
 import { parseBpcData, type ColumnType } from '@/composables/useDataParser'
 import type { TransformStep } from '@/composables/useDataTransforms'
 import type { SceneOverride } from '@/composables/useScenes'
-import { resolveScene, resolveSortFromTransforms, resolveVisibleAnnotations, resolveVisibleOverlays } from '@/utils/scenes'
+import { resolveLayers, resolveScene, resolveSortFromTransforms, resolveVisibleAnnotations, resolveVisibleOverlays } from '@/utils/scenes'
 import type { ChartState } from './chartState'
 
 export interface RenderSnapshot {
@@ -89,7 +89,8 @@ export function buildChartRender(s: RenderSnapshot): ChartRender {
   }
 
   const options = scene?.chartTypeOptions ? { ...s.currentOptions, ...scene.chartTypeOptions } : s.currentOptions
-  if (data.labels.length === 0 && !drawsWithoutData(chartType, s.layers, options)) {
+  const layers = resolveLayers(s.layers, s.scenes, s.activeIndex)
+  if (data.labels.length === 0 && !drawsWithoutData(chartType, layers, options)) {
     return { kind: 'empty' }
   }
 
@@ -119,7 +120,7 @@ export function buildChartRender(s: RenderSnapshot): ChartRender {
       colorizes: scene?.colorizes ?? s.colorizes,
       highlights: scene ? (scene.highlights ?? []) : s.baseHighlights,
       areaFills: scene?.areaFills ?? s.areaFills,
-      layers: s.layers,
+      layers,
       overlays,
       annotations: resolveVisibleAnnotations(s.baseAnnotations, s.scenes, s.activeIndex)
         .map(v => ({ ...v.config, key: v.key })),

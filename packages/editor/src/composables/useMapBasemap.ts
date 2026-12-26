@@ -29,6 +29,11 @@ export function useMapBasemap() {
   const projection = computed(() => currentOptions.value.projection ?? '')
   const hasProjection = computed(() => !findBasemapEntry(basemap.value)?.planar)
   const hasRegions = computed(() => basemap.value !== NO_BASEMAP)
+  /** The other maps always show their whole area, whatever their center and zoom. */
+  const hasMovableView = computed(() => {
+    const drawnProjection = projection.value || findBasemapEntry(basemap.value)?.defaultProjection
+    return hasProjection.value && drawnProjection !== US_PROJECTION
+  })
 
   function setProjection(name: string) {
     setOption('projection', name)
@@ -104,6 +109,7 @@ export function useMapBasemap() {
     projection,
     hasProjection,
     hasRegions,
+    hasMovableView,
     selectBasemap,
     setProjection,
     storeGeometry,

@@ -1,7 +1,7 @@
 import type { ChartColorize } from '@/stores/chartConfig'
 import type { ChartTypeOptions } from '@/stores/chartTypeOptions'
 import type { TransformStep } from '@/stores/dataTransforms'
-import type { AreaFillConfig, OverlayConfig, AnnotationConfig, SeriesOverride, HighlightConfig, Playback, PlaybackSettings } from '@blueprint-chart/lib'
+import type { AreaFillConfig, LayerConfig, OverlayConfig, AnnotationConfig, SeriesOverride, HighlightConfig, Playback, PlaybackSettings } from '@blueprint-chart/lib'
 import { createPlayback } from '@blueprint-chart/lib'
 
 export interface SceneOverride {
@@ -14,6 +14,8 @@ export interface SceneOverride {
   colorizes?: ChartColorize[]
   highlights?: HighlightConfig[]
   areaFills?: AreaFillConfig[]
+  /** What the scene changes of the map layers it inherits, and the ones it adds. */
+  layers?: LayerConfig[]
   overlays?: OverlayConfig[]
   annotations?: AnnotationConfig[]
   seriesOverrides?: SeriesOverride[]
