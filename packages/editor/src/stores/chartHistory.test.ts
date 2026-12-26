@@ -1,7 +1,11 @@
 import { useChartHistory } from '@/stores/chartHistory'
 import { useChartConfig } from '@/stores/chartConfig'
 import { useChartSession } from '@/stores/chartSession'
+import { useChartTypeOptions } from '@/stores/chartTypeOptions'
+import { useMapLayers } from '@/stores/mapLayers'
 import { useScenes } from '@/stores/scenes'
+import { useMapViewOptions } from '@/composables/useMapViewOptions'
+import { ChartType, TransformType } from '@blueprint-chart/lib'
 
 // useChartHistory is tightly coupled to provide/inject (useChartConfig,
 // useChartTypeOptions, useChartSession).  Instead of testing the composable
@@ -240,5 +244,139 @@ describe('chart history overlays', () => {
     await nextTick()
 
     expect(config.overlays.value).toEqual([{ columns: ['A'] }])
+  })
+})
+
+describe('chart history of scenes', () => {
+  const VIEW = { center: '2,48', zoom: '3' }
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+  })
+
+  async function openMapWithScene() {
+    const session = useChartSession()
+    session.newChart()
+    const history = useChartHistory()
+    const config = useChartConfig()
+    const scenes = useScenes()
+    useMapLayers()
+    await nextTick()
+    config.chartType.value = ChartType.Map
+    await nextTick()
+    scenes.add()
+    scenes.setActive(0)
+    await nextTick()
+    return { session, history, config, scenes, scene: () => scenes.scenes.value[0] }
+  }
+
+  it('undoes and redoes the view of a scene, not the type of the chart', async () => {
+    const { history, config, scene } = await openMapWithScene()
+    useMapViewOptions().setView(VIEW)
+    await nextTick()
+
+    history.undo()
+    await nextTick()
+    expect(config._base.chartType.value).toBe(ChartType.Map)
+    expect(scene().chartTypeOptions).toBeUndefined()
+
+    history.redo()
+    await nextTick()
+    expect(config._base.chartType.value).toBe(ChartType.Map)
+    expect(scene().chartTypeOptions).toEqual(VIEW)
+  })
+
+  it('undoes and redoes the title of a scene, not the title of the chart', async () => {
+    const { history, config, scene } = await openMapWithScene()
+    config.title.value = 'Scene title'
+    await nextTick()
+
+    history.undo()
+    await nextTick()
+    expect(scene().properties).toBeUndefined()
+
+    history.redo()
+    await nextTick()
+    expect(scene().properties).toEqual({ title: 'Scene title' })
+    expect(config._base.title.value).toBe('')
+  })
+
+  it('undoes and redoes the type of a scene, with the options it carries over', async () => {
+    const { history, config, scenes, scene } = await openMapWithScene()
+    scenes.setActive(-1)
+    useChartTypeOptions().setOption('legend', false)
+    await nextTick()
+    scenes.setActive(0)
+    config.chartType.value = ChartType.BarVertical
+    await nextTick()
+    const typed = { ...scene() }
+
+    history.undo()
+    await nextTick()
+    expect(scene()).not.toHaveProperty('chartType')
+    expect(scene().chartTypeOptions).toBeUndefined()
+
+    history.redo()
+    await nextTick()
+    expect(scene()).toEqual(typed)
+    expect(config._base.chartType.value).toBe(ChartType.Map)
+  })
+
+  it('undoes the colors of a scene and keeps its transforms', async () => {
+    const { history, config, scenes, scene } = await openMapWithScene()
+    const transforms = [{ id: '0', type: TransformType.Parse, config: {} }]
+    config.colorizes.value = [{ target: 'A', color: 'red' }]
+    await nextTick()
+    scenes.update(0, { transforms })
+
+    history.undo()
+    await nextTick()
+    expect(scene().colorizes).toBeUndefined()
+    expect(scene().transforms).toEqual(transforms)
+    expect(config._base.colorizes.value).toEqual([])
+  })
+
+  it('records no step when a scene is added, selected or removed', async () => {
+    const { history, config, scenes } = await openMapWithScene()
+    config.title.value = 'Scene title'
+    await nextTick()
+    scenes.setActive(-1)
+    await nextTick()
+    scenes.remove(0)
+    await nextTick()
+
+    history.undo()
+    await nextTick()
+    expect(config._base.chartType.value).toBe(ChartType.BarVertical)
+    expect(history.canUndo.value).toBe(false)
+  })
+
+  it('keeps a scene added since the undone edit', async () => {
+    const { history, scenes } = await openMapWithScene()
+
+    history.undo()
+    await nextTick()
+    expect(scenes.scenes.value).toHaveLength(1)
+  })
+
+  it('keeps what a scene changes when its chart is opened again', async () => {
+    const { session, history, config, scenes, scene } = await openMapWithScene()
+    config.title.value = 'Scene title'
+    await nextTick()
+    scenes.setActive(-1)
+    config.title.value = 'Chart title'
+    await nextTick()
+    session.save()
+    const id = session.sessionId.value
+    session.prepareNew()
+    await nextTick()
+    session.load(id)
+    await nextTick()
+
+    history.undo()
+    await nextTick()
+    expect(config._base.title.value).toBe('')
+    expect(scene().properties).toEqual({ title: 'Scene title' })
   })
 })
