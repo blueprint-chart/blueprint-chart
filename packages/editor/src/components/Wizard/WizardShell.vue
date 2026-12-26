@@ -21,7 +21,7 @@ import IconPhExport from '~icons/ph/export'
 import LayoutPageHeader from '@/components/Layout/LayoutPageHeader.vue'
 import LayoutBreadcrumb from '@/components/Layout/LayoutBreadcrumb.vue'
 import { chartTypeForColumns } from '@/utils/wizardChartType'
-import { drawsWithoutData } from '@/utils/chart/chartRender'
+import { hasDatalessFrame } from '@/utils/chart/chartRender'
 import { accountsEnabled } from '@/config/runtimeConfig'
 import { useCloudCharts } from '@/stores/cloudCharts'
 import { useAccount } from '@/stores/account'
@@ -121,7 +121,7 @@ const stepLabels = steps.map(s => ({ label: s.label, key: s.key, icon: stepIcons
 
 const disabledSteps = computed(() => {
   const hasParsed = dataTable.rows.value.length > 0
-  const canDraw = hasParsed || drawsWithoutData(config._base.chartType.value, mapLayers.value, baseOptions.value)
+  const canDraw = hasParsed || hasDatalessFrame(readBaseRenderSnapshot())
   return canDraw ? [] : [1, 2]
 })
 
