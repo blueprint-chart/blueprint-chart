@@ -47,6 +47,10 @@
   color: var(--bc-text-primary);
 }
 
+.bc-code__bar__badge {
+  margin-left: auto;
+}
+
 .bc-code__body {
   padding: 22px 0;
   font-family: var(--bs-font-monospace, monospace);
@@ -54,6 +58,22 @@
   white-space: pre;
   color: var(--bc-syn-identifier);
   transform: translateY(calc(-1 * max(0, var(--bc-code-anchor, 0) - var(--bc-code-rows, 100000)) * var(--bc-code-line-height, 1.6em)));
+}
+
+.bc-code__body--morph {
+  position: relative;
+}
+
+.bc-code__body__tokens {
+  position: absolute;
+  inset: 22px 28px 0 calc(3ch + 44px);
+  overflow: hidden;
+}
+
+.bc-code__body__tokens__token {
+  position: absolute;
+  top: 0;
+  left: 0;
 }
 
 .bc-code__body__line {
@@ -69,6 +89,11 @@
 .bc-code__body__line--focus {
   background: color-mix(in srgb, var(--bc-accent) 9%, transparent);
   box-shadow: inset 4px 0 0 var(--bc-accent);
+}
+
+.bc-code__body__line--added {
+  background: color-mix(in srgb, var(--bc-syn-string) calc(12% * var(--bc-code-enter, 1)), transparent);
+  box-shadow: inset 4px 0 0 color-mix(in srgb, var(--bc-syn-string) calc(100% * var(--bc-code-enter, 1)), transparent);
 }
 
 .bc-code__body__line__number {
