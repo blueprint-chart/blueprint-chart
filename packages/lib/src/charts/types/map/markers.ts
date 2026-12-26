@@ -10,6 +10,7 @@ import { MARKER_ICONS } from './marker-icons'
 import { addTooltips, afterJoin, textProp } from './regions'
 import { isInView, isOutsideProjection } from './symbols'
 import { labelFill } from './tile-labels'
+import { followPlaces } from './view-tween'
 
 type MarkerStyle = typeof MARKER_STYLES[number]
 
@@ -200,6 +201,10 @@ function joinLabels(ctx: MapContext, group: SVGGElement, placements: Placement[]
 }
 
 function drawMarkerLabels(ctx: MapContext): void {
+  if (ctx.flight) {
+    ctx.overlay.querySelector(`g.${LABELS_CLASS}`)?.remove()
+    return
+  }
   const { markers } = markerData(ctx)
   const shown = markers.filter(marker => isInView(ctx, marker))
   const shaped = shown.filter(({ style }) => style !== 'text')
@@ -274,11 +279,12 @@ function joinMarkers(ctx: MapContext, group: SVGGElement, markers: MarkerDatum[]
       'data-marker-id': id,
       'data-layer-index': layerIndex,
       'data-emphasis-id': id,
-      'transform': `translate(${x},${y})`,
+      ...(ctx.flight ? {} : { transform: `translate(${x},${y})` }),
     }),
     // Its body fades instead: the emphasis owns the opacity.
     exitTo: () => ({}),
   })
+  followPlaces<MarkerDatum>(ctx, group, MARKER_SELECTOR)
   featureJoin<MarkerDatum>(scene, {
     role: 'mark-per-category',
     parent: group,

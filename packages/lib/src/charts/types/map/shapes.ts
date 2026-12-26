@@ -13,6 +13,7 @@ import { clippedRegion, regionCentre } from './region-labels'
 import { textProp } from './regions'
 import { isInView } from './symbols'
 import { geometryKinds } from './upload'
+import { followOutlines } from './view-tween'
 
 type LonLat = [number, number]
 type ShapeKind = 'area' | 'path'
@@ -145,7 +146,7 @@ function drawShapes(ctx: MapContext, kind: ShapeKind): void {
     return {
       ...attrs,
       'data-emphasis-id': shape.id,
-      'd': outlineOf(ctx, shape),
+      ...(ctx.flight ? {} : { d: outlineOf(ctx, shape) }),
       'stroke-linejoin': 'round',
       'fill-opacity': isShown ? fillOpacity : 0,
       'stroke-opacity': isShown ? 1 : 0,
@@ -162,6 +163,7 @@ function drawShapes(ctx: MapContext, kind: ShapeKind): void {
     enterFrom: shape => attrsOf(shape, false),
     exitTo: () => ({ 'fill-opacity': 0, 'stroke-opacity': 0 }),
   })
+  followOutlines<ShapeMark>(ctx, group, `path.${name}`, outlineOf)
 }
 
 function areaCentre(ctx: MapContext, { features }: Shape): LonLat | undefined {

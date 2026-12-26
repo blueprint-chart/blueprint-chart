@@ -16,6 +16,7 @@ import { drawRegionLabels, type RegionLabel } from './region-labels'
 import { drawTileLabels, tileCode } from './tile-labels'
 import { RELIEF_SELECTOR } from './tiles/relief'
 import { TILES_SELECTOR } from './tiles/tile-layer'
+import { followOutlines } from './view-tween'
 
 export const REGION_SELECTOR = 'path.bc-map__region'
 export const LAND_FILL = 'var(--bc-map-land, #e9e9e6)'
@@ -49,7 +50,7 @@ interface RegionLayerData {
 
 interface RegionShape {
   id: string
-  outline: string
+  feature: RegionFeature
 }
 
 type RegionMark = RegionDatum & RegionShape
@@ -148,10 +149,11 @@ function joinRegions<D extends RegionShape>(ctx: MapContext, data: D[], styleOf:
     attrs: region => ({
       'data-region-id': region.id,
       'data-emphasis-id': region.id,
-      'd': region.outline,
+      ...(ctx.flight ? {} : { d: outlineOf(ctx, region.feature) }),
       ...styleOf(region),
     }),
   })
+  followOutlines<D>(ctx, ctx.plane, REGION_SELECTOR, (frame, { feature }) => outlineOf(frame, feature))
 }
 
 function outlineOf(ctx: MapContext, feature: RegionFeature): string {
@@ -160,7 +162,7 @@ function outlineOf(ctx: MapContext, feature: RegionFeature): string {
 
 function drawLand(ctx: MapContext): void {
   const features = ctx.basemap?.features ?? []
-  const shapes = features.map(feature => ({ id: feature.properties.id, outline: outlineOf(ctx, feature) }))
+  const shapes = features.map(feature => ({ id: feature.properties.id, feature }))
   // The previous scene may have colored these elements.
   d3.select(ctx.plane).selectAll(REGION_SELECTOR).attr('data-legend-key', null)
   // The tiles draw the same land in more detail, beside which these borders look misplaced.
@@ -190,7 +192,7 @@ function labelText(region: RegionDatum, content: LabelContent, numberFormat?: st
 
 function drawColoredRegions(ctx: MapContext, layer: LayerConfig, regions: RegionDatum[]): void {
   const features = ctx.basemap?.features ?? []
-  const marks = regions.map((region, index): RegionMark => ({ ...region, outline: outlineOf(ctx, features[index]) }))
+  const marks = regions.map((region, index): RegionMark => ({ ...region, feature: features[index] }))
   const noDataFill = textProp(layer, 'noDataColor') ?? NO_DATA_FILL
   const stroke = textProp(layer, 'stroke') ?? BORDER_STROKE
   const strokeWidth = textProp(layer, 'strokeWidth') ?? BORDER_WIDTH

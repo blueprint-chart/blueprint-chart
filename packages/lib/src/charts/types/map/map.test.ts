@@ -492,7 +492,7 @@ describe('map chart', () => {
       const flat = plane().getAttribute('transform')
       renderChart(container, definition, { sceneIndex: 0, transition: true })
       expect(flat).toBe('matrix(1,0,0,1,0,0)')
-      expect(plane().getAttribute('transform')).toMatch(/^matrix\(1,0,0,0\.866/)
+      await vi.waitFor(() => expect(plane().getAttribute('transform')).toMatch(/^matrix\(1,0,0,0\.866/))
     })
   })
 

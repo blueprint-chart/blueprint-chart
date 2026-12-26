@@ -26,6 +26,7 @@ import householdIncomeChangeBpc from './samples/household-income-change.bpc?raw'
 import natoDefenceSpendingBpc from './samples/nato-defence-spending.bpc?raw'
 import electionMarginBpc from './samples/election-margin.bpc?raw'
 import worldLifeExpectancyBpc from './samples/world-life-expectancy.bpc?raw'
+import sahelStoryBpc from './samples/sahel-story.bpc?raw'
 
 export interface ChartSample {
   id: string
@@ -141,4 +142,5 @@ export const samples: ChartSample[] = [
   buildSample('life-expectancy-gains', lifeExpectancyGainsBpc),
   // Map
   buildSample('world-life-expectancy', worldLifeExpectancyBpc),
+  buildSample('sahel-story', sahelStoryBpc),
 ]

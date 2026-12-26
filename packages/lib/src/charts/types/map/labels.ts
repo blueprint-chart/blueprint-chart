@@ -282,6 +282,9 @@ export function drawPlacement(group: SVGGElement, { candidate, label }: Placemen
 }
 
 export function drawLabels(ctx: MapContext, layerClass: string, candidates: LabelCandidate[]): PlacedLabel[] {
+  if (ctx.flight) {
+    return []
+  }
   const placements = arrangeInOverlay(ctx, candidates)
   const group = d3.select(ctx.overlay)
     .append('g')

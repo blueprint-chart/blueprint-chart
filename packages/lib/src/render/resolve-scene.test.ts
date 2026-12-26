@@ -537,6 +537,14 @@ describe('resolveScene layers', () => {
     expect(targetsAt(1)).toEqual(['W', 'X', 'Y'])
   })
 
+  it('scene view properties and layer overrides accumulate across scenes', () => {
+    const def = build('regions { value = "A" }\nscene { zoom = 4\nregions { value = "B" } }\nscene { tilt = 45\nregions { palette = "Reds" } }')
+    const { options, layers } = resolveScene(def, 1)
+    expect(options).toMatchObject({ zoom: '4', tilt: '45' })
+    expect(layers).toEqual([{ kind: 'regions', props: { value: 'B', palette: 'Reds' } }])
+    expect(resolveScene(def, 0).options).toMatchObject({ zoom: '4', tilt: '0' })
+  })
+
   it('pairs repeated layers of one kind in order instead of collapsing them', () => {
     const def = build('area { fill = "a" }\narea { fill = "b" }\nscene { area { label = "1" }\narea { label = "2" }\narea { label = "3" } }')
     expect(resolveScene(def, 0).layers.map(layer => layer.props)).toEqual([

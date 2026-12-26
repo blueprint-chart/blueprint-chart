@@ -1,0 +1,136 @@
+chart map {
+  title = "Most people live in cities, but not in much of the Sahel"
+  description = "Share of the population living in urban areas, 54 countries, 2023"
+  source = "World Bank, World Development Indicators"
+  sourceUrl = "https://data.worldbank.org/indicator/SP.URB.TOTL.IN.ZS"
+  basemap = "world-countries"
+
+  data {
+    series = "2023","Change since 2000"
+    "Algeria" = 74.7,14.8
+    "Angola" = 69.9,19.4
+    "Argentina" = 92.2,3.0
+    "Australia" = 87.5,2.4
+    "Benin" = 51.7,13.4
+    "Brazil" = 87.6,6.5
+    "Burkina Faso" = 27.8,9.8
+    "Cameroon" = 55.1,8.9
+    "Canada" = 82.5,3.9
+    "Chad" = 26.3,4.6
+    "Chile" = 88.8,2.5
+    "China" = 65.5,29.1
+    "Colombia" = 78.3,4.0
+    "Democratic Republic of the Congo" = 44.4,9.5
+    "Egypt" = 42.7,0.0
+    "Ethiopia" = 23.1,8.2
+    "France" = 78.8,2.3
+    "Germany" = 81.9,1.8
+    "Ghana" = 57.8,13.9
+    "Guinea" = 37.6,6.7
+    "India" = 35.1,7.5
+    "Indonesia" = 58.1,16.1
+    "Iran" = 76.7,12.2
+    "Italy" = 69.5,2.3
+    "Ivory Coast" = 53.4,10.3
+    "Japan" = 92.1,13.5
+    "Kazakhstan" = 61.8,5.8
+    "Kenya" = 31.6,12.1
+    "Libya" = 87.9,0.9
+    "Mali" = 31.0,12.0
+    "Mauritania" = 59.7,21.6
+    "Mexico" = 79.5,4.6
+    "Morocco" = 62.7,9.1
+    "New Zealand" = 83.9,-1.8
+    "Niger" = 17.8,1.7
+    "Nigeria" = 62.2,18.9
+    "Norway" = 83.1,7.0
+    "Pakistan" = 38.8,5.8
+    "Peru" = 84.8,12.0
+    "Poland" = 59.9,-1.8
+    "Russia" = 75.0,1.8
+    "Saudi Arabia" = 84.3,4.3
+    "Senegal" = 54.7,14.0
+    "South Africa" = 63.6,7.3
+    "Spain" = 80.1,3.9
+    "Sudan" = 34.8,2.5
+    "Sweden" = 88.6,4.6
+    "Tanzania" = 35.5,13.3
+    "Thailand" = 60.9,29.4
+    "Turkey" = 89.0,30.0
+    "Ukraine" = 69.5,2.1
+    "United Kingdom" = 83.2,3.4
+    "United States of America" = 80.1,1.0
+    "Vietnam" = 38.1,13.7
+  }
+
+  regions {
+    value = "2023"
+    legendTitle = "Urban population, %"
+  }
+
+  scene "World" {
+    title = "Fewer than one in three people in Mali live in a city"
+    area "Mali" {
+      stroke = "#d9480f"
+      strokeWidth = 2
+      opacity = 0
+    }
+  }
+
+  scene "Sahel" {
+    title = "Mauritania's urban share grew by 22 points since 2000, Niger's by 2"
+    description = "Change in the share of the population living in urban areas, 2000 to 2023"
+    center = "4,16"
+    zoom = 3.5
+    regions {
+      value = "Change since 2000"
+      legendTitle = "Percentage points"
+    }
+  }
+
+  scene "Mali" {
+    title = "Bamako, Ségou and Sikasso are among the largest cities in Mali"
+    center = "-6.5,12.6"
+    zoom = 6
+    tilt = 45
+    marker "Bamako" {
+      at = "-8,12.64"
+      style = "pin"
+    }
+    marker "Ségou" {
+      at = "-6.27,13.43"
+    }
+    marker "Sikasso" {
+      at = "-5.67,11.32"
+    }
+  }
+
+  scene "Back to the world" {
+    title = "Niger is the least urban of these 54 countries, at 18%"
+    description = "Share of the population living in urban areas, 2023"
+    center = ""
+    zoom = ""
+    tilt = 0
+    regions {
+      value = "2023"
+      legendTitle = "Urban population, %"
+    }
+    marker "Bamako" {
+      visible = false
+    }
+    marker "Ségou" {
+      visible = false
+    }
+    marker "Sikasso" {
+      visible = false
+    }
+    area "Mali" {
+      visible = false
+    }
+    area "Niger" {
+      stroke = "#d9480f"
+      strokeWidth = 2
+      opacity = 0
+    }
+  }
+}
