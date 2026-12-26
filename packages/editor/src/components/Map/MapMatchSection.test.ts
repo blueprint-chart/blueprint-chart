@@ -20,7 +20,7 @@ const FUZZY = '.map-match-fuzzy-list__item'
 
 async function open(labels: string[], values = labels.map(() => '1.5')) {
   const table = useDataTable()
-  table.loadParsed({ columns: ['Country', 'Rate'], rows: labels.map((label, row) => [label, values[row]]) })
+  table.loadParsed({ columns: ['Country', 'Amount'], rows: labels.map((label, row) => [label, values[row]]) })
   useChartConfig()._base.data.value = table.serialize()
   const wrapper = mount(MapMatchSection)
   await flushPromises()
