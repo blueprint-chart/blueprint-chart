@@ -421,6 +421,7 @@ export function render(
       .enter()
       .append('rect')
       .attr('class', 'bc-bar')
+      .attr('data-label', (d: WaterfallDatum) => d.label)
       .attr('x', (d: WaterfallDatum) => Math.min(x(d.x0), x(d.x1)))
       .attr('y', (d: WaterfallDatum) => (y(d.label) ?? 0) + categoryLabelOffset)
       .attr('width', (d: WaterfallDatum) => Math.abs(x(d.x1) - x(d.x0)))
@@ -497,7 +498,7 @@ export function render(
       selector: '.bc-bar',
       data: barData,
       key: d => d.label,
-      insert: sel => sel.append('rect').attr('class', 'bc-bar'),
+      insert: sel => sel.append('rect').attr('class', 'bc-bar').attr('data-label', d => d.label),
       attrs: d => ({
         x: Math.min(x(0), x(d.value)),
         y: (y(d.label) ?? 0) + categoryLabelOffset,

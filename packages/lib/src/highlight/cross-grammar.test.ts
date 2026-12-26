@@ -1,11 +1,10 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { parse as peggyParse } from '@blueprint-chart/lib'
-// @ts-expect-error generated Lezer parser, no types
-import { parser as lezerParser } from './bpc-parser.js'
+import { parse as peggyParse } from '../dsl/parser'
+import { bpcParser as lezerParser } from './highlight'
 
-// Cross-grammar pin (devex-review finding 7): the editor ships a SECOND grammar
+// Cross-grammar pin (devex-review finding 7): the lib ships a SECOND grammar
 // for the BPC language — the Lezer grammar used for CodeMirror highlighting
 // (`bpc.grammar` -> generated `bpc-parser.js`). It can silently drift from the
 // canonical Peggy grammar that actually parses charts. This test runs every
@@ -16,7 +15,7 @@ import { parser as lezerParser } from './bpc-parser.js'
 // Lezer's error recovery would otherwise keep highlighting the rest of the file
 // — for samples, anything less than a clean parse is drift.
 
-const SAMPLES_DIR = resolve(__dirname, '../../../lib/src/samples')
+const SAMPLES_DIR = resolve(__dirname, '../samples')
 const bpcFiles = readdirSync(SAMPLES_DIR).filter(f => f.endsWith('.bpc'))
 
 /** Collect the [from, to] spans of every error node in a Lezer parse tree. */
@@ -46,14 +45,14 @@ describe('cross-grammar parity (Peggy vs Lezer)', () => {
         expect(() => peggyParse(source)).not.toThrow()
       })
 
-      it('parses under the editor Lezer grammar with no error nodes', () => {
+      it('parses under the Lezer grammar with no error nodes', () => {
         const spans = lezerErrorSpans(source)
         const context = spans
           .map(([from, to]) => `@${from}-${to}: ${JSON.stringify(source.slice(Math.max(0, from - 20), to + 20))}`)
           .join('\n')
         expect(
           spans,
-          `Lezer grammar produced error nodes (editor grammar drifted from canonical):\n${context}`,
+          `Lezer grammar produced error nodes (Lezer grammar drifted from canonical):\n${context}`,
         ).toEqual([])
       })
     })
@@ -91,7 +90,7 @@ chart line {
       expect(() => peggyParse(FIXTURE)).not.toThrow()
     })
 
-    it('parses under the editor Lezer grammar with no error nodes', () => {
+    it('parses under the Lezer grammar with no error nodes', () => {
       const spans = lezerErrorSpans(FIXTURE)
       const context = spans
         .map(([from, to]) => `@${from}-${to}: ${JSON.stringify(FIXTURE.slice(Math.max(0, from - 20), to + 20))}`)

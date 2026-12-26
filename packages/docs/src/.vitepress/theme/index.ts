@@ -30,6 +30,7 @@ import './style.css'
 // Standalone chart CSS shipped by @blueprint-chart/lib — class names match
 // the DOM produced by the chart renderers (.bc-frame, .bc-frame-body, …).
 import '@blueprint-chart/lib/charts.scss'
+import '@blueprint-chart/lib/code.css'
 
 import Layout from './Layout.vue'
 import BpcBlock from './components/BpcBlock.vue'

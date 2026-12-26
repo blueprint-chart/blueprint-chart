@@ -44,6 +44,17 @@ describe('installBpcFence brand default', () => {
     expect(src).not.toContain('blueprint-bold')
   })
 
+  it('colours bpc fences with the lib highlighter', () => {
+    const html = render(bar)
+    expect(html).toContain('<span class="tok-keyword">chart</span>')
+    expect(html).toContain('<div class="language-bpc">')
+    expect(html).toContain('<pre v-pre')
+  })
+
+  it('keeps the vp-code class off, since VitePress recolours its spans with Shiki variables', () => {
+    expect(render(bar)).not.toContain('vp-code')
+  })
+
   it('still wraps non-bpc fences unchanged (plain code block)', () => {
     const html = render('```js\nconst a = 1\n```')
     expect(html).not.toContain('BpcBlock')

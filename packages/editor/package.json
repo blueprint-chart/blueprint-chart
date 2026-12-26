@@ -29,13 +29,13 @@
     "provenance": true
   },
   "scripts": {
-    "build:grammar": "node src/dsl-lang/build.mjs",
-    "predev": "node src/dsl-lang/build.mjs",
+    "build:grammar": "node ../lib/src/highlight/build.mjs",
+    "predev": "node ../lib/src/highlight/build.mjs",
     "dev": "vite",
-    "build": "node src/dsl-lang/build.mjs && vite build",
+    "build": "node ../lib/src/highlight/build.mjs && vite build",
     "typecheck": "vue-tsc --noEmit",
     "preview": "vite preview",
-    "pretest": "node src/dsl-lang/build.mjs",
+    "pretest": "node ../lib/src/highlight/build.mjs",
     "test": "vitest run",
     "test:watch": "vitest"
   },
@@ -52,7 +52,6 @@
     "@fontsource-variable/geist-mono": "^5.3.0",
     "@fontsource/dm-serif-display": "^5.3.0",
     "@lezer/highlight": "^1.2.3",
-    "@lezer/lr": "^1.4.10",
     "@supabase/supabase-js": "^2.112.2",
     "@vueuse/core": "^14.4.0",
     "bootstrap": "^5.3.8",
@@ -64,7 +63,6 @@
   },
   "devDependencies": {
     "@iconify-json/ph": "^1.2.2",
-    "@lezer/generator": "^1.8.0",
     "@pinia/testing": "^2.0.1",
     "@vitejs/plugin-vue": "^6.0.8",
     "@vue/test-utils": "^2.4.11",

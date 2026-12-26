@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, beforeEach } from 'vitest'
 // Importing the runtime entry has a side effect: it calls initBlueprint() on
 // load. Under jsdom document.readyState is 'complete', so it runs immediately,
 // finds no blueprint script tags, and does nothing. That is fine for this test.
-import { renderBpc } from './index'
+import { highlightBpc, renderBpc, renderCode } from './index'
 
 describe('runtime entry', () => {
   beforeAll(() => {
@@ -17,6 +17,14 @@ describe('runtime entry', () => {
 
   it('re-exports renderBpc so the IIFE global can render inside an iframe', () => {
     expect(typeof renderBpc).toBe('function')
+  })
+
+  it('exposes the BPC highlighter', () => {
+    expect(highlightBpc('chart line {\n}')).toContain('<span class="tok-keyword">chart</span>')
+  })
+
+  it('exposes the code card renderer', () => {
+    expect(typeof renderCode).toBe('function')
   })
 
   it('renderBpc renders an SVG into a container', () => {

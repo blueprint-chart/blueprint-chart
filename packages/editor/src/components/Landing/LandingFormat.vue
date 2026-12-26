@@ -1,14 +1,13 @@
 <script setup lang="ts">
 import type { Component } from 'vue'
-import { samples } from '@blueprint-chart/lib'
+import { highlightBpc, samples } from '@blueprint-chart/lib'
 import IPhLock from '~icons/ph/lock'
 import IPhLightning from '~icons/ph/lightning'
 import IPhCloudSlash from '~icons/ph/cloud-slash'
 import IPhDatabase from '~icons/ph/database'
 import IPhArrowsOut from '~icons/ph/arrows-out'
 import { AppIcon } from '@blueprint-chart/ui'
-import { highlightDsl } from '@/dsl-lang'
-import '@/dsl-lang/highlight.scss'
+import '@blueprint-chart/lib/code.css'
 import LandingSection from './LandingSection.vue'
 import LandingSectionHeader from './LandingSectionHeader.vue'
 import LandingChartPreview from './LandingChartPreview.vue'
@@ -20,7 +19,7 @@ if (!sample) {
   throw new Error('Missing temperature-anomaly sample — see LandingFormat.vue')
 }
 const bpc = applyBrandLook(sample.dsl)
-const highlighted = highlightDsl(bpc)
+const highlighted = highlightBpc(bpc)
 
 // Mirrors ExportEmbedPanel's toBase64 — btoa() only handles Latin-1, so encode
 // as UTF-8 bytes first to avoid InvalidCharacterError on multi-byte content.
