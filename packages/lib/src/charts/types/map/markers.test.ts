@@ -233,25 +233,40 @@ describe('markers layer', () => {
       expect(crossings(6)).toEqual([])
     })
 
-    it.each([424, 400])('keeps the lines of a grid of icons off the other markers and labels (%i px)', (width) => {
-      const names = [
-        'map-pin', 'star', 'flag', 'warning', 'fire',
-        'airplane', 'train', 'car', 'boat', 'house',
-        'buildings', 'hospital', 'graduation-cap', 'factory', 'lightning',
-        'drop', 'tree', 'mountains', 'camera', 'info',
-        'circle', 'square', 'x', 'check', 'nonsense',
-      ]
-      const grid = names.map((name, index) => {
-        const lon = -140 + (index % 5) * 70
-        const lat = 65 - Math.floor(index / 5) * 28
-        return marker(name, { at: `${lon},${lat}`, style: 'icon' })
+    describe('of a grid of 25 icons', () => {
+      function renderIconGrid(width: number): void {
+        const names = [
+          'map-pin', 'star', 'flag', 'warning', 'fire',
+          'airplane', 'train', 'car', 'boat', 'house',
+          'buildings', 'hospital', 'graduation-cap', 'factory', 'lightning',
+          'drop', 'tree', 'mountains', 'camera', 'info',
+          'circle', 'square', 'x', 'check', 'nonsense',
+        ]
+        const grid = names.map((name, index) => {
+          const lon = -140 + (index % 5) * 70
+          const lat = 65 - Math.floor(index / 5) * 28
+          return marker(name, { at: `${lon},${lat}`, style: 'icon' })
+        })
+        const size = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        size.mockReturnValue({ width, height: 400 } as DOMRect)
+        renderMarkers(grid)
+        size.mockRestore()
+      }
+
+      it.each([424, 400])('keeps their lines off the other markers and labels (%i px)', (width) => {
+        renderIconGrid(width)
+        expect(labels()).toHaveLength(25)
+        expect(crossings(13)).toEqual([])
       })
-      const size = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
-      size.mockReturnValue({ width, height: 400 } as DOMRect)
-      renderMarkers(grid)
-      size.mockRestore()
-      expect(labels()).toHaveLength(25)
-      expect(crossings(13)).toEqual([])
+
+      it('keeps every label, without overlaps, when a line has no clear place (390 px)', () => {
+        renderIconGrid(390)
+        const texts = labels()
+        const overlapping = texts.filter((text, index) => texts.slice(index + 1).some(other => intersect(text, other)))
+        expect(crossings(13)).not.toEqual([])
+        expect(texts).toHaveLength(25)
+        expect(overlapping).toEqual([])
+      })
     })
 
     it('writes them semibold with a halo', () => {
