@@ -122,3 +122,34 @@ export function truncateToWidth(text: string, maxWidth: number, fontSizePx: numb
   }
   return chars.slice(0, kept).join('') + suffix
 }
+
+/** Lines of `text` that each fit in `maxWidth`. */
+export function wrapToWidth(text: string, maxWidth: number, fontSizePx: number): string[] {
+  const lines: string[] = []
+  // Explicit newlines are hard breaks. Wrap each one to maxWidth on its own so
+  // a `\n` in the BPC survives wrapping instead of collapsing into whitespace.
+  for (const paragraph of text.split('\n')) {
+    let line = ''
+    for (const word of paragraph.split(/\s+/).filter(Boolean)) {
+      const candidate = line ? `${line} ${word}` : word
+      if (line && measureTextWidth(candidate, fontSizePx) > maxWidth) {
+        lines.push(line)
+        line = word
+      }
+      else {
+        line = candidate
+      }
+      // A URL or a CJK sentence offers no whitespace to break on, so a single
+      // token wider than the box is broken mid-string instead of ignoring
+      // maxWidth altogether.
+      let head = truncateToWidth(line, maxWidth, fontSizePx, '')
+      while (head !== line) {
+        lines.push(head)
+        line = line.slice(head.length)
+        head = truncateToWidth(line, maxWidth, fontSizePx, '')
+      }
+    }
+    lines.push(line)
+  }
+  return lines
+}
