@@ -4,7 +4,7 @@ import { reachesZoom } from '../projection'
 import { clippedRegion } from '../region-labels'
 import { scaleBarSpec } from '../scale-bar'
 import { extrusion, tiltPoint } from '../tilt'
-import { BUILDINGS_CLASS, readTiles, tileStyle } from './tile-layer'
+import { BUILDINGS_CLASS, BUILDINGS_MIN_ZOOM, BUILDINGS_TILE_ZOOM, readTiles, tileStyle } from './tile-layer'
 
 type Point = [number, number]
 
@@ -17,7 +17,6 @@ export interface Block {
 }
 
 const BUILDINGS_ORDER = 30
-const MIN_ZOOM = 14
 const MAX_BUILDINGS = 4000
 const DEFAULT_HEIGHT = 8
 const OUTLINE_DIGITS = 1
@@ -108,11 +107,14 @@ function drawBuildings(ctx: MapContext): void {
     ctx.notice('Buildings need a detailed basemap (set tiles)')
     return
   }
-  if (!reachesZoom(ctx.projection, [ctx.width, ctx.height], MIN_ZOOM)) {
-    ctx.notice(`Buildings need a zoom of ${MIN_ZOOM} or more`)
+  if (!reachesZoom(ctx.projection, [ctx.width, ctx.height], BUILDINGS_MIN_ZOOM)) {
+    ctx.notice(`Buildings need a zoom of ${BUILDINGS_MIN_ZOOM} or more`)
     return
   }
-  const { tiles } = readTiles(ctx)
+  const { zoom, tiles } = readTiles(ctx)
+  if (tiles.length > 0 && zoom < BUILDINGS_TILE_ZOOM) {
+    ctx.notice('Buildings need more detailed tiles than this map can load')
+  }
   const features = tiles.flatMap(({ building }) => building ?? [])
   if (features.length === 0 || ctx.flight) {
     return
