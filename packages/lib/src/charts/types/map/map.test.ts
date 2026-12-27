@@ -469,15 +469,15 @@ describe('map chart', () => {
       expect(notice()).toBe('Region "Atlantis" not found')
     })
 
-    it.each(PROJECTIONS)('never writes NaN into the DOM, whatever is framed (%s)', async (projection) => {
-      for (const id of ['FJI', 'RUS', 'ATA', 'JPN', 'USA']) {
+    describe.each(PROJECTIONS)('with the %s projection', (projection) => {
+      it.each(['FJI', 'RUS', 'ATA', 'JPN', 'USA'])('never writes NaN into the DOM, however %s is framed', async (id) => {
         const views = [{ fit: id }, { clip: id }, { crop: 'data' }, { fit: id, center: '0,0' }, { fit: id, zoom: '3' }]
         for (const view of views) {
           await draw({ projection, ...view }, { labels: [id], values: [1] })
           const isBroken = /NaN|Infinity/.test(container.innerHTML)
           expect(isBroken, JSON.stringify(view)).toBe(false)
         }
-      }
+      })
     })
   })
 

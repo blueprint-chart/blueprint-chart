@@ -231,7 +231,8 @@ export function render(
     else {
       // Unstacked: each area from y=0 to its own value
       const rawSeries = sortedSeries.find(rs => rs.name === s.key)
-      points = (rawSeries?.values ?? []).map(v => [y(0) as number, y(v) as number])
+      const values = data.labels.map((_, i) => rawSeries?.values[i] ?? 0)
+      points = values.map(v => [y(0) as number, y(v) as number])
     }
     return {
       name: s.key,

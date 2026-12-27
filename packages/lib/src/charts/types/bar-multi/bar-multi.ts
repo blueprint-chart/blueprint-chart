@@ -198,7 +198,10 @@ export function render(
 
   const flatData: MultiBarDatum[] = []
   data.labels.forEach((label, i) => {
-    series.forEach((s) => {
+    // A cell the parser could not read is a gap: it keeps its slot but gets no
+    // mark and no label.
+    const plotted = series.filter(s => Number.isFinite(s.values[i]))
+    plotted.forEach((s) => {
       const originalIndex = allSeries.findIndex(a => a.name === s.name)
       const positionKey = slotOf ? slotOf(label, s.name) : s.name
       flatData.push({ label, series: positionKey, seriesName: s.name, value: s.values[i], seriesIndex: originalIndex })
