@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import { gotoRender } from '../support/render'
 
 /** Standard RFC 4648 base64, exactly as a naive hand-built URL would carry it. */
@@ -126,6 +126,45 @@ test.describe('G18 editor state, persistence and routing', () => {
     await expect(page).toHaveURL(/#\/edit\/[a-zA-Z0-9]{11}\/data$/)
     await page.goBack()
     await expect(page).toHaveURL(/#\/edit\/[a-zA-Z0-9]{11}\/visualize$/)
+  })
+
+  test.describe('another address in the same tab', () => {
+    async function createChart(page: Page, dsl: string): Promise<string> {
+      await page.goto(`/#/copy?bpc64=${urlSafeB64(dsl)}`)
+      await page.waitForURL(/#\/edit\/[a-zA-Z0-9]{11}\/visualize$/)
+      await page.reload()
+      return page.url().match(/#\/edit\/([a-zA-Z0-9]{11})\//)![1]
+    }
+
+    async function changeHash(page: Page, hash: string) {
+      await page.evaluate((next) => {
+        window.location.hash = next
+      }, hash)
+    }
+
+    test('an embed link leaves the open chart as it was', async ({ page }) => {
+      const id = await createChart(page, SEED_BPC)
+      await expect(page.locator('.bc-frame')).toContainText('Seed')
+
+      await changeHash(page, `#/render?bpc64=${urlSafeB64(NOTE_BPC)}`)
+      await expect(page.locator('.render-page .bc-frame')).toContainText('Polls')
+
+      await page.goBack()
+      await expect(page).toHaveURL(new RegExp(`#/edit/${id}/visualize$`))
+      await expect(page.locator('.bc-frame')).toContainText('Seed')
+      await page.reload()
+      await expect(page.locator('.bc-frame')).toContainText('Seed')
+    })
+
+    test('the Export page of another chart shows that chart', async ({ page }) => {
+      const polls = await createChart(page, NOTE_BPC)
+      const seed = await createChart(page, SEED_BPC)
+
+      await changeHash(page, `#/edit/${seed}/export`)
+      await expect(page.locator('.export-panel .bc-frame')).toContainText('Seed')
+      await changeHash(page, `#/edit/${polls}/export`)
+      await expect(page.locator('.export-panel .bc-frame')).toContainText('Polls')
+    })
   })
 
   // #72: the validator already has the error; the gutter never saw it.

@@ -201,6 +201,9 @@ export const useChartSessionStore = defineStore('chartSession', () => {
       if (!result.success) {
         return false
       }
+      const chartType = chartConfig.chartType.value
+      const ownOptions = chartTypeOptions.store[chartType]
+      chartTypeOptions.hydrate({ [chartType]: ownOptions })
 
       // Load sidecar metadata. An unparseable sidecar reads as absent: the
       // chart itself is intact, and dropping it over one bad optional byte
@@ -239,6 +242,7 @@ export const useChartSessionStore = defineStore('chartSession', () => {
 
   function loadLegacy(id: string, payload: LegacySessionPayload): boolean {
     try {
+      chartTypeOptions.reset()
       chartConfig.hydrate(payload.chartConfig)
       mapLayers.forgetKeptLayers()
       if (payload.dataTable) {
