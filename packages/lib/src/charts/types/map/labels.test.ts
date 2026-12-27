@@ -142,6 +142,16 @@ describe('placeLabels', () => {
       expectInside(second)
     })
 
+    it('leaves a gap beside another one', () => {
+      const { width } = labelSize('anchor')
+      const [first, second] = placeLabels([
+        required({ id: 'first', text: 'anchor', anchor: [60, 50] }),
+        required({ id: 'second', text: 'anchor', anchor: [60 + width + 1, 50] }),
+      ], BOUNDS)
+      expect(first.position).toBe('C')
+      expect(second.position).not.toBe('C')
+    })
+
     it('covers as little as it can when there is no room left', () => {
       const obstacles = [{ x: 0, y: 0, width: 200, height: 55 }, { x: 0, y: 64, width: 200, height: 36 }]
       const [label] = placeLabels([required({ positions: ['N'], callout: false })], BOUNDS, obstacles)

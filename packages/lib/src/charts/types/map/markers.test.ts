@@ -241,6 +241,27 @@ describe('markers layer', () => {
       expect(callouts()).toHaveLength(0)
     })
 
+    it.each<Props>([
+      { style: 'dot' },
+      { style: 'dot', size: 40 },
+      { style: 'icon' },
+      { style: 'pin' },
+      { style: 'text' },
+    ])('labelPosition = "C" centers the label on the marker %o', (props) => {
+      renderMarkers([marker('Paris', { at: '0,0', labelPosition: 'C', ...props })])
+      const [x, y] = positionOf(markerNamed('Paris'))
+      const { left, right, top, bottom } = labelBox(label('Paris'))
+      const middle = props.style === 'pin' ? y - 11 : y
+      expect((left + right) / 2).toBeCloseTo(x, 1)
+      expect((top + bottom) / 2).toBeCloseTo(middle, 1)
+    })
+
+    it('keeps two labels centered on the same place apart', () => {
+      renderMarkers(['A', 'B'].map(name => marker(name, { at: '0,0', labelPosition: 'C' })))
+      const [first, second] = labels()
+      expect(intersect(first, second)).toBe(false)
+    })
+
     it('callout = true forces the line, callout = false forbids it', () => {
       renderMarkers([marker('A', { at: '0,0', callout: 'true' })])
       expect(callouts()).toHaveLength(1)

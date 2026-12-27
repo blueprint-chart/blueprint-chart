@@ -30,6 +30,8 @@ export interface LabelCandidate {
   extent?: SymbolExtent
   /** Boxes the label must stay clear of, unless the position is the center. */
   avoid?: LabelBox[]
+  /** Box of the labelled mark. A label in the center covers it, even when it is reserved. */
+  mark?: LabelBox
   /** Ids of the rows the labelled mark stands for, when there are several. */
   memberIds?: string[]
   /** False drops the label rather than moving it away from its anchor, linked by a line. */
@@ -77,6 +79,8 @@ const DEFAULT_OFFSET = 4
 /** Extra distances to try, nearest first, once every position beside the anchor is taken. */
 const DISPLACEMENTS = [0, 12, 24, 36, 48]
 const CALLOUT_GAP = 2
+/** Between two required labels on the same line, for them not to read as one. */
+const NEIGHBOR_GAP = 4
 const HALO_WIDTH = 5
 export const TEXT_FILL = 'var(--bc-text-color, #555)'
 /** Color of the ground of the map, opaque even when the chart is transparent. */
@@ -180,9 +184,12 @@ function* placementsOf(candidate: LabelCandidate): Generator<Placement> {
   }
 }
 
-function isClearOfMarks({ candidate, label, box }: Placement): boolean {
-  const { avoid = [] } = candidate
-  return label.position === 'C' || !avoid.some(other => overlaps(box, other))
+function obstaclesOf({ candidate, label }: Placement, taken: LabelBox[]): LabelBox[] {
+  const { avoid = [], mark } = candidate
+  if (label.position === 'C') {
+    return taken.filter(box => box !== mark)
+  }
+  return [...taken, ...avoid]
 }
 
 function shiftWithin(start: number, size: number, limit: number): number {
@@ -217,20 +224,29 @@ function findRequiredPlacement(candidate: LabelCandidate, bounds: Bounds, taken:
   const slidPreferred = preferred.map(slide)
   const slidOthers = others.map(slide)
   const clear = [...slidPreferred, ...others, ...slidOthers].find(isClear)
-  const obstacles = [...taken, ...candidate.avoid ?? []]
-  const coveredBy = ({ box }: Placement) => d3.sum(obstacles, other => overlapArea(box, other))
+  const coveredBy = (placement: Placement) => {
+    const obstacles = obstaclesOf(placement, taken)
+    return d3.sum(obstacles, other => overlapArea(placement.box, other))
+  }
   return clear ?? d3.least([...slidPreferred, ...slidOthers], coveredBy)
 }
 
 function findPlacement(candidate: LabelCandidate, bounds: Bounds, taken: LabelBox[]): Placement | undefined {
-  const isFree = (box: LabelBox) => isWithin(box, bounds) && !taken.some(other => overlaps(box, other))
-  const isClear = (placement: Placement) => isFree(placement.box) && isClearOfMarks(placement)
+  const isClear = (placement: Placement) => {
+    const { box } = placement
+    const obstacles = obstaclesOf(placement, taken)
+    return isWithin(box, bounds) && !obstacles.some(other => overlaps(box, other))
+  }
   for (const placement of placementsOf(candidate)) {
     if (isClear(placement)) {
       return placement
     }
   }
   return candidate.required ? findRequiredPlacement(candidate, bounds, taken, isClear) : undefined
+}
+
+function withNeighborGap({ x, y, width, height }: LabelBox): LabelBox {
+  return { x: x - NEIGHBOR_GAP, y, width: width + NEIGHBOR_GAP * 2, height }
 }
 
 function shorten(candidate: LabelCandidate, maxWidth: number): LabelCandidate {
@@ -248,7 +264,8 @@ function arrangeLabels(candidates: LabelCandidate[], bounds: Bounds, obstacles: 
     const placement = findPlacement(fitted, bounds, taken)
     if (placement) {
       placements.push(placement)
-      taken.push(placement.box)
+      const room = candidate.required ? withNeighborGap(placement.box) : placement.box
+      taken.push(room)
     }
   }
   return placements
