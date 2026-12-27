@@ -1,7 +1,7 @@
 import * as d3 from 'd3'
 import { registerMapLayer, type MapContext } from './context'
 import { continuousProjection, reachFrom, toLonLat, type Corner } from './inset'
-import { MAP_BACKGROUND, reserveBoxes, type LabelBox } from './labels'
+import { labelSize, reserveBoxes, type LabelBox } from './labels'
 import { currentView, isMovable, moveView, zoomOf } from './projection'
 import { takenCorners } from './scale-bar'
 import { groundPoint, tiltPoint } from './tilt'
@@ -67,9 +67,9 @@ const ROOM_ORDER = 4
 const CONTROLS_ORDER = 95
 const CONTROL_SIZE = 32
 const CONTROL_GAP = 4
-const CONTROL_RADIUS = 4
-const CONTROL_FILL = 'var(--bc-map-legend-background, #fff)'
-const CONTROL_STROKE = 'var(--bc-map-inset-frame, #b5b5b2)'
+const CORNER_RADIUS = 4
+const BACKGROUND_FILL = 'var(--bc-map-legend-background, #fff)'
+const BACKGROUND_STROKE = 'var(--bc-map-inset-frame, #b5b5b2)'
 const TEXT_COLOR = 'var(--bc-text-color, #555)'
 const ICON_WIDTH = 2
 const MARGIN = 12
@@ -86,7 +86,8 @@ const AIM_TOLERANCE_PX = 0.01
 const HINT_TEXT = 'Use ctrl + scroll to zoom'
 const HINT_MS = 1500
 const HINT_FONT_PX = 14
-const HINT_HALO_WIDTH = 4
+const HINT_PADDING_X = 10
+const HINT_PADDING_Y = 6
 const PAN_DIRECTIONS = new Map<string, Point>([
   ['ArrowLeft', [-1, 0]],
   ['ArrowRight', [1, 0]],
@@ -407,26 +408,42 @@ function acceptsGesture(svg: SVGSVGElement, event: MouseEvent): boolean {
   return !isOnControls && !event.ctrlKey && !event.button
 }
 
-function showHint(reader: Reader): void {
-  const { ctx } = reader.drawn!
-  const [x, y] = middleOf(ctx)
-  clearTimeout(reader.hintTimer)
-  const hint = d3.select(ctx.plane.parentNode as SVGGElement)
-    .selectAll(`text.${HINT_CLASS}`)
-    .data([HINT_TEXT])
-    .join('text')
+/** Centred on 0,0. */
+function appendHint(enter: d3.Selection<d3.EnterElement, null, SVGGElement, unknown>) {
+  const text = labelSize(HINT_TEXT, HINT_FONT_PX)
+  const width = text.width + 2 * HINT_PADDING_X
+  const height = text.height + 2 * HINT_PADDING_Y
+  const hint = enter.append('g')
     .attr('class', HINT_CLASS)
-    .attr('x', x)
-    .attr('y', y)
+    .attr('pointer-events', 'none')
+  hint.append('rect')
+    .attr('x', -width / 2)
+    .attr('y', -height / 2)
+    .attr('width', width)
+    .attr('height', height)
+    .attr('rx', CORNER_RADIUS)
+    .attr('fill', BACKGROUND_FILL)
+    .attr('stroke', BACKGROUND_STROKE)
+  hint.append('text')
+    .attr('x', 0)
+    .attr('y', 0)
+    .attr('dy', '0.35em')
     .attr('text-anchor', 'middle')
     .attr('font-size', `${HINT_FONT_PX}px`)
     .attr('fill', TEXT_COLOR)
-    .attr('stroke', MAP_BACKGROUND)
-    .attr('stroke-width', HINT_HALO_WIDTH)
-    .attr('stroke-linejoin', 'round')
-    .attr('paint-order', 'stroke')
-    .attr('pointer-events', 'none')
-    .text(text => text)
+    .text(HINT_TEXT)
+  return hint
+}
+
+function showHint(reader: Reader): void {
+  const { ctx } = reader.drawn!
+  clearTimeout(reader.hintTimer)
+  const hint = d3.select(ctx.plane.parentNode as SVGGElement)
+    .selectAll<SVGGElement, null>(`g.${HINT_CLASS}`)
+    .data([null])
+    .join(appendHint)
+  const [x, y] = middleOf(ctx)
+  hint.attr('transform', `translate(${x},${y})`)
   reader.hintTimer = setTimeout(() => hint.remove(), HINT_MS)
 }
 
@@ -540,9 +557,9 @@ function appendControl(parent: SVGGElement, container: HTMLElement, { name, labe
   button.append('rect')
     .attr('width', CONTROL_SIZE)
     .attr('height', CONTROL_SIZE)
-    .attr('rx', CONTROL_RADIUS)
-    .attr('fill', CONTROL_FILL)
-    .attr('stroke', CONTROL_STROKE)
+    .attr('rx', CORNER_RADIUS)
+    .attr('fill', BACKGROUND_FILL)
+    .attr('stroke', BACKGROUND_STROKE)
   button.append('path')
     .attr('d', icon)
     .attr('fill', 'none')
@@ -559,16 +576,6 @@ function appendControls({ svg, container }: MapContext): SVGGElement {
   return group
 }
 
-/** The transform that moves the marks of a flat map would move its inset too. */
-function pinInset({ container, overlay }: MapContext): void {
-  const inset = overlay.querySelector('.bc-map__inset')
-  const { k, x, y } = readerTransform(container)
-  const isMoved = k !== 1 || x !== 0 || y !== 0
-  if (inset && isMoved) {
-    overlay.after(inset)
-  }
-}
-
 function drawControls(ctx: MapContext): void {
   const reader = readers.get(ctx.container)
   if (!reader?.drawn) {
@@ -583,7 +590,6 @@ function drawControls(ctx: MapContext): void {
   const [originX, originY] = reader.drawn.origin
   const { x, y } = controlsBox(ctx)
   controls.setAttribute('transform', `translate(${originX + x},${originY + y})`)
-  pinInset(ctx)
   holdTouched(svg, reader)
 }
 

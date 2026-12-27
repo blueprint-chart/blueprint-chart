@@ -271,15 +271,20 @@ function findFitZoom(projection: d3.GeoProjection, stage: MapStage, basemap: Bas
   return zoomOf(fitted)
 }
 
-/** Over the ground transform, which it must not tilt. */
-function zoomPlot({ container, plane, overlay }: MapContext): void {
+/** Scales the ground, over its own transform, which it must not tilt. The upright marks only change place, to keep their size. */
+function zoomPlot(ctx: MapContext): void {
+  const { container, plane, project } = ctx
   const transform = readerTransform(container)
   if (transform === d3.zoomIdentity) {
     return
   }
   const ground = plane.getAttribute('transform')
   plane.setAttribute('transform', `${transform} ${ground}`)
-  overlay.setAttribute('transform', String(transform))
+  ctx.readerTransform = transform
+  ctx.project = (lonLat) => {
+    const point = project(lonLat)
+    return point && transform.apply(point)
+  }
 }
 
 function createContext(stage: MapStage, plot: MapPlot, basemap: Basemap, transition: boolean): MapContext {
@@ -291,7 +296,7 @@ function createContext(stage: MapStage, plot: MapPlot, basemap: Basemap, transit
   const project = createProject(path, stage)
   const groundTransform = tiltMatrix(config.view.tilt, [width, height])
   plot.plane.setAttribute('transform', groundTransform)
-  const ctx: MapContext = { container, svg, ...plot, noticeHeight, width, height, projection, path, project, basemap, data, config, options, transition }
+  const ctx: MapContext = { container, svg, ...plot, noticeHeight, width, height, projection, path, project, readerTransform: d3.zoomIdentity, basemap, data, config, options, transition }
   makeRoomForSpikes(ctx)
   applyReaderView(ctx, {
     origin: [margin.left, margin.top],
@@ -335,13 +340,12 @@ function makeRoomForLegends(stage: MapStage, ctx: LegendContext): MapStage {
 }
 
 /** A zoomed map overflows its plot, which would run under the legend. */
-function clipToPlot({ svg, container, plane, overlay, width, height, config }: MapContext): void {
-  // The overlay and the plane transform their clip path too.
-  const transform = readerTransform(container)
-  const [left, top] = transform.invert([0, 0])
-  const [right, bottom] = transform.invert([width, height])
-  const plotId = ensureClipPath(svg, container, 'map-plot', { x: left, y: top, width: right - left, height: bottom - top })
+function clipToPlot({ svg, container, plane, overlay, width, height, config, readerTransform }: MapContext): void {
+  const plotId = ensureClipPath(svg, container, 'map-plot', { x: 0, y: 0, width, height })
   overlay.setAttribute('clip-path', `url(#${plotId})`)
+  // The plane transforms its clip path too.
+  const [left, top] = readerTransform.invert([0, 0])
+  const [right, bottom] = readerTransform.invert([width, height])
   const [, groundTop] = groundPoint([left, top], config.view.tilt, [width, height])
   const [, groundBottom] = groundPoint([left, bottom], config.view.tilt, [width, height])
   const groundId = ensureClipPath(svg, container, 'map-ground', { x: left, y: groundTop, width: right - left, height: groundBottom - groundTop })

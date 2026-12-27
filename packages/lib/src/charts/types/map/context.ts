@@ -15,7 +15,9 @@ export interface MapContext {
   height: number
   projection: d3.GeoProjection
   path: d3.GeoPath
-  /** Projection plus tilt. Null when the point is clipped or not finite. Upright layers must use this, never `projection` directly. */
+  /** What the reader's moves add to a map whose projection cannot be moved. The plane is drawn with it. */
+  readerTransform: d3.ZoomTransform
+  /** Projection plus tilt and reader transform. Null when the point is clipped or not finite. Upright layers must use this, never `projection` directly. */
   project: (lonLat: [number, number]) => [number, number] | null
   basemap: Basemap | undefined
   data: ChartData
