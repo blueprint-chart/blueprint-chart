@@ -592,7 +592,7 @@ test('a map does not jump when a scene removes its legend', async ({ page }) => 
     zoom = 3
     data { series = "A" "FRA" = 10 "DEU" = 30 }
     symbols { size = "A" }
-    scene "Next" { symbols { visible = false } }
+    scene "Next" { center = "10,35" zoom = 3.5 symbols { visible = false } }
   }`)
   await expect(page.locator('.bc-map__legend__size')).toHaveCount(1)
   const tops = await page.locator('.bc-frame').first().evaluate(async (_, france) => {
@@ -604,6 +604,7 @@ test('a map does not jump when a scene removes its legend', async ({ page }) => 
     while (document.querySelector('svg.bc-map') === map) {
       await nextFrame()
     }
+    await nextFrame()
     const first = topOf()
     await new Promise(resolve => setTimeout(resolve, 1500))
     return { before, first, last: topOf() }
