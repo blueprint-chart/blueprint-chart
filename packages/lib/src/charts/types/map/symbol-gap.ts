@@ -79,7 +79,7 @@ function outlineOf({ x, y, r, shape, angle }: PolygonSymbol): { polygon: Point[]
 }
 
 /** How far the outline of a symbol goes from its anchor. */
-export function symbolReach({ r, shape, angle }: PlacedSymbol): number {
+export function outlineReach({ r, shape, angle }: PlacedSymbol): number {
   if (shape === 'circle') {
     return r
   }

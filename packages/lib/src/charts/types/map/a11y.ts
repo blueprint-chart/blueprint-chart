@@ -25,7 +25,7 @@ export interface MapParts {
 }
 
 /** A property rather than a WeakMap: the Node backend is a bundle of its own, with its own module state. */
-export type MapContainer = HTMLElement & { bcMapParts?: MapParts }
+export type MapContainer = HTMLElement & { bcMapParts?: MapParts, bcMapCredit?: string }
 
 /** What the reader can reach with the keyboard. */
 interface MapMark {
