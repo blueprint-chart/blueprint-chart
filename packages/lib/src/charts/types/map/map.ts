@@ -334,14 +334,30 @@ function makeRoomForLegends(stage: MapStage, ctx: LegendContext): MapStage {
   return { ...stage, width, height, margin: { ...stage.margin, left, top } }
 }
 
-/** A zoomed map overflows its plot, which would run under the legend. */
-function clipToPlot({ svg, container, plane, overlay, width, height, config }: MapContext): void {
-  // The overlay and the plane transform their clip path too.
+/** Whether the map goes on past the edges of its plot. Labels and symbols may stand on the edges of a whole one. */
+function isPartOfMap({ container, projection, config }: MapContext): boolean {
+  const { view } = config
+  const isFramed = hasFixedView(projection, view) || framedName(view) !== undefined
+  return isFramed || getReaderView(container) !== undefined
+}
+
+/** In the coordinates of the overlay and the plane, which transform their clip path too. */
+function plotCorners({ container, width, height }: MapContext): [number, number][] {
   const transform = readerTransform(container)
-  const [left, top] = transform.invert([0, 0])
-  const [right, bottom] = transform.invert([width, height])
+  return [transform.invert([0, 0]), transform.invert([width, height])]
+}
+
+/** An overflowing overlay would run under the legend, or under the footer of a map of a fixed height. */
+function clipOverlayToPlot(ctx: MapContext): void {
+  const { svg, container, overlay } = ctx
+  const [[left, top], [right, bottom]] = plotCorners(ctx)
   const plotId = ensureClipPath(svg, container, 'map-plot', { x: left, y: top, width: right - left, height: bottom - top })
   overlay.setAttribute('clip-path', `url(#${plotId})`)
+}
+
+function clipPlaneToPlot(ctx: MapContext): void {
+  const { svg, container, plane, width, height, config } = ctx
+  const [[left, top], [right, bottom]] = plotCorners(ctx)
   const [, groundTop] = groundPoint([left, top], config.view.tilt, [width, height])
   const [, groundBottom] = groundPoint([left, bottom], config.view.tilt, [width, height])
   const groundId = ensureClipPath(svg, container, 'map-ground', { x: left, y: groundTop, width: right - left, height: groundBottom - groundTop })
@@ -410,7 +426,7 @@ function createFrameContext(ctx: MapContext, projection: d3.GeoProjection, camer
 }
 
 /** Moves the camera to the view just drawn, on the clock of the scene change, then draws the map again. */
-function flyFrom(from: Camera, to: Camera, stage: MapStage, ctx: MapContext, basemap: Basemap, ground: Element[], isClipped: boolean): void {
+function flyFrom(from: Camera, to: Camera, stage: MapStage, ctx: MapContext, basemap: Basemap, ground: Element[]): void {
   const { container, svg, plane, width, height, config } = ctx
   const size: [number, number] = [width, height]
   const cameraAt = interpolateCamera(from, to, size)
@@ -421,9 +437,8 @@ function flyFrom(from: Camera, to: Camera, stage: MapStage, ctx: MapContext, bas
     plane.setAttribute('transform', tiltMatrix(camera.tilt, size))
     plane.removeAttribute('clip-path')
     clipPlane(frame, basemap)
-    if (isClipped) {
-      clipToPlot(frame)
-    }
+    clipPlaneToPlot(frame)
+    clipOverlayToPlot(frame)
     holdGround(frame, ground)
     ctx.flight?.forEach(update => update(frame, time))
     rememberCamera(ctx, camera)
@@ -486,8 +501,9 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
   ctx.plane.append(...prior.plane)
   ctx.overlay.append(...prior.overlay)
   clipPlane(ctx, state.value)
-  if (hasLegendRoom) {
-    clipToPlot(ctx)
+  clipPlaneToPlot(ctx)
+  if (hasLegendRoom || isPartOfMap(ctx)) {
+    clipOverlayToPlot(ctx)
   }
   reserveNotice(ctx, stage.noticeLines)
   drawLayers(ctx)
@@ -501,7 +517,7 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
   })
   if (start) {
     // Last, once every mark has entered and started its own tween.
-    afterJoin(ctx, () => flyFrom(start, camera!, stage, ctx, state.value, prior.ground, hasLegendRoom))
+    afterJoin(ctx, () => flyFrom(start, camera!, stage, ctx, state.value, prior.ground))
   }
 }
 
