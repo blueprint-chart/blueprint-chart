@@ -5,10 +5,47 @@ import { useChartThemeStore } from './useChartTheme'
 import { useChartTypeOptions } from './useChartTypeOptions'
 import { useDataTransforms } from '@/stores/dataTransforms'
 import { useMapLayers } from '@/stores/mapLayers'
-import { generateSceneId } from '@/stores/scenes'
+import { deepEqual } from '@/stores/chartConfig'
+import { generateSceneId, type SceneOverride } from '@/stores/scenes'
 import { useDataTable } from './useDataTable'
 import { parseBpcData } from './useDataParser'
+import { useDslOutput } from './useDslOutput'
 import { useScenes } from './useScenes'
+
+function hasSameContent(a: SceneOverride, b: SceneOverride): boolean {
+  return deepEqual({ ...a, id: '' }, { ...b, id: '' })
+}
+
+/** The current scenes as the code reads them, or none when their code has an error. */
+function readScenesAsCode(): SceneOverride[] {
+  const scope = effectScope()
+  try {
+    const output = scope.run(useDslOutput)!
+    const dsl = output.generateDsl()
+    return parseChartState(dsl).scenes
+  }
+  catch {
+    return []
+  }
+  finally {
+    scope.stop()
+  }
+}
+
+/** Undo finds a scene by its id, so a scene that could be another one gets a new id. */
+function matchSceneIds(ids: string[], previous: SceneOverride[], next: SceneOverride[]): string[] {
+  const isLonger = previous.length > 0 && previous.length < next.length
+  const isAppended = isLonger && previous.every((scene, index) => hasSameContent(scene, next[index]))
+  if (isAppended) {
+    return next.map((_, index) => ids[index] ?? generateSceneId())
+  }
+  return next.map((scene) => {
+    const twins = next.filter(other => hasSameContent(scene, other))
+    const matches = ids.filter((_, index) => previous[index] && hasSameContent(scene, previous[index]))
+    const isCertain = twins.length === 1 && matches.length === 1
+    return isCertain ? matches[0] : generateSceneId()
+  })
+}
 
 export function useDslSync() {
   const config = useChartConfig()
@@ -22,6 +59,18 @@ export function useDslSync() {
   function applyDsl(dslString: string): DslApplyResult {
     try {
       const state = parseChartState(dslString)
+
+      // Reuse existing scene ids by position so re-parsing the same DSL keeps
+      // stable identities (a random id per parse churned references on every
+      // keystroke). When a scene was added or removed, a position can hold
+      // another scene, so they are matched by content. Read before the writes
+      // below, which can change the layers of the scenes.
+      const previousIds = scenesComposable.scenes.value.map(({ id }) => id)
+      const isFirstParse = previousIds.length === 0
+      const isSameCount = previousIds.length === state.scenes.length
+      const sceneIds = isFirstParse || isSameCount
+        ? previousIds
+        : matchSceneIds(previousIds, readScenesAsCode(), state.scenes)
 
       // Bypass scene-aware refs: all writes go to base state
       scenesComposable.setActive(-1)
@@ -68,20 +117,7 @@ export function useDslSync() {
       }
 
       if (state.scenes.length) {
-        // Reuse existing scene ids by position so re-parsing the same DSL keeps
-        // stable identities (a random id per parse churned references on every
-        // keystroke). When a scene was added or removed, a position can hold
-        // another scene, so all get a new id and undo never mixes them up.
-        const prevSceneIds = scenesComposable.scenes.value.map(s => s.id)
-        const isFirstParse = prevSceneIds.length === 0
-        const isSameCount = prevSceneIds.length === state.scenes.length
-        const scenes = state.scenes.map((scene, i) => {
-          if (isFirstParse) {
-            return scene
-          }
-          const id = isSameCount ? prevSceneIds[i] : generateSceneId()
-          return { ...scene, id }
-        })
+        const scenes = state.scenes.map((scene, i) => ({ ...scene, id: sceneIds[i] ?? scene.id }))
         scenesComposable.hydrate({ scenes, activeIndex: -1 })
       }
       else {
