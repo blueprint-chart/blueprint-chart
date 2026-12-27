@@ -1053,6 +1053,52 @@ describe('map raw counts', () => {
   })
 })
 
+describe('map layer value validation', () => {
+  function issuesOf(source: string) {
+    const { errors } = validateChart(parse(source))
+    return errors.map(({ code, path, suggestion }) => ({ code, path, suggestion }))
+  }
+
+  it.each([
+    ['symbols', 'cluster = "20px"', 'invalid-cluster'],
+    ['symbols', 'cluster = "near"', 'invalid-cluster'],
+    ['symbols', 'cluster = -20', 'invalid-cluster'],
+    ['inset', 'position = "middle"', 'invalid-choice'],
+    ['inset', 'size = 400', 'invalid-inset-size'],
+    ['inset', 'projection = "flat"', 'invalid-choice'],
+  ])('flags %s { %s } on the chart and on a scene', (kind, property, code) => {
+    const [key] = property.split(' ')
+    const layer = `${kind} { ${property} }`
+    const issue = { code, suggestion: undefined }
+    expect(issuesOf(`chart map { ${layer} }`)).toEqual([{ ...issue, path: `chart.${kind}[0].${key}` }])
+    expect(issuesOf(`chart map { scene "a" { ${layer} } }`)).toEqual([{ ...issue, path: `scene[0].${kind}[0].${key}` }])
+  })
+
+  it.each([
+    'symbols { cluster = 20 }',
+    'symbols { cluster = 0 }',
+    'symbols { cluster = "" }',
+    'inset { position = "top-left" size = 1 projection = "mercator" }',
+    'inset { position = "" size = "" projection = "" }',
+    'inset { position = " " size = " " projection = " " }',
+  ])('accepts %s', (layer) => {
+    expect(issuesOf(`chart map { ${layer} }`)).toEqual([])
+  })
+
+  it.each([
+    ['position = "top-lft"', 'top-left'],
+    ['projection = "mercatr"', 'mercator'],
+  ])('suggests the closest value for %s', (property, suggestion) => {
+    const [issue] = issuesOf(`chart map { inset { ${property} } }`)
+    expect(issue?.suggestion).toBe(suggestion)
+  })
+
+  it('suggests the name that starts with what was typed when two are as close', () => {
+    const [issue] = issuesOf('chart map { tile = "light" }')
+    expect(issue.suggestion).toBe('tiles')
+  })
+})
+
 describe('map view validation', () => {
   function issuesOf(properties: string, scene = '') {
     const source = `chart map {\n  ${properties}\n  marker "A" { at = "0,0" }\n  ${scene}\n}`
