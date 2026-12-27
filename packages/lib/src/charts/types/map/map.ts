@@ -7,6 +7,7 @@ import { createCanvas } from '../../canvas/canvas'
 import { ensureClipPath } from '../../clip-path-helper'
 import { createFrame } from '../../frame/frame'
 import { setRenderTransition } from '../../motion'
+import { wrapToWidth } from '../../text-measure'
 import { getCachedChart, setCachedChart } from '../../transition-cache'
 import { enableKeyboardNavigation, keepMarkFocus, mapParts, type MapContainer } from './a11y'
 import { addAnnotationList, ANNOTATION_GROUPS_SELECTOR, clearAnnotationList } from './annotations'
@@ -109,17 +110,22 @@ function createNotice(stage: MapStage, legend: SVGGElement): MapContext['notice'
     .attr('stroke-linejoin', 'round')
     .attr('paint-order', 'stroke')
   const bottom = stage.height - NOTICE_INSET
+  const lineWidth = stage.width - 2 * NOTICE_INSET
   const messages = new Set<string>()
+  let lineCount = 0
   return (message) => {
     if (messages.has(message)) {
       return
     }
     legend.after(text.node()!)
-    text.append('tspan')
-      .attr('x', NOTICE_INSET)
-      .attr('dy', messages.size === 0 ? 0 : NOTICE_LINE_PX)
-      .text(message)
-    text.attr('y', bottom - messages.size * NOTICE_LINE_PX)
+    for (const line of wrapToWidth(message, lineWidth, NOTICE_FONT_PX)) {
+      text.append('tspan')
+        .attr('x', NOTICE_INSET)
+        .attr('dy', lineCount === 0 ? 0 : NOTICE_LINE_PX)
+        .text(line)
+      lineCount++
+    }
+    text.attr('y', bottom - (lineCount - 1) * NOTICE_LINE_PX)
     messages.add(message)
   }
 }
