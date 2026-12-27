@@ -17,7 +17,7 @@ export function tileCode({ properties }: RegionFeature): string {
   return properties.iso2 ?? properties.id
 }
 
-/** Writes its code on each tile of a planar basemap. `fills` follows the order of the features. */
+/** Writes its code on each tile of a planar basemap, which it grows with. `fills` follows the order of the features. */
 export function drawTileLabels(ctx: MapContext, fills: string[]): void {
   if (!ctx.basemap?.entry.planar) {
     return
@@ -29,6 +29,7 @@ export function drawTileLabels(ctx: MapContext, fills: string[]): void {
   d3.select(ctx.overlay)
     .append('g')
     .attr('class', 'bc-map__tile-labels')
+    .attr('transform', String(ctx.readerTransform))
     .attr('clip-path', ctx.plane.getAttribute('clip-path'))
     .selectAll('text')
     .data(ctx.basemap.features)
