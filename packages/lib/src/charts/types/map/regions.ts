@@ -26,7 +26,7 @@ export const BORDER_WIDTH = 0.5
 const REGIONS_ORDER = 10
 const MAX_LISTED_ROWS = 3
 const CONTINUOUS_KEY = 'continuous'
-/** Basemaps with every land of the world: only water is left around their regions. */
+/** Basemaps with every land of the world, but for small islands. */
 const WHOLE_LAND_BASEMAPS = ['world-countries', 'continents']
 const LABEL_CONTENTS = ['name', 'value', 'both'] as const
 
@@ -217,7 +217,7 @@ export function coversLand(ctx: MapContext): boolean {
     return false
   }
   const { entry, features } = basemap
-  if (WHOLE_LAND_BASEMAPS.includes(entry.id) || clippedRegion(ctx)) {
+  if (clippedRegion(ctx)) {
     return true
   }
   const outlines = features.map(feature => ({ feature, bounds: path.bounds(feature) }))
@@ -227,7 +227,9 @@ export function coversLand(ctx: MapContext): boolean {
     const nearby = outlines.filter(({ bounds: [[left, top], [right, bottom]] }) => x >= left && x <= right && y >= top && y <= bottom)
     return nearby.some(({ feature }) => d3.geoContains(feature, place))
   }
-  return visiblePlaces(ctx).every(isCovered)
+  const places = visiblePlaces(ctx)
+  // Around the regions of these basemaps is the sea, unless none is in view: they lack small islands.
+  return WHOLE_LAND_BASEMAPS.includes(entry.id) ? places.some(isCovered) : places.every(isCovered)
 }
 
 function drawColoredRegions(ctx: MapContext, layer: LayerConfig, regions: RegionDatum[]): void {

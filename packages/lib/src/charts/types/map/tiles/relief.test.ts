@@ -242,6 +242,7 @@ describe('relief layer', () => {
     ['all of the view', 'nuts-2', {}, {}, true],
     ['all of the clipped region', 'nuts-2', { ...ALPS, clip: 'ITC1' }, {}, true],
     ['a part of the view', 'nuts-2', { center: '7.03,45.09', zoom: '3' }, {}, false],
+    ['nothing on an island the basemap lacks', 'world-countries', { center: '55.5,-21.1', zoom: '10' }, {}, false],
     ['nothing without data', 'world-countries', {}, { noDataColor: 'transparent' }, false],
     ['too little, once dimmed by a highlight', 'world-countries', { highlights: [{ target: 'ITA' }] }, {}, false],
   ])('is only left out when colored regions cover %s', async (_, basemap, options, props, isHidden) => {
