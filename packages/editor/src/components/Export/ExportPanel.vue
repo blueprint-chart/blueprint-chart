@@ -194,6 +194,11 @@ const canvasClassList = computed(() => ({
       padding: 0;
     }
 
+    // Keeps the width of the chart already drawn from holding the article open.
+    &__preview {
+      contain: inline-size;
+    }
+
     &__card {
     position: relative;
     z-index: 1;
