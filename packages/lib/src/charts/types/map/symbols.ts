@@ -13,11 +13,12 @@ import { isPlacedByName, layersOf, parseInRange, parseLonLat, type MapConfig } f
 import { registerMapLayer, registerMapLegend, type LegendContext, type MapContext } from './context'
 import { emphasisMembers } from './emphasis'
 import { loadGazetteer, peekGazetteer } from './gazetteer'
-import { drawLabels, labelSize, POSITIONS_AROUND, type LabelBox, type LabelCandidate } from './labels'
+import { drawLabels, labelSize, POSITIONS_AROUND, type GapTo, type LabelCandidate } from './labels'
 import { drawColorLegend, drawSizeLegend, NO_DATA_FILL } from './legend'
 import { clippedRegion, regionCentre } from './region-labels'
 import { addTooltips, afterJoin, formatCell, legendKeyOf, matchRows, noticeRows, textProp, type RegionSource } from './regions'
 import { buildSizeScale, sizeLegendValues, type SizeScale } from './size-scale'
+import { symbolGap } from './symbol-gap'
 import { resolveShape, symbolExtent, symbolPath, symbolTop, type SymbolShapeName } from './symbol-shapes'
 import { labelFill } from './tile-labels'
 import { groundPoint } from './tilt'
@@ -505,18 +506,23 @@ export function spikeFitRatio(ctx: MapContext): number {
   return d3.min(ratios) ?? 1
 }
 
-function labelCandidate({ id, label, x, y, r, shape, angle }: SymbolDatum, callout: boolean): LabelCandidate {
-  const candidate: LabelCandidate = { id, text: label, anchor: [x, y], priority: r, positions: POSITIONS_AROUND, callout }
-  // A circle reaches as far in every direction.
-  if (shape === 'circle') {
-    return { ...candidate, offset: r + LABEL_GAP }
-  }
-  return { ...candidate, offset: LABEL_GAP, extent: symbolExtent(shape, r, angle) }
-}
+type SymbolGaps = Map<SymbolDatum, GapTo>
 
-function symbolBox({ x, y, r, shape, angle }: SymbolDatum): LabelBox {
-  const { top, bottom, halfWidth } = symbolExtent(shape, r, angle)
-  return { x: x - halfWidth, y: y - top, width: 2 * halfWidth, height: top + bottom }
+function labelCandidate(symbol: SymbolDatum, gaps: SymbolGaps, callout: boolean): LabelCandidate {
+  const { id, label, x, y, r } = symbol
+  const gapToMark = gaps.get(symbol)
+  const gapsToOthers = [...gaps.values()].filter(gapTo => gapTo !== gapToMark)
+  return {
+    id,
+    text: label,
+    anchor: [x, y],
+    priority: r,
+    positions: POSITIONS_AROUND,
+    offset: LABEL_GAP,
+    gapToMark,
+    gapsToOthers,
+    callout,
+  }
 }
 
 function isCluster({ members }: SymbolDatum): boolean {
@@ -533,12 +539,11 @@ function holdsText({ shape, r }: SymbolDatum, text: string): boolean {
   return width / 2 <= halfWidth && height / 2 <= Math.min(top, bottom)
 }
 
-/** How many rows a cluster stands for, inside its symbol when there is room. Over another symbol, it would seem to count that one. */
-function countCandidate(symbol: SymbolDatum, callout: boolean, avoid: LabelBox[]): LabelCandidate {
-  const { shape, r, angle, memberIds } = symbol
+/** How many rows a cluster stands for, inside its symbol when there is room. */
+function countCandidate(symbol: SymbolDatum, gaps: SymbolGaps, callout: boolean): LabelCandidate {
+  const { memberIds } = symbol
   const text = String(memberIds.length)
-  const extent = symbolExtent(shape, r, angle)
-  const beside = { ...labelCandidate(symbol, callout), text, offset: LABEL_GAP, extent, avoid, memberIds }
+  const beside = { ...labelCandidate(symbol, gaps, callout), text, memberIds }
   if (!holdsText(symbol, text)) {
     return beside
   }
@@ -551,13 +556,13 @@ function drawSymbolLabels(ctx: MapContext, { props }: LayerConfig, symbols: Symb
   const shown = symbols.filter(symbol => isInView(ctx, symbol))
   const clusters = shown.filter(isCluster)
   const singles = shown.filter(symbol => !isCluster(symbol))
+  const gaps: SymbolGaps = new Map(symbols.map(symbol => [symbol, symbolGap(symbol)]))
   if (clusters.length > 0) {
-    const boxes = symbols.map(symbolBox)
-    const counts = clusters.map(symbol => countCandidate(symbol, hasCallouts, boxes))
+    const counts = clusters.map(symbol => countCandidate(symbol, gaps, hasCallouts))
     drawLabels(ctx, 'bc-map__cluster-labels', counts)
   }
   if (props.labels === 'name') {
-    const names = singles.map(symbol => labelCandidate(symbol, hasCallouts))
+    const names = singles.map(symbol => labelCandidate(symbol, gaps, hasCallouts))
     drawLabels(ctx, 'bc-map__symbol-labels', names)
   }
 }

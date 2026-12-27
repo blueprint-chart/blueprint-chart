@@ -7,6 +7,7 @@ import type { SymbolExtent } from './symbol-shapes'
 export type LabelPosition = 'C' | 'N' | 'NE' | 'E' | 'SE' | 'S' | 'SW' | 'W' | 'NW'
 
 type Point = [number, number]
+type LabelSize = Pick<LabelBox, 'width' | 'height'>
 
 export interface LabelCandidate {
   id: string
@@ -26,8 +27,10 @@ export interface LabelCandidate {
   offset?: number
   /** Room a mark that is not round takes around the anchor. The offset then starts from its edges. */
   extent?: SymbolExtent
-  /** Boxes the label must stay clear of, unless the position is the center. */
-  avoid?: LabelBox[]
+  /** Room left by the drawn outline of the mark. The offset then starts where the label no longer overlaps it. */
+  gapToMark?: GapTo
+  /** Room left by the other marks. Unless its position is the center, a label without a line is nearest to its own mark. */
+  gapsToOthers?: GapTo[]
   /** Ids of the rows the labelled mark stands for, when there are several. */
   memberIds?: string[]
   /** False drops the label rather than moving it away from its anchor, linked by a line. */
@@ -61,6 +64,9 @@ export interface LabelBox {
   height: number
 }
 
+/** Zero when the box overlaps the mark. */
+export type GapTo = (box: LabelBox) => number
+
 export interface Placement {
   candidate: LabelCandidate
   label: PlacedLabel
@@ -74,6 +80,8 @@ const DEFAULT_OFFSET = 4
 const DISPLACEMENTS = [0, 12, 24, 36, 48]
 const CALLOUT_GAP = 2
 const HALO_WIDTH = 5
+const SLIDE_STEP = 1
+const SLIDE_PRECISION = 0.001
 const TEXT_FILL = 'var(--bc-text-color, #555)'
 /** Color of the ground of the map, opaque even when the chart is transparent. */
 export const MAP_BACKGROUND = 'var(--bc-map-halo, #fff)'
@@ -96,7 +104,7 @@ const DIRECTIONS: Record<LabelPosition, Point> = {
 /** The overlay is new on each render, so its obstacles never outlive it. */
 const obstaclesByOverlay = new WeakMap<SVGGElement, LabelBox[]>()
 
-export function labelSize(text: string, fontSize = LABEL_FONT_PX, fontWeight?: number): { width: number, height: number } {
+export function labelSize(text: string, fontSize = LABEL_FONT_PX, fontWeight?: number): LabelSize {
   const lines = text.split('\n')
   const width = measureMaxTextWidth(lines, fontSize, fontWeight)
   const height = lines.length * fontSize * LINE_HEIGHT
@@ -125,8 +133,50 @@ function moveBy([x, y]: Point, [dx, dy]: Point, distance: number): Point {
   return [x + dx / length * distance, y + dy / length * distance]
 }
 
+/** The label touches the point by the side or the corner that faces it. */
+function boxAt([x, y]: Point, [dx, dy]: Point, { width, height }: LabelSize): LabelBox {
+  return {
+    x: x + (dx - 1) / 2 * width,
+    y: y + (dy - 1) / 2 * height,
+    width,
+    height,
+  }
+}
+
+/** How far from the anchor the label stops overlapping its mark. */
+function slideOff(anchor: Point, direction: Point, size: LabelSize, gapToMark: GapTo): number {
+  const isOff = (distance: number) => {
+    const point = moveBy(anchor, direction, distance)
+    const box = boxAt(point, direction, size)
+    return gapToMark(box) > 0
+  }
+  let clear = 0
+  while (!isOff(clear)) {
+    clear += SLIDE_STEP
+  }
+  let covered = Math.max(clear - SLIDE_STEP, 0)
+  while (clear - covered > SLIDE_PRECISION) {
+    const middle = (clear + covered) / 2
+    if (isOff(middle)) {
+      clear = middle
+    }
+    else {
+      covered = middle
+    }
+  }
+  return clear
+}
+
 /** Where a label that does not have to move away touches its mark, the gap included. */
-function nearestPoint({ anchor, offset = DEFAULT_OFFSET, extent }: LabelCandidate, direction: Point): Point {
+function nearestPoint({ anchor, offset = DEFAULT_OFFSET, extent, gapToMark }: LabelCandidate, position: LabelPosition, size: LabelSize): Point {
+  const direction = DIRECTIONS[position]
+  if (position === 'C') {
+    return anchor
+  }
+  if (gapToMark) {
+    const distance = slideOff(anchor, direction, size, gapToMark)
+    return moveBy(anchor, direction, distance + offset)
+  }
   if (!extent) {
     return moveBy(anchor, direction, offset)
   }
@@ -136,20 +186,13 @@ function nearestPoint({ anchor, offset = DEFAULT_OFFSET, extent }: LabelCandidat
   return [x + dx * (extent.halfWidth + offset), y + dy * (reach + offset)]
 }
 
-function placeAt(candidate: LabelCandidate, position: LabelPosition, displacement: number): Placement {
-  const { id, text, anchor, fontSize, fontWeight } = candidate
+function placeAt(candidate: LabelCandidate, position: LabelPosition, displacement: number, size: LabelSize, nearest: Point): Placement {
+  const { id, text, anchor } = candidate
   const direction = DIRECTIONS[position]
-  const [dx, dy] = direction
-  const { width, height } = labelSize(text, fontSize, fontWeight)
-  const nearest = nearestPoint(candidate, direction)
-  const [x, edgeY] = moveBy(nearest, direction, displacement)
-  const box = {
-    x: x + (dx - 1) / 2 * width,
-    y: edgeY + (dy - 1) / 2 * height,
-    width,
-    height,
-  }
-  const label: PlacedLabel = { id, text, x, y: box.y + height / 2, textAnchor: textAnchorOf(dx), position }
+  const [dx] = direction
+  const point = moveBy(nearest, direction, displacement)
+  const box = boxAt(point, direction, size)
+  const label: PlacedLabel = { id, text, x: point[0], y: box.y + size.height / 2, textAnchor: textAnchorOf(dx), position }
   if (displacement > 0) {
     const end = moveBy(nearest, direction, displacement - CALLOUT_GAP)
     label.callout = [anchor, end]
@@ -165,19 +208,29 @@ function displacementsOf({ callout, alwaysCallout }: LabelCandidate): number[] {
 }
 
 function* placementsOf(candidate: LabelCandidate): Generator<Placement> {
-  const positions = candidate.positions ?? ['C']
+  const { text, fontSize, fontWeight, positions = ['C'] } = candidate
+  const size = labelSize(text, fontSize, fontWeight)
+  const nearestPoints = new Map<LabelPosition, Point>()
   for (const displacement of displacementsOf(candidate)) {
     for (const position of positions) {
       if (position !== 'C' || displacement === 0) {
-        yield placeAt(candidate, position, displacement)
+        const nearest = nearestPoints.get(position) ?? nearestPoint(candidate, position, size)
+        nearestPoints.set(position, nearest)
+        yield placeAt(candidate, position, displacement, size, nearest)
       }
     }
   }
 }
 
 function isClearOfMarks({ candidate, label, box }: Placement): boolean {
-  const { avoid = [] } = candidate
-  return label.position === 'C' || !avoid.some(other => overlaps(box, other))
+  const { offset = DEFAULT_OFFSET, gapToMark, gapsToOthers = [] } = candidate
+  if (label.position === 'C') {
+    return true
+  }
+  const ownGap = gapToMark?.(box) ?? offset
+  // A line tells which mark a label belongs to once it had to move away.
+  const minGap = label.callout ? offset : ownGap
+  return ownGap > 0 && gapsToOthers.every(gapTo => gapTo(box) > minGap)
 }
 
 function findPlacement(candidate: LabelCandidate, isFree: (box: LabelBox) => boolean): Placement | undefined {

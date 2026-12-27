@@ -55,11 +55,6 @@ function polygonPath(points: Point[]): string {
   return path.toString()
 }
 
-function spikePath(r: number): string {
-  const { top } = symbolExtent('spike', r)
-  return polygonPath([[-SPIKE_HALF_WIDTH, 0], [0, -top], [SPIKE_HALF_WIDTH, 0]])
-}
-
 function arrowPoints(r: number, angleDeg: number): Point[] {
   const angle = angleDeg * Math.PI / 180
   const [cos, sin] = [Math.cos(angle), Math.sin(angle)]
@@ -80,17 +75,29 @@ function arrowExtent(r: number, angleDeg: number): SymbolExtent {
   }
 }
 
+/** Around 0,0. */
+export function symbolCorners(shape: Exclude<SymbolShapeName, 'circle'>, r: number, angleDeg = 0): Point[] {
+  if (shape === 'arrow') {
+    return arrowPoints(r, angleDeg)
+  }
+  const { top, bottom, halfWidth } = symbolExtent(shape, r)
+  if (shape === 'square') {
+    return [[-halfWidth, -top], [halfWidth, -top], [halfWidth, bottom], [-halfWidth, bottom]]
+  }
+  if (shape === 'diamond') {
+    return [[0, -top], [halfWidth, 0], [0, bottom], [-halfWidth, 0]]
+  }
+  return [[-halfWidth, bottom], [0, -top], [halfWidth, bottom]]
+}
+
 /** SVG path centred on 0,0. For circle/square/triangle/diamond the path AREA equals PI * r * r. For spike, height = 4 * r and base width is fixed at 7 px. For arrow, length = 3 * r, rotated by angleDeg (0 = up, clockwise). */
 export function symbolPath(shape: SymbolShapeName, r: number, angleDeg = 0): string {
   if (r <= 0) {
     return ''
   }
-  if (shape === 'spike') {
-    return spikePath(r)
-  }
-  if (shape === 'arrow') {
-    const points = arrowPoints(r, angleDeg)
-    return polygonPath(points)
+  if (shape === 'spike' || shape === 'arrow') {
+    const corners = symbolCorners(shape, r, angleDeg)
+    return polygonPath(corners)
   }
   const type = AREA_SHAPES[shape] ?? d3.symbolCircle
   const area = Math.PI * r * r
