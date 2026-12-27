@@ -222,10 +222,21 @@ describe('markers layer', () => {
       expect(intersect(first, second)).toBe(false)
     })
 
-    it('keeps the lines of five markers a few pixels apart off the other labels', () => {
+    function renderCloseMarkers(style: string, zoom: string): void {
       const places = { Alpha: '2.35,48.85', Beta: '2.50,48.85', Gamma: '2.35,48.70', Delta: '2.50,48.70', Epsilon: '2.42,48.78' }
-      const crowd = Object.entries(places).map(([name, at]) => marker(`${name} town`, { at }))
-      renderMarkers(crowd, { center: '3,48', zoom: '5' })
+      const crowd = Object.entries(places).map(([name, at]) => marker(`${name} town`, { at, style }))
+      renderMarkers(crowd, { center: '3,48', zoom })
+    }
+
+    it('keeps the lines of icons on top of each other off the labels', () => {
+      renderCloseMarkers('icon', '7')
+      expect(labels()).toHaveLength(5)
+      expect(callouts()).not.toHaveLength(0)
+      expect(crossings(13)).toEqual([])
+    })
+
+    it('keeps the lines of five markers a few pixels apart off the other labels', () => {
+      renderCloseMarkers('dot', '5')
       const texts = labels()
       const overlapping = texts.filter((text, index) => texts.slice(index + 1).some(other => intersect(text, other)))
       expect(texts).toHaveLength(5)
@@ -259,11 +270,10 @@ describe('markers layer', () => {
         expect(crossings(13)).toEqual([])
       })
 
-      it('keeps every label, without overlaps, when a line has no clear place (390 px)', () => {
+      it('keeps every label, without overlaps, on a narrower map (390 px)', () => {
         renderIconGrid(390)
         const texts = labels()
         const overlapping = texts.filter((text, index) => texts.slice(index + 1).some(other => intersect(text, other)))
-        expect(crossings(13)).not.toEqual([])
         expect(texts).toHaveLength(25)
         expect(overlapping).toEqual([])
       })

@@ -86,6 +86,13 @@ describe('placeLabels', () => {
     expect(label.callout).toBeDefined()
   })
 
+  it('comes a little nearer to its mark rather than let its callout cross a box', () => {
+    const above = { x: 0, y: 30, width: 200, height: 3.5 }
+    const [label] = placeLabels([candidate({ positions: ['N'] })], BOUNDS, [above])
+    expect(label.callout).toBeUndefined()
+    expect(label.y).toBeLessThan(50)
+  })
+
   it('makes way for a callout, unless the label in the way has a higher priority', () => {
     const inTheWay = candidate({ id: 'way', anchor: [88, 40], positions: ['C', 'W'] })
     const linked = candidate({ positions: ['N'] })
