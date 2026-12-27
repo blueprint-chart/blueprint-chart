@@ -49,6 +49,7 @@ import {
   ScenePlayerMinimalArrows,
 } from '@blueprint-chart/ui'
 import { useChartConfig } from '@/stores/chartConfig'
+import { useChartSession } from '@/stores/chartSession'
 import { useScenes } from '@/stores/scenes'
 import { useCloudCharts } from '@/stores/cloudCharts'
 import { accountsEnabled } from '@/config/runtimeConfig'
@@ -58,6 +59,7 @@ const route = useRoute()
 const containerRef = useTemplateRef<HTMLElement>('containerRef')
 
 const { applyDsl } = useDslSync()
+const { prepareNew } = useChartSession()
 useChartPreview(containerRef)
 useResizeObserver(containerRef, ([entry]) => {
   const height = Math.ceil(entry.target.getBoundingClientRect().height)
@@ -156,11 +158,15 @@ async function load() {
 watch(() => [route.query.bpc64, route.query.id], load, { immediate: true })
 
 /**
+ * The page draws from the stores of the editor, so the chart open there is
+ * closed first. Otherwise its autosave would replace it with this one.
+ *
  * A syntax error used to leave the page blank, which reads as a broken tool
  * rather than as a typo. applyDsl already reports the parser's message and
  * position; show it.
  */
 function showDsl(dsl: string) {
+  prepareNew()
   const result = applyDsl(dsl)
   if (result.success) {
     armAutoplay()
