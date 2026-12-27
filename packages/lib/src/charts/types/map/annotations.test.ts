@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { parse } from '../../../dsl/parser'
 import { AnnotationKind, AnnotationLineStyle, CompassDirection } from '../../../enums'
 import { astToDefinition } from '../../../render/ast-to-definition'
@@ -10,6 +10,7 @@ import { annotationAnchor } from './annotations'
 import { clearAssets, setAssetLoader } from './asset-store'
 import { loadBasemap } from './basemaps'
 import { registerMapLayer, type MapContext } from './context'
+import { setReaderView } from './interaction'
 import { render } from './map'
 import { controlClock } from './test-helpers'
 
@@ -382,26 +383,69 @@ describe('map annotations', () => {
       expect(all('ol')).toHaveLength(1)
     })
 
-    it('leaves room for the list when the height is fixed', () => {
-      container.style.display = 'flex'
-      container.style.flexDirection = 'column'
+    describe('when the height is fixed', () => {
+      const LINE_PX = 60
       const proto = HTMLElement.prototype
       const original = Object.getOwnPropertyDescriptor(proto, 'offsetHeight')!
-      Object.defineProperty(proto, 'offsetHeight', {
-        configurable: true,
-        get(this: HTMLElement) {
-          return this.matches('.bc-map__annotation-list') ? 60 : 0
-        },
+      const outOfView = [annotation('JPN'), annotation('BRA')]
+      let fullHeight: number
+
+      beforeEach(() => {
+        container.style.display = 'flex'
+        container.style.flexDirection = 'column'
+        Object.defineProperty(proto, 'offsetHeight', {
+          configurable: true,
+          get(this: HTMLElement) {
+            return this.matches('.bc-map__annotation-list') ? this.children.length * LINE_PX : 0
+          },
+        })
+        draw([], FRANCE_VIEW)
+        fullHeight = lastContext.height
       })
-      try {
-        draw([])
-        const { height } = lastContext
-        draw([annotation('FRA')])
-        expect(lastContext.height).toBe(height - 60)
-      }
-      finally {
+
+      afterEach(() => {
         Object.defineProperty(proto, 'offsetHeight', original)
-      }
+      })
+
+      it('leaves room for the list', () => {
+        draw([annotation('FRA')], FRANCE_VIEW)
+        expect(lastContext.height).toBe(fullHeight - LINE_PX)
+      })
+
+      it('keeps no room for the texts out of view', () => {
+        draw([...outOfView, annotation('FRA')], FRANCE_VIEW)
+        expect(listItems()).toEqual(['About FRA'])
+        expect(lastContext.height).toBe(fullHeight - LINE_PX)
+        draw(outOfView, FRANCE_VIEW)
+        expect(lastContext.height).toBe(fullHeight)
+      })
+
+      it('keeps room for the texts in view once the basemap has loaded', async () => {
+        clearAssets()
+        setAssetLoader(loadGeoAsset)
+        draw([...outOfView, annotation('FRA')], FRANCE_VIEW)
+        await vi.waitFor(() => expect(listItems()).toEqual(['About FRA']))
+        expect(lastContext.height).toBe(fullHeight - LINE_PX)
+      })
+
+      it('leaves some map above a long list', () => {
+        const annotations = Array.from({ length: 20 }, (_, index) => annotation('FRA', { key: `note-${index}` }))
+        draw(annotations, FRANCE_VIEW)
+        expect(lastContext.height).toBe(fullHeight / 4)
+      })
+
+      it('keeps the same room while the reader moves the map', async () => {
+        draw([annotation('FRA'), annotation('JPN')], { ...FRANCE_VIEW, interactive: true })
+        const { height } = lastContext
+        expect(listItems()).toEqual(['About FRA'])
+        setReaderView(container, { center: [138, 37], zoom: 5 })
+        await vi.waitFor(() => expect(listItems()).toEqual(['About JPN']))
+        expect(lastContext.height).toBe(height)
+        setReaderView(container, { center: [70, 45], zoom: 0 })
+        await vi.waitFor(() => expect(listItems()).toEqual(['About FRA', 'About JPN']))
+        expect(lastContext.height).toBe(height)
+        expect(height).toBe(fullHeight - 2 * LINE_PX)
+      })
     })
   })
 })

@@ -241,15 +241,19 @@ function fillList(list: HTMLOListElement, texts: string[]): void {
   list.style.display = items.length > 0 ? '' : 'none'
 }
 
+function listableTexts(annotations: AnnotationConfig[] = []): string[] {
+  return annotations.filter(isPoint).flatMap(({ text }) => text ? [text] : [])
+}
+
 /**
- * On a narrow map, the texts go below it. The list is filled before the map is
- * drawn, since a frame of a fixed height has to leave room for it.
+ * On a narrow map, the texts go below it. Returns whether the list takes its
+ * room from the map, which is the case in a frame of a fixed height.
  */
-export function addAnnotationList(container: HTMLElement, body: HTMLElement, annotations: AnnotationConfig[] = []): void {
+export function addAnnotationList(container: HTMLElement, body: HTMLElement, annotations?: AnnotationConfig[]): boolean {
   const { width } = contentSize(container)
-  const texts = annotations.filter(isPoint).flatMap(({ text }) => text ? [text] : [])
+  const texts = listableTexts(annotations)
   if (width === 0 || width >= LIST_BELOW_WIDTH || texts.length === 0) {
-    return
+    return false
   }
   const list = container.ownerDocument.createElement('ol')
   list.className = `bc-frame-note ${LIST_CLASS}`
@@ -257,13 +261,43 @@ export function addAnnotationList(container: HTMLElement, body: HTMLElement, ann
   list.style.whiteSpace = 'pre-line'
   // The page may style notes for its own theme, which is not always the theme of the chart.
   list.style.color = 'var(--bc-text-color, inherit)'
-  fillList(list, texts)
+  fillList(list, [])
   body.after(list)
-  if (body.closest('.bc-frame--constrained')) {
-    const footerHeight = Number(body.dataset.footerH)
-    list.style.bottom = `${footerHeight}px`
-    body.dataset.footerH = String(footerHeight + list.offsetHeight)
+  const isConstrained = body.closest('.bc-frame--constrained') !== null
+  if (isConstrained) {
+    list.style.bottom = `${body.dataset.footerH}px`
   }
+  return isConstrained
+}
+
+function measureList(container: HTMLElement, texts: string[]): number {
+  const list = findList(container)!
+  fillList(list, texts)
+  return list.offsetHeight
+}
+
+/** Height of the list with every text, for a map the reader can move to any of them. */
+export function fullListHeight({ container, options }: Pick<MapContext, 'container' | 'options'>): number {
+  const texts = listableTexts(options.annotations)
+  return measureList(container, texts)
+}
+
+/**
+ * Height of the list with the texts in view only. Which ones are depends on the
+ * height left to the map: any that shows up at some point keeps its room, so
+ * that the search ends and the list always fits.
+ */
+export function shownListHeight(container: HTMLElement, frameAbove: (listHeight: number) => MapContext): number {
+  const texts = new Map<string, string>()
+  let listHeight = 0
+  let knownCount: number
+  do {
+    knownCount = texts.size
+    const { refs } = annotationData(frameAbove(listHeight))
+    refs.forEach(({ key, text }) => texts.set(key, text))
+    listHeight = measureList(container, [...texts.values()])
+  } while (texts.size > knownCount)
+  return listHeight
 }
 
 /** Until the map is drawn, nothing tells which annotations are in view. */

@@ -66,6 +66,37 @@ test('the regions of a map are one tab stop, with a ring for the keyboard only',
   await expect(ring).toHaveCount(0)
 })
 
+test('a narrow map of a fixed height only leaves room for the annotations in view', async ({ page }) => {
+  const view = 'heightMode = "fixed" fixedHeight = 480 projection = "mercator" center = "10,50" zoom = 4 legend = false'
+  const data = 'data { "FRA" = 9 "DEU" = 7 } regions { }'
+  const longText = 'A long text that takes several lines on a narrow screen. '.repeat(3)
+  const outOfView = `annotation "BRA" { text = "${longText}" } annotation "ARG" { text = "${longText}" }`
+  const inView = 'annotation "DEU" { text = "Germany" }'
+  const list = page.locator('.bc-map__annotation-list')
+  const plotHeight = () => page.locator('.bc-map__overlay').evaluate((overlay) => {
+    const clipId = overlay.getAttribute('clip-path')!.slice('url('.length, -1)
+    const plot = document.querySelector(`${clipId} rect`)!
+    return Number(plot.getAttribute('height'))
+  })
+  const plotHeightWith = async (annotations: string) => {
+    // Another chart in the address alone would not load the page again.
+    await page.goto('about:blank')
+    await gotoRender(page, `chart map { ${view} ${data} ${annotations} }`)
+    await expect(page.locator(FRANCE)).toBeVisible()
+    return plotHeight()
+  }
+
+  await page.setViewportSize({ width: 375, height: 800 })
+  const fullHeight = await plotHeightWith('')
+  expect(await plotHeightWith(outOfView)).toBeCloseTo(fullHeight, 0)
+  await expect(list).toBeHidden()
+
+  const height = await plotHeightWith(`${outOfView} ${inView}`)
+  await expect(list).toHaveText('Germany')
+  const listBox = await list.boundingBox()
+  expect(Math.abs(fullHeight - height - listBox!.height)).toBeLessThan(2)
+})
+
 test.describe('an interactive map', () => {
   const PLOT = '.bc-frame-body svg.bc-map'
   const source = 'chart map { title = "Europe" projection = "mercator" center = "10,48" zoom = 4 interactive = true marker "Paris" { at = "2.35,48.85" } }'
