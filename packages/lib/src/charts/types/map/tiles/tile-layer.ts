@@ -1,7 +1,9 @@
 import * as d3 from 'd3'
 import { needAsset } from '../../../../render/assets'
 import { loadBinaryAsset, mapSources, peekAsset, peekBinaryAsset } from '../asset-store'
+import { MAP_TILES } from '../config'
 import { registerMapLayer, type MapContext } from '../context'
+import { getReaderView } from '../interaction'
 import { drawLabels, type LabelCandidate } from '../labels'
 import { isMovable, reachesZoom } from '../projection'
 import { clippedRegion } from '../region-labels'
@@ -66,17 +68,30 @@ export function visibleBounds({ projection, width, height, config }: MapContext)
   return coordinates.length > 0 ? d3.geoBounds({ type: 'MultiPoint', coordinates }) : undefined
 }
 
+function reportUnknownStyle({ options, notice }: MapContext): void {
+  const { tiles } = options
+  const isKnown = MAP_TILES.some(name => name === tiles)
+  if (tiles && !isKnown) {
+    notice(`Background tiles "${tiles}" not found`)
+  }
+}
+
+function farMessage({ container, config }: MapContext): string {
+  const need = `Background tiles need a zoom of ${MIN_ZOOM} or more`
+  const isAutomatic = config.view.zoom === undefined && getReaderView(container) === undefined
+  return isAutomatic ? `${need}. Without a set zoom, it depends on the width of the map` : need
+}
+
 function visibleTiles(ctx: MapContext): TileId[] {
-  const { projection, basemap, width, height } = ctx
+  const { projection, width, height } = ctx
   // The composite US projection moves Alaska and Hawaii over what the tiles show there.
   if (!isMovable(projection)) {
     ctx.notice('Background tiles cannot be drawn with the albers-usa projection')
     return []
   }
   if (!reachesZoom(projection, [width, height], MIN_ZOOM)) {
-    if (basemap?.features.length === 0) {
-      ctx.notice(`Background tiles need a zoom of ${MIN_ZOOM} or more`)
-    }
+    const message = farMessage(ctx)
+    ctx.notice(message)
     return []
   }
   const bounds = visibleBounds(ctx)
@@ -150,6 +165,7 @@ function featuresOf({ layer, filter, minzoom = 0 }: TileRule, { zoom, tiles }: D
 }
 
 function drawTiles(ctx: MapContext): void {
+  reportUnknownStyle(ctx)
   const style = tileStyle(ctx)
   const drawn = style ? readTiles(ctx) : NO_TILES
   // While the camera moves, the tiles are only asked for: those of the previous scene are held until then.

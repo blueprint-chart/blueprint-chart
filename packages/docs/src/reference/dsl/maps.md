@@ -69,7 +69,7 @@ When several keys frame the map, the order is `fit`, then `crop = "data"`, then 
 | `scaleBar` | boolean | `false` | Shows a distance in meters or kilometers | `scaleBar = true` |
 | `interactive` | boolean | `false` | Lets readers zoom and pan | `interactive = true` |
 
-Some of these only work in certain views. The map says so in a short notice, with two exceptions. The scale bar stays hidden without a notice. So do tiles below a zoom of 3, unless `basemap = "none"`.
+Some of these only work in certain views. The map says so in a short notice, except for the scale bar, which stays hidden without one. Without a `zoom`, the automatic one depends on the width of the map: the same map can show tiles when it is wide and none when it is narrow. Set `zoom` to 3 or more to keep the tiles at any width.
 
 | Option | Needs |
 | --- | --- |
