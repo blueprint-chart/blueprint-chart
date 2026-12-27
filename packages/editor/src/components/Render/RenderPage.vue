@@ -91,8 +91,8 @@ function onSceneChange(scene: number) {
 
 const playerTarget = ref<HTMLElement | null>(null)
 
-function findFrame() {
-  return containerRef.value?.querySelector<HTMLElement>('.bc-frame-footer') ?? null
+function findPlayerTarget() {
+  return containerRef.value?.querySelector<HTMLElement>('.bc-frame-footer, .chart-placeholder') ?? null
 }
 
 let observer: MutationObserver | null = null
@@ -106,9 +106,9 @@ watch(containerRef, (el) => {
     playerTarget.value = null
     return
   }
-  playerTarget.value = findFrame()
+  playerTarget.value = findPlayerTarget()
   observer = new MutationObserver(() => {
-    playerTarget.value = findFrame()
+    playerTarget.value = findPlayerTarget()
   })
   observer.observe(el, { childList: true, subtree: true })
 }, { immediate: true })
