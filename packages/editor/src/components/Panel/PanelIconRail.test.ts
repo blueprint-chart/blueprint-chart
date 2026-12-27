@@ -5,9 +5,9 @@ import { usePanelStore } from '@/stores/panel'
 vi.mock('@blueprint-chart/ui', () => ({
   NavigationIconRail: {
     name: 'NavigationIconRail',
-    template: '<div class="icon-rail"><button v-for="i in items" :key="i.value" class="rail-item" :data-value="i.value" @click="$emit(\'update:modelValue\', i.value)" /><slot name="footer" /></div>',
+    template: '<div class="icon-rail"><button v-for="i in items" :key="i.value" class="rail-item" :data-value="i.value" @click="$emit(\'select\', i.value)" /><slot name="footer" /></div>',
     props: ['modelValue', 'items'],
-    emits: ['update:modelValue'],
+    emits: ['select'],
   },
   ButtonIcon: {
     template: '<button class="btn-toggle" @click="$emit(\'click\')">{{ label }}</button>',

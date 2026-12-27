@@ -92,6 +92,9 @@ watch(panelMode, (mode) => {
     setLastNarrowDataTab(dataPanelTab.value as DataPanelTab)
     closeDataPanel()
   }
+  else if (mode === 'docked' && !dataPanelTab.value) {
+    openDataPanel('column')
+  }
 }, { immediate: true })
 
 const dataSourceIdx = computed(() => findDataSourceSceneIndex(scenes.value, activeIndex.value))
