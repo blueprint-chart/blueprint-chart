@@ -29,6 +29,8 @@ export interface MapContext {
   notice: (message: string) => void
   /** Room the notice takes at the bottom of the map. */
   noticeHeight: number
+  /** Set by the relief layer, unless something keeps the relief from being seen. */
+  hasRelief?: boolean
   /** Only set when there is an inset to draw. */
   inset?: PlacedInset
   /**

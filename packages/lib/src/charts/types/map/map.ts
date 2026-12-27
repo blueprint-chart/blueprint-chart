@@ -5,13 +5,13 @@ import { applyChartAccessibility, buildChartAccessibility } from '../../../rende
 import { getSceneTransition } from '../../../transitions'
 import { createCanvas } from '../../canvas/canvas'
 import { ensureClipPath } from '../../clip-path-helper'
-import { createFrame } from '../../frame/frame'
+import { createFrame, updateSourceLine } from '../../frame/frame'
 import { setRenderTransition } from '../../motion'
 import { wrapToWidth } from '../../text-measure'
 import { getCachedChart, setCachedChart } from '../../transition-cache'
 import { enableKeyboardNavigation, keepMarkFocus, mapParts, type MapContainer } from './a11y'
 import { addAnnotationList, ANNOTATION_GROUPS_SELECTOR, annotationBoxes, clearAnnotationList } from './annotations'
-import { creditFrame } from './attribution'
+import { creditFrame, mapCreditOf } from './attribution'
 import { loadBasemap, peekMapBasemap, type Basemap } from './basemaps'
 import { layersOf, readMapConfig, type MapConfig, type MapView } from './config'
 import { findMapLegend, isExplorable, orderedMapLayers, type LegendContext, type MapContext } from './context'
@@ -30,7 +30,7 @@ import { groundPoint, tiltMatrix, tiltPoint } from './tilt'
 import { RELIEF_SELECTOR } from './tiles/relief'
 import { TILES_SELECTOR } from './tiles/tile-layer'
 import { cameraOf, holdGround, interpolateCamera, isSameCamera, lastCamera, rememberCamera, type Camera } from './view-tween'
-import { isOverInset, placeInset, toLonLat, type PlacedInset } from './inset'
+import { isInsetShown, isOverInset, placeInset, toLonLat, type PlacedInset } from './inset'
 import './patterns'
 import './scale-bar'
 import './tiles/buildings'
@@ -413,6 +413,20 @@ function drawLayers(ctx: MapContext): void {
   }
 }
 
+/** The frame is drawn before anyone knows what the map can show. */
+function creditDrawn({ container, options }: MapStage, ctx: MapContext): void {
+  const { config, basemap, hasRelief: relief = false } = ctx
+  const layers = isInsetShown(ctx) ? config.layers : config.layers.filter(({ kind }) => kind !== 'inset')
+  const mapCredit = mapCreditOf({ ...config, relief, layers }, basemap)
+  if (mapCredit === container.bcMapCredit) {
+    return
+  }
+  container.bcMapCredit = mapCredit
+  if (options.frame !== null) {
+    updateSourceLine(container, { ...options.frame, mapCredit })
+  }
+}
+
 function reserveNotice(ctx: MapContext, lines: string[]): void {
   if (lines.length === 0) {
     return
@@ -532,6 +546,7 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
   drawLayers(ctx)
   raiseLegends(ctx, ctx.noticeHeight)
   stage.container.bcMapParts = mapParts(ctx)
+  creditDrawn(stage, ctx)
   afterJoin(ctx, () => {
     emphasizeHighlights(ctx)
     if (isExplorable(ctx)) {
@@ -693,6 +708,7 @@ export function render(
   const config = readMapConfig(options)
   const frame = creditFrame(options.frame, config)
   const { body } = createFrame(container, frame)
+  container.bcMapCredit = frame?.mapCredit
   if (frame) {
     addAnnotationList(container, body, options.annotations)
   }
