@@ -9,7 +9,7 @@ import { layersOf, parseInRange } from './config'
 import { raiseLayerGroup, registerMapLayer, type MapContext } from './context'
 import { AUTHORED_LABEL, drawLabels, POSITIONS_AROUND, type LabelCandidate, type LabelPosition } from './labels'
 import { findRegion } from './match'
-import { clippedRegion, regionCentre } from './region-labels'
+import { clippedRegion, coverRegions, regionCentre, type RegionCover } from './region-labels'
 import { textProp } from './regions'
 import { isInView } from './symbols'
 import { geometryKinds } from './upload'
@@ -221,8 +221,15 @@ function isClippedOut(ctx: MapContext, { layer, features }: Shape): boolean {
   return isRegion && clipRegion !== undefined && features[0] !== clipRegion
 }
 
+function toCover(ctx: MapContext, shape: Shape): RegionCover {
+  const { attrs, fillOpacity } = areaStyle(ctx, shape)
+  return { features: shape.features, fill: String(attrs.fill), opacity: fillOpacity }
+}
+
 function drawShapeLabels(ctx: MapContext): void {
   const areas = resolveShapes(ctx, 'area').shapes
+  const covers = areas.map(area => toCover(ctx, area))
+  coverRegions(ctx, covers)
   const paths = resolveShapes(ctx, 'path').shapes
   const shown = [...areas, ...paths].filter(shape => !isClippedOut(ctx, shape))
   const candidates = shown.map(shape => shapeLabel(ctx, shape))

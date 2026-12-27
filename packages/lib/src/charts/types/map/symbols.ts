@@ -13,9 +13,9 @@ import { isPlacedByName, layersOf, parseInRange, parseLonLat, type MapConfig } f
 import { registerMapLayer, registerMapLegend, type LegendContext, type MapContext } from './context'
 import { emphasisMembers } from './emphasis'
 import { loadGazetteer, peekGazetteer } from './gazetteer'
-import { drawLabels, labelSize, POSITIONS_AROUND, type LabelBox, type LabelCandidate } from './labels'
+import { drawLabels, labelSize, MAP_BACKGROUND, POSITIONS_AROUND, type LabelBox, type LabelCandidate } from './labels'
 import { drawColorLegend, drawSizeLegend, NO_DATA_FILL } from './legend'
-import { clippedRegion, regionCentre } from './region-labels'
+import { clippedRegion, keepRegionLabelsOff, regionCentre } from './region-labels'
 import { addTooltips, afterJoin, formatCell, legendKeyOf, matchRows, noticeRows, textProp, type RegionSource } from './regions'
 import { buildSizeScale, sizeLegendValues, type SizeScale } from './size-scale'
 import { resolveShape, symbolExtent, symbolPath, symbolTop, type SymbolShapeName } from './symbol-shapes'
@@ -29,6 +29,8 @@ type LonLat = [number, number]
 export const SYMBOL_GROUP_SELECTOR = 'g.bc-map__symbols'
 export const SYMBOL_SELECTOR = 'g.bc-map__symbol'
 const SHAPE_SELECTOR = 'path.bc-map__symbol__shape'
+/** Before the regions, whose labels then make room. */
+const SYMBOL_ROOM_ORDER = 7
 const SYMBOLS_ORDER = 40
 const DEFAULT_MAX_RADIUS = 30
 /** Of the shortest side of the canvas. */
@@ -41,6 +43,8 @@ const REPEAT_NUMBER = / \(\d+\)$/
 /** An empty path has nothing to interpolate from. */
 const COLLAPSED_RADIUS = 0.01
 const LABEL_GAP = 3
+/** A label beside its symbol may cross regions of any color. */
+const LABEL_HALO = { halo: MAP_BACKGROUND, haloWidth: 3 }
 const MAX_LISTED_MEMBERS = 5
 
 export interface SymbolDatum {
@@ -540,7 +544,7 @@ function countCandidate(symbol: SymbolDatum, callout: boolean, avoid: LabelBox[]
   const extent = symbolExtent(shape, r, angle)
   const beside = { ...labelCandidate(symbol, callout), text, offset: LABEL_GAP, extent, avoid, memberIds }
   if (!holdsText(symbol, text)) {
-    return beside
+    return { ...beside, ...LABEL_HALO }
   }
   const { color } = symbol
   return { ...beside, positions: ['C', ...POSITIONS_AROUND], color: labelFill(color), halo: color }
@@ -557,7 +561,7 @@ function drawSymbolLabels(ctx: MapContext, { props }: LayerConfig, symbols: Symb
     drawLabels(ctx, 'bc-map__cluster-labels', counts)
   }
   if (props.labels === 'name') {
-    const names = singles.map(symbol => labelCandidate(symbol, hasCallouts))
+    const names = singles.map((symbol): LabelCandidate => ({ ...labelCandidate(symbol, hasCallouts), ...LABEL_HALO }))
     drawLabels(ctx, 'bc-map__symbol-labels', names)
   }
 }
@@ -653,6 +657,14 @@ function drawSymbols(ctx: MapContext, layers: LayerConfig[]): void {
   })
 }
 
+function reserveSymbolRoom(ctx: MapContext): void {
+  const layers = layersOf(ctx.config, 'symbols')
+  const drawable = layers.filter(layer => !layerIssue(ctx, layer))
+  const symbols = drawable.flatMap(layer => symbolData(ctx, layer).symbols)
+  keepRegionLabelsOff(ctx, symbols.map(symbolBox))
+}
+
+registerMapLayer('symbol-room', reserveSymbolRoom, SYMBOL_ROOM_ORDER, true)
 // Also called without a layer, so that the symbols of the previous scene leave.
 registerMapLayer('symbols', drawSymbols, SYMBOLS_ORDER, true)
 registerMapLegend('symbols', drawSymbolsLegend)
