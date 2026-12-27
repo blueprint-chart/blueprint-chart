@@ -86,6 +86,21 @@ describe('camera between scenes', () => {
     return Math.hypot(x2 - x1, y2 - y1)
   }
 
+  /** Where a point of an element is in the SVG, through the transforms of its parents. */
+  function screenPoint({ parentElement }: Element, [x, y]: number[]): number[] {
+    const transform = parentElement?.getAttribute('transform') ?? 'translate(0,0)'
+    const numbers = numbersIn(transform)
+    const [ratio, shiftX, shiftY] = transform.startsWith('matrix') ? numbers.slice(3) : [1, ...numbers]
+    const point = [x + shiftX, y * ratio + shiftY]
+    return parentElement!.tagName === 'svg' ? point : screenPoint(parentElement!, point)
+  }
+
+  function outlineStart(id: string): number[] {
+    const region = container.querySelector(`path.bc-map__region[data-region-id="${id}"]`)!
+    const [x, y] = numbersIn(region.getAttribute('d')!)
+    return screenPoint(region, [x, y])
+  }
+
   /** Goes to the scenes of a map one by one. */
   function play(body: string): (sceneIndex?: number) => void {
     const definition = astToDefinition(parse(`chart map { ${body} }`))
@@ -413,5 +428,151 @@ describe('camera between scenes', () => {
     goToScene()
     await advance(1)
     expect(camera().center[0]).toBeCloseTo(100, 0)
+  })
+
+  describe('when the room of the legends changes', () => {
+    const PARIS_MARKER = 'marker "Paris" { at = "2.35,48.85" }'
+    const SYMBOLS = `${DATA_BLOCK} symbols { size = "A" } ${PARIS_MARKER}`
+    const NO_LEGEND = `${DATA_BLOCK} symbols { size = "A" sizeLegend = false } ${PARIS_MARKER}`
+    const HIDDEN = 'symbols { visible = false }'
+    const VIEW = 'center = "5,45" zoom = 4'
+
+    beforeEach(() => {
+      container.dataset.bcContentWidth = '800'
+      container.dataset.bcContentHeight = '500'
+    })
+
+    const plotOrigin = () => plane().parentElement!.getAttribute('transform')!
+    const places = () => {
+      const paris = marker('Paris')
+      return [screenPoint(paris, pointOf(paris)), outlineStart('FRA')]
+    }
+
+    function expectSamePlaces(actual: number[][], expected: number[][]): void {
+      const distances = actual.map((place, index) => distance(place, expected[index]))
+      distances.forEach(moved => expect(moved).toBeLessThan(1))
+    }
+
+    it.each([
+      ['leaves', `${SYMBOLS} scene "Next" { ${VIEW} ${HIDDEN} }`],
+      ['leaves the side of the map', `legendPosition = "left" ${SYMBOLS} scene "Next" { ${VIEW} ${HIDDEN} }`],
+      ['leaves a tilted map', `tilt = 40 ${SYMBOLS} scene "Next" { ${VIEW} ${HIDDEN} }`],
+      ['leaves a conic map', `projection = "conic-conformal" fit = "FRA" ${SYMBOLS} scene "Next" { ${VIEW} ${HIDDEN} }`],
+      ['leaves without a change of view', `center = "5,45" zoom = 3 ${SYMBOLS} scene "Next" { ${HIDDEN} }`],
+      ['arrives', `${NO_LEGEND} scene "Next" { ${VIEW} symbols { sizeLegend = true } }`],
+    ])('starts from and ends on what is on screen when a legend %s', async (_, body) => {
+      const goToScene = play(body)
+      const before = places()
+      const originBefore = plotOrigin()
+      goToScene()
+      expect(plotOrigin()).not.toBe(originBefore)
+      expectSamePlaces(places(), before)
+      await advance(1)
+      expectSamePlaces(places(), before)
+      await advance(DURATION - 2)
+      const almost = places()
+      await advance(DURATION)
+      expectSamePlaces(places(), almost)
+      expect(distance(places()[0], before[0])).toBeGreaterThan(5)
+    })
+
+    it('goes on from the middle of an interrupted move', async () => {
+      const goToScene = play(`${SYMBOLS} scene "One" { ${VIEW} ${HIDDEN} } scene "Two" { center = "20,40" zoom = 3 }`)
+      goToScene(0)
+      await advance(DURATION / 2)
+      const midway = places()
+      goToScene(1)
+      expectSamePlaces(places(), midway)
+      await advance(1)
+      expectSamePlaces(places(), midway)
+    })
+
+    it('never draws the map over a legend that arrives', () => {
+      const goToScene = play(`${NO_LEGEND} scene "Next" { ${VIEW} symbols { sizeLegend = true } }`)
+      goToScene()
+      const group = symbol('FRA').parentElement!
+      const clipId = group.parentElement!.getAttribute('clip-path')!.slice('url(#'.length, -1)
+      const clip = container.querySelector(`[id="${clipId}"] rect`)!
+      const [, clipTop] = screenPoint(group, [0, Number(clip.getAttribute('y'))])
+      const [, plotTop] = numbersIn(plotOrigin())
+      expect(clipTop).toBeCloseTo(plotTop)
+    })
+
+    it('keeps the inset in its corner', async () => {
+      const goToScene = play(`${SYMBOLS} inset { } scene "Next" { ${VIEW} ${HIDDEN} }`)
+      const insetPlace = () => {
+        const frame = container.querySelector('.bc-map__inset__frame')!
+        return screenPoint(frame, [Number(frame.getAttribute('x')), Number(frame.getAttribute('y'))])
+      }
+      goToScene()
+      const start = insetPlace()
+      await advance(DURATION * 2)
+      expect(insetPlace()).toEqual(start)
+    })
+
+    describe('with a list of annotations inside a fixed height', () => {
+      const LIST_HEIGHT = 60
+      const NOTE = 'annotation "FRA" { text = "About France" }'
+
+      beforeEach(() => {
+        container.dataset.bcContentWidth = '375'
+        container.style.display = 'flex'
+        container.style.flexDirection = 'column'
+        vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+          const isFilledList = this.matches('.bc-map__annotation-list') && this.children.length > 0
+          return isFilledList ? LIST_HEIGHT : 0
+        })
+      })
+
+      it.each([
+        ['a legend leaves above it', `${SYMBOLS} ${NOTE} scene "Next" { ${VIEW} ${HIDDEN} ${NOTE} }`],
+        ['it leaves', `${SYMBOLS} ${NOTE} scene "Next" { ${VIEW} }`],
+        ['it arrives', `${SYMBOLS} scene "Next" { ${VIEW} ${NOTE} }`],
+      ])('starts from and ends on what is on screen when %s', async (_, body) => {
+        const goToScene = play(body)
+        const before = places()
+        goToScene()
+        await advance(1)
+        expectSamePlaces(places(), before)
+        await advance(DURATION - 2)
+        const almost = places()
+        await advance(DURATION)
+        expectSamePlaces(places(), almost)
+      })
+    })
+
+    it('starts from what is on screen on a map whose view cannot move', async () => {
+      const goToScene = play(`projection = "albers-usa" data { series = "A" "USA" = 10 } symbols { size = "A" }
+        scene "Next" { ${HIDDEN} }`)
+      const before = outlineStart('USA')
+      goToScene()
+      expect(distance(outlineStart('USA'), before)).toBeLessThan(1)
+      await advance(1)
+      expect(distance(outlineStart('USA'), before)).toBeLessThan(1)
+      await advance(DURATION - 2)
+      const almost = outlineStart('USA')
+      await advance(DURATION)
+      expect(distance(outlineStart('USA'), almost)).toBeLessThan(1)
+    })
+
+    it('finds no place under a pixel until the end of the move on a map whose view cannot move', async () => {
+      const goToScene = play(`projection = "albers-usa" data { series = "A" "USA" = 10 } symbols { size = "A" }
+        scene "Next" { ${HIDDEN} }`)
+      expect(mapLonLatAt(container, 400, 250)).toBeDefined()
+      goToScene()
+      await advance(DURATION / 2)
+      expect(mapLonLatAt(container, 400, 250)).toBeUndefined()
+      await advance(DURATION)
+      expect(mapLonLatAt(container, 400, 250)).toBeDefined()
+    })
+
+    it('reduced motion jumps to the end state', () => {
+      vi.stubGlobal('matchMedia', () => ({ matches: true }))
+      const body = `${SYMBOLS}scene "Next" { ${VIEW} ${HIDDEN} }`
+      const goToScene = play(body)
+      goToScene()
+      expect(outline('FRA')).toBe(openedOutline(body))
+      expect(container.querySelector('.bc-map__overlay')!.hasAttribute('transform')).toBe(false)
+    })
   })
 })

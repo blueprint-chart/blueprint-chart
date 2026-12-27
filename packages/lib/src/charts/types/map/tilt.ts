@@ -12,10 +12,10 @@ function squash(tiltDeg: number, height: number): { ratio: number, shift: number
   return { ratio, shift: middle * (1 - ratio) }
 }
 
-/** The transform that leans the ground back about the plot centre. */
-export function tiltMatrix(tiltDeg: number, [, height]: Size): string {
+/** The transform that leans the ground back about the plot centre, then moves it on the screen. */
+export function tiltMatrix(tiltDeg: number, [, height]: Size, [moveX, moveY]: Point = [0, 0]): string {
   const { ratio, shift } = squash(tiltDeg, height)
-  return `matrix(1,0,0,${ratio},0,${shift})`
+  return `matrix(1,0,0,${ratio},${moveX},${shift + moveY})`
 }
 
 /** From the ground, as it is projected, to the screen. */

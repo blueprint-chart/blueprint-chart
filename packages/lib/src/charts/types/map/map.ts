@@ -29,7 +29,7 @@ import { clusterTolerance, fitSymbols, isPlacedByCoordinates, limitSymbolSizes, 
 import { groundPoint, tiltMatrix, tiltPoint } from './tilt'
 import { RELIEF_SELECTOR } from './tiles/relief'
 import { TILES_SELECTOR } from './tiles/tile-layer'
-import { cameraOf, holdGround, interpolateCamera, isSameCamera, lastCamera, rememberCamera, type Camera } from './view-tween'
+import { cameraOf, holdGround, interpolateCamera, isSameCamera, isSameInset, lastShot, rememberShot, type Camera, type Shot } from './view-tween'
 import { isInsetShown, isOverInset, placeInset, toLonLat, type PlacedInset } from './inset'
 import './patterns'
 import './scale-bar'
@@ -66,7 +66,7 @@ interface MapStage {
   noticeLines: string[]
   /** Whether the list of annotations takes its room from the map. */
   hasListInside: boolean
-  /** While a scene change moves the camera. The map is drawn again when it lands. */
+  /** While a scene change moves the camera or the plot. The map is drawn again when it lands. */
   isFlying: boolean
 }
 
@@ -76,6 +76,7 @@ type MapPlot = Pick<MapContext, 'plane' | 'overlay' | 'legend' | 'notice'>
 interface PlotLayout {
   stage: MapStage
   legendContext: LegendContext
+  inset: Margin
   hasLegendRoom: boolean
   notices: string[]
 }
@@ -86,7 +87,7 @@ interface PriorMarks {
   overlay: Element[]
   /** Tiles and relief, only held while the camera moves. */
   ground: Element[]
-  camera?: Camera
+  shot?: Shot
 }
 
 interface DataExtent {
@@ -98,6 +99,7 @@ interface DataExtent {
 interface DrawnPlot {
   ctx: MapContext
   margin: Margin
+  stage: MapStage
 }
 
 const NO_PRIOR_MARKS: PriorMarks = { plane: [], overlay: [], ground: [] }
@@ -361,8 +363,7 @@ function redrawClusterLegends(ctx: LegendContext): void {
 }
 
 /** Shrinks the plot out of the way of the legends, which sit in the room left around it. */
-function makeRoomForLegends(stage: MapStage, ctx: LegendContext): MapStage {
-  const inset = layoutLegends(ctx)
+function makeRoomForLegends(stage: MapStage, inset: Margin): MapStage {
   const width = stage.width - inset.left - inset.right
   const height = stage.height - inset.top - inset.bottom
   const left = stage.margin.left + inset.left
@@ -377,9 +378,10 @@ function layOutPlot(stage: MapStage, basemap: Basemap): PlotLayout {
   const legend = appendGroup(stage, 'legend')
   const legendContext: LegendContext = { ...placeableStage, legend, basemap }
   drawLegends(legendContext)
-  const plotStage = makeRoomForLegends(placeableStage, legendContext)
+  const inset = layoutLegends(legendContext)
+  const plotStage = makeRoomForLegends(placeableStage, inset)
   const hasLegendRoom = plotStage.width < stage.width || plotStage.height < stage.height
-  return { stage: plotStage, legendContext, hasLegendRoom, notices }
+  return { stage: plotStage, legendContext, inset, hasLegendRoom, notices }
 }
 
 /** The map as it would be framed, without drawing it. */
@@ -426,16 +428,31 @@ function isPartOfMap({ container, projection, config }: MapContext): boolean {
   return isFramed || getReaderView(container) !== undefined
 }
 
+function plotCorners({ width, height }: MapContext): [number, number][] {
+  return [[0, 0], [width, height]]
+}
+
+/** The part of a moving plot that is already in its final place, so that it never runs under a new legend. */
+function movingCorners({ width, height }: MapContext, final: MapContext, [moveX, moveY]: [number, number]): [number, number][] {
+  const left = Math.max(0, -moveX)
+  const top = Math.max(0, -moveY)
+  const right = Math.min(width, final.width - moveX)
+  const bottom = Math.min(height, final.height - moveY)
+  return [[left, top], [right, bottom]]
+}
+
 /** An overflowing overlay would run under the legend, or under the footer of a map of a fixed height. */
-function clipOverlayToPlot({ svg, container, overlay, width, height }: MapContext): void {
-  const plotId = ensureClipPath(svg, container, 'map-plot', { x: 0, y: 0, width, height })
+function clipOverlayToPlot(ctx: MapContext, corners = plotCorners(ctx)): void {
+  const { svg, container, overlay } = ctx
+  const [[left, top], [right, bottom]] = corners
+  const plotId = ensureClipPath(svg, container, 'map-plot', { x: left, y: top, width: right - left, height: bottom - top })
   overlay.setAttribute('clip-path', `url(#${plotId})`)
 }
 
-function clipPlaneToPlot({ svg, container, plane, width, height, config, readerTransform }: MapContext): void {
+function clipPlaneToPlot(ctx: MapContext, corners = plotCorners(ctx)): void {
+  const { svg, container, plane, width, height, config, readerTransform } = ctx
   // The plane transforms its clip path too.
-  const [left, top] = readerTransform.invert([0, 0])
-  const [right, bottom] = readerTransform.invert([width, height])
+  const [[left, top], [right, bottom]] = corners.map(corner => readerTransform.invert(corner))
   const [, groundTop] = groundPoint([left, top], config.view.tilt, [width, height])
   const [, groundBottom] = groundPoint([left, bottom], config.view.tilt, [width, height])
   const groundId = ensureClipPath(svg, container, 'map-ground', { x: left, y: groundTop, width: right - left, height: groundBottom - groundTop })
@@ -506,11 +523,15 @@ function reserveLegend(ctx: MapContext): void {
   }
 }
 
-/** Where the camera takes off from. Undefined when there is no scene change, or none that moves it. */
-function takeOffCamera({ container, transition }: MapContext, target: Camera | undefined, { camera }: PriorMarks): Camera | undefined {
+/** Where the map takes off from. Undefined when there is no scene change, or none that moves the camera or the plot. */
+function takeOffShot({ container, transition }: MapContext, target: Shot, { shot }: PriorMarks): Shot | undefined {
   const isSceneChange = transition && getSceneTransition(container).state === 'committing'
-  const isMoving = isSceneChange && camera && target && !isSameCamera(camera, target)
-  return isMoving ? camera : undefined
+  if (!isSceneChange || !shot) {
+    return undefined
+  }
+  const hasNewView = shot.camera && target.camera && !isSameCamera(shot.camera, target.camera)
+  const isMoving = hasNewView || !isSameInset(shot.inset, target.inset)
+  return isMoving ? shot : undefined
 }
 
 /** The map as a camera sees it. The projection is moved, so it must not be the one of the context. */
@@ -524,29 +545,49 @@ function createFrameContext(ctx: MapContext, projection: d3.GeoProjection, camer
   return { ...ctx, projection, path, project, config, notice: () => {} }
 }
 
-/** Moves the camera to the view just drawn, on the clock of the scene change, then draws the map again. */
-function flyFrom(from: Camera, to: Camera, stage: MapStage, ctx: MapContext, basemap: Basemap, ground: Element[]): void {
-  const { container, svg, plane, width, height, config } = ctx
-  const size: [number, number] = [width, height]
-  const cameraAt = interpolateCamera(from, to, size)
+/** Out of the overlay, which moves with the plot. */
+function pinInset({ overlay }: MapContext): void {
+  const inset = overlay.querySelector('.bc-map__inset')
+  if (inset) {
+    overlay.after(inset)
+  }
+}
+
+/**
+ * Moves the camera to the view just drawn, and the plot into the room its legends leave,
+ * on the clock of the scene change, then draws the map again.
+ * Only the plot moves when the projection has a single view: its marks have their own tween.
+ */
+function flyFrom(from: Shot, to: Shot, stage: MapStage, ctx: MapContext, basemap: Basemap, ground: Element[]): void {
+  const { container, svg, plane, overlay, config } = ctx
+  const cameraAt = from.camera && to.camera && interpolateCamera(from.camera, to.camera, [ctx.width, ctx.height])
+  const insetAt = d3.interpolateObject(from.inset, to.inset)
   const projection = chooseProjection(config, basemap, () => {})
   const showFrame = (time: number) => {
-    const camera = cameraAt(time)
-    const frame = createFrameContext(ctx, projection, camera)
-    plane.setAttribute('transform', tiltMatrix(camera.tilt, size))
+    const camera = cameraAt?.(time)
+    // The interpolator gives the same object each time.
+    const inset = { ...insetAt(time) }
+    const { width, height } = makeRoomForLegends(stage, inset)
+    const move: [number, number] = [inset.left - to.inset.left, inset.top - to.inset.top]
+    const plot = { ...ctx, width, height }
+    const frame = camera ? createFrameContext(plot, projection, camera) : plot
+    const corners = movingCorners(frame, ctx, move)
+    plane.setAttribute('transform', tiltMatrix(frame.config.view.tilt, [width, height], move))
+    overlay.setAttribute('transform', `translate(${move})`)
     plane.removeAttribute('clip-path')
     clipPlane(frame, basemap)
-    clipPlaneToPlot(frame)
-    clipOverlayToPlot(frame)
+    clipPlaneToPlot(frame, corners)
+    clipOverlayToPlot(frame, corners)
     holdGround(frame, ground)
     ctx.flight?.forEach(update => update(frame, time))
-    rememberCamera(ctx, camera)
+    rememberShot(ctx, { camera, inset })
   }
   const { activeTransition } = getSceneTransition(container)
   if (!activeTransition) {
     land(stage)
     return
   }
+  pinInset(ctx)
   showFrame(0)
   d3.select(svg)
     .transition(activeTransition)
@@ -576,21 +617,24 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
     return
   }
   const roomyStage = makeRoomForList(stage, state.value)
-  const { stage: plotStage, legendContext, hasLegendRoom, notices } = layOutPlot(roomyStage, state.value)
+  const { stage: plotStage, legendContext, inset, hasLegendRoom, notices } = layOutPlot(roomyStage, state.value)
   const plot = resetPlot(plotStage, legendContext.legend)
   notices.forEach(plot.notice)
   const ctx = createContext(plotStage, plot, state.value, transition)
   moveToReader(ctx, plotStage, state.value)
-  drawnPlots.set(stage.container, { ctx, margin: plotStage.margin })
+  drawnPlots.set(stage.container, { ctx, margin: plotStage.margin, stage })
   redrawClusterLegends({ ...legendContext, project: ctx.project })
-  const camera = cameraOf(ctx)
-  const start = takeOffCamera(ctx, camera, prior)
-  if (start) {
+  const listHeight = stage.height - roomyStage.height
+  const shot: Shot = { camera: cameraOf(ctx), inset: { ...inset, bottom: inset.bottom + listHeight } }
+  const start = takeOffShot(ctx, shot, prior)
+  const hasCameras = start?.camera !== undefined && shot.camera !== undefined
+  const ground = hasCameras ? prior.ground : []
+  if (hasCameras) {
     ctx.flight = []
-    ctx.plane.append(...prior.ground)
+    ctx.plane.append(...ground)
   }
   stage.isFlying = start !== undefined
-  rememberCamera(ctx, start ?? camera)
+  rememberShot(ctx, start ?? shot)
   ctx.plane.append(...prior.plane)
   ctx.overlay.append(...prior.overlay)
   clipPlane(ctx, state.value)
@@ -612,7 +656,7 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
   })
   if (start) {
     // Last, once every mark has entered and started its own tween.
-    afterJoin(ctx, () => flyFrom(start, camera!, stage, ctx, state.value, prior.ground))
+    afterJoin(ctx, () => flyFrom(start, shot, stage, ctx, state.value, ground))
   }
 }
 
@@ -709,7 +753,7 @@ function findMarks(container: HTMLElement): PriorMarks {
   const plane = [...container.querySelectorAll(PLANE_MARKS_SELECTOR)]
   const overlay = [...container.querySelectorAll(OVERLAY_MARKS_SELECTOR)]
   const ground = [...container.querySelectorAll(GROUND_SELECTOR)]
-  return { plane, overlay, ground, camera: lastCamera(container) }
+  return { plane, overlay, ground, shot: lastShot(container) }
 }
 
 /** A thumbnail and an export are pictures: nobody can move them. */
@@ -732,10 +776,10 @@ function prepareReader(stage: MapStage, transition: boolean): void {
   }
 }
 
-/** Lon/lat under a client pixel of a rendered map container, or undefined outside the map, over its inset and while a scene change moves the camera. */
+/** Lon/lat under a client pixel of a rendered map container, or undefined outside the map, over its inset and while a scene change moves the camera or the plot. */
 export function mapLonLatAt(container: HTMLElement, clientX: number, clientY: number): [number, number] | undefined {
   const drawn = drawnPlots.get(container)
-  if (!drawn || drawn.ctx.flight || !container.contains(drawn.ctx.svg) || drawn.ctx.basemap?.entry.planar) {
+  if (!drawn || drawn.stage.isFlying || !container.contains(drawn.ctx.svg) || drawn.ctx.basemap?.entry.planar) {
     return undefined
   }
   const { ctx, margin } = drawn
