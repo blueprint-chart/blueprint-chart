@@ -21,6 +21,7 @@ const OPTIONS = {
   'default options': '',
   'value labels': 'valueLabels = true',
   'direct labels': 'valueLabels = true\n  directLabelling = "outside"',
+  'stacking off': 'stacked = false',
   'a slice in the center': 'showTotal = true\n  centerLabel = "slice"',
   'inside labels': 'valueLabels = true\n  valueLabelPosition = "inside"\n  directLabelling = "inside"',
 }
@@ -54,6 +55,14 @@ describe('a text column next to number columns', () => {
         expect(broken).toEqual([])
       })
     })
+  })
+
+  it('writes no dot-plot label when every column is text', () => {
+    const source = chart('dot-plot', 'series = "Notes","Rank"\n    "France" = "high","first"', 'valueLabels = true')
+    renderBpc(container, source)
+    expect(container.innerHTML).not.toMatch(/NaN|undefined/)
+    expect(container.querySelectorAll('.bc-dot-label')).toHaveLength(0)
+    expect(container.textContent).toContain('France')
   })
 
   it('draws a bar-multi column for each number and none for the text', () => {
