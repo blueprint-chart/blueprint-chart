@@ -120,7 +120,12 @@ for (const step of ['published', 'Visualize']) {
 
     await page.setViewportSize({ width: 375, height: 800 })
     await open('')
-    const fullHeight = await plotHeight()
+    let fullHeight = await plotHeight()
+    await expect(async () => {
+      const previous = fullHeight
+      fullHeight = await plotHeight()
+      expect(fullHeight).toBe(previous)
+    }).toPass({ intervals: [500] })
     await open(outOfView)
     await expect.poll(plotHeight).toBeCloseTo(fullHeight, 0)
     await expect(list).toBeHidden()

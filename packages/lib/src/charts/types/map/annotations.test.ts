@@ -570,6 +570,11 @@ describe('map annotations', () => {
         expect(lastContext.height).toBe(fullHeight - LINE_PX)
       })
 
+      it('keeps no room on an interactive map for a region it is not clipped to', () => {
+        draw([annotation('FRA'), annotation('JPN')], { ...FRANCE_VIEW, clip: 'FRA', interactive: true })
+        expect(lastContext.height).toBe(fullHeight - LINE_PX)
+      })
+
       it('keeps the room of the authored view while only the author can move the map', async () => {
         container.dataset.bcAuthoring = ''
         draw([...outOfView, annotation('FRA')], { ...FRANCE_VIEW, interactive: true })

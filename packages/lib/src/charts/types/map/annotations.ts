@@ -6,6 +6,7 @@ import { containerId } from '../../clip-path-helper'
 import { resolveBackgroundColor } from '../../contrast'
 import { annotationTextBox, renderAnnotations, type AnnotationContext } from '../../plugins/annotations'
 import type { AnnotationConfig, PointAnnotationConfig } from '../../types'
+import type { RegionFeature } from './basemaps'
 import { parseLonLat } from './config'
 import { raiseLayerGroup, registerMapLayer, type MapContext } from './context'
 import { groundInk } from './ink'
@@ -55,7 +56,7 @@ function coordinatesOf({ basemap }: Pick<MapContext, 'basemap'>, target: string)
 }
 
 /** Why the target names no place at all, unlike one that is only out of sight. */
-function targetIssue(ctx: Pick<MapContext, 'basemap'>, target: string): string | undefined {
+function targetIssue(ctx: MapContext, target: string): string | undefined {
   if (coordinatesOf(ctx, target) || findRegion(target, ctx.basemap?.features ?? [])) {
     return undefined
   }
@@ -64,18 +65,21 @@ function targetIssue(ctx: Pick<MapContext, 'basemap'>, target: string): string |
     : `Annotation target "${target}" not found`
 }
 
+/** Undefined for a region the map is clipped out of. */
+function targetRegion(ctx: Pick<MapContext, 'basemap' | 'config'>, target: string): RegionFeature | undefined {
+  const region = findRegion(target, ctx.basemap?.features ?? [])
+  const clipRegion = clippedRegion(ctx)
+  return !clipRegion || region === clipRegion ? region : undefined
+}
+
 /** Pixel anchor of a map annotation target: "lon,lat" first, then a region. Undefined when neither resolves or the point is clipped. */
 export function annotationAnchor(ctx: MapContext, target: string): Point | undefined {
   const coordinates = coordinatesOf(ctx, target)
   if (coordinates) {
     return ctx.project(coordinates) ?? undefined
   }
-  const region = findRegion(target, ctx.basemap?.features ?? [])
-  const clipRegion = clippedRegion(ctx)
-  if (!region || (clipRegion && region !== clipRegion)) {
-    return undefined
-  }
-  const centre = regionCentre(region)
+  const region = targetRegion(ctx, target)
+  const centre = region && regionCentre(region)
   return centre && (ctx.project(centre) ?? undefined)
 }
 
@@ -315,10 +319,10 @@ function measureList(container: HTMLElement, texts: string[]): number {
 }
 
 /** Height of the list with every text, for a map the reader can move to any of them. */
-export function fullListHeight(ctx: Pick<MapContext, 'container' | 'options' | 'basemap'>): number {
+export function fullListHeight(ctx: Pick<MapContext, 'container' | 'options' | 'basemap' | 'config'>): number {
   const { container, options } = ctx
   const points = (options.annotations ?? []).filter(isPoint)
-  const reachable = points.filter(({ target }) => !targetIssue(ctx, target))
+  const reachable = points.filter(({ target }) => coordinatesOf(ctx, target) || targetRegion(ctx, target))
   const texts = listableTexts(reachable)
   return measureList(container, texts)
 }

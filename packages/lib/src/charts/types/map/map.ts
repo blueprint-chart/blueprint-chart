@@ -412,10 +412,10 @@ function makeRoomForList(stage: MapStage, basemap: Basemap): MapStage {
     const shortened = shortenStage(stage, listHeight)
     return frameOnly(shortened, basemap)
   }
-  const { container, options } = stage
+  const { container } = stage
   const isAuthoring = container.dataset.bcAuthoring !== undefined
   const canReaderMove = isInteractive(stage) && !isAuthoring
-  const listHeight = canReaderMove ? fullListHeight({ container, options, basemap }) : shownListHeight(container, frameAbove)
+  const listHeight = canReaderMove ? fullListHeight({ ...stage, basemap }) : shownListHeight(container, frameAbove)
   return shortenStage(stage, listHeight)
 }
 
