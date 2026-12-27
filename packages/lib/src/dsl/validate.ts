@@ -499,7 +499,8 @@ function validateLayerValues(kind: LayerKind, properties: PropertyNode[], basePa
     }
     const choices = LAYER_CHOICES.get(`${kind}.${prop.key}`)
     const value = String(prop.value)
-    if (choices && value && !choices.includes(value)) {
+    const isUnset = value.trim() === ''
+    if (choices && !isUnset && !choices.includes(value)) {
       pushInvalidChoice(prop.key, value, [...choices], path, errors)
     }
   }

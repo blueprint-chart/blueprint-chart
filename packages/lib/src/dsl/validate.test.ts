@@ -1080,6 +1080,7 @@ describe('map layer value validation', () => {
     'symbols { cluster = "" }',
     'inset { position = "top-left" size = 1 projection = "mercator" }',
     'inset { position = "" size = "" projection = "" }',
+    'inset { position = " " size = " " projection = " " }',
   ])('accepts %s', (layer) => {
     expect(issuesOf(`chart map { ${layer} }`)).toEqual([])
   })
