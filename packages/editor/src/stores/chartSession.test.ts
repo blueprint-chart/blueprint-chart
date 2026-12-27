@@ -157,6 +157,37 @@ describe('useChartSession', () => {
     expect(session.loadChart(id)).toBe(true)
   })
 
+  describe('options kept for other chart types', () => {
+    const column = 'chart bar-vertical { data { "A" = 1 } }'
+    const legacy = JSON.stringify({ chartConfig: { chartType: 'bar-vertical', data: '"A" = 1' } })
+
+    function openMapThenColumns() {
+      const session = useChartSession()
+      session.createFromDsl('chart map { basemap = "none" zoom = 4 data { "A" = 1 } }')
+      useChartConfig().chartType.value = ChartType.BarVertical
+      return session
+    }
+
+    it.each([['saved', column], ['legacy', legacy]])('are cleared when a %s chart opens', (_, source) => {
+      const session = openMapThenColumns()
+      localStorage.setItem(storageKey('other'), source)
+
+      expect(session.load('other')).toBe(true)
+      useChartConfig().chartType.value = ChartType.Map
+
+      expect(useChartTypeOptions().store[ChartType.Map]).toEqual({})
+    })
+
+    it('stay when the other chart cannot be read', () => {
+      const session = openMapThenColumns()
+      localStorage.setItem(storageKey('broken'), 'chart {{{')
+
+      expect(session.load('broken')).toBe(false)
+
+      expect(useChartTypeOptions().store[ChartType.Map]).toMatchObject({ basemap: 'none' })
+    })
+  })
+
   it('does not arm autoplay when a chart is loaded in the editor', () => {
     const session = useChartSession()
     session.newChart()

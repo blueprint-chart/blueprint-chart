@@ -134,19 +134,16 @@ const router = createRouter({
       path: '/edit/:id/data',
       component: WizardShell,
       meta: { title: 'Data' },
-      beforeEnter: loadSession,
     },
     {
       path: '/edit/:id/visualize',
       component: WizardShell,
       meta: { title: 'Visualize' },
-      beforeEnter: loadSession,
     },
     {
       path: '/edit/:id/export',
       component: WizardShell,
       meta: { title: 'Export' },
-      beforeEnter: loadSession,
     },
     {
       path: '/render',
@@ -154,6 +151,13 @@ const router = createRouter({
       meta: { bare: true },
     },
   ],
+})
+
+// Not a beforeEnter guard: those do not run when only the id changes.
+router.beforeEach((to) => {
+  if (to.params.id) {
+    return loadSession(to)
+  }
 })
 
 router.afterEach(async (to, from, failure) => {

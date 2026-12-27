@@ -1,4 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
+import { useChartConfig } from '@/stores/chartConfig'
+import { storageKey, useChartSession } from '@/stores/chartSession'
 import RenderPage from './RenderPage.vue'
 
 const query = vi.hoisted((): { bpc64?: string } => ({}))
@@ -43,6 +45,29 @@ describe('RenderPage', () => {
     resizeCallbacks.forEach(callback => callback([{ target: card }]))
 
     expect(postMessage).not.toHaveBeenCalled()
+  })
+
+  it('leaves the open saved chart as it was, also after coming back', async () => {
+    localStorage.clear()
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const session = useChartSession()
+    const mine = session.createFromDsl('chart bar-vertical { title = "Mine" data { "A" = 1 } }')!
+    const saved = localStorage.getItem(storageKey(mine))
+
+    query.bpc64 = btoa('chart donut { title = "Theirs" data { "B" = 2 } }')
+    const wrapper = mount(RenderPage, { global: { plugins: [pinia] } })
+    await flushPromises()
+    expect(useChartConfig().title.value).toBe('Theirs')
+    expect(localStorage.getItem(storageKey(mine))).toBe(saved)
+    expect(session.sessionId.value).toBe('')
+    wrapper.unmount()
+
+    session.load(mine)
+    session.startAutoSave()
+    await flushPromises()
+    expect(useChartConfig().title.value).toBe('Mine')
+    expect(localStorage.getItem(storageKey(mine))).toBe(saved)
   })
 
   it.each([
