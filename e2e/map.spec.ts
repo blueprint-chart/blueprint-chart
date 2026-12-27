@@ -108,6 +108,51 @@ test('the regions of a map are one tab stop, with a ring for the keyboard only',
   await expect(ring).toHaveCount(0)
 })
 
+for (const step of ['published', 'Visualize']) {
+  test(`a narrow map of a fixed height only leaves room for the annotations in view (${step})`, async ({ page }) => {
+    const view = 'heightMode = "fixed" fixedHeight = 480 projection = "mercator" center = "10,50" zoom = 4 legend = false'
+    const data = 'data { "FRA" = 9 "DEU" = 7 } regions { }'
+    const longText = 'A long text that takes several lines on a narrow screen. '.repeat(3)
+    const outOfView = `annotation "BRA" { text = "${longText}" } annotation "ARG" { text = "${longText}" }`
+    const inView = 'annotation "DEU" { text = "Germany" }'
+    const list = page.locator('.bc-map__annotation-list')
+    const plotHeight = () => page.locator('.bc-map__overlay').evaluate((overlay) => {
+      const clipId = overlay.getAttribute('clip-path')!.slice('url('.length, -1)
+      const plot = document.querySelector(`${clipId} rect`)!
+      return Number(plot.getAttribute('height'))
+    })
+    const open = async (annotations: string) => {
+      // Another chart in the address alone would not load the page again.
+      await page.goto('about:blank')
+      const source = `chart map { ${view} ${data} ${annotations} }`
+      if (step === 'published') {
+        await gotoRender(page, source)
+      }
+      else {
+        await page.goto(`/#/copy?bpc64=${urlSafeB64Encode(source)}`)
+      }
+      await expect(page.locator(FRANCE)).toBeVisible()
+    }
+
+    await page.setViewportSize({ width: 375, height: 800 })
+    await open('')
+    let fullHeight = await plotHeight()
+    await expect(async () => {
+      const previous = fullHeight
+      fullHeight = await plotHeight()
+      expect(fullHeight).toBe(previous)
+    }).toPass({ intervals: [500] })
+    await open(outOfView)
+    await expect.poll(plotHeight).toBeCloseTo(fullHeight, 0)
+    await expect(list).toBeHidden()
+
+    await open(`${outOfView} ${inView}`)
+    await expect(list).toHaveText('Germany')
+    const listBox = await list.boundingBox()
+    await expect.poll(plotHeight).toBeCloseTo(fullHeight - listBox!.height, -1)
+  })
+}
+
 test.describe('an interactive map', () => {
   const PLOT = '.bc-frame-body svg.bc-map'
   const source = 'chart map { title = "Europe" projection = "mercator" center = "10,48" zoom = 4 interactive = true marker "Paris" { at = "2.35,48.85" } }'
