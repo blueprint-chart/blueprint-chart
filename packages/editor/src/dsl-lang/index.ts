@@ -29,6 +29,11 @@ export const bpcEditorTheme = EditorView.theme({
     color: 'color-mix(in srgb, var(--bs-body-color) 28%, transparent)',
     border: 'none',
   },
+  '.cm-tooltip': {
+    backgroundColor: 'var(--bc-tile-bg-elevated)',
+    color: 'var(--bs-body-color)',
+    borderColor: 'var(--bs-border-color)',
+  },
 })
 
 const bpcParser = parser.configure({

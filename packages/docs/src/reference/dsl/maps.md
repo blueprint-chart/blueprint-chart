@@ -302,7 +302,8 @@ See [Scenes and transforms](/reference/dsl/scenes-and-transforms#scenes-on-a-map
 | `layer-needs-target` | error | A `marker`, `geometry` or `pattern` has no name |
 | `layer-not-supported` | error | A map layer on another chart type |
 | `invalid-lonlat` | error | Not a longitude and a latitude |
-| `invalid-zoom`, `invalid-tilt` | error | Out of range |
+| `invalid-zoom`, `invalid-tilt`, `invalid-cluster`, `invalid-inset-size` | error | Not a number, or out of range |
+| `invalid-choice` | error | Not one of the listed values, such as the `position` or `projection` of an inset |
 | `unknown-marker-style` | error | Not one of the four marker styles |
 | `unknown-geometry` | error | `geometry:name` has no matching block |
 | `map-raw-counts` | warning | Regions seem colored by totals. See [Maps handbook](/handbook/maps#normalize-before-you-color) |

@@ -9,7 +9,7 @@ import type { ChartData, LayerConfig } from '../../types'
 import { clusterPoints } from './cluster'
 import { buildColorScale, colorScaleSpec, type ColorScale } from './color-scale'
 import { columnValues } from './columns'
-import { isPlacedByName, layersOf, parseInRange, parseLonLat, type MapConfig } from './config'
+import { CLUSTER_RANGE, isPlacedByName, layersOf, parseInRange, parseLonLat, type MapConfig } from './config'
 import { registerMapLayer, registerMapLegend, type LegendContext, type MapContext } from './context'
 import { emphasisMembers } from './emphasis'
 import { loadGazetteer, peekGazetteer } from './gazetteer'
@@ -248,7 +248,7 @@ function numberIn(column: Cell[] | undefined, row: number): number | undefined {
 
 /** In px on the screen. Zero leaves every symbol on its own. */
 export function clusterTolerance({ props }: LayerConfig): number {
-  return parseInRange(props.cluster, [0, Infinity]) ?? 0
+  return parseInRange(props.cluster, CLUSTER_RANGE) ?? 0
 }
 
 function projectRows(project: MapContext['project'], rows: SizedRow[]): ProjectedRow[] {

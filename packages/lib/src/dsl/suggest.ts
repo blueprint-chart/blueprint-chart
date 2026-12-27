@@ -17,16 +17,23 @@ export function levenshtein(a: string, b: string): number {
 /**
  * Pick the nearest candidate to `value` by edit distance. Returns undefined
  * when nothing is close enough (distance must be < half the value length, and
- * at most 3 edits) to avoid noisy suggestions.
+ * at most 3 edits) to avoid noisy suggestions. On equal distances, a candidate
+ * that starts with `value` wins, then the first one.
  */
 export function nearest(value: string, candidates: Iterable<string>): string | undefined {
+  const typed = value.toLowerCase()
   let best: string | undefined
   let bestDist = Infinity
+  let bestCompletes = false
   for (const c of candidates) {
-    const d = levenshtein(value.toLowerCase(), c.toLowerCase())
-    if (d < bestDist) {
+    const name = c.toLowerCase()
+    const d = levenshtein(typed, name)
+    const completes = name.startsWith(typed)
+    const winsTie = d === bestDist && completes && !bestCompletes
+    if (d < bestDist || winsTie) {
       bestDist = d
       best = c
+      bestCompletes = completes
     }
   }
   if (best === undefined) {
