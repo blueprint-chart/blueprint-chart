@@ -107,7 +107,8 @@ function onItemClick(label: string, _index: number, event: MouseEvent) {
 function applyColor(color: string) {
   const current = new Map(props.colorizes.map(h => [h.target, h]))
   for (const label of selectedArray.value) {
-    current.set(label, { target: label, color, label: '' })
+    const existing = current.get(label) ?? { target: label, label: '' }
+    current.set(label, { ...existing, color })
   }
   emit('update:colorizes', [...current.values()])
 }
