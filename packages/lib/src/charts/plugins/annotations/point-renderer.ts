@@ -3,12 +3,13 @@ import { CompassDirection, AnnotationLineStyle } from '../../types'
 import type { AnnotationConfig, StrokeStyle } from '../../types'
 import { DIRECTION_VECTORS, computeDirectionOffset } from './direction-helpers'
 import { resolveMaxWidth, DEFAULT_MAX_WIDTH_RATIO } from './position-helpers'
-import type { AnnotationContext } from './context'
+import type { AnnotationContext, Ink } from './context'
 import {
   computeAnchorPoint,
   pointAnchor,
   bboxEdgeToward,
   confineText,
+  inkText,
   renderTargetCircle,
   resolveCircleRadius,
   renderAnnotationText,
@@ -101,23 +102,13 @@ export function renderPointAnnotation(
     ty = anchor.y + (lineConfig.textOffsetY ?? -42)
   }
 
-  const lineColor = (ann as unknown as Record<string, unknown>).circleColor as string | undefined ?? ctx.connector?.color ?? '#666'
-
-  const circleConfig = ann as { showCircle?: boolean, circleSize?: number, circleStyle?: StrokeStyle }
-  if (circleConfig.showCircle) {
-    renderTargetCircle(annG, anchor.x, anchor.y, {
-      size: circleConfig.circleSize,
-      style: circleConfig.circleStyle,
-      color: lineColor,
-    })
-  }
-
   // Clamp the label (and the connector's fallback start) to the canvas so a
   // large textOffsetY / legacy dy can't push it off-screen. textAnchor stays
   // keyed off the unclamped offset so alignment relative to the target holds.
   const clampedX = Math.max(4, Math.min(tx, ctx.width - 4))
   const clampedY = Math.max(4, Math.min(ty, ctx.height - 4))
 
+  let ink: Ink | undefined
   if (ann.text) {
     const textAnchor = inferTextAnchorFromOffset(tx - anchor.x)
     renderAnnotationText(annG, ann.text, clampedX, clampedY - 4, {
@@ -127,10 +118,29 @@ export function renderPointAnnotation(
       backgroundColor: ctx.backgroundColor,
       textOutline: ann.textOutline,
     })
+    const textEl = annG.select<SVGTextElement>('.bc-annotation-text').node()!
     if (ctx.confined) {
-      const textEl = annG.select<SVGTextElement>('.bc-annotation-text').node()!
       confineText(textEl, ctx)
     }
+    ink = inkText(textEl, ctx, ann.textColor)
+  }
+  else {
+    ink = ctx.inkAt?.([anchor.x, anchor.y])
+  }
+
+  const ownLineColor = legacyAnn.circleColor as string | undefined
+  const lineInk = ownLineColor ? undefined : ink
+  const connector = ctx.connector && { ...ctx.connector, ...lineInk }
+  const lineColor = ownLineColor ?? connector?.color ?? '#666'
+
+  const circleConfig = ann as { showCircle?: boolean, circleSize?: number, circleStyle?: StrokeStyle }
+  if (circleConfig.showCircle) {
+    renderTargetCircle(annG, anchor.x, anchor.y, {
+      size: circleConfig.circleSize,
+      style: circleConfig.circleStyle,
+      color: lineColor,
+    })
+    annG.select('.bc-annotation-circle').lower()
   }
 
   const isLegacy = legacyAnn.dx != null || legacyAnn.dy != null
@@ -180,11 +190,11 @@ export function renderPointAnnotation(
       lineWeight: lineConfig.lineWeight,
       color: lineColor,
       departVertical,
-      markerPrefix: ctx.connector?.markerPrefix,
+      markerPrefix: connector?.markerPrefix,
     })
   }
 
-  if (ctx.connector) {
-    renderConnectorHalo(annG, ctx.connector)
+  if (connector) {
+    renderConnectorHalo(annG, connector)
   }
 }
