@@ -2,6 +2,7 @@ import * as d3 from 'd3'
 import type { ChartData, ChartOptions, LayerConfig } from '../../types'
 import type { Basemap } from './basemaps'
 import type { MapConfig } from './config'
+import type { PlacedInset } from './inset'
 
 export interface MapContext {
   container: HTMLElement
@@ -30,6 +31,8 @@ export interface MapContext {
   noticeHeight: number
   /** Set by the relief layer, unless something keeps the relief from being seen. */
   hasRelief?: boolean
+  /** Only set when there is an inset to draw. */
+  inset?: PlacedInset
   /**
    * Only set while a scene change moves the camera: what to redraw on each frame.
    * Labels, annotations and tiles wait for the map to be drawn again at the end.
