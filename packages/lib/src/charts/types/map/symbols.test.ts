@@ -540,6 +540,21 @@ describe('symbols layer', () => {
       expectWholeSymbols(length)
     })
 
+    it('also when the map shrinks enough to show a neighbour', () => {
+      const cities: ChartData = {
+        labels: ['Paris', 'Brest', 'Nice', 'Lille', 'Berlin', 'Munich', 'Vienna'],
+        values: [8, 5, 5, 5, 8, 6, 6],
+        series: [
+          { name: 'Lon', values: [2.35, -4.49, 7.26, 3.06, 13.4, 11.58, 16.37] },
+          { name: 'Lat', values: [48.85, 48.39, 43.7, 50.63, 52.52, 48.14, 48.21] },
+          { name: 'Magnitude', values: [8, 5, 5, 5, 8, 6, 6] },
+        ],
+      }
+      renderSymbols(BY_LONLAT, cities, { fit: 'France' })
+      expect(ids()).toContain('Berlin')
+      expectWholeSymbols(symbols().length)
+    })
+
     it.each(['circle', 'arrow'])('keeps a %s of the largest size whole near the top of an automatic view', (name) => {
       renderSymbols({ shape: name, maxSize: 100 }, AMERICAS)
       expectWholeSymbols(2)

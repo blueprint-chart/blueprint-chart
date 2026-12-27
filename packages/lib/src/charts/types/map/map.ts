@@ -46,8 +46,8 @@ const GROUND_SELECTOR = [TILES_SELECTOR, RELIEF_SELECTOR].map(name => `.bc-map__
 const OVERLAY_MARKS_SELECTOR = `${SYMBOL_GROUP_SELECTOR}, ${MARKER_GROUPS_SELECTOR}, ${ANNOTATION_GROUPS_SELECTOR}`
 /** On a very small map, cut symbols are better than hardly any map. */
 const MIN_SYMBOL_FIT_RATIO = 0.5
-/** Shrinking the map merges more symbols into larger ones, which may then need more room. */
-const MAX_CLUSTER_PASSES = 5
+/** Shrinking the map brings more symbols into view and merges others into larger ones, which may then need more room. */
+const MAX_FIT_PASSES = 5
 
 /** What it takes to draw the plot again in place once an asset has arrived. */
 interface MapStage {
@@ -252,9 +252,8 @@ function makeRoomForSymbols(ctx: MapContext): void {
   if (hasFixedView(projection, config.view)) {
     return
   }
-  const passCount = hasClusters(config) ? MAX_CLUSTER_PASSES : 1
   let shrunk = 1
-  for (let pass = 0; pass < passCount; pass += 1) {
+  for (let pass = 0; pass < MAX_FIT_PASSES; pass += 1) {
     const fit = fitSymbols(ctx, MIN_SYMBOL_FIT_RATIO / shrunk)
     if (!fit) {
       return
