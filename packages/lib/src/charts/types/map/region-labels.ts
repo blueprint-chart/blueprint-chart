@@ -1,10 +1,11 @@
+import chroma from 'chroma-js'
 import * as d3 from 'd3'
 import type { RegionFeature } from './basemaps'
 import type { MapContext } from './context'
-import { drawLabels, labelSize, type LabelCandidate } from './labels'
+import { drawLabels, labelSize, MAP_BACKGROUND, overlaps, type LabelBox, type LabelCandidate } from './labels'
 import { findRegion } from './match'
 import { labelFill } from './tile-labels'
-import { groundRect } from './tilt'
+import { groundPoint, groundRect, tiltPoint } from './tilt'
 
 type Point = [number, number]
 
@@ -15,6 +16,32 @@ export interface RegionLabel {
   hasName: boolean
   /** Color of the region under the label. */
   fill: string
+}
+
+/** A color drawn over regions, or over a part of them. */
+export interface RegionCover {
+  features: RegionFeature[]
+  fill: string
+  opacity: number
+}
+
+type ProjectedCover = Pick<RegionCover, 'fill' | 'opacity'> & {
+  /** The rings of each feature. */
+  outlines: Point[][][]
+}
+
+/** The overlay is new on each render, so what is over the regions never outlives it. */
+const coversByOverlay = new WeakMap<SVGGElement, RegionCover[]>()
+const marksByOverlay = new WeakMap<SVGGElement, LabelBox[]>()
+
+/** Tells the region labels, drawn later, which colors go under them, from bottom to top. */
+export function coverRegions({ overlay }: Pick<MapContext, 'overlay'>, covers: RegionCover[]): void {
+  coversByOverlay.set(overlay, covers)
+}
+
+/** Keeps the region labels, and no others, off these marks. */
+export function keepRegionLabelsOff({ overlay }: Pick<MapContext, 'overlay'>, marks: LabelBox[]): void {
+  marksByOverlay.set(overlay, marks)
 }
 
 function largestPolygon({ path }: Pick<MapContext, 'path'>, { geometry }: RegionFeature): GeoJSON.Polygon | undefined {
@@ -88,11 +115,88 @@ function holdsLabel({ config, readerTransform }: MapContext, rings: Point[][], c
   return [centre, ...corners].every(point => contains(rings, point))
 }
 
-/** The centroid, or the widest place beside it. Undefined when the label sticks out of both. */
+/** The widest place of each row of pixels of the region in sight, nearest to the centroid first. */
+function rowCentres({ config, width, height, readerTransform }: MapContext, rings: Point[][], [, middle]: Point): Point[] {
+  const { tilt } = config.view
+  const [, sightTop] = groundPoint(readerTransform.invert([0, 0]), tilt, [width, height])
+  const [, sightBottom] = groundPoint(readerTransform.invert([width, height]), tilt, [width, height])
+  const ys = rings.flat().map(([, y]) => y)
+  const top = Math.max(d3.min(ys)!, sightTop)
+  const bottom = Math.min(d3.max(ys)!, sightBottom)
+  const rows = d3.range(top, bottom, 1 / readerTransform.k)
+  const nearestRows = d3.sort(rows, y => Math.abs(y - middle))
+  const centres = nearestRows.map(y => middleOfLongestSpan(rings, y))
+  return centres.filter(centre => centre !== undefined)
+}
+
+function isClearOfMarks({ overlay, config, width, height, readerTransform }: MapContext, centre: Point, text: string): boolean {
+  const marks = marksByOverlay.get(overlay) ?? []
+  const upright = tiltPoint(centre, config.view.tilt, [width, height])
+  const [x, y] = readerTransform.apply(upright)
+  const size = labelSize(text)
+  const box = { x: x - size.width / 2, y: y - size.height / 2, ...size }
+  return !marks.some(mark => overlaps(box, mark))
+}
+
+/**
+ * The centroid, or the widest place beside it. Undefined when the label sticks out of both.
+ * When marks cover them, the nearest row of the region with room for the label.
+ */
 function findCentre(ctx: MapContext, polygon: GeoJSON.Polygon, text: string, rings: Point[][]): Point | undefined {
+  const holds = (centre: Point) => holdsLabel(ctx, rings, centre, text)
+  const isClear = (centre: Point) => isClearOfMarks(ctx, centre, text)
   const centroid = ctx.path.centroid(polygon)
-  const widest = middleOfLongestSpan(rings, centroid[1])
-  return [centroid, widest].find(centre => centre && holdsLabel(ctx, rings, centre, text))
+  const widest = middleOfLongestSpan(rings, centroid[1]) ?? centroid
+  const usual = [centroid, widest].filter(holds)
+  if (usual.length === 0) {
+    return undefined
+  }
+  const clear = usual.find(isClear)
+  if (clear) {
+    return clear
+  }
+  const others = rowCentres(ctx, rings, centroid)
+  return others.find(centre => isClear(centre) && holds(centre))
+}
+
+function projectCovers(ctx: MapContext): ProjectedCover[] {
+  const covers = coversByOverlay.get(ctx.overlay) ?? []
+  return covers.map(({ features, fill, opacity }) => {
+    const outlines = features.map(({ geometry }) => projectedRings(ctx, geometry))
+    return { outlines, fill, opacity }
+  })
+}
+
+function alphaOf(color: string): number {
+  if (color === 'none') {
+    return 0
+  }
+  return chroma.valid(color) ? chroma(color).alpha() : 1
+}
+
+function isOpaqueColor(color: string): boolean {
+  return chroma.valid(color) && alphaOf(color) === 1
+}
+
+/** A color that follows the theme cannot be mixed here: the map background, which follows it too, stands for the result. */
+function mixColors(under: string, over: string, opacity: number): string {
+  const alpha = alphaOf(over) * opacity
+  if (alpha === 0) {
+    return under
+  }
+  if (alpha === 1) {
+    return over
+  }
+  if (!isOpaqueColor(under) || !chroma.valid(over)) {
+    return MAP_BACKGROUND
+  }
+  const paint = chroma(over).alpha(1)
+  return chroma.mix(under, paint, alpha, 'rgb').hex()
+}
+
+function groundColor(regionFill: string, covers: ProjectedCover[], point: Point): string {
+  const above = covers.filter(({ outlines }) => outlines.some(rings => contains(rings, point)))
+  return above.reduce((color, { fill, opacity }) => mixColors(color, fill, opacity), regionFill)
 }
 
 function toOverlay({ projection, project }: MapContext, point: Point): Point | null {
@@ -101,7 +205,7 @@ function toOverlay({ projection, project }: MapContext, point: Point): Point | n
 }
 
 /** Undefined when the label does not fit inside its region: its color would not suit the neighbors. */
-function toCandidate(ctx: MapContext, { feature, text, hasName, fill }: RegionLabel): LabelCandidate | undefined {
+function toCandidate(ctx: MapContext, { feature, text, hasName, fill }: RegionLabel, covers: ProjectedCover[]): LabelCandidate | undefined {
   const polygon = largestPolygon(ctx, feature)
   if (!polygon) {
     return undefined
@@ -114,7 +218,8 @@ function toCandidate(ctx: MapContext, { feature, text, hasName, fill }: RegionLa
   }
   const priority = ctx.path.area(feature)
   const place = hasName ? feature : undefined
-  return { id: feature.properties.id, text, anchor, priority, place, color: labelFill(fill), halo: fill }
+  const ground = groundColor(fill, covers, centre)
+  return { id: feature.properties.id, text, anchor, priority, place, color: labelFill(ground), halo: ground }
 }
 
 /** On a map clipped to one region, the others are out of sight. */
@@ -126,7 +231,8 @@ export function clippedRegion({ basemap, config }: Pick<MapContext, 'basemap' | 
 export function drawRegionLabels(ctx: MapContext, labels: RegionLabel[]): void {
   const clipRegion = clippedRegion(ctx)
   const shown = labels.filter(({ feature }) => !clipRegion || feature === clipRegion)
-  const candidates = shown.map(label => toCandidate(ctx, label))
+  const covers = projectCovers(ctx)
+  const candidates = shown.map(label => toCandidate(ctx, label, covers))
   const fitting = candidates.filter(candidate => candidate !== undefined)
   drawLabels(ctx, 'bc-map__region-labels', fitting)
 }

@@ -1,6 +1,6 @@
 import * as d3 from 'd3'
 import { describe, expect, it } from 'vitest'
-import { resolveShape, symbolExtent, symbolPath, symbolTop, type SymbolShapeName } from './symbol-shapes'
+import { resolveShape, symbolExtent, symbolPath, type SymbolShapeName } from './symbol-shapes'
 
 type Point = [number, number]
 
@@ -80,7 +80,6 @@ describe('symbolExtent', () => {
     expect(extent.top).toBeCloseTo(-top, 2)
     expect(extent.bottom).toBeCloseTo(bottom, 2)
     expect(extent.halfWidth).toBeCloseTo((right - left) / 2, 2)
-    expect(symbolTop(shape, 10)).toBe(extent.top)
   })
 
   it.each([90, 180, 200])('is the box around an arrow turned by %d°', (angle) => {

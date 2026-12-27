@@ -13,7 +13,9 @@ import { measureTextWidth } from '../../../text-measure'
 import type { ChartData, ChartOptions, LayerConfig } from '../../../types'
 import { clearAssets, configureMapSources, mapSources, setAssetLoader } from '../asset-store'
 import { registerMapLayer, type MapContext } from '../context'
+import { getReaderView, setReaderView } from '../interaction'
 import { render } from '../map'
+import { zoomOf } from '../projection'
 import { controlClock } from '../test-helpers'
 import { coveringTiles } from './tile-math'
 import { TILE_STYLES } from './tile-style'
@@ -47,6 +49,7 @@ const CREDIT = 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap'
 const FAILURE_NOTICE = 'Some map tiles could not be loaded'
 const COMPOSITE_NOTICE = 'Background tiles cannot be drawn with the albers-usa projection'
 const FAR_NOTICE = 'Background tiles need a zoom of 3 or more'
+const AUTOMATIC_FAR_NOTICE = `${FAR_NOTICE}. Without a set zoom, it depends on the width of the map`
 
 let lastContext: MapContext
 
@@ -60,7 +63,7 @@ describe('tiles layer', () => {
   const paths = () => all('g.bc-map__tiles path')
   const places = () => all('g.bc-map__place text')
   const region = (id: string) => container.querySelector(`path[data-region-id="${id}"]`)!
-  const notice = () => container.querySelector('.bc-map__notice')?.textContent ?? ''
+  const notice = () => all('.bc-map__notice tspan').map(line => line.textContent).join(' ')
   const source = () => container.querySelector('.bc-frame-source')?.textContent ?? ''
 
   const answerFixture = () => new Response(FIXTURE)
@@ -209,11 +212,7 @@ describe('tiles layer', () => {
     expect(region('FRA').getAttribute('fill')).not.toBe('none')
   })
 
-  it('tiles are skipped below zoom 3 and on planar basemaps without a notice', async () => {
-    await draw({ ...PARIS_ON_WORLD, zoom: '2.9' })
-    expect(tiles()).toBeNull()
-    expect(requested).toEqual([])
-    expect(notice()).toBe('')
+  it('tiles are skipped on planar basemaps without a notice', async () => {
     await draw({ basemap: 'us-states-hex', tiles: 'light' })
     expect(tiles()).toBeNull()
     expect(requested).toEqual([])
@@ -221,10 +220,59 @@ describe('tiles layer', () => {
     expect(source()).toBe('Map: Blueprint Chart')
   })
 
-  it('says why a map of nothing but tiles is empty below zoom 3', async () => {
-    await draw({ basemap: 'none', tiles: 'light' })
+  it.each(['none', 'world-countries'])('says which zoom the tiles need when the one set is too low (%s)', async (basemap) => {
+    await draw({ ...PARIS, basemap, zoom: '2.9' })
     expect(tiles()).toBeNull()
+    expect(requested).toEqual([])
     expect(notice()).toBe(FAR_NOTICE)
+  })
+
+  it.each(['none', 'world-countries'])('says that an automatic zoom too low for the tiles depends on the width (%s)', async (basemap) => {
+    await draw({ basemap, tiles: 'light' })
+    expect(tiles()).toBeNull()
+    expect(requested).toEqual([])
+    expect(notice()).toBe(AUTOMATIC_FAR_NOTICE)
+  })
+
+  it('explains why a narrow map has no tiles when a wide one has them', async () => {
+    const conic: ChartOptions = { basemap: 'nuts-0', projection: 'conic-conformal', tiles: 'light', frame: null }
+    await draw(conic)
+    expect(tiles() === null).toBe(false)
+    expect(notice()).toBe('')
+    container.dataset.bcContentWidth = '264'
+    await draw(conic)
+    expect(tiles() === null).toBe(true)
+    expect(notice()).toBe(AUTOMATIC_FAR_NOTICE)
+  })
+
+  it('does not blame the width once the reader has zoomed out', async () => {
+    await draw({ basemap: 'nuts-0', tiles: 'light', interactive: true })
+    expect(notice()).toBe('')
+    setReaderView(container, { center: MIDDLE, zoom: 2 })
+    await new Promise(resolve => requestAnimationFrame(resolve))
+    await settle()
+    expect(notice()).toBe(FAR_NOTICE)
+  })
+
+  it('still blames the width once the reader has moved a map too narrow for the tiles', async () => {
+    container.dataset.bcContentWidth = '264'
+    await draw({ basemap: 'nuts-0', projection: 'conic-conformal', tiles: 'light', interactive: true, frame: null })
+    expect(notice()).toBe(AUTOMATIC_FAR_NOTICE)
+    const zoom = zoomOf(lastContext.projection)
+    setReaderView(container, { center: MIDDLE, zoom })
+    await new Promise(resolve => requestAnimationFrame(resolve))
+    await settle()
+    expect(getReaderView(container)?.center).toEqual(MIDDLE)
+    expect(notice()).toBe(AUTOMATIC_FAR_NOTICE)
+  })
+
+  it.each(['none', 'world-countries'])('names a tile style that does not exist (%s)', async (basemap) => {
+    const source = `chart map { basemap = "${basemap}" tiles = "satellite" center = "2.35,48.85" zoom = 12 }`
+    renderChart(container, astToDefinition(parse(source)))
+    await settle()
+    expect(tiles()).toBeNull()
+    expect(requested).toEqual([])
+    expect(notice()).toBe('Background tiles "satellite" not found')
   })
 
   it('leaves the tiles out of the composite US projection, which moves Alaska and Hawaii over Mexico', async () => {
@@ -294,7 +342,7 @@ describe('tiles layer', () => {
       await draw({ basemap: 'none', tiles: 'light', projection, ...view })
       expect(container.innerHTML, label).not.toMatch(/NaN|Infinity/)
       expect(requested.length, label).toBeLessThanOrEqual(24)
-      const farNotice = view.zoom ? '' : FAR_NOTICE
+      const farNotice = view.zoom ? '' : AUTOMATIC_FAR_NOTICE
       expect(notice(), label).toBe(projection === 'albers-usa' ? COMPOSITE_NOTICE : farNotice)
     }
   })

@@ -1,3 +1,4 @@
+import chroma from 'chroma-js'
 import * as d3 from 'd3'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { parse } from '../../../dsl/parser'
@@ -6,10 +7,11 @@ import { loadGeoAsset } from '../../../render/backends/geo-loader'
 import { renderChart } from '../../../render/render-chart'
 import { contrastTextColor } from '../../contrast'
 import { measureTextWidth } from '../../text-measure'
-import type { ChartData, ChartOptions } from '../../types'
+import type { ChartData, ChartOptions, LayerConfig } from '../../types'
 import { clearAssets, setAssetLoader } from './asset-store'
 import { loadBasemap } from './basemaps'
 import { render } from './map'
+import { importGeometry } from './upload'
 
 const DATA: ChartData = {
   labels: ['FRA', 'DEU', 'Atlantis'],
@@ -264,6 +266,124 @@ describe('regions layer', () => {
       renderMap({ labels: 'both' }, { basemap: 'us-states-hex' }, { labels: ['California', 'Texas'], values: [10, 20] })
       expect(container.querySelectorAll('.bc-map__tile-label')).toHaveLength(0)
       expect(labels().map(element => element.textContent)).toContain('CA10')
+    })
+
+    describe('under an area', () => {
+      const CLOSE: ChartOptions = { ...EUROPE, center: '4,46', zoom: '5' }
+      const ZONE: GeoJSON.Polygon = { type: 'Polygon', coordinates: [[[-4, 43], [-4, 50], [7, 50], [7, 43], [-4, 43]]] }
+
+      function renderUnder(areas: LayerConfig[]): void {
+        const regions = { kind: 'regions', props: { ...TWO_BINS, labels: 'name' } }
+        renderMap({}, { ...CLOSE, layers: [regions, ...areas] })
+      }
+
+      function area(target: string, color: string, opacity: number): LayerConfig {
+        return { kind: 'area', target, props: { fill: color, opacity } }
+      }
+
+      function expectGround(id: string, ground: string): void {
+        expect(label(id).getAttribute('stroke')).toBe(ground)
+        expect(label(id).getAttribute('fill')).toBe(contrastTextColor(ground))
+      }
+
+      it('suits the mixed color of the region and the area', () => {
+        renderUnder([area('DEU', '#f5d76e', 0.8)])
+        const mixed = chroma.mix(fill('DEU')!, '#f5d76e', 0.8, 'rgb').hex()
+        expect(contrastTextColor(mixed)).not.toBe(contrastTextColor(fill('DEU')!))
+        expectGround('DEU', mixed)
+        expectGround('FRA', fill('FRA')!)
+      })
+
+      it.each<[string, Record<string, string | number>]>([
+        ['none', {}],
+        ['none', { opacity: 1 }],
+        ['transparent', {}],
+        ['transparent', { opacity: 1 }],
+      ])('keeps the region color under an area that only has an outline (fill = "%s", %o)', (color, props) => {
+        renderUnder([{ kind: 'area', target: 'DEU', props: { fill: color, stroke: '#102030', ...props } }])
+        expectGround('DEU', fill('DEU')!)
+      })
+
+      it.each([
+        ['#f5d76e80', 0.8],
+        ['#f5d76e80', 1],
+        ['rgba(245, 215, 110, 0.5)', 0.8],
+      ])('sees the region through a translucent fill (%s at %d)', (color, opacity) => {
+        renderUnder([area('DEU', color, opacity)])
+        const alpha = chroma(color).alpha() * opacity
+        expectGround('DEU', chroma.mix(fill('DEU')!, '#f5d76e', alpha, 'rgb').hex())
+      })
+
+      it('mixes the areas in the order they are drawn', () => {
+        renderUnder([area('DEU', '#f5d76e', 0.8), area('DEU', '#102030', 0.5)])
+        const first = chroma.mix(fill('DEU')!, '#f5d76e', 0.8, 'rgb').hex()
+        expectGround('DEU', chroma.mix(first, '#102030', 0.5, 'rgb').hex())
+      })
+
+      it('counts an uploaded geometry that covers the label', () => {
+        const { topojson } = importGeometry(JSON.stringify(ZONE))
+        const geometry = { kind: 'geometry', target: 'zone', props: { topojson } }
+        renderUnder([geometry, { kind: 'area', props: { geometry: 'zone', fill: '#102030', opacity: 0.9 } }])
+        expectGround('FRA', chroma.mix(fill('FRA')!, '#102030', 0.9, 'rgb').hex())
+        expectGround('DEU', fill('DEU')!)
+      })
+
+      it('follows the theme over a region without data, unless the area hides it', () => {
+        renderUnder([area('ESP', '#102030', 0.5)])
+        expect(label('ESP').getAttribute('fill')).toContain('--bc-map-tile-label')
+        expect(label('ESP').getAttribute('stroke')).toContain('--bc-map-halo')
+        renderUnder([area('ESP', '#102030', 1)])
+        expectGround('ESP', '#102030')
+      })
+    })
+
+    describe('with symbols', () => {
+      const POPULATION: ChartData = {
+        labels: ['FRA', 'DEU', 'ESP', 'POL'],
+        values: [82, 81, 83, 78],
+        series: [{ name: 'Life', values: [82, 81, 83, 78] }, { name: 'Pop', values: [68, 83, 47, 38] }],
+      }
+
+      function symbolBoxes() {
+        const symbols = [...container.querySelectorAll('g.bc-map__symbol')]
+        return symbols.map((symbol) => {
+          const [x, y] = symbol.getAttribute('transform')!.match(/-?[\d.]+/g)!.map(Number)
+          const radius = Number(symbol.querySelector('path')!.getAttribute('d')!.match(/-?[\d.]+/)![0])
+          return { left: x - radius, right: x + radius, top: y - radius, bottom: y + radius }
+        })
+      }
+
+      function renderWithSymbols(options: ChartOptions, symbolProps: Record<string, string | number> = {}): void {
+        const layers = [
+          { kind: 'regions', props: { value: 'Life', labels: 'name' } },
+          { kind: 'symbols', props: { size: 'Pop', ...symbolProps } },
+        ]
+        renderMap({}, { ...EUROPE, ...options, layers }, POPULATION)
+      }
+
+      it.each<[string, ChartOptions, Record<string, string | number>]>([
+        ['a map', { zoom: '5' }, {}],
+        ['a tilted map', { zoom: '5', tilt: '40' }, {}],
+        ['a map with clusters', { zoom: '5' }, { cluster: 40 }],
+      ])('moves the labels of %s off the symbols, inside their region', (_, options, symbolProps) => {
+        renderWithSymbols(options, symbolProps)
+        const boxes = labels().map(boxOf)
+        const collisions = d3.cross(boxes, symbolBoxes()).filter(([a, b]) => {
+          return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+        })
+        expect(collisions).toEqual([])
+        expect(label('FRA').textContent).toBe('France')
+      })
+
+      it('keeps a moved label inside its region', () => {
+        renderWithSymbols({ zoom: '5' })
+        expect(d3.polygonContains(largestRing('FRA'), positionOf(label('FRA')))).toBe(true)
+      })
+
+      it('leaves out a label without room beside the symbol', () => {
+        renderWithSymbols({ zoom: '4' }, { maxSize: 60 })
+        expect(container.querySelector('text.bc-map__label[data-label-id="POL"]')).toBeNull()
+      })
     })
   })
 

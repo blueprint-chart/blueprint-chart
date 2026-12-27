@@ -2,6 +2,7 @@ import * as d3 from 'd3'
 import type { Basemap, ProjectionName, RegionFeature } from './basemaps'
 import { ZOOM_RANGE, type MapView } from './config'
 import { findRegion } from './match'
+import type { ViewFit } from './symbol-room'
 import { groundRect } from './tilt'
 
 const TILE_SIZE = 256
@@ -338,24 +339,24 @@ export function hasFixedView(projection: d3.GeoProjection, { center, zoom }: Map
   return isMovable(projection) && (center !== undefined || zoom !== undefined)
 }
 
-/** Shrinks an applied view toward the middle of the bottom edge. */
-export function shrinkView(projection: d3.GeoProjection, ratio: number, size: [number, number], tilt = 0): void {
+/** Shrinks an applied view, then moves it by an offset on the screen. */
+export function shrinkView(projection: d3.GeoProjection, { ratio, offset }: ViewFit, size: [number, number], tilt: number): void {
   const { y, width, height } = groundRect(tilt, size)
+  const [offsetX, offsetY] = offset
+  const groundOffsetY = offsetY * height / size[1]
   moveDown(projection, -y)
-  shrinkToBottom(projection, ratio, [width, height])
+  shrinkGround(projection, { ratio, offset: [offsetX, groundOffsetY] }, [width, height])
   moveDown(projection, y)
 }
 
-function shrinkToBottom(projection: d3.GeoProjection, ratio: number, size: [number, number]): void {
+function shrinkGround(projection: d3.GeoProjection, { ratio, offset }: ViewFit, size: [number, number]): void {
   const movable = isMovable(projection)
   if (movable) {
     projection.clipExtent(null)
   }
-  const [width, height] = size
-  const middle = width / 2
   const [x, y] = projection.translate()
-  const shrunkX = middle + (x - middle) * ratio
-  const shrunkY = height + (y - height) * ratio
+  const shrunkX = x * ratio + offset[0]
+  const shrunkY = y * ratio + offset[1]
   projection.scale(projection.scale() * ratio).translate([shrunkX, shrunkY])
   if (movable) {
     dropOffScreen(projection, size)

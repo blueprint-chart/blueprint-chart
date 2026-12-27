@@ -1,7 +1,9 @@
 import * as d3 from 'd3'
 import { needAsset } from '../../../../render/assets'
 import { loadBinaryAsset, mapSources, peekAsset, peekBinaryAsset } from '../asset-store'
+import { MAP_TILES } from '../config'
 import { registerMapLayer, type MapContext } from '../context'
+import { authoredZoom } from '../interaction'
 import { drawLabels, namedPlaces, type LabelCandidate } from '../labels'
 import { placeMatcher } from '../named-places'
 import { isMovable, reachesZoom } from '../projection'
@@ -76,6 +78,21 @@ export function visibleBounds(ctx: MapContext): LonLatBounds | undefined {
   return coordinates.length > 0 ? d3.geoBounds({ type: 'MultiPoint', coordinates }) : undefined
 }
 
+function reportUnknownStyle({ options, notice }: MapContext): void {
+  const { tiles } = options
+  const isKnown = MAP_TILES.some(name => name === tiles)
+  if (tiles && !isKnown) {
+    notice(`Background tiles "${tiles}" not found`)
+  }
+}
+
+function farMessage(ctx: MapContext): string {
+  const need = `Background tiles need a zoom of ${MIN_ZOOM} or more`
+  const isAutomatic = ctx.config.view.zoom === undefined
+  const isTooNarrow = isAutomatic && authoredZoom(ctx) < MIN_ZOOM
+  return isTooNarrow ? `${need}. Without a set zoom, it depends on the width of the map` : need
+}
+
 /** Large tilted maps fall back to tiles without buildings, unless they may ask for more of them. */
 function tilesWithBuildings(bounds: LonLatBounds, zoom: number, tiles: TileId[]): TileId[] {
   const isCoarser = tiles.length > 0 && tiles[0].z < BUILDINGS_TILE_ZOOM
@@ -87,16 +104,15 @@ function tilesWithBuildings(bounds: LonLatBounds, zoom: number, tiles: TileId[])
 }
 
 function visibleTiles(ctx: MapContext): TileId[] {
-  const { projection, basemap, config, width, height } = ctx
+  const { projection, config, width, height } = ctx
   // The composite US projection moves Alaska and Hawaii over what the tiles show there.
   if (!isMovable(projection)) {
     ctx.notice('Background tiles cannot be drawn with the albers-usa projection')
     return []
   }
   if (!reachesZoom(projection, [width, height], MIN_ZOOM)) {
-    if (basemap?.features.length === 0) {
-      ctx.notice(`Background tiles need a zoom of ${MIN_ZOOM} or more`)
-    }
+    const message = farMessage(ctx)
+    ctx.notice(message)
     return []
   }
   const bounds = visibleBounds(ctx)
@@ -174,6 +190,7 @@ function featuresOf({ layer, filter, minzoom = 0 }: TileRule, { zoom, tiles }: D
 }
 
 function drawTiles(ctx: MapContext): void {
+  reportUnknownStyle(ctx)
   const style = tileStyle(ctx)
   const drawn = style ? readTiles(ctx) : NO_TILES
   // While the camera moves, the tiles are only asked for: those of the previous scene are held until then.
