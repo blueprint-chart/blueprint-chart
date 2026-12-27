@@ -1,3 +1,4 @@
+import * as d3 from 'd3'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { parse } from '../../../dsl/parser'
 import { astToDefinition } from '../../../render/ast-to-definition'
@@ -283,6 +284,19 @@ describe('markers layer', () => {
       const [x] = positionOf(markerNamed('Pinned to the east'))
       expect(intersect(first, second)).toBe(false)
       expect(labelBox(first).left).toBeGreaterThan(x)
+    })
+
+    it('keeps the labels of a row of close icons apart', () => {
+      const names = ['house', 'buildings', 'hospital', 'factory', 'tree', 'airplane', 'train', 'graduation-cap']
+      renderMarkers([])
+      const icons = names.map((icon, index) => {
+        const at = lonLatBeside([-60, 10], index * 47)
+        return marker(icon, { at, style: 'icon', icon, labelPosition: 'S' })
+      })
+      renderMarkers(icons)
+      const overlapping = d3.cross(labels(), labels()).filter(([a, b]) => a !== b && intersect(a, b))
+      expect(labels().map(text => text.textContent)).toEqual(names)
+      expect(overlapping).toEqual([])
     })
 
     it('takes priority over the labels of regions and symbols', () => {

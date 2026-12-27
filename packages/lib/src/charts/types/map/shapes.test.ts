@@ -62,6 +62,25 @@ describe('areas and paths', () => {
     render(container, data, { basemap: 'world-countries', layers: [...GEOMETRIES, ...layers], ...options })
   }
 
+  function setSize(width: number, height: number): void {
+    const rect = { width, height } as DOMRect
+    const boundingRect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(rect)
+    onTestFinished(() => boundingRect.mockRestore())
+  }
+
+  function codeBox(code: Element): LabelBox {
+    const { x, y, width, height } = textBox(code, CAPITAL_HEIGHT)
+    const { k } = lastContext.readerTransform
+    const [left, top] = lastContext.readerTransform.apply([x, y])
+    return { x: left, y: top, width: width * k, height: height * k }
+  }
+
+  function codesUnder(text: Element): (string | null)[] {
+    const placed = textBox(text, LINE_HEIGHT)
+    const covered = all('text.bc-map__tile-label').filter(code => intersect(placed, codeBox(code)))
+    return covered.map(code => code.textContent)
+  }
+
   const area = (props: Props, target?: string): LayerConfig => ({ kind: 'area', target, props })
   const path = (props: Props): LayerConfig => ({ kind: 'path', props })
 
@@ -172,27 +191,38 @@ describe('areas and paths', () => {
     expect(notice()).toContain('Paths need a geographic basemap')
   })
 
-  it.each([
-    ['eu-countries-tiles', 'FRA', 'France area'],
-    ['eu-countries-tiles', 'CHE', 'Swiss area'],
-    ['us-states-hex', 'TX', 'Texas'],
-  ])('on %s, the label of %s covers no code', async (basemap, target, text) => {
-    await loadBasemap(basemap)
-    renderLayers([area({ label: text }, target)], { basemap })
-    const placed = textBox(label(text), LINE_HEIGHT)
-    const codes = all('text.bc-map__tile-label')
-    const covered = codes.filter(code => intersect(placed, textBox(code, CAPITAL_HEIGHT)))
-    expect(codes.length).toBeGreaterThan(0)
-    expect(covered.map(code => code.textContent)).toEqual([])
+  describe.each([600, 375])('on a tile grid in a chart %i px wide', (width) => {
+    it.each([
+      ['eu-countries-tiles', 'FRA', 'France area'],
+      ['eu-countries-tiles', 'CHE', 'Swiss area'],
+      ['us-states-hex', 'TX', 'Texas'],
+    ])('of %s, the label of %s covers no code', async (basemap, target, text) => {
+      setSize(width, 400)
+      await loadBasemap(basemap)
+      renderLayers([area({ label: text }, target)], { basemap })
+      expect(lastContext.width).toBe(width)
+      expect(all('text.bc-map__tile-label').length).toBeGreaterThan(0)
+      expect(codesUnder(label(text))).toEqual([])
+    })
+
+    it('the label of an area hides no value', async () => {
+      setSize(width, 400)
+      await loadBasemap('eu-countries-tiles')
+      const regions = { kind: 'regions', props: { labels: 'value' } }
+      const data = { labels: ['FRA', 'DEU'], values: [1, 2] }
+      renderLayers([regions, area({ label: 'France area' }, 'FRA')], { basemap: 'eu-countries-tiles' }, data)
+      const values = all('.bc-map__region-labels text').map(text => text.textContent)
+      expect(values.sort()).toEqual(['1', '2'])
+    })
   })
 
-  it('keeps the values written on a tile grid beside the label of an area', async () => {
+  it('the label of an area stays off the codes of a tile grid the reader zooms', async () => {
     await loadBasemap('eu-countries-tiles')
-    const regions = { kind: 'regions', props: { labels: 'value' } }
-    const data = { labels: ['FRA', 'DEU'], values: [1, 2] }
-    renderLayers([regions, area({ label: 'France area' }, 'FRA')], { basemap: 'eu-countries-tiles' }, data)
-    const values = all('.bc-map__region-labels text').map(text => text.textContent)
-    expect(values.sort()).toEqual(['1', '2'])
+    renderLayers([area({ label: 'France area' }, 'FRA')], { basemap: 'eu-countries-tiles', interactive: true })
+    q('.bc-map__controls__zoom-in').dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await new Promise(resolve => requestAnimationFrame(resolve))
+    expect(lastContext.readerTransform.k).toBe(2)
+    expect(codesUnder(label('France area'))).toEqual([])
   })
 
   it('fades in and out between scenes, above the regions', async () => {
