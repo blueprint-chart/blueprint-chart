@@ -11,6 +11,7 @@ import { registerMapLayer, type MapContext } from './context'
 import { viewExtent } from './inset'
 import { setReaderView } from './interaction'
 import { render } from './map'
+import { zoomOf } from './projection'
 import { importGeometry } from './upload'
 
 type Props = LayerConfig['props']
@@ -270,6 +271,11 @@ describe('inset map', () => {
     const markerPlace = (name: string) => q(`.bc-map__marker[data-marker-id="${name}"]`).getAttribute('transform')
     const annotationTexts = () => [...container.querySelectorAll('.bc-annotation-text')].map(text => text.textContent)
 
+    function reachableMarkers(): (string | null)[] {
+      const reachable = [...container.querySelectorAll('.bc-map__marker[tabindex]')]
+      return reachable.map(marker => marker.getAttribute('data-marker-id'))
+    }
+
     function legendBox(): Box {
       const background = q('.bc-map__legend__background')
       const [x, y, width, height] = ['x', 'y', 'width', 'height'].map(name => Number(background.getAttribute(name)))
@@ -288,9 +294,9 @@ describe('inset map', () => {
     }
 
     /** Coordinates of the middle of the inset, for each corner it may be in. */
-    function placesUnderInsets(): string[] {
+    function placesUnderInsets(view: ChartOptions = CLOSE_VIEW): string[] {
       return CORNERS.map((position) => {
-        renderInset({ position }, CLOSE_VIEW)
+        renderInset({ position }, view)
         const { left, right, top, bottom } = frameBox()
         const middle: Point = [(left + right) / 2, (top + bottom) / 2]
         return lastContext.projection.invert!(middle)!.join(',')
@@ -360,12 +366,53 @@ describe('inset map', () => {
       expect(annotationTexts()).not.toContain(`At ${places[0]}`)
     })
 
+    it('goes to another corner rather than over a free note, or leaves it out when there is none', () => {
+      const places = [['86%', '86%'], ['14%', '14%'], ['86%', '14%'], ['14%', '86%']]
+      const notes = places.map(([x, y], index): AnnotationConfig => ({ kind: AnnotationKind.Free, text: `Note ${index}`, x, y }))
+      renderInset({}, { ...CLOSE_VIEW, annotations: notes.slice(0, 1) })
+      expect(cornerOf(frameBox())).not.toBe('bottom-right')
+      expect(annotationTexts()).toEqual(['Note 0'])
+      renderInset({}, { ...CLOSE_VIEW, annotations: notes })
+      expect(cornerOf(frameBox())).toBe('bottom-right')
+      expect(annotationTexts()).toEqual(['Note 1', 'Note 2', 'Note 3'])
+    })
+
+    it('measures all the annotations at once', () => {
+      const places = placesUnderInsets()
+      const annotations = places.map(place => annotate(place))
+      const setAttribute = vi.spyOn(Element.prototype, 'setAttribute')
+      const drawings = [1, 4].map((count) => {
+        setAttribute.mockClear()
+        renderInset({}, { ...CLOSE_VIEW, annotations: annotations.slice(0, count) })
+        return setAttribute.mock.calls.filter(([name]) => name === 'data-ctx-width').length
+      })
+      expect(drawings[1]).toBe(drawings[0])
+    })
+
     it('a marker it covers is out of reach of the keyboard', () => {
       const markers = placesUnderInsets().map((at, index) => mark(`M${index}`, at))
       renderInset({}, { ...CLOSE_VIEW, frame: {} }, markers)
-      const reachable = [...container.querySelectorAll('.bc-map__marker[tabindex]')]
-      const names = reachable.map(marker => marker.getAttribute('data-marker-id'))
-      expect(names).toEqual(['M1', 'M2', 'M3'])
+      expect(reachableMarkers()).toEqual(['M1', 'M2', 'M3'])
+    })
+
+    it('follows the reader on a map that cannot be turned: a marker is only left out while covered', async () => {
+      vi.stubGlobal('requestAnimationFrame', (draw: () => void) => draw())
+      await loadBasemap('us-states')
+      const view: ChartOptions = { basemap: 'us-states', projection: 'albers-usa', interactive: true }
+      const places = placesUnderInsets(view)
+      const middle = lastContext.projection.invert!([400, 250])!.join(',')
+      const markers = [...places.map((at, index) => mark(`M${index}`, at)), mark('Middle', middle)]
+      renderInset({}, view, markers)
+      expect(reachableMarkers()).toEqual(['M1', 'M2', 'M3', 'Middle'])
+      const zoom = zoomOf(lastContext.projection)
+      const [bottomRight, topLeft] = places.map(place => place.split(',').map(Number) as Point)
+      setReaderView(container, { center: bottomRight, zoom })
+      expect(reachableMarkers()).toEqual(['M0', 'Middle'])
+      expect(markerLabel('M0')).not.toBeNull()
+      setReaderView(container, { center: topLeft, zoom })
+      vi.unstubAllGlobals()
+      expect(reachableMarkers()).toEqual(['M1'])
+      expect(markerLabel('Middle')).toBeNull()
     })
 
     it('never goes over the legend to make room for a marker', () => {

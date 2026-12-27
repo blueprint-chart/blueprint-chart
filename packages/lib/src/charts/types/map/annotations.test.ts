@@ -332,6 +332,19 @@ describe('map annotations', () => {
       expect(listItems()).toEqual(['About FRA'])
     })
 
+    it('moves the inset away from a numbered dot, which stays in the list', () => {
+      const options = { ...FRANCE_VIEW, layers: [{ kind: 'inset', props: { size: 40 } }] }
+      const insetX = () => Number(q('.bc-map__inset__frame').getAttribute('x'))
+      draw([], options)
+      const { width, height } = lastContext
+      expect(insetX()).toBeGreaterThan(width / 2)
+      const target = lonLatAt([width - 40, height - 40])
+      draw([annotation(target)], options)
+      expect(insetX()).toBeLessThan(width / 2)
+      expect(refNumbers()).toEqual(['1'])
+      expect(listItems()).toEqual([`About ${target}`])
+    })
+
     it('leaves what the inset covers out of the list too', () => {
       const options = { ...FRANCE_VIEW, layers: [{ kind: 'inset', props: { size: 40 } }] }
       draw([], options)
