@@ -2,7 +2,7 @@ import * as d3 from 'd3'
 import type { AnnotationConfig } from '../../types'
 import { resolvePosition, resolveMaxWidth, DEFAULT_MAX_WIDTH_RATIO } from './position-helpers'
 import type { AnnotationContext } from './context'
-import { confineText, renderAnnotationText } from './shared'
+import { confineText, inkText, renderAnnotationText } from './shared'
 
 // ---------------------------------------------------------------------------
 // Free annotation renderer
@@ -49,6 +49,7 @@ export function renderFreeAnnotation(
       if (ctx.confined) {
         confineText(textEl, ctx)
       }
+      inkText(textEl, ctx, ann.textColor)
     }
   }
 }

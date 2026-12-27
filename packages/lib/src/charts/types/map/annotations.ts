@@ -8,6 +8,7 @@ import { annotationTextBox, renderAnnotations, type AnnotationContext } from '..
 import type { AnnotationConfig, PointAnnotationConfig } from '../../types'
 import { parseLonLat } from './config'
 import { raiseLayerGroup, registerMapLayer, type MapContext } from './context'
+import { groundInk } from './ink'
 import { isOverInset, touchesInset } from './inset'
 import { MAP_BACKGROUND, reserveBoxes, type LabelBox } from './labels'
 import { findRegion } from './match'
@@ -209,7 +210,7 @@ function drawTexts(ctx: MapContext, annotations: AnnotationConfig[]): void {
   if (!carried && annotations.length === 0) {
     return
   }
-  const context = pluginContext(ctx, transition)
+  const context = { ...pluginContext(ctx, transition), inkAt: groundInk(ctx) }
   renderAnnotations(overlay, annotations, context)
   const group = overlay.querySelector(`g.${TEXTS_CLASS}`)
   group?.setAttribute('pointer-events', 'none')
