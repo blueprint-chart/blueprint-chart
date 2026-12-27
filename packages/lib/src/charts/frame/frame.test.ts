@@ -159,12 +159,14 @@ describe('createFrame', () => {
 
     it('uses previous render post-paint footer height (handles teleport-into-footer)', async () => {
       createFrame(host, { source: 'S' })
+      stubHeights(host, 30, 20, 0)
+      createFrame(host, { source: 'S' })
       // Simulate post-paint footer growth (e.g. scene-player buttons teleported in)
       stubHeights(host, 30, 80, 0)
       await flushRaf()
 
       // Subsequent render: synchronous read would give a smaller value, but
-      // the cached post-paint measurement from the previous render is 80.
+      // the footer grew to 80 once the previous render was painted.
       stubHeights(host, 30, 20, 0)
       createFrame(host, { source: 'S' })
       const body = host.querySelector('.bc-frame-body') as HTMLElement
@@ -182,21 +184,12 @@ describe('createFrame', () => {
       expect(wrapper.style.getPropertyValue('--bc-footer-h')).toBe('56px')
     })
 
-    it('footerH dataset settles to a smaller value after note is removed (one-render lag)', async () => {
+    it('shrinks footerH dataset as soon as the note is removed', async () => {
       createFrame(host, { note: 'A footnote', source: 'S' })
       stubHeights(host, 30, 20, 24)
       createFrame(host, { note: 'A footnote', source: 'S' })
       await flushRaf()
 
-      // Scene change: note removed. First render after the change uses the
-      // cached value (44) from the previous post-paint, since the chart
-      // layout is committed synchronously. After this render's post-paint,
-      // the cache is refreshed.
-      stubHeights(host, 30, 20, 0)
-      createFrame(host, { source: 'S' })
-      await flushRaf()
-
-      // Next render now sees the refreshed (smaller) cache.
       stubHeights(host, 30, 20, 0)
       createFrame(host, { source: 'S' })
       const body = host.querySelector('.bc-frame-body') as HTMLElement
