@@ -7,6 +7,7 @@ import { createCanvas } from '../../canvas/canvas'
 import { ensureClipPath } from '../../clip-path-helper'
 import { createFrame } from '../../frame/frame'
 import { setRenderTransition } from '../../motion'
+import { wrapToWidth } from '../../text-measure'
 import { getCachedChart, setCachedChart } from '../../transition-cache'
 import { enableKeyboardNavigation, keepMarkFocus, mapParts, type MapContainer } from './a11y'
 import { addAnnotationList, ANNOTATION_GROUPS_SELECTOR, clearAnnotationList } from './annotations'
@@ -15,7 +16,7 @@ import { loadBasemap, peekMapBasemap, type Basemap } from './basemaps'
 import { layersOf, readMapConfig, type MapConfig, type MapView } from './config'
 import { findMapLegend, isExplorable, orderedMapLayers, type LegendContext, type MapContext } from './context'
 import { emphasizeHighlights } from './emphasis'
-import { MAP_BACKGROUND } from './labels'
+import { labelSize, MAP_BACKGROUND, reserveBoxes } from './labels'
 import { clearLegends, layoutLegends, raiseLegends } from './legend'
 import { MARKER_GROUPS_SELECTOR } from './markers'
 import { findRegion } from './match'
@@ -23,7 +24,6 @@ import { toPlanarConfig } from './planar'
 import { applyView, canDraw, createProjection, hasFixedView, moveView, shrinkView, viewTarget, zoomOf } from './projection'
 import { applyReaderView, forgetReader, getReaderView, readerTransform, trackReader } from './interaction'
 import { afterJoin, matchRows, REGION_SELECTOR } from './regions'
-import { raiseScaleBar } from './scale-bar'
 import { SHAPE_GROUPS_SELECTOR } from './shapes'
 import { clusterTolerance, isPlacedByCoordinates, limitSymbolSizes, spikeFitRatio, SYMBOL_GROUP_SELECTOR, symbolPoints } from './symbols'
 import { groundPoint, tiltMatrix, tiltPoint } from './tilt'
@@ -32,6 +32,7 @@ import { TILES_SELECTOR } from './tiles/tile-layer'
 import { cameraOf, holdGround, interpolateCamera, isSameCamera, lastCamera, rememberCamera, type Camera } from './view-tween'
 import { isOverInset, toLonLat } from './inset'
 import './patterns'
+import './scale-bar'
 import './tiles/buildings'
 
 const NO_MARGIN: Margin = { top: 0, right: 0, bottom: 0, left: 0 }
@@ -61,6 +62,8 @@ interface MapStage {
   config: MapConfig
   options: ChartOptions
   drawCount: number
+  /** Messages of the last draw, which the next one makes room for. */
+  noticeLines: string[]
   /** While a scene change moves the camera. The map is drawn again when it lands. */
   isFlying: boolean
 }
@@ -107,19 +110,29 @@ function createNotice(stage: MapStage, legend: SVGGElement): MapContext['notice'
     .attr('stroke-linejoin', 'round')
     .attr('paint-order', 'stroke')
   const bottom = stage.height - NOTICE_INSET
+  const lineWidth = stage.width - 2 * NOTICE_INSET
   const messages = new Set<string>()
+  let lineCount = 0
   return (message) => {
     if (messages.has(message)) {
       return
     }
     legend.after(text.node()!)
-    text.append('tspan')
-      .attr('x', NOTICE_INSET)
-      .attr('dy', messages.size === 0 ? 0 : NOTICE_LINE_PX)
-      .text(message)
-    text.attr('y', bottom - messages.size * NOTICE_LINE_PX)
+    for (const line of wrapToWidth(message, lineWidth, NOTICE_FONT_PX)) {
+      text.append('tspan')
+        .attr('x', NOTICE_INSET)
+        .attr('dy', lineCount === 0 ? 0 : NOTICE_LINE_PX)
+        .text(line)
+      lineCount++
+    }
+    text.attr('y', bottom - (lineCount - 1) * NOTICE_LINE_PX)
     messages.add(message)
   }
+}
+
+function readNotice(container: HTMLElement): string[] {
+  const lines = [...container.querySelectorAll('.bc-map__notice tspan')]
+  return lines.map(line => line.textContent ?? '')
 }
 
 function notFoundMessage(region: string): string {
@@ -276,14 +289,15 @@ function zoomPlot({ container, plane, overlay }: MapContext): void {
 }
 
 function createContext(stage: MapStage, plot: MapPlot, basemap: Basemap, transition: boolean): MapContext {
-  const { container, svg, width, height, margin, data, config, options } = stage
+  const { container, svg, width, height, margin, data, config, options, noticeLines } = stage
+  const noticeHeight = noticeLines.length * NOTICE_LINE_PX
   const projection = chooseProjection(config, basemap, plot.notice)
   frameMap(projection, stage, basemap, plot.notice)
   const path = d3.geoPath(projection)
   const project = createProject(path, stage)
   const groundTransform = tiltMatrix(config.view.tilt, [width, height])
   plot.plane.setAttribute('transform', groundTransform)
-  const ctx: MapContext = { container, svg, ...plot, width, height, projection, path, project, basemap, data, config, options, transition }
+  const ctx: MapContext = { container, svg, ...plot, noticeHeight, width, height, projection, path, project, basemap, data, config, options, transition }
   makeRoomForSpikes(ctx)
   applyReaderView(ctx, {
     origin: [margin.left, margin.top],
@@ -326,14 +340,30 @@ function makeRoomForLegends(stage: MapStage, ctx: LegendContext): MapStage {
   return { ...stage, width, height, margin: { ...stage.margin, left, top } }
 }
 
-/** A zoomed map overflows its plot, which would run under the legend. */
-function clipToPlot({ svg, container, plane, overlay, width, height, config }: MapContext): void {
-  // The overlay and the plane transform their clip path too.
+/** Whether the map goes on past the edges of its plot. Labels and symbols may stand on the edges of a whole one. */
+function isPartOfMap({ container, projection, config }: MapContext): boolean {
+  const { view } = config
+  const isFramed = hasFixedView(projection, view) || framedName(view) !== undefined
+  return isFramed || getReaderView(container) !== undefined
+}
+
+/** In the coordinates of the overlay and the plane, which transform their clip path too. */
+function plotCorners({ container, width, height }: MapContext): [number, number][] {
   const transform = readerTransform(container)
-  const [left, top] = transform.invert([0, 0])
-  const [right, bottom] = transform.invert([width, height])
+  return [transform.invert([0, 0]), transform.invert([width, height])]
+}
+
+/** An overflowing overlay would run under the legend, or under the footer of a map of a fixed height. */
+function clipOverlayToPlot(ctx: MapContext): void {
+  const { svg, container, overlay } = ctx
+  const [[left, top], [right, bottom]] = plotCorners(ctx)
   const plotId = ensureClipPath(svg, container, 'map-plot', { x: left, y: top, width: right - left, height: bottom - top })
   overlay.setAttribute('clip-path', `url(#${plotId})`)
+}
+
+function clipPlaneToPlot(ctx: MapContext): void {
+  const { svg, container, plane, width, height, config } = ctx
+  const [[left, top], [right, bottom]] = plotCorners(ctx)
   const [, groundTop] = groundPoint([left, top], config.view.tilt, [width, height])
   const [, groundBottom] = groundPoint([left, bottom], config.view.tilt, [width, height])
   const groundId = ensureClipPath(svg, container, 'map-ground', { x: left, y: groundTop, width: right - left, height: groundBottom - groundTop })
@@ -374,12 +404,13 @@ function drawLayers(ctx: MapContext): void {
   }
 }
 
-/** A legend or a scale bar at the bottom would cover the notice. */
-function uncoverNotice(ctx: MapContext): void {
-  const lineCount = ctx.svg.querySelectorAll('.bc-map__notice tspan').length
-  const noticeHeight = lineCount * NOTICE_LINE_PX
-  raiseLegends(ctx, noticeHeight)
-  raiseScaleBar(ctx, noticeHeight)
+function reserveNotice(ctx: MapContext, lines: string[]): void {
+  if (lines.length === 0) {
+    return
+  }
+  const { width } = labelSize(lines.join('\n'), NOTICE_FONT_PX)
+  const height = ctx.noticeHeight + NOTICE_INSET
+  reserveBoxes(ctx, [{ x: NOTICE_INSET, y: ctx.height - height, width, height }])
 }
 
 /** Where the camera takes off from. Undefined when there is no scene change, or none that moves it. */
@@ -401,7 +432,7 @@ function createFrameContext(ctx: MapContext, projection: d3.GeoProjection, camer
 }
 
 /** Moves the camera to the view just drawn, on the clock of the scene change, then draws the map again. */
-function flyFrom(from: Camera, to: Camera, stage: MapStage, ctx: MapContext, basemap: Basemap, ground: Element[], isClipped: boolean): void {
+function flyFrom(from: Camera, to: Camera, stage: MapStage, ctx: MapContext, basemap: Basemap, ground: Element[]): void {
   const { container, svg, plane, width, height, config } = ctx
   const size: [number, number] = [width, height]
   const cameraAt = interpolateCamera(from, to, size)
@@ -412,9 +443,8 @@ function flyFrom(from: Camera, to: Camera, stage: MapStage, ctx: MapContext, bas
     plane.setAttribute('transform', tiltMatrix(camera.tilt, size))
     plane.removeAttribute('clip-path')
     clipPlane(frame, basemap)
-    if (isClipped) {
-      clipToPlot(frame)
-    }
+    clipPlaneToPlot(frame)
+    clipOverlayToPlot(frame)
     holdGround(frame, ground)
     ctx.flight?.forEach(update => update(frame, time))
     rememberCamera(ctx, camera)
@@ -477,11 +507,13 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
   ctx.plane.append(...prior.plane)
   ctx.overlay.append(...prior.overlay)
   clipPlane(ctx, state.value)
-  if (hasLegendRoom) {
-    clipToPlot(ctx)
+  clipPlaneToPlot(ctx)
+  if (hasLegendRoom || isPartOfMap(ctx)) {
+    clipOverlayToPlot(ctx)
   }
+  reserveNotice(ctx, stage.noticeLines)
   drawLayers(ctx)
-  uncoverNotice(ctx)
+  raiseLegends(ctx, ctx.noticeHeight)
   stage.container.bcMapParts = mapParts(ctx)
   afterJoin(ctx, () => {
     emphasizeHighlights(ctx)
@@ -491,8 +523,40 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
   })
   if (start) {
     // Last, once every mark has entered and started its own tween.
-    afterJoin(ctx, () => flyFrom(start, camera!, stage, ctx, state.value, prior.ground, hasLegendRoom))
+    afterJoin(ctx, () => flyFrom(start, camera!, stage, ctx, state.value, prior.ground))
   }
+}
+
+/** Draws the map again without moving its marks, once the scene change is over. */
+function landWithScene(stage: MapStage): void {
+  const { activeTransition } = getSceneTransition(stage.container)
+  if (!activeTransition) {
+    land(stage)
+    return
+  }
+  d3.select(stage.svg)
+    .transition(activeTransition)
+    .on('end', () => land(stage))
+}
+
+/** Which messages there are is only known once every layer is drawn: new ones take a second draw to make room for. */
+function drawAroundNotice(stage: MapStage, transition: boolean, prior: PriorMarks): void {
+  const { container, noticeLines } = stage
+  drawPlot(stage, transition, prior)
+  const lines = readNotice(container)
+  const hasRoom = String(lines) === String(noticeLines)
+  if (hasRoom || !drawnPlots.has(container)) {
+    return
+  }
+  stage.noticeLines = lines
+  if (stage.isFlying) {
+    return
+  }
+  if (getSceneTransition(container).state === 'committing') {
+    afterJoin(stage, () => landWithScene(stage))
+    return
+  }
+  drawPlot(stage, false, prior)
 }
 
 /**
@@ -548,7 +612,7 @@ function redrawForReader(stage: MapStage): void {
 function drawMap(stage: MapStage, transition = false, prior = NO_PRIOR_MARKS): void {
   stage.drawCount += 1
   setRenderTransition(transition)
-  drawPlot(stage, transition, prior)
+  drawAroundNotice(stage, transition, prior)
   void redrawWhenSettled(stage)
 }
 
@@ -606,6 +670,7 @@ export function render(
   transition = false,
 ): void {
   const prior = transition ? findMarks(container) : NO_PRIOR_MARKS
+  const noticeLines = readNotice(container)
   container.replaceChildren()
   delete container.bcMapParts
   const config = readMapConfig(options)
@@ -616,7 +681,7 @@ export function render(
   }
   const canvas = createCanvas(body, NO_MARGIN)
   canvas.svg.classList.add('bc-map')
-  const stage: MapStage = { container, ...canvas, data, config, options, drawCount: 0, isFlying: false }
+  const stage: MapStage = { container, ...canvas, data, config, options, drawCount: 0, noticeLines, isFlying: false }
   if (isExplorable(stage)) {
     canvas.svg.setAttribute('role', 'group')
   }

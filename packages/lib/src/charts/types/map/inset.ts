@@ -128,7 +128,7 @@ function availableSize(ctx: MapContext): Size {
   const percent = parseInRange(insetProp(ctx, 'size'), SIZE_RANGE) ?? DEFAULT_SIZE
   const requested = Math.max(ctx.width * percent / 100, MIN_WIDTH)
   const width = Math.min(requested, ctx.width - 2 * MARGIN) - 2 * PADDING
-  const height = ctx.height - 2 * (MARGIN + PADDING)
+  const height = ctx.height - ctx.noticeHeight - 2 * (MARGIN + PADDING)
   return [width, Math.min(width, height)]
 }
 
@@ -143,7 +143,7 @@ function cornerBox(ctx: MapContext, [innerWidth, innerHeight]: Size): LabelBox {
   const width = innerWidth + 2 * PADDING
   const height = innerHeight + 2 * PADDING
   const x = corner.endsWith('left') ? MARGIN : ctx.width - width - MARGIN
-  const y = corner.startsWith('top') ? MARGIN : ctx.height - height - MARGIN
+  const y = corner.startsWith('top') ? MARGIN : ctx.height - ctx.noticeHeight - height - MARGIN
   return { x, y, width, height }
 }
 

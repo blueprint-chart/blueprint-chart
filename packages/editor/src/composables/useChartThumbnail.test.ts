@@ -55,6 +55,25 @@ describe('renderThumbnailSvg', () => {
     const svg = renderThumbnailSvg({ chartType: ChartType.BarVertical, data: DATA }, 'dark')
     expect(svg).toContain('background: rgb(1, 2, 3)')
   })
+
+  function tiledMapThumbnail(legend: string) {
+    mockRenderChart.mockImplementationOnce((container: HTMLElement) => {
+      container.style.backgroundColor = 'rgb(1, 2, 3)'
+      container.innerHTML = `<svg>
+        <g class="bc-map__tiles"><rect fill="rgb(4, 5, 6)"></rect></g>
+        <g class="bc-map__legend">${legend}</g>
+      </svg>`
+    })
+    return renderThumbnailSvg({ chartType: ChartType.Map, data: DATA }, 'light')
+  }
+
+  it('extends the ground of a tiled map up to the edges', () => {
+    expect(tiledMapThumbnail('')).toContain('background: rgb(4, 5, 6)')
+  })
+
+  it('keeps the card surface behind the legend of a tiled map', () => {
+    expect(tiledMapThumbnail('<text>Legend</text>')).toContain('background: rgb(1, 2, 3)')
+  })
 })
 
 describe('renderSceneThumbnails', () => {

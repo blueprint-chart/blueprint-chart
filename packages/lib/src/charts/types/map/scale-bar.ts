@@ -16,7 +16,6 @@ export interface ScaleBarSpec {
 /** The scale bar ready to be drawn. */
 interface ScaleBarPlan {
   spec: ScaleBarSpec
-  corner: Corner
   box: LabelBox
 }
 
@@ -82,7 +81,7 @@ function freeCorner(ctx: MapContext): Corner {
 
 /** Undefined where a single scale would be wrong: on a drawing, a composite projection or a view of the world, or while the scale changes. */
 function planScaleBar(ctx: MapContext): ScaleBarPlan | undefined {
-  const { projection, config, width, height } = ctx
+  const { projection, config, width, height, noticeHeight } = ctx
   const hasOneScale = isMovable(projection) && reachesZoom(projection, [width, height], MIN_ZOOM)
   if (!config.scaleBar || !hasOneScale || ctx.flight) {
     return undefined
@@ -93,8 +92,8 @@ function planScaleBar(ctx: MapContext): ScaleBarPlan | undefined {
   const boxWidth = Math.max(spec.px, label.width)
   const boxHeight = label.height + LABEL_GAP + TICK_HEIGHT
   const x = corner.endsWith('left') ? MARGIN : width - boxWidth - MARGIN
-  const y = corner.startsWith('top') ? MARGIN : height - boxHeight - MARGIN
-  return { spec, corner, box: { x, y, width: boxWidth, height: boxHeight } }
+  const y = corner.startsWith('top') ? MARGIN : height - noticeHeight - boxHeight - MARGIN
+  return { spec, box: { x, y, width: boxWidth, height: boxHeight } }
 }
 
 function appendLine(group: SVGGElement, outline: string, color: string, lineWidth: number): void {
@@ -146,16 +145,6 @@ function reserveRoom(ctx: MapContext): void {
   const plan = planScaleBar(ctx)
   if (plan) {
     reserveBoxes(ctx, [plan.box])
-  }
-}
-
-/** Moves the scale bar up when it stands at the bottom of the map. */
-export function raiseScaleBar(ctx: MapContext, distance: number): void {
-  const plan = planScaleBar(ctx)
-  if (plan?.corner.startsWith('bottom')) {
-    const { x, y } = plan.box
-    const group = d3.select(ctx.overlay).select(`g.${SCALE_BAR_CLASS}`)
-    group.attr('transform', `translate(${x},${y - distance})`)
   }
 }
 
