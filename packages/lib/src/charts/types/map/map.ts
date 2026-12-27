@@ -10,15 +10,15 @@ import { setRenderTransition } from '../../motion'
 import { wrapToWidth } from '../../text-measure'
 import { getCachedChart, setCachedChart } from '../../transition-cache'
 import { enableKeyboardNavigation, keepMarkFocus, mapParts, type MapContainer } from './a11y'
-import { addAnnotationList, ANNOTATION_GROUPS_SELECTOR, clearAnnotationList } from './annotations'
+import { addAnnotationList, ANNOTATION_GROUPS_SELECTOR, annotationBoxes, clearAnnotationList } from './annotations'
 import { creditFrame } from './attribution'
 import { loadBasemap, peekMapBasemap, type Basemap } from './basemaps'
 import { layersOf, readMapConfig, type MapConfig, type MapView } from './config'
 import { findMapLegend, isExplorable, orderedMapLayers, type LegendContext, type MapContext } from './context'
 import { emphasizeHighlights } from './emphasis'
 import { labelSize, MAP_BACKGROUND, reserveBoxes } from './labels'
-import { clearLegends, layoutLegends, raiseLegends } from './legend'
-import { MARKER_GROUPS_SELECTOR } from './markers'
+import { clearLegends, floatingLegendBox, layoutLegends, raiseLegends } from './legend'
+import { MARKER_GROUPS_SELECTOR, markerBoxes } from './markers'
 import { findRegion } from './match'
 import { toPlanarConfig } from './planar'
 import { applyView, canDraw, createProjection, hasFixedView, moveView, shrinkView, viewTarget, zoomOf } from './projection'
@@ -30,7 +30,7 @@ import { groundPoint, tiltMatrix, tiltPoint } from './tilt'
 import { RELIEF_SELECTOR } from './tiles/relief'
 import { TILES_SELECTOR } from './tiles/tile-layer'
 import { cameraOf, holdGround, interpolateCamera, isSameCamera, lastCamera, rememberCamera, type Camera } from './view-tween'
-import { isOverInset, toLonLat } from './inset'
+import { isOverInset, placeInset, toLonLat, type PlacedInset } from './inset'
 import './patterns'
 import './scale-bar'
 import './tiles/buildings'
@@ -293,6 +293,15 @@ function zoomPlot(ctx: MapContext): void {
   }
 }
 
+function findInsetPlace(ctx: MapContext): PlacedInset | undefined {
+  if (layersOf(ctx.config, 'inset').length === 0) {
+    return undefined
+  }
+  const legend = floatingLegendBox(ctx, ctx.noticeHeight)
+  const marks = [...markerBoxes(ctx), ...annotationBoxes(ctx)]
+  return placeInset(ctx, legend, marks)
+}
+
 function createContext(stage: MapStage, plot: MapPlot, basemap: Basemap, transition: boolean): MapContext {
   const { container, svg, width, height, margin, data, config, options, noticeLines } = stage
   const noticeHeight = noticeLines.length * NOTICE_LINE_PX
@@ -304,6 +313,8 @@ function createContext(stage: MapStage, plot: MapPlot, basemap: Basemap, transit
   plot.plane.setAttribute('transform', groundTransform)
   const ctx: MapContext = { container, svg, ...plot, noticeHeight, width, height, projection, path, project, readerTransform: d3.zoomIdentity, basemap, data, config, options, transition }
   makeRoomForSpikes(ctx)
+  // On the authored view, or the inset would change corner while the reader moves the map.
+  ctx.inset = findInsetPlace(ctx)
   applyReaderView(ctx, {
     origin: [margin.left, margin.top],
     fitZoom: () => findFitZoom(projection, stage, basemap),
@@ -411,6 +422,13 @@ function reserveNotice(ctx: MapContext, lines: string[]): void {
   reserveBoxes(ctx, [{ x: NOTICE_INSET, y: ctx.height - height, width, height }])
 }
 
+function reserveLegend(ctx: MapContext): void {
+  const box = floatingLegendBox(ctx, ctx.noticeHeight)
+  if (box) {
+    reserveBoxes(ctx, [box])
+  }
+}
+
 /** Where the camera takes off from. Undefined when there is no scene change, or none that moves it. */
 function takeOffCamera({ container, transition }: MapContext, target: Camera | undefined, { camera }: PriorMarks): Camera | undefined {
   const isSceneChange = transition && getSceneTransition(container).state === 'committing'
@@ -510,6 +528,7 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
     clipOverlayToPlot(ctx)
   }
   reserveNotice(ctx, stage.noticeLines)
+  reserveLegend(ctx)
   drawLayers(ctx)
   raiseLegends(ctx, ctx.noticeHeight)
   stage.container.bcMapParts = mapParts(ctx)
