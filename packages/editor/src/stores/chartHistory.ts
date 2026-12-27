@@ -3,15 +3,19 @@ import { useChartTypeOptions, type ChartTypeOptions } from '@/stores/chartTypeOp
 import { useChartSession } from '@/stores/chartSession'
 import { useDataTable } from '@/stores/dataTable'
 import { useMapLayers } from '@/stores/mapLayers'
-import { useScenes } from '@/stores/scenes'
+import { useScenes, type SceneOverride } from '@/stores/scenes'
 import { parseBpcData } from '@blueprint-chart/lib'
 import type { LayerConfig } from '@blueprint-chart/lib'
 
+/** The transforms of a scene stay out: the data step writes them when it leaves the scene. */
+type SceneEdits = Omit<SceneOverride, 'id' | 'transforms'>
+
 export interface StateSnapshot {
+  /** The chart without its scenes, whatever scene is active. */
   config: ChartConfig
   layers: LayerConfig[]
-  /** By scene id. An edit of the chart layers also changes them. */
-  sceneLayers: Record<string, LayerConfig[]>
+  /** By scene id. */
+  scenes: Record<string, SceneEdits>
   typeOptions: Record<string, Partial<ChartTypeOptions>>
 }
 
@@ -40,7 +44,7 @@ export const useChartHistoryStore = defineStore('chartHistory', () => {
     return h
   }
 
-  function takeSnapshot(config: ChartConfig, layers: LayerConfig[], sceneLayers: Record<string, LayerConfig[]>, store: Record<string, Partial<ChartTypeOptions>>): string {
+  function takeSnapshot(config: ChartConfig, layers: LayerConfig[], scenes: Record<string, SceneEdits>, store: Record<string, Partial<ChartTypeOptions>>): string {
     const snapshot: StateSnapshot = {
       config: {
         chartType: config.chartType,
@@ -63,7 +67,7 @@ export const useChartHistoryStore = defineStore('chartHistory', () => {
         layout: JSON.parse(JSON.stringify(config.layout ?? layoutDefaults)),
       },
       layers,
-      sceneLayers,
+      scenes,
       typeOptions: JSON.parse(JSON.stringify(store)),
     }
     return JSON.stringify(snapshot)
@@ -89,40 +93,64 @@ export const useChartHistoryStore = defineStore('chartHistory', () => {
     updateFlags()
   }
 
+  /** Adding or removing a scene is not a step: every state takes the scenes there are now, and drops out if it then repeats the next one. */
+  function followScenes(current: Record<string, SceneEdits>, keepsIds = true) {
+    const h = getHistory(activeSessionId)
+
+    function follow(json: string): string {
+      const state: StateSnapshot = JSON.parse(json)
+      const saved = keepsIds ? state.scenes : {}
+      const entries = Object.entries(current).map(([id, edits]) => [id, saved[id] ?? edits])
+      const scenes = Object.fromEntries(entries)
+      return JSON.stringify({ ...state, scenes })
+    }
+
+    function followAll(stack: string[]): string[] {
+      const states = stack.map(follow)
+      return states.filter((state, index) => state !== (states[index + 1] ?? h.currentState))
+    }
+
+    h.currentState = follow(h.currentState)
+    h.undoStack = followAll(h.undoStack)
+    h.redoStack = followAll(h.redoStack)
+    updateFlags()
+  }
+
   function init() {
-    const chartConfig = useChartConfig()
+    const { _base: base, hydrate: hydrateConfig } = useChartConfig()
     const { store, hydrate: hydrateOptions } = useChartTypeOptions()
     const { sessionId } = useChartSession()
-    const { playing, activeIndex, scenes, update: updateScene } = useScenes()
+    const { playing, activeIndex, scenes } = useScenes()
     const { layers, reset: resetLayers } = useMapLayers()
     const dataTable = useDataTable()
 
-    const sceneLayers = computed(() => {
-      const changed = scenes.value.filter(scene => scene.layers?.length)
-      return Object.fromEntries(changed.map(scene => [scene.id, scene.layers!]))
+    const sceneEdits = computed<Record<string, SceneEdits>>(() => {
+      const entries = scenes.value.map(({ id, transforms: _transforms, ...edits }) => [id, edits])
+      return Object.fromEntries(entries)
     })
+    const sceneIds = computed(() => Object.keys(sceneEdits.value).join())
 
     function currentSnap(): string {
       return takeSnapshot({
-        chartType: chartConfig.chartType.value,
-        title: chartConfig.title.value,
-        description: chartConfig.description.value,
-        altText: chartConfig.altText.value,
-        byline: chartConfig.byline.value,
-        note: chartConfig.note.value,
-        source: chartConfig.source.value,
-        sourceUrl: chartConfig.sourceUrl.value,
-        sort: chartConfig.sort.value,
-        data: chartConfig.data.value,
-        selectedColumn: chartConfig.selectedColumn.value,
-        colorizes: chartConfig.colorizes.value,
-        highlights: chartConfig.highlights.value,
-        areaFills: chartConfig.areaFills.value,
-        overlays: chartConfig.overlays.value,
-        annotations: chartConfig.annotations.value,
-        seriesOverrides: chartConfig.seriesOverrides.value,
-        layout: chartConfig.layout.value,
-      }, layers.value, sceneLayers.value, store)
+        chartType: base.chartType.value,
+        title: base.title.value,
+        description: base.description.value,
+        altText: base.altText.value,
+        byline: base.byline.value,
+        note: base.note.value,
+        source: base.source.value,
+        sourceUrl: base.sourceUrl.value,
+        sort: base.sort.value,
+        data: base.data.value,
+        selectedColumn: base.selectedColumn.value,
+        colorizes: base.colorizes.value,
+        highlights: base.highlights.value,
+        areaFills: base.areaFills.value,
+        overlays: base.overlays.value,
+        annotations: base.annotations.value,
+        seriesOverrides: base.seriesOverrides.value,
+        layout: base.layout.value,
+      }, layers.value, sceneEdits.value, store)
     }
 
     if (!initialized) {
@@ -147,6 +175,12 @@ export const useChartHistoryStore = defineStore('chartHistory', () => {
             if (!h.currentState) {
               h.currentState = currentSnap()
             }
+            // Opening a chart numbers its scenes again, so the same id can be another scene.
+            const state: StateSnapshot = JSON.parse(h.currentState)
+            const savedIds = Object.keys(state.scenes).join()
+            if (savedIds !== sceneIds.value) {
+              followScenes(sceneEdits.value, false)
+            }
           }
           updateFlags()
           nextTick(() => {
@@ -156,21 +190,25 @@ export const useChartHistoryStore = defineStore('chartHistory', () => {
 
         watch(
           [
-            chartConfig.chartType, chartConfig.title, chartConfig.description, chartConfig.altText,
-            chartConfig.byline, chartConfig.note, chartConfig.source, chartConfig.sourceUrl,
-            chartConfig.sort, chartConfig.data, chartConfig.selectedColumn,
-            chartConfig.colorizes, chartConfig.highlights, chartConfig.areaFills, chartConfig.overlays, chartConfig.annotations,
-            chartConfig.layout,
+            base.chartType, base.title, base.description, base.altText,
+            base.byline, base.note, base.source, base.sourceUrl,
+            base.sort, base.data, base.selectedColumn,
+            base.colorizes, base.highlights, base.areaFills, base.overlays, base.annotations,
+            base.layout,
             layers,
-            () => JSON.stringify(sceneLayers.value),
+            () => JSON.stringify(sceneEdits.value),
             () => JSON.stringify(store),
+            sceneIds,
             activeIndex,
           ],
           (sources, previousSources) => {
             if (isRestoring || !activeSessionId) {
               return
             }
-            // A playback frame is not an edit, but the next edit must undo to the frame on screen.
+            if (sources.at(-2) !== previousSources.at(-2)) {
+              followScenes(sceneEdits.value)
+            }
+            // A playback frame is not an edit, but it can copy options into a scene of another type.
             const sceneChanged = sources.at(-1) !== previousSources.at(-1)
             if (playing.value && sceneChanged) {
               getHistory(activeSessionId).currentState = currentSnap()
@@ -183,35 +221,36 @@ export const useChartHistoryStore = defineStore('chartHistory', () => {
       })
     }
 
-    /**
-     * The data step and the transforms read the table, so an undone rename must leave it too.
-     * A snapshot does not say whether its data came from a scene, so any scene with data rules it out.
-     */
+    /** The data step and the transforms read the table, so an undone rename must leave it too. */
     function restoreRows(data: string) {
       const { columns, rows } = parseBpcData(data)
       const isSameTable = columns.length === dataTable.columns.value.length
-      const isBaseData = scenes.value.every(scene => scene.data === undefined)
-      if (isSameTable && isBaseData && data !== dataTable.serialize()) {
+      if (isSameTable && data !== dataTable.serialize()) {
         dataTable.rows.value = rows
       }
     }
 
-    function restoreSceneLayers(saved: Record<string, LayerConfig[]>) {
-      scenes.value.forEach(({ id, layers: own }, index) => {
-        if (saved[id] || own) {
-          updateScene(index, { layers: saved[id] })
+    function restoreScenes(saved: Record<string, SceneEdits>) {
+      scenes.value = scenes.value.map((scene) => {
+        const { id, transforms } = scene
+        const edits = saved[id]
+        if (!edits) {
+          return scene
         }
+        return transforms ? { id, ...edits, transforms } : { id, ...edits }
       })
     }
 
     function restoreSnapshot(json: string) {
       isRestoring = true
       const state: StateSnapshot = JSON.parse(json)
-      chartConfig.hydrate(state.config)
+      hydrateConfig(state.config)
       restoreRows(state.config.data)
       resetLayers(state.layers)
-      restoreSceneLayers(state.sceneLayers)
+      restoreScenes(state.scenes)
       hydrateOptions(state.typeOptions)
+      // Changing the type of the active scene copies options into it.
+      restoreScenes(state.scenes)
       nextTick(() => {
         isRestoring = false
       })

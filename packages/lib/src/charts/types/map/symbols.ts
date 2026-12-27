@@ -13,7 +13,7 @@ import { isPlacedByName, layersOf, parseInRange, parseLonLat, type MapConfig } f
 import { registerMapLayer, registerMapLegend, type LegendContext, type MapContext } from './context'
 import { emphasisMembers } from './emphasis'
 import { loadGazetteer, peekGazetteer } from './gazetteer'
-import { drawLabels, labelSize, POSITIONS_AROUND, type LabelBox, type LabelCandidate } from './labels'
+import { drawLabels, labelSize, POSITIONS_AROUND, reserveBoxes, type LabelBox, type LabelCandidate } from './labels'
 import { drawColorLegend, drawSizeLegend, NO_DATA_FILL } from './legend'
 import { clippedRegion, regionCentre } from './region-labels'
 import { addTooltips, afterJoin, formatCell, legendKeyOf, matchRows, noticeRows, textProp, type RegionSource } from './regions'
@@ -110,6 +110,8 @@ interface ScaledLayer extends Placement {
 export interface SymbolLayerData {
   /** From back to front. */
   symbols: SymbolDatum[]
+  /** Rows with a place on the map, those out of sight or in a cluster included. */
+  rowCount: number
   skipped: string[]
   unmatched: string[]
   colorScale?: ColorScale
@@ -346,11 +348,12 @@ function depthOrder(shape: SymbolShapeName): SymbolOrder {
 }
 
 /** A cluster stands between its rows rather than on the largest one. */
-function placeOf({ projection, config, width, height }: MapContext, { x, y, lonLat, members }: Omit<ProjectedRow, 'row'>): LonLat {
+function placeOf({ projection, config, width, height, readerTransform }: MapContext, { x, y, lonLat, members }: Omit<ProjectedRow, 'row'>): LonLat {
   if (members.length === 1) {
     return lonLat
   }
-  const ground = groundPoint([x, y], config.view.tilt, [width, height])
+  const authored = readerTransform.invert([x, y])
+  const ground = groundPoint(authored, config.view.tilt, [width, height])
   return projection.invert?.(ground) ?? lonLat
 }
 
@@ -378,6 +381,7 @@ export function symbolData(ctx: MapContext, layer: LayerConfig): SymbolLayerData
   })
   return {
     symbols: d3.sort(symbols, depthOrder(shape)),
+    rowCount: placed.length - outsideRows.length,
     skipped: [...skipped, ...outside],
     unmatched,
     colorScale,
@@ -599,7 +603,7 @@ export function symbolText(layer: LayerConfig, colorScale: ColorScale | undefine
   }
 }
 
-function drawLayer(ctx: MapContext, group: SVGGElement, layer: LayerConfig, index: number): void {
+function drawLayer(ctx: MapContext, group: SVGGElement, layer: LayerConfig, index: number): SymbolDatum[] {
   const { symbols, skipped, unmatched, colorScale } = symbolData(ctx, layer)
   const opacity = parseInRange(layer.props.opacity, [0, 1]) ?? DEFAULT_OPACITY
   joinSymbols(ctx, group, symbols, opacity, legendKeyPrefix(index))
@@ -627,6 +631,7 @@ function drawLayer(ctx: MapContext, group: SVGGElement, layer: LayerConfig, inde
     const textOf = symbolText(layer, colorScale)
     afterJoin(ctx, () => addTooltips(ctx, group, symbols, datum => textOf(datum as SymbolDatum)))
   }
+  return symbols
 }
 
 /** Reuses the groups carried over from the previous scene, above what the other layers have drawn so far. */
@@ -646,6 +651,7 @@ function drawSymbols(ctx: MapContext, layers: LayerConfig[]): void {
     needAsset(ctx.container, loadGazetteer())
   }
   const groups = layerGroups(ctx, layers.length)
+  const drawn: SymbolDatum[] = []
   groups.forEach((group, index) => {
     const layer = layers[index]
     const issue = layer && layerIssue(ctx, layer)
@@ -656,8 +662,11 @@ function drawSymbols(ctx: MapContext, layers: LayerConfig[]): void {
       joinSymbols(ctx, group, [], DEFAULT_OPACITY, '')
       return
     }
-    drawLayer(ctx, group, layer, index)
+    const symbols = drawLayer(ctx, group, layer, index)
+    drawn.push(...symbols)
   })
+  // Once every layer is drawn: the labels of one may stand over the symbols of another.
+  reserveBoxes(ctx, drawn.map(symbolBox))
 }
 
 // Also called without a layer, so that the symbols of the previous scene leave.

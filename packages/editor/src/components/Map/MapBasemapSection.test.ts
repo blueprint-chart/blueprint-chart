@@ -34,6 +34,11 @@ describe('MapBasemapSection', () => {
     expect(loadCatalog).not.toHaveBeenCalled()
   })
 
+  it('names the empty basemap "None"', () => {
+    useChartTypeOptions().setOption('basemap', 'none')
+    expect(open().find(NAME).text()).toBe('None')
+  })
+
   it('names a hosted basemap from the catalog', async () => {
     useChartTypeOptions().setOption('basemap', KENYA.id)
     const wrapper = open()

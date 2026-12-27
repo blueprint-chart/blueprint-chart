@@ -15,8 +15,9 @@ import { clearAssets, setAssetLoader } from './asset-store'
 import { loadBasemap } from './basemaps'
 import { registerMapLayer, type MapContext } from './context'
 import { getReaderView, MAP_VIEW_EVENT, setReaderView, type MapViewDetail } from './interaction'
+import { labelSize } from './labels'
 import { render } from './map'
-import { currentView } from './projection'
+import { currentView, zoomOf } from './projection'
 import { groundPoint } from './tilt'
 
 type Point = [number, number]
@@ -343,6 +344,24 @@ describe('interactive map', () => {
       expect(hint()).not.toBeNull()
       vi.advanceTimersByTime(100)
       expect(hint()).toBeNull()
+    })
+
+    it('the hint is written on a background, in light and dark', () => {
+      draw()
+      wheel([200, 150], {})
+      const background = hint()!.querySelector('rect')
+      expect(background).not.toBeNull()
+      const text = hint()!.querySelector('text')!
+      const read = (name: string) => Number(background!.getAttribute(name))
+      const { width } = labelSize(HINT, 14)
+      expect(background!.getAttribute('fill')).toBe('var(--bc-map-legend-background, #fff)')
+      expect(background!.nextElementSibling).toBe(text)
+      expect(read('width')).toBeGreaterThan(width)
+      expect(read('x') + read('width') / 2).toBeCloseTo(Number(text.getAttribute('x')))
+      expect(read('y') + read('height') / 2).toBeCloseTo(Number(text.getAttribute('y')))
+      for (const css of [CHART_SCSS, CHART_CSS]) {
+        expect(css).toMatch(/\[data-bs-theme="dark"\] \.bc-map[^{]*\{[^}]*--bc-map-legend-background: #\w+/)
+      }
     })
 
     it.each([{ ctrlKey: true }, { metaKey: true }])('wheel zooms with %o', (modifier) => {
@@ -699,9 +718,32 @@ describe('interactive map', () => {
 
     /** Where a point of the authored map shows up. */
     function shown(point: Point): Point {
-      const transform = container.querySelector('.bc-map__overlay')!.getAttribute('transform')!
+      const transform = container.querySelector('.bc-map__plane')!.getAttribute('transform')!
       const [x, y, scale] = transform.match(/-?[\d.]+(?:e-?\d+)?/g)!.map(Number)
       return [x + scale * point[0], y + scale * point[1]]
+    }
+
+    const AUSTIN: Point = [-97.7, 30.3]
+    const MARKER = { kind: 'marker', target: 'Austin', props: { at: AUSTIN.join(',') } }
+
+    const authoredZoom = () => zoomOf(latest().projection)
+
+    function translation(selector: string): Point {
+      const transform = container.querySelector(selector)!.getAttribute('transform')!
+      const [x, y] = transform.match(/-?[\d.]+(?:e-?\d+)?/g)!.map(Number)
+      return [x, y]
+    }
+
+    /** Scale an element is drawn at, from the groups around it. */
+    function drawnScale(selector: string): number {
+      let scale = 1
+      let element = container.querySelector(selector)
+      while (element && element !== svg()) {
+        const factor = element.getAttribute('transform')?.match(/scale\(([^)]+)\)/)
+        scale *= Number(factor?.[1] ?? 1)
+        element = element.parentElement
+      }
+      return scale
     }
 
     beforeEach(async () => {
@@ -716,7 +758,7 @@ describe('interactive map', () => {
       click('zoom-in')
       await nextFrame()
       expect(regionOutline('48')).toBe(outline)
-      expect(container.querySelector('.bc-map__overlay')!.getAttribute('transform')).toContain('scale(2)')
+      expect(container.querySelector('.bc-map__overlay')!.hasAttribute('transform')).toBe(false)
       expect(container.querySelector('.bc-map__plane')!.getAttribute('transform')).toMatch(/scale\(2\)/)
       expect(container.querySelector('.bc-map__plane')!.getAttribute('transform')).toContain(ground)
       const [x, y] = shown([width / 2, height / 2])
@@ -727,6 +769,7 @@ describe('interactive map', () => {
 
     it.each(FLAT)('wheel and drag follow the pointer on %s', async (_, options) => {
       draw(options)
+      const ground = container.querySelector('.bc-map__plane')!.getAttribute('transform')
       wheel([180, 130])
       await nextFrame()
       const [x, y] = shown([180, 130])
@@ -737,7 +780,7 @@ describe('interactive map', () => {
       expect(draggedX).toBeCloseTo(220)
       expect(draggedY).toBeCloseTo(170)
       click('reset')
-      expect(container.querySelector('.bc-map__overlay')!.hasAttribute('transform')).toBe(false)
+      expect(container.querySelector('.bc-map__plane')!.getAttribute('transform')).toBe(ground)
     })
 
     it('the clip that keeps the map off the legend stays in place', async () => {
@@ -748,21 +791,104 @@ describe('interactive map', () => {
       const clipId = container.querySelector('.bc-map__overlay')!.getAttribute('clip-path')!.slice('url(#'.length, -1)
       const rect = container.querySelector(`clipPath[id="${clipId}"] rect`)!
       const read = (name: string) => Number(rect.getAttribute(name))
-      const topLeft = shown([read('x'), read('y')])
-      const bottomRight = shown([read('x') + read('width'), read('y') + read('height')])
-      expect(topLeft[0]).toBeCloseTo(0)
-      expect(topLeft[1]).toBeCloseTo(0)
-      expect(bottomRight[0]).toBeCloseTo(width)
-      expect(bottomRight[1]).toBeCloseTo(height)
+      expect(['x', 'y', 'width', 'height'].map(read)).toEqual([0, 0, width, height])
     })
 
     it('an inset does not zoom with the map', async () => {
       draw({ ...FLAT[0][1], layers: [{ kind: 'inset', props: {} }] })
-      expect(container.querySelector('.bc-map__inset')).not.toBeNull()
+      const frame = container.querySelector('.bc-map__inset__frame')!.outerHTML
       click('zoom-in')
       await nextFrame()
       expect(container.querySelectorAll('.bc-map__inset')).toHaveLength(1)
-      expect(container.querySelector('.bc-map__overlay .bc-map__inset')).toBeNull()
+      expect(container.querySelector('.bc-map__inset__frame')!.outerHTML).toBe(frame)
+      expect(drawnScale('.bc-map__inset__frame')).toBe(1)
+    })
+
+    it.each(FLAT.slice(0, 2))('a marker and its label keep their size and place on %s', async (_, options) => {
+      const start = draw({ ...options, layers: [MARKER] }).project(AUSTIN)!
+      for (let step = 0; step < 4; step += 1) {
+        wheel(start, { ctrlKey: true, deltaY: -500 })
+        await nextFrame()
+      }
+      expect(drawnScale('.bc-map__plane')).toBeCloseTo(16)
+      expect(drawnScale('.bc-map__marker__body')).toBe(1)
+      expect(drawnScale('.bc-map__marker-label text')).toBe(1)
+      await drag([300, 200], [320, 180])
+      const place = translation('.bc-map__marker')
+      const [x, y] = shown(start)
+      expect(place[0]).toBeCloseTo(x)
+      expect(place[1]).toBeCloseTo(y)
+      const label = container.querySelector('.bc-map__marker-label text')!
+      expect(Math.abs(Number(label.getAttribute('x')) - x)).toBeLessThan(20)
+      expect(Math.abs(Number(label.getAttribute('y')) - y)).toBeLessThan(20)
+      click('reset')
+      const restored = translation('.bc-map__marker')
+      expect(restored[0]).toBeCloseTo(start[0])
+      expect(restored[1]).toBeCloseTo(start[1])
+    })
+
+    it('two fingers zoom around the place between them', async () => {
+      vi.stubGlobal('navigator', { ...navigator, maxTouchPoints: 5 })
+      const start = draw({ ...FLAT[0][1], layers: [MARKER] }).project(AUSTIN)!
+      const target = svg()
+      const pinch = (type: string, reach: number) => {
+        const event = new Event(type, { bubbles: true, cancelable: true })
+        const fingers = [-reach, reach].map((shift, identifier) => ({ identifier, target, clientX: start[0] + shift, clientY: start[1] }))
+        Object.assign(event, { touches: type === 'touchend' ? [] : fingers, changedTouches: fingers })
+        target.dispatchEvent(event)
+      }
+      pinch('touchstart', 20)
+      pinch('touchmove', 40)
+      await nextFrame()
+      pinch('touchend', 40)
+      expect(drawnScale('.bc-map__plane')).toBeCloseTo(2)
+      expect(drawnScale('.bc-map__marker__body')).toBe(1)
+      const place = translation('.bc-map__marker')
+      expect(place[0]).toBeCloseTo(start[0])
+      expect(place[1]).toBeCloseTo(start[1])
+    })
+
+    it('symbols keep their size, and part as the map zooms in', async () => {
+      const layer = { kind: 'symbols', props: { at: 'lonlat', lon: 'Lon', lat: 'Lat', size: 'Size', cluster: '20' } }
+      const data: ChartData = {
+        labels: ['Austin', 'San Antonio'],
+        values: [],
+        series: [{ name: 'Lon', values: [-97.7, -98.5] }, { name: 'Lat', values: [30.3, 29.4] }, { name: 'Size', values: [1, 1] }],
+      }
+      const symbols = () => container.querySelectorAll('.bc-map__symbol')
+      draw({ ...FLAT[0][1], layers: [layer] }, data)
+      expect(symbols()).toHaveLength(1)
+      setReaderView(container, { center: AUSTIN, zoom: authoredZoom() + 4 })
+      await nextFrame()
+      expect(symbols()).toHaveLength(2)
+      expect(drawnScale('.bc-map__symbol__shape')).toBe(1)
+    })
+
+    it('region labels that no longer fit leave as the map zooms out', async () => {
+      const options = { ...FLAT[0][1], layers: [{ kind: 'regions', props: { labels: 'name' } }] }
+      draw(options, { labels: ['Texas', 'Ohio'], values: [1, 2] })
+      const labels = () => [...container.querySelectorAll('.bc-map__region-labels text')].map(text => text.textContent)
+      expect(labels()).toContain('Texas')
+      click('zoom-out')
+      click('zoom-out')
+      await nextFrame()
+      expect(labels()).toEqual([])
+    })
+
+    it('the code of a tile grows with its tile', async () => {
+      draw({ ...FLAT[2][1], layers: [{ kind: 'regions', props: {} }] }, { labels: ['Texas'], values: [1] })
+      click('zoom-in')
+      await nextFrame()
+      expect(drawnScale('.bc-map__tile-label')).toBe(2)
+    })
+
+    it('the keyboard reaches the markers in sight only', async () => {
+      const boston = { kind: 'marker', target: 'Boston', props: { at: '-71.1,42.4' } }
+      draw({ ...FLAT[0][1], layers: [MARKER, boston] })
+      setReaderView(container, { center: AUSTIN, zoom: authoredZoom() + 3 })
+      await nextFrame()
+      const reachable = [...container.querySelectorAll('.bc-map__marker[tabindex]')].map(marker => marker.getAttribute('data-marker-id'))
+      expect(reachable).toEqual(['Austin'])
     })
   })
 

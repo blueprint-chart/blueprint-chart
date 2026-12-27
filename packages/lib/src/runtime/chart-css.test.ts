@@ -1,5 +1,9 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, it, expect } from 'vitest'
 import { CHART_CSS } from './chart-css'
+
+const CHART_SCSS = readFileSync(join(import.meta.dirname, '../charts/chart.scss'), 'utf8')
 
 describe('CHART_CSS blueprint-bold theme', () => {
   it('is light/dark responsive: adds no canvas override in light mode', () => {
@@ -61,5 +65,21 @@ describe('CHART_CSS constrained-height layout (#66)', () => {
     expect(CHART_CSS).toMatch(/\.bc-frame--constrained\s+\.bc-frame-header\s*\{[^}]*z-index:\s*1/)
     expect(CHART_CSS).toMatch(/\.bc-frame--constrained\s+\.bc-frame-footer\s*\{[^}]*z-index:\s*1/)
     expect(CHART_CSS).toMatch(/\.bc-frame--constrained\s+\.bc-frame-note\s*\{[^}]*z-index:\s*1/)
+  })
+})
+
+describe.each([['CHART_CSS', CHART_CSS], ['chart.scss', CHART_SCSS]])('%s space under the title', (_, css) => {
+  it('keeps a gap between the header and the plot', () => {
+    expect(css).toMatch(/\n\.bc-frame-header\s*\{[^}]*padding:[^;]*var\(--bc-frame-header-padding-bottom, 0\.5rem\)/)
+  })
+
+  it('does not take the line height of the page', () => {
+    expect(css).toMatch(/\n\.bc-frame-title\s*\{[^}]*line-height:\s*1\.2;/)
+  })
+})
+
+describe('CHART_CSS blueprint-framed theme', () => {
+  it('does not add a margin to the gap of the header', () => {
+    expect(CHART_CSS).not.toMatch(/--bc-frame-header-margin-bottom:/)
   })
 })

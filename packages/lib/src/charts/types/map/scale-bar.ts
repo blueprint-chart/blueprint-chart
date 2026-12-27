@@ -1,11 +1,11 @@
 import * as d3 from 'd3'
 import { layersOf } from './config'
 import { registerMapLayer, type MapContext } from './context'
+import { mapInk } from './ink'
 import { insetCorner, type Corner } from './inset'
-import { labelSize, MAP_BACKGROUND, reserveBoxes, type LabelBox } from './labels'
+import { labelSize, reserveBoxes, type LabelBox } from './labels'
 import { positionOf } from './legend'
 import { isMovable, reachesZoom } from './projection'
-import { tileStyle } from './tiles/tile-layer'
 
 export interface ScaleBarSpec {
   meters: number
@@ -16,7 +16,6 @@ export interface ScaleBarSpec {
 /** The scale bar ready to be drawn. */
 interface ScaleBarPlan {
   spec: ScaleBarSpec
-  corner: Corner
   box: LabelBox
 }
 
@@ -38,7 +37,6 @@ const TICK_HEIGHT = 5
 const LABEL_GAP = 4
 const LINE_WIDTH = 1.5
 const HALO_WIDTH = 3
-const TEXT_COLOR = 'var(--bc-text-color, #555)'
 
 /** The largest of 1, 2 or 5 x 10^n that is not above the value. */
 function roundDown(value: number): number {
@@ -82,7 +80,7 @@ function freeCorner(ctx: MapContext): Corner {
 
 /** Undefined where a single scale would be wrong: on a drawing, a composite projection or a view of the world, or while the scale changes. */
 function planScaleBar(ctx: MapContext): ScaleBarPlan | undefined {
-  const { projection, config, width, height } = ctx
+  const { projection, config, width, height, noticeHeight } = ctx
   const hasOneScale = isMovable(projection) && reachesZoom(projection, [width, height], MIN_ZOOM)
   if (!config.scaleBar || !hasOneScale || ctx.flight) {
     return undefined
@@ -93,8 +91,8 @@ function planScaleBar(ctx: MapContext): ScaleBarPlan | undefined {
   const boxWidth = Math.max(spec.px, label.width)
   const boxHeight = label.height + LABEL_GAP + TICK_HEIGHT
   const x = corner.endsWith('left') ? MARGIN : width - boxWidth - MARGIN
-  const y = corner.startsWith('top') ? MARGIN : height - boxHeight - MARGIN
-  return { spec, corner, box: { x, y, width: boxWidth, height: boxHeight } }
+  const y = corner.startsWith('top') ? MARGIN : height - noticeHeight - boxHeight - MARGIN
+  return { spec, box: { x, y, width: boxWidth, height: boxHeight } }
 }
 
 function appendLine(group: SVGGElement, outline: string, color: string, lineWidth: number): void {
@@ -134,9 +132,7 @@ function drawScaleBar(ctx: MapContext): void {
     .node()!
   const top = box.height - TICK_HEIGHT
   const outline = `M0,${top}V${box.height}H${spec.px}V${top}`
-  const style = tileStyle(ctx)
-  const color = style?.labelColor ?? TEXT_COLOR
-  const halo = style?.background ?? MAP_BACKGROUND
+  const { color, halo } = mapInk(ctx)
   appendLine(group, outline, halo, LINE_WIDTH + HALO_WIDTH)
   appendLine(group, outline, color, LINE_WIDTH)
   appendLabel(group, spec.label, color, halo)
@@ -146,16 +142,6 @@ function reserveRoom(ctx: MapContext): void {
   const plan = planScaleBar(ctx)
   if (plan) {
     reserveBoxes(ctx, [plan.box])
-  }
-}
-
-/** Moves the scale bar up when it stands at the bottom of the map. */
-export function raiseScaleBar(ctx: MapContext, distance: number): void {
-  const plan = planScaleBar(ctx)
-  if (plan?.corner.startsWith('bottom')) {
-    const { x, y } = plan.box
-    const group = d3.select(ctx.overlay).select(`g.${SCALE_BAR_CLASS}`)
-    group.attr('transform', `translate(${x},${y - distance})`)
   }
 }
 

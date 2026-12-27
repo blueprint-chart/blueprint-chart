@@ -1,5 +1,6 @@
 <template>
   <div
+    ref="rootRef"
     class="chart-edit-panel"
     :class="panelClassList"
   >
@@ -139,6 +140,17 @@ watch([activeTab, sections], ([tab, available]) => {
     selectTab('type')
   }
 }, { immediate: true })
+
+const SCROLL_AREA = '.layout-panel__body, .layout-bottom-drawer__body'
+const rootRef = useTemplateRef<HTMLElement>('rootRef')
+
+// All sections share one scroll area, which would keep the position of the previous section.
+watch(activeTab, () => {
+  const scrollArea = rootRef.value?.querySelector(SCROLL_AREA)
+  if (scrollArea) {
+    scrollArea.scrollTop = 0
+  }
+}, { flush: 'post' })
 
 function onDrawerTabPick(tab: string) {
   setLastNarrowEditTab(tab)
