@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { measureTextWidth } from '../../text-measure'
 import type { MapContext } from './context'
-import { drawLabels, labelSize, placeLabels, type LabelCandidate, type PlacedLabel } from './labels'
+import { drawLabels, labelSize, placeLabels, type LabelBox, type LabelCandidate, type PlacedLabel } from './labels'
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
 const BOUNDS = { width: 200, height: 100 }
@@ -33,10 +33,11 @@ describe('placeLabels', () => {
     expect(label.callout).toBeUndefined()
   })
 
-  it('keeps a label off the boxes to avoid, unless it is in the center', () => {
-    const avoid = [{ x: 90, y: 0, width: 110, height: 100 }]
-    const [beside] = placeLabels([candidate({ positions: ['E', 'W'], offset: 12, avoid })], BOUNDS)
-    const [centred] = placeLabels([candidate({ positions: ['C', 'W'], avoid })], BOUNDS)
+  it('keeps a label off the other marks, unless it is in the center', () => {
+    const gapTo = ({ x, width }: LabelBox) => Math.max(110 - x - width, 0)
+    const marks = [{ x: 110, y: 50, reach: 0, gapTo, slideOff: () => 0 }]
+    const [beside] = placeLabels([candidate({ positions: ['E', 'W'], offset: 12, marks })], BOUNDS)
+    const [centred] = placeLabels([candidate({ positions: ['C', 'W'], marks })], BOUNDS)
     expect(beside.position).toBe('W')
     expect(centred.position).toBe('C')
   })

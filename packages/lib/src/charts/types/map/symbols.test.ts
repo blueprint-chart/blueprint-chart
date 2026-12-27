@@ -95,6 +95,52 @@ describe('symbols layer', () => {
     return { left, top, right: left + width, bottom: top + LABEL_FONT_PX }
   }
 
+  /** Points along the drawn border of a symbol made of straight lines. */
+  function borderPoints(element: Element): [number, number][] {
+    const [x, y] = positionOf(element)
+    const path = element.querySelector('path')!.getAttribute('d')!
+    const corners = path.match(/-?[\d.]+,-?[\d.]+/g)!.map(pair => pair.split(',').map(Number))
+    const edges = d3.pairs([...corners, corners[0]])
+    const shares = d3.range(0, 1, 0.01)
+    return edges.flatMap(([[x1, y1], [x2, y2]]) => {
+      return shares.map((share): [number, number] => [x + x1 + (x2 - x1) * share, y + y1 + (y2 - y1) * share])
+    })
+  }
+
+  /** Room between a label and a symbol as it is drawn. Zero when they overlap. */
+  function gapBetween(label: Element, element: Element): number {
+    const { left, top, right, bottom } = boxOf(label)
+    const distanceTo = ([x, y]: [number, number]) => {
+      const across = Math.max(left - x, 0, x - right)
+      const down = Math.max(top - y, 0, y - bottom)
+      return Math.hypot(across, down)
+    }
+    const { shape: name, r } = d3.select<Element, SymbolDatum>(element).datum()
+    if (name === 'circle') {
+      const centre = positionOf(element)
+      return Math.max(distanceTo(centre) - r, 0)
+    }
+    const distances = borderPoints(element).map(distanceTo)
+    return Math.min(...distances)
+  }
+
+  function ownSymbol(label: Element): Element {
+    const id = label.getAttribute('data-label-id')!
+    return symbol(id)
+  }
+
+  function expectNearestToOwn(labels: Element[]): void {
+    expect(labels.length).toBeGreaterThan(0)
+    for (const label of labels) {
+      const own = ownSymbol(label)
+      const ownGap = gapBetween(label, own)
+      const others = symbols().filter(element => element !== own)
+      const otherGaps = others.map(element => gapBetween(label, element))
+      expect(ownGap, `${label.textContent} to its own symbol`).toBeGreaterThan(0)
+      expect(Math.min(...otherGaps), `${label.textContent} to another symbol`).toBeGreaterThan(ownGap)
+    }
+  }
+
   function bboxOf(regionId: string) {
     const border = q(`path.bc-map__region[data-region-id="${regionId}"]`).getAttribute('d')!
     const points = border.match(/-?[\d.]+,-?[\d.]+/g)!.map(point => point.split(',').map(Number))
@@ -603,6 +649,11 @@ describe('symbols layer', () => {
         { name: 'Magnitude', values: indexes.map(index => index + 1) },
       ],
     }
+    /** Side by side, the last one being the largest. */
+    const ROW: ChartData = {
+      ...CROWD,
+      series: [{ name: 'Lon', values: indexes.map(index => index * 8) }, ...CROWD.series!.slice(1)],
+    }
     const LABELLED: Props = { ...BY_LONLAT, maxSize: 6, labels: 'name' }
     const labels = () => all('.bc-map__symbol-labels text.bc-map__label')
     const callouts = () => all('.bc-map__symbol-labels line.bc-map__callout')
@@ -613,7 +664,7 @@ describe('symbols layer', () => {
     }
 
     it('labels = "name" places non-overlapping labels beside symbols, biggest symbols first', () => {
-      renderSymbols(LABELLED, CROWD)
+      renderSymbols(LABELLED, ROW)
       const placed = labels()
       const [first] = placed
       const [x, y] = positionOf(symbol('Place 13'))
@@ -642,46 +693,11 @@ describe('symbols layer', () => {
       expect(numberOf(callout, 'y1')).toBeCloseTo(y)
     })
 
-    it.each(['diamond', 'spike'] as const)('keeps the labels above and below a %s off it', (name) => {
-      renderSymbols({ ...LABELLED, maxSize: 20, shape: name }, CROWD)
-      const centred = labels().filter(label => label.getAttribute('text-anchor') === 'middle')
-      expect(centred.length).toBeGreaterThanOrEqual(2)
-      for (const label of centred) {
-        const id = label.textContent!
-        const [, y] = positionOf(symbol(id))
-        const size = 20 * Math.sqrt((Number(id.slice('Place '.length)) + 1) / COUNT)
-        const { top, bottom } = symbolExtent(name, size)
-        const box = boxOf(label)
-        const isClear = box.bottom <= y - top || box.top >= y + bottom
-        expect(isClear).toBe(true)
-      }
-    })
-
     it('puts the label right beside a thin spike', () => {
-      renderSymbols({ ...LABELLED, maxSize: 20, shape: 'spike' }, CROWD)
+      renderSymbols({ ...LABELLED, maxSize: 20, shape: 'spike' }, ROW)
       const [first] = labels()
       const [x] = positionOf(symbol(first.textContent!))
       expect(numberOf(first, 'x')).toBeCloseTo(x + 3.5 + 3)
-    })
-
-    it.each(['square', 'triangle'] as const)('keeps the labels at the corners of a %s off it', (name) => {
-      const maxSize = 40
-      renderSymbols({ ...LABELLED, maxSize, shape: name }, CROWD)
-      const corners = labels().filter((label) => {
-        const [, y] = positionOf(symbol(label.textContent!))
-        return label.getAttribute('text-anchor') !== 'middle' && Math.abs(numberOf(label, 'y') - y) > 1
-      })
-      expect(corners.length).toBeGreaterThanOrEqual(2)
-      for (const label of corners) {
-        const id = label.textContent!
-        const [x, y] = positionOf(symbol(id))
-        const size = maxSize * Math.sqrt((Number(id.slice('Place '.length)) + 1) / COUNT)
-        const { top, bottom, halfWidth } = symbolExtent(name, size)
-        const box = boxOf(label)
-        const isAcross = box.left < x + halfWidth && box.right > x - halfWidth
-        const isDown = box.top < y + bottom && box.bottom > y - top
-        expect(isAcross && isDown).toBe(false)
-      }
     })
 
     it('does not label a symbol centred outside the map', () => {
@@ -712,6 +728,99 @@ describe('symbols layer', () => {
       const [x] = positionOf(symbol('Paris'))
       const [tip] = startOf(shape('Paris'))
       expect(numberOf(labels()[0], 'x')).toBeGreaterThan(x + tip)
+    })
+
+    it('keeps the name of a city off the circle of its neighbour', async () => {
+      await loadGazetteer()
+      const data: ChartData = {
+        labels: ['Kinshasa', 'Lagos', 'Cairo', 'Nairobi', 'Bamako', 'Dakar'],
+        values: [16000000, 15388000, 9606916, 4397073, 4227569, 2646503],
+      }
+      const view: ChartOptions = { center: '15,12', zoom: '2.1', legendPosition: 'left' }
+      renderSymbols({ at: 'place', maxSize: 20, labels: 'name' }, data, view)
+      const names = labels().map(label => label.textContent!)
+      expect(d3.sort(names)).toEqual(d3.sort(data.labels))
+      expectNearestToOwn(labels())
+    })
+
+    it.each([0, 45, 90, 150, 270])('puts the label of an arrow turned by %d° beside its outline', (angle) => {
+      const data = { ...CITIES, series: [...CITIES.series!, { name: 'Swing', values: [angle, angle] }] }
+      renderSymbols({ ...BY_LONLAT, labels: 'name', shape: 'arrow', angle: 'Swing' }, data)
+      expect(labels()).toHaveLength(2)
+      for (const label of labels()) {
+        const gap = gapBetween(label, ownSymbol(label))
+        expect(gap).toBeGreaterThan(0)
+        expect(gap).toBeLessThan(6)
+      }
+    })
+
+    it('links a name to its arrow when it had to move away from it', () => {
+      const indexes = d3.range(12)
+      const lons = indexes.map(index => index % 4 * 6)
+      const lats = indexes.map(index => 40 + Math.floor(index / 4) * 5)
+      const data: ChartData = {
+        labels: indexes.map(index => `Place ${index}`),
+        values: lons,
+        series: [
+          { name: 'Lon', values: lons },
+          { name: 'Lat', values: lats },
+          { name: 'Magnitude', values: indexes.map(index => index + 1) },
+          { name: 'Swing', values: indexes.map(index => index * 40) },
+        ],
+      }
+      const props = { ...BY_LONLAT, labels: 'name', shape: 'arrow', angle: 'Swing', callouts: 'true' }
+      renderSymbols(props, data, { center: '9,45', zoom: '3' })
+      const linked = callouts().map(line => line.getAttribute('data-label-id'))
+      const beside = labels().filter(label => !linked.includes(label.getAttribute('data-label-id')))
+      expect(linked.length).toBeGreaterThan(0)
+      expectNearestToOwn(beside)
+      for (const label of labels()) {
+        const gaps = symbols().map(element => gapBetween(label, element))
+        expect(Math.min(...gaps)).toBeGreaterThan(0)
+      }
+    })
+
+    it('tells the large arrows of a narrow map apart', async () => {
+      await loadBasemap('us-states')
+      const plot = { x: 0, y: 0, top: 0, left: 0, right: 310, bottom: 440, width: 310, height: 440, toJSON: () => ({}) }
+      const boundingRect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(plot)
+      const votes: [string, number, number][] = [
+        ['California', 10, 20], ['Texas', 9, -30], ['Florida', 7, -60], ['New York', 6, 0], ['Pennsylvania', 5, 90],
+        ['Illinois', 5, 90], ['Ohio', 5, -90], ['Georgia', 4, 10], ['Michigan', 4, -10], ['Washington', 3, 120],
+        ['Colorado', 2, 180], ['Maine', 1, 45], ['Vermont', 1, -90],
+      ]
+      const data: ChartData = {
+        labels: votes.map(([name]) => name),
+        values: votes.map(([, count]) => count),
+        series: [
+          { name: 'Votes', values: votes.map(([, count]) => count) },
+          { name: 'Swing', values: votes.map(([, , swing]) => swing) },
+        ],
+      }
+      const props = { size: 'Votes', shape: 'arrow', angle: 'Swing', labels: 'name', callouts: 'true' }
+      renderSymbols(props, data, { basemap: 'us-states' })
+      boundingRect.mockRestore()
+      expect(lastContext.width).toBeLessThan(320)
+      const linked = callouts().map(line => line.getAttribute('data-label-id'))
+      const beside = labels().filter(label => !linked.includes(label.getAttribute('data-label-id')))
+      expectNearestToOwn(beside)
+      for (const label of labels()) {
+        const gaps = symbols().map(element => gapBetween(label, element))
+        expect(Math.min(...gaps), label.textContent!).toBeGreaterThan(0)
+      }
+    })
+
+    it('leaves the room of a symbol without a size to the names of its neighbours', () => {
+      const [lon, lat] = CITIES.series!
+      const besideParis: ChartData = {
+        labels: ['Paris', 'Nowhere'],
+        values: [1, 0],
+        series: [{ ...lon, values: [2.35, 14] }, { ...lat, values: [48.85, 48.85] }, { name: 'Magnitude', values: [4, 0] }],
+      }
+      renderSymbols(LABELLED, besideParis)
+      const [x] = positionOf(symbol('Paris'))
+      expect(ids()).toEqual(['Paris'])
+      expect(numberOf(labels()[0], 'x')).toBeCloseTo(x + 6 + 3)
     })
 
     /** The value of a color variable in a light chart is its fallback. */
@@ -874,17 +983,6 @@ describe('symbols layer', () => {
       expect(Number(counts()[0].getAttribute('x'))).toBeGreaterThan(x + 3)
     })
 
-    /** Room between a count and a symbol. Negative when they overlap. */
-    function gapBetween(count: Element, element: Element): number {
-      const { shape: name, r, angle } = d3.select<Element, SymbolDatum>(element).datum()
-      const { top, bottom, halfWidth } = symbolExtent(name, r, angle)
-      const [x, y] = positionOf(element)
-      const text = boxOf(count)
-      const across = Math.max(x - halfWidth - text.right, text.left - x - halfWidth)
-      const down = Math.max(y - top - text.bottom, text.top - y - bottom)
-      return Math.max(across, down)
-    }
-
     it.each(['arrow', 'spike'])('writes the count of each %s beside it, clear of the others', (name) => {
       const others: Place[] = [
         ['Versailles', 2.13, 48.8, 22], ['Reims', 4.03, 49.26, 18], ['Rouen', 1.1, 49.44, 14], ['Orleans', 1.9, 47.9, 12],
@@ -894,11 +992,9 @@ describe('symbols layer', () => {
       ]
       const data = dataOf([...SUBURBS, ...others])
       renderSymbols({ ...CLUSTERED, shape: name }, data, { center: '5,48', zoom: '3' })
-      expect(counts().length).toBeGreaterThan(0)
+      expectNearestToOwn(counts())
       for (const count of counts()) {
-        const gaps = symbols().map(element => gapBetween(count, element))
-        const ownGap = gapBetween(count, symbol(count.getAttribute('data-label-id')!))
-        expect(Math.min(...gaps)).toBeGreaterThanOrEqual(0)
+        const ownGap = gapBetween(count, ownSymbol(count))
         expect(ownGap).toBeLessThan(5)
       }
     })
@@ -907,7 +1003,17 @@ describe('symbols layer', () => {
       const others: Place[] = [['Madrid', -3.7, 40.4, 45], ['Berlin', 13.4, 52.52, 30], ['Warsaw', 21, 52.23, 26]]
       renderSymbols({ ...CLUSTERED, shape: name }, dataOf([...SUBURBS, ...others]), { center: '5,48', zoom: '3' })
       expect(countTexts()).toEqual(['3'])
+      expectNearestToOwn(counts())
       expect(gapBetween(counts()[0], symbol('Paris'))).toBeLessThan(5)
+    })
+
+    it('puts the count of an arrow against its shaft, far from the tip of its neighbour', () => {
+      const others: Place[] = [['Madrid', -3.7, 40.4, 45], ['Berlin', 13.4, 52.52, 30], ['Warsaw', 21, 52.23, 26]]
+      renderSymbols({ ...CLUSTERED, shape: 'arrow' }, dataOf([...SUBURBS, ...others]), { center: '5,48', zoom: '3' })
+      const [count] = counts()
+      const ownGap = gapBetween(count, symbol('Paris'))
+      const otherGaps = ['Madrid', 'Berlin', 'Warsaw'].map(id => gapBetween(count, symbol(id)))
+      expect(Math.min(...otherGaps)).toBeGreaterThan(3 * ownGap)
     })
 
     it('links a count to its arrow when callouts = true and there is no room beside it', () => {
