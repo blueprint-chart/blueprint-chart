@@ -4,6 +4,7 @@ import { gotoRender } from './support/render'
 
 const TSV = 'Country\tLife expectancy\nFrance\t82.5\nJapan\t84.8\nNigeria\t53.9'
 const WIDE_TSV = 'Country\tRate\tTotal\nFrance\t82.5\t1\nJapan\t84.8\t50\nNigeria\t53.9\t99'
+const SCENE_ONLY = 'chart map { title = "Scene only" basemap = "none" scene "Lyon" { title = "Lyon" marker "Lyon" { at = "4.84,45.76" } } }'
 const FRANCE = '.bc-frame-body path.bc-map__region[data-region-id="FRA"]'
 const CALIFORNIA = '.bc-frame-body path.bc-map__region[data-region-id="06"]'
 
@@ -46,12 +47,28 @@ test('a map with a marker and no data', async ({ page }) => {
 })
 
 test('a map without data that only a scene fills can be exported', async ({ page }) => {
-  const source = 'chart map { title = "Scene only" basemap = "none" scene "Lyon" { title = "Lyon" marker "Lyon" { at = "4.84,45.76" } } }'
-  const payload = urlSafeB64Encode(source)
+  const marker = page.locator('.bc-frame-body g.bc-map__marker')
+  const payload = urlSafeB64Encode(SCENE_ONLY)
   await page.goto(`/#/copy?bpc64=${payload}`)
   await expect(page).toHaveURL(/\/visualize$/)
+  await page.locator('.scene-timeline [aria-label="Next scene"]').click()
+  await expect(marker).toHaveCount(1)
   await page.locator('.navigation-stepper-tabs__step', { hasText: 'Export' }).click()
   await expect(page).toHaveURL(/\/export$/)
+  await expect(marker).toHaveCount(1)
+})
+
+test('the embed of a map that only a scene fills reaches that scene and comes back', async ({ page }) => {
+  const card = page.locator('.render-page__card')
+  const next = card.getByRole('button', { name: 'Next scene' })
+  const payload = urlSafeB64Encode(SCENE_ONLY)
+  await page.goto(`/#/render?bpc64=${payload}`)
+  await expect(card).toContainText('No data to preview')
+  await next.click()
+  await expect(card.locator('g.bc-map__marker')).toHaveCount(1)
+  await card.getByRole('button', { name: 'Previous scene' }).click()
+  await expect(card).toContainText('No data to preview')
+  await expect(next).toBeEnabled()
 })
 
 test('the regions of a map are one tab stop, with a ring for the keyboard only', async ({ page }) => {

@@ -72,6 +72,7 @@ describe('buildChartRender', () => {
     'scaleBar = true',
     'center = "2.35,48.85" zoom = 4',
     'zoom = 0',
+    'zoom = "abc"',
   ])('draws a map without data that has only: %s', (content) => {
     const state = parseChartState(`chart map {\n  ${content}\n}`)
     expect(buildChartRender(snapshotFromState(state)).kind).toBe('chart')
