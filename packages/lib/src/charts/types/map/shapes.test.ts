@@ -28,7 +28,8 @@ let lastContext: MapContext
 
 function textBox(text: Element, lineHeight: number): LabelBox {
   const fontSize = parseFloat(text.getAttribute('font-size')!)
-  const width = measureTextWidth(text.textContent!, fontSize)
+  const fontWeight = text.getAttribute('font-weight') ?? undefined
+  const width = measureTextWidth(text.textContent!, fontSize, fontWeight)
   const height = fontSize * lineHeight
   const shift = { start: 0, middle: width / 2, end: width }[text.getAttribute('text-anchor')!]!
   const x = Number(text.getAttribute('x')) - shift
