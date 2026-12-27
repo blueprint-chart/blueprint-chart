@@ -282,6 +282,21 @@ describe('inset map', () => {
     expect(frameBox().bottom).toBeLessThanOrEqual(100 - MARGIN)
   })
 
+  it.each([
+    ['one message', 500, 'bottom-left', ['A']],
+    ['two messages', 500, 'bottom-left', ['A', 'B']],
+    ['a message on a short plot', 130, 'bottom-left', ['A']],
+    ['messages up to a top corner', 130, 'top-left', ['A', 'B']],
+  ])('stands above the notice: %s', (_, height, position, names) => {
+    setSize(800, height)
+    const strays = names.map(name => ({ kind: 'marker', target: name, props: { at: 'nowhere' } }))
+    renderInset({ position, size: 50, projection: 'orthographic' }, {}, strays)
+    expect(container.querySelectorAll('.bc-map__notice tspan')).toHaveLength(names.length)
+    const noticeTop = Number(q('.bc-map__notice').getAttribute('y')) - 11
+    expect(frameBox().bottom).toBeLessThanOrEqual(noticeTop)
+    expect(frameBox().top).toBeGreaterThanOrEqual(MARGIN)
+  })
+
   it('is not drawn on planar basemaps', async () => {
     await loadBasemap('us-states-hex')
     renderInset({}, { basemap: 'us-states-hex' })
