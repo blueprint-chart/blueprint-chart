@@ -13,11 +13,12 @@ import { CLUSTER_RANGE, isPlacedByName, layersOf, parseInRange, parseLonLat, typ
 import { registerMapLayer, registerMapLegend, type LegendContext, type MapContext } from './context'
 import { emphasisMembers } from './emphasis'
 import { loadGazetteer, peekGazetteer } from './gazetteer'
-import { drawLabels, labelSize, MAP_BACKGROUND, POSITIONS_AROUND, reserveBoxes, type LabelBox, type LabelCandidate } from './labels'
+import { drawLabels, labelSize, MAP_BACKGROUND, POSITIONS_AROUND, reserveBoxes, type LabelBox, type LabelCandidate, type LabelledMark } from './labels'
 import { drawColorLegend, drawSizeLegend, NO_DATA_FILL } from './legend'
 import { clippedRegion, keepRegionLabelsOff, regionCentre } from './region-labels'
 import { addTooltips, afterJoin, formatCell, legendKeyOf, matchRows, noticeRows, textProp, type RegionSource } from './regions'
 import { buildSizeScale, sizeLegendValues, type SizeScale } from './size-scale'
+import { outlineReach, symbolGap, symbolSlide } from './symbol-gap'
 import { fitMarks, type MarkReach, type ViewFit } from './symbol-room'
 import { resolveShape, symbolExtent, symbolPath, type SymbolShapeName } from './symbol-shapes'
 import { labelFill } from './tile-labels'
@@ -520,13 +521,28 @@ export function fitSymbols(ctx: MapContext, minRatio: number): ViewFit | undefin
   return fitMarks(reaches, [ctx.width, ctx.height], minRatio)
 }
 
-function labelCandidate({ id, label, x, y, r, shape, angle }: SymbolDatum, callout: boolean): LabelCandidate {
-  const candidate: LabelCandidate = { id, text: label, anchor: [x, y], priority: r, positions: POSITIONS_AROUND, callout }
-  // A circle reaches as far in every direction.
-  if (shape === 'circle') {
-    return { ...candidate, offset: r + LABEL_GAP }
+interface SymbolMark extends LabelledMark {
+  symbol: SymbolDatum
+}
+
+function markOf(symbol: SymbolDatum): SymbolMark {
+  const { x, y } = symbol
+  return { symbol, x, y, reach: outlineReach(symbol), gapTo: symbolGap(symbol), slideOff: symbolSlide(symbol) }
+}
+
+function labelCandidate(mark: SymbolMark, marks: SymbolMark[], callout: boolean): LabelCandidate {
+  const { id, label, x, y, r } = mark.symbol
+  return {
+    id,
+    text: label,
+    anchor: [x, y],
+    priority: r,
+    positions: POSITIONS_AROUND,
+    offset: LABEL_GAP,
+    mark,
+    marks,
+    callout,
   }
-  return { ...candidate, offset: LABEL_GAP, extent: symbolExtent(shape, r, angle) }
 }
 
 function symbolBox({ x, y, r, shape, angle }: SymbolDatum): LabelBox {
@@ -548,12 +564,12 @@ function holdsText({ shape, r }: SymbolDatum, text: string): boolean {
   return width / 2 <= halfWidth && height / 2 <= Math.min(top, bottom)
 }
 
-/** How many rows a cluster stands for, inside its symbol when there is room. Over another symbol, it would seem to count that one. */
-function countCandidate(symbol: SymbolDatum, callout: boolean, avoid: LabelBox[]): LabelCandidate {
-  const { shape, r, angle, memberIds } = symbol
+/** How many rows a cluster stands for, inside its symbol when there is room. */
+function countCandidate(mark: SymbolMark, marks: SymbolMark[], callout: boolean): LabelCandidate {
+  const { symbol } = mark
+  const { memberIds } = symbol
   const text = String(memberIds.length)
-  const extent = symbolExtent(shape, r, angle)
-  const beside = { ...labelCandidate(symbol, callout), text, offset: LABEL_GAP, extent, avoid, memberIds }
+  const beside = { ...labelCandidate(mark, marks, callout), text, memberIds }
   if (!holdsText(symbol, text)) {
     return { ...beside, ...LABEL_HALO }
   }
@@ -563,16 +579,16 @@ function countCandidate(symbol: SymbolDatum, callout: boolean, avoid: LabelBox[]
 
 function drawSymbolLabels(ctx: MapContext, { props }: LayerConfig, symbols: SymbolDatum[]): void {
   const hasCallouts = String(props.callouts) === 'true'
-  const shown = symbols.filter(symbol => isInView(ctx, symbol))
-  const clusters = shown.filter(isCluster)
-  const singles = shown.filter(symbol => !isCluster(symbol))
+  const marks = symbols.map(markOf)
+  const shown = marks.filter(({ symbol }) => isInView(ctx, symbol))
+  const clusters = shown.filter(({ symbol }) => isCluster(symbol))
+  const singles = shown.filter(({ symbol }) => !isCluster(symbol))
   if (clusters.length > 0) {
-    const boxes = symbols.map(symbolBox)
-    const counts = clusters.map(symbol => countCandidate(symbol, hasCallouts, boxes))
+    const counts = clusters.map(mark => countCandidate(mark, marks, hasCallouts))
     drawLabels(ctx, 'bc-map__cluster-labels', counts)
   }
   if (props.labels === 'name') {
-    const names = singles.map((symbol): LabelCandidate => ({ ...labelCandidate(symbol, hasCallouts), ...LABEL_HALO }))
+    const names = singles.map((mark): LabelCandidate => ({ ...labelCandidate(mark, marks, hasCallouts), ...LABEL_HALO }))
     drawLabels(ctx, 'bc-map__symbol-labels', names)
   }
 }

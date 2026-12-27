@@ -174,7 +174,7 @@ function labelPositions({ style, layer }: MarkerDatum): LabelPosition[] {
   return style === 'text' ? known : POSITIONS_AROUND
 }
 
-function labelCandidate(marker: MarkerDatum, ink: Ink, mark?: LabelBox): LabelCandidate {
+function labelCandidate(marker: MarkerDatum, ink: Ink, markBox?: LabelBox): LabelCandidate {
   const { key, id, label, lonLat, x, y, style, layer, layerIndex } = marker
   const { rise, halfWidth, halfHeight } = roomOf(marker)
   const positions = labelPositions(marker)
@@ -192,7 +192,7 @@ function labelCandidate(marker: MarkerDatum, ink: Ink, mark?: LabelBox): LabelCa
     positions,
     offset: LABEL_GAP,
     extent: { top: halfHeight, bottom: halfHeight, halfWidth },
-    mark,
+    markBox,
     callout: callout !== 'false',
     alwaysCallout: callout === 'true' && canMoveAway,
     place: { type: 'Feature', geometry: { type: 'Point', coordinates: lonLat }, properties: { name: label } },
