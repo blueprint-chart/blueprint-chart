@@ -7,6 +7,7 @@ import { createCanvas } from '../../canvas/canvas'
 import { ensureClipPath } from '../../clip-path-helper'
 import { createFrame } from '../../frame/frame'
 import { setRenderTransition } from '../../motion'
+import { wrapToWidth } from '../../text-measure'
 import { getCachedChart, setCachedChart } from '../../transition-cache'
 import { enableKeyboardNavigation, keepMarkFocus, mapParts, type MapContainer } from './a11y'
 import { addAnnotationList, ANNOTATION_GROUPS_SELECTOR, clearAnnotationList } from './annotations'
@@ -109,17 +110,22 @@ function createNotice(stage: MapStage, legend: SVGGElement): MapContext['notice'
     .attr('stroke-linejoin', 'round')
     .attr('paint-order', 'stroke')
   const bottom = stage.height - NOTICE_INSET
+  const lineWidth = stage.width - 2 * NOTICE_INSET
   const messages = new Set<string>()
+  let lineCount = 0
   return (message) => {
     if (messages.has(message)) {
       return
     }
     legend.after(text.node()!)
-    text.append('tspan')
-      .attr('x', NOTICE_INSET)
-      .attr('dy', messages.size === 0 ? 0 : NOTICE_LINE_PX)
-      .text(message)
-    text.attr('y', bottom - messages.size * NOTICE_LINE_PX)
+    for (const line of wrapToWidth(message, lineWidth, NOTICE_FONT_PX)) {
+      text.append('tspan')
+        .attr('x', NOTICE_INSET)
+        .attr('dy', lineCount === 0 ? 0 : NOTICE_LINE_PX)
+        .text(line)
+      lineCount++
+    }
+    text.attr('y', bottom - (lineCount - 1) * NOTICE_LINE_PX)
     messages.add(message)
   }
 }
@@ -339,10 +345,20 @@ function makeRoomForLegends(stage: MapStage, ctx: LegendContext): MapStage {
   return { ...stage, width, height, margin: { ...stage.margin, left, top } }
 }
 
-/** A zoomed map overflows its plot, which would run under the legend. */
-function clipToPlot({ svg, container, plane, overlay, width, height, config, readerTransform }: MapContext): void {
+/** Whether the map goes on past the edges of its plot. Labels and symbols may stand on the edges of a whole one. */
+function isPartOfMap({ container, projection, config }: MapContext): boolean {
+  const { view } = config
+  const isFramed = hasFixedView(projection, view) || framedName(view) !== undefined
+  return isFramed || getReaderView(container) !== undefined
+}
+
+/** An overflowing overlay would run under the legend, or under the footer of a map of a fixed height. */
+function clipOverlayToPlot({ svg, container, overlay, width, height }: MapContext): void {
   const plotId = ensureClipPath(svg, container, 'map-plot', { x: 0, y: 0, width, height })
   overlay.setAttribute('clip-path', `url(#${plotId})`)
+}
+
+function clipPlaneToPlot({ svg, container, plane, width, height, config, readerTransform }: MapContext): void {
   // The plane transforms its clip path too.
   const [left, top] = readerTransform.invert([0, 0])
   const [right, bottom] = readerTransform.invert([width, height])
@@ -414,7 +430,7 @@ function createFrameContext(ctx: MapContext, projection: d3.GeoProjection, camer
 }
 
 /** Moves the camera to the view just drawn, on the clock of the scene change, then draws the map again. */
-function flyFrom(from: Camera, to: Camera, stage: MapStage, ctx: MapContext, basemap: Basemap, ground: Element[], isClipped: boolean): void {
+function flyFrom(from: Camera, to: Camera, stage: MapStage, ctx: MapContext, basemap: Basemap, ground: Element[]): void {
   const { container, svg, plane, width, height, config } = ctx
   const size: [number, number] = [width, height]
   const cameraAt = interpolateCamera(from, to, size)
@@ -425,9 +441,8 @@ function flyFrom(from: Camera, to: Camera, stage: MapStage, ctx: MapContext, bas
     plane.setAttribute('transform', tiltMatrix(camera.tilt, size))
     plane.removeAttribute('clip-path')
     clipPlane(frame, basemap)
-    if (isClipped) {
-      clipToPlot(frame)
-    }
+    clipPlaneToPlot(frame)
+    clipOverlayToPlot(frame)
     holdGround(frame, ground)
     ctx.flight?.forEach(update => update(frame, time))
     rememberCamera(ctx, camera)
@@ -490,8 +505,9 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
   ctx.plane.append(...prior.plane)
   ctx.overlay.append(...prior.overlay)
   clipPlane(ctx, state.value)
-  if (hasLegendRoom) {
-    clipToPlot(ctx)
+  clipPlaneToPlot(ctx)
+  if (hasLegendRoom || isPartOfMap(ctx)) {
+    clipOverlayToPlot(ctx)
   }
   reserveNotice(ctx, stage.noticeLines)
   drawLayers(ctx)
@@ -505,7 +521,7 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
   })
   if (start) {
     // Last, once every mark has entered and started its own tween.
-    afterJoin(ctx, () => flyFrom(start, camera!, stage, ctx, state.value, prior.ground, hasLegendRoom))
+    afterJoin(ctx, () => flyFrom(start, camera!, stage, ctx, state.value, prior.ground))
   }
 }
 

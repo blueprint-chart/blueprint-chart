@@ -220,13 +220,21 @@ function drawColoredRegions(ctx: MapContext, layer: LayerConfig, regions: Region
   drawRegionLabels(ctx, written)
 }
 
+function describeName(name: string): string {
+  if (name.trim() === '') {
+    return '(empty)'
+  }
+  return name.includes(',') ? `"${name}"` : name
+}
+
 /** Says which data rows are left out of the map, and why. */
 export function noticeRows(ctx: MapContext, labels: string[], problem: string, noun = 'row'): void {
   if (labels.length === 0) {
     return
   }
   const rows = labels.length === 1 ? `1 ${noun}` : `${labels.length} ${noun}s`
-  const listed = labels.slice(0, MAX_LISTED_ROWS).join(', ')
+  const names = labels.slice(0, MAX_LISTED_ROWS).map(describeName)
+  const listed = names.join(', ')
   const hiddenCount = labels.length - MAX_LISTED_ROWS
   const more = hiddenCount > 0 ? ` and ${hiddenCount} more` : ''
   ctx.notice(`${rows} ${problem}: ${listed}${more}`)

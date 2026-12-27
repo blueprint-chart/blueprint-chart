@@ -24,7 +24,7 @@ export interface MapContext {
   config: MapConfig
   options: ChartOptions
   transition: boolean
-  /** Adds one line to the on-map notice (missing data, offline, unsupported combination). */
+  /** Adds one message to the on-map notice (missing data, offline, unsupported combination). */
   notice: (message: string) => void
   /** Room the notice takes at the bottom of the map. */
   noticeHeight: number
