@@ -2,6 +2,7 @@ import type { Ink } from '../../plugins/annotations'
 import { columnValues } from './columns'
 import { layersOf } from './config'
 import type { MapContext } from './context'
+import { highlightedIds } from './emphasis'
 import { MAP_BACKGROUND, TEXT_FILL } from './labels'
 import { isMovable, reachesZoom } from './projection'
 import { clippedRegion, contains, projectedRings } from './region-labels'
@@ -42,11 +43,14 @@ function coloredGrounds(ctx: MapContext): Ground[] {
   const { regions } = regionData(ctx, layer)
   const features = ctx.basemap?.features ?? []
   const clipRegion = clippedRegion(ctx)
+  const highlighted = highlightedIds(ctx)
   const noDataColor = textProp(layer, 'noDataColor')
   return features.flatMap((feature, index) => {
+    const { id, color } = regions[index]
     const isShown = !clipRegion || feature === clipRegion
-    const fill = regions[index].color ?? noDataColor
-    return isShown ? [{ rings: projectedRings(ctx, feature.geometry), fill }] : []
+    const isFaded = highlighted.size > 0 && !highlighted.has(id)
+    const fill = color ?? noDataColor
+    return isShown && !isFaded ? [{ rings: projectedRings(ctx, feature.geometry), fill }] : []
   })
 }
 

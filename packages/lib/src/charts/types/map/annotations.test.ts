@@ -235,6 +235,14 @@ describe('map annotations', () => {
       expect(['text', 'line-halo', 'circle-halo'].map(strokeOf)).toEqual([PAGE_HALO, PAGE_HALO, PAGE_HALO])
     })
 
+    it('ignores the color of a region faded by a highlight', () => {
+      const highlights = [{ target: 'Niger' }]
+      drawSahel(ON_TARGET, 'TCD', { highlights })
+      expect(['text', 'line-halo'].map(strokeOf)).toEqual([PAGE_HALO, PAGE_HALO])
+      drawSahel(ON_TARGET, 'NER', { highlights })
+      expect(['text', 'line-halo'].map(strokeOf)).toEqual([fillOf('NER'), fillOf('NER')])
+    })
+
     it('works on a planar basemap', async () => {
       await loadBasemap('us-states-hex')
       const data = { labels: ['CO', 'KS'], values: [1, 9] }
