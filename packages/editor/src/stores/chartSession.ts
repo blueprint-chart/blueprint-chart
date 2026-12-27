@@ -240,6 +240,7 @@ export const useChartSessionStore = defineStore('chartSession', () => {
   function loadLegacy(id: string, payload: LegacySessionPayload): boolean {
     try {
       chartConfig.hydrate(payload.chartConfig)
+      mapLayers.forgetKeptLayers()
       if (payload.dataTable) {
         dataTable.hydrate(payload.dataTable)
       }
@@ -258,6 +259,7 @@ export const useChartSessionStore = defineStore('chartSession', () => {
     persistedId.value = ''
     chartConfig.reset()
     mapLayers.reset()
+    mapLayers.forgetKeptLayers()
     dataTable.reset()
     transforms.reset()
     chartTypeOptions.reset()

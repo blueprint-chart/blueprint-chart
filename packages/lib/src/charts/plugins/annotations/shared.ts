@@ -4,7 +4,7 @@ import type { CompassDirection } from '../../types'
 import { StrokeStyle, AnnotationLineStyle } from '../../../enums'
 import type { AnnotationContext, ConnectorStyle } from './context'
 import { DIRECTION_VECTORS, RECT_ANCHOR } from './direction-helpers'
-import { measureMaxTextWidth, measureTextWidth, truncateToWidth } from '../../text-measure'
+import { measureMaxTextWidth, wrapToWidth } from '../../text-measure'
 
 // ---------------------------------------------------------------------------
 // Scale helpers
@@ -432,40 +432,12 @@ function wrapText(
   text: string,
   maxWidth: number,
 ): void {
-  let lineNumber = 0
-  const emit = (line: string): void => {
+  wrapToWidth(text, maxWidth, TEXT_FONT_PX).forEach((line, index) => {
     textEl.append('tspan')
       .attr('x', textEl.attr('x'))
-      .attr('dy', lineNumber === 0 ? '0' : '1.2em')
+      .attr('dy', index === 0 ? '0' : '1.2em')
       .text(line)
-    lineNumber++
-  }
-
-  // Explicit newlines are hard breaks. Wrap each one to maxWidth on its own so
-  // a `\n` in the BPC survives wrapping instead of collapsing into whitespace.
-  for (const paragraph of text.split('\n')) {
-    let line = ''
-    for (const word of paragraph.split(/\s+/).filter(Boolean)) {
-      const candidate = line ? `${line} ${word}` : word
-      if (line && measureTextWidth(candidate, TEXT_FONT_PX) > maxWidth) {
-        emit(line)
-        line = word
-      }
-      else {
-        line = candidate
-      }
-      // A URL or a CJK sentence offers no whitespace to break on, so a single
-      // token wider than the box is broken mid-string instead of ignoring
-      // maxWidth altogether.
-      let head = truncateToWidth(line, maxWidth, TEXT_FONT_PX, '')
-      while (head !== line) {
-        emit(head)
-        line = line.slice(head.length)
-        head = truncateToWidth(line, maxWidth, TEXT_FONT_PX, '')
-      }
-    }
-    emit(line)
-  }
+  })
 }
 
 // ---------------------------------------------------------------------------
