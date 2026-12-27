@@ -2,9 +2,11 @@ import * as d3 from 'd3'
 import { featureJoin, getSceneTransition } from '../../../transitions'
 import { DEFAULT_COLORS } from '../../palettes'
 import { numberRepeatedLabels } from '../../parse-data'
+import type { Ink } from '../../plugins/annotations'
 import type { LayerConfig } from '../../types'
 import { layersOf, MARKER_STYLES, parseInRange, parseLonLat } from './config'
 import { raiseLayerGroup, registerMapLayer, type MapContext } from './context'
+import { mapInk } from './ink'
 import { arrangeInOverlay, AUTHORED_LABEL, drawPlacement, labelSize, MAP_BACKGROUND, POSITIONS_AROUND, reserveBoxes, type LabelBox, type LabelCandidate, type LabelPosition, type Placement } from './labels'
 import { MARKER_ICONS } from './marker-icons'
 import { addTooltips, afterJoin, textProp } from './regions'
@@ -153,12 +155,13 @@ function labelPositions({ style, layer }: MarkerDatum): LabelPosition[] {
   return style === 'text' ? known : POSITIONS_AROUND
 }
 
-function labelCandidate(marker: MarkerDatum): LabelCandidate {
+function labelCandidate(marker: MarkerDatum, ink: Ink): LabelCandidate {
   const { key, id, label, x, y, style, layer, layerIndex } = marker
   const { rise, halfWidth, halfHeight } = roomOf(marker)
   const positions = labelPositions(marker)
   const callout = String(layer.props.callout)
   const canMoveAway = positions.some(position => position !== 'C')
+  const ownColor = style === 'text' ? textProp(layer, 'color') : undefined
   return {
     ...AUTHORED_LABEL,
     key,
@@ -172,7 +175,8 @@ function labelCandidate(marker: MarkerDatum): LabelCandidate {
     extent: { top: halfHeight, bottom: halfHeight, halfWidth },
     callout: callout !== 'false',
     alwaysCallout: callout === 'true' && canMoveAway,
-    color: style === 'text' ? textProp(layer, 'color') : undefined,
+    color: ownColor ?? ink.color,
+    halo: ink.halo,
   }
 }
 
@@ -210,7 +214,9 @@ function drawMarkerLabels(ctx: MapContext): void {
   const shaped = shown.filter(({ style }) => style !== 'text')
   reserveBoxes(ctx, shaped.map(markerBox))
   const named = shown.filter(({ label }) => label !== '')
-  const placements = arrangeInOverlay(ctx, named.map(labelCandidate))
+  const ink = mapInk(ctx)
+  const candidates = named.map(marker => labelCandidate(marker, ink))
+  const placements = arrangeInOverlay(ctx, candidates)
   const group = raiseLayerGroup(ctx.overlay, LABELS_CLASS, placements.length === 0)
   if (group) {
     joinLabels(ctx, group, placements)

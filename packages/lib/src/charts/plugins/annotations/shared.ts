@@ -2,7 +2,7 @@ import * as d3 from 'd3'
 import { RangeAnchor } from '../../types'
 import type { CompassDirection } from '../../types'
 import { StrokeStyle, AnnotationLineStyle } from '../../../enums'
-import type { AnnotationContext, ConnectorStyle } from './context'
+import type { AnnotationContext, ConnectorStyle, Ink } from './context'
 import { DIRECTION_VECTORS, RECT_ANCHOR } from './direction-helpers'
 import { measureMaxTextWidth, measureTextWidth, truncateToWidth } from '../../text-measure'
 
@@ -210,6 +210,18 @@ export function ensureDefaultMarkers(svg: SVGElement | null, connector?: Connect
   ensureArrowMarker(svg, connector?.color, connector?.markerPrefix)
   if (connector) {
     ensureHaloMarker(svg, connector)
+  }
+}
+
+/** The annotations of the previous scene are in a new SVG, which lacks the arrows of the colors they have. */
+export function restoreMarkers(svg: SVGElement, parent: SVGGElement, connector: ConnectorStyle): void {
+  for (const line of parent.querySelectorAll('.bc-annotation-line[marker-end]')) {
+    const color = line.getAttribute('stroke')!
+    ensureArrowMarker(svg, color, connector.markerPrefix)
+  }
+  for (const outline of parent.querySelectorAll('.bc-annotation-line-halo[marker-end]')) {
+    const halo = outline.getAttribute('stroke')!
+    ensureHaloMarker(svg, { ...connector, halo })
   }
 }
 
@@ -502,6 +514,19 @@ export function annotationTextBox(text: Element): TextBox {
     case 'end': return { x: x - width, y, width, height }
     default: return { x, y, width, height }
   }
+}
+
+/** Gives a text without a color of its own the one that suits what is under it. */
+export function inkText(text: SVGTextElement, { inkAt }: Pick<AnnotationContext, 'inkAt'>, ownColor?: string): Ink | undefined {
+  const { x, y, width, height } = annotationTextBox(text)
+  const ink = inkAt?.([x + width / 2, y + height / 2])
+  if (ink && !ownColor) {
+    text.setAttribute('fill', ink.color)
+    if (text.hasAttribute('stroke')) {
+      text.setAttribute('stroke', ink.halo)
+    }
+  }
+  return ink
 }
 
 /** What is larger than the plot keeps its start in sight. */

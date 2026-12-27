@@ -7,13 +7,13 @@ import { BC_TRANSITION_NAME } from '../../../transitions/types'
 import type { AnnotationContext } from './context'
 import { snapshotAnnotations, readLineGeometry } from './snapshots'
 import type { AnnotationSnapshot, LineGeometry } from './snapshots'
-import { ensureArrowMarker, ensureDefaultMarkers, markPosition } from './shared'
+import { ensureArrowMarker, ensureDefaultMarkers, markPosition, restoreMarkers } from './shared'
 import { renderPointAnnotation } from './point-renderer'
 import { renderRangeAnnotation } from './range-renderer'
 import { renderFreeAnnotation } from './free-renderer'
 
 // Public re-exports
-export type { AnnotationContext } from './context'
+export type { AnnotationContext, Ink } from './context'
 export type { LineGeometry, AnnotationSnapshot } from './snapshots'
 export { snapshotAnnotations } from './snapshots'
 export { computeDirectionOffset, rotateDirectionForHorizontal } from './direction-helpers'
@@ -421,6 +421,9 @@ export function renderAnnotations(
     d3.select(svg).style('overflow', 'visible')
   }
   ensureDefaultMarkers(svg, ctx.connector)
+  if (ctx.connector) {
+    restoreMarkers(svg, parent, ctx.connector)
+  }
 
   const base = d3.select(parent)
 
