@@ -3,12 +3,11 @@ import { formatValueLabel } from '../../format-helpers'
 import { layersOf } from './config'
 import type { MapContext } from './context'
 import { hasDimmedMarks, isDimmed } from './emphasis'
-import { readerTransform } from './interaction'
 import { MARKER_SELECTOR, markerData, markerName, markerOutline } from './markers'
 import { regionPatterns } from './patterns'
 import { clippedRegion } from './region-labels'
 import { REGION_SELECTOR, regionData, regionText, textProp, type RegionDatum } from './regions'
-import { layerIssue, SYMBOL_GROUP_SELECTOR, SYMBOL_SELECTOR, symbolData, symbolOutline, symbolText, type SymbolDatum } from './symbols'
+import { isInView, layerIssue, SYMBOL_GROUP_SELECTOR, SYMBOL_SELECTOR, symbolData, symbolOutline, symbolText, type SymbolDatum } from './symbols'
 import { groundPoint, tiltPoint } from './tilt'
 
 type Point = [number, number]
@@ -49,9 +48,6 @@ interface CurrentMark {
   element: SVGElement
 }
 
-/** What is in sight, before the reader's transform. */
-type Sight = [Point, Point]
-
 const MAX_LISTED_MARKERS = 5
 /** Marks this close in height are read from left to right. */
 const ROW_HEIGHT = 40
@@ -75,9 +71,16 @@ function describeValue({ name, value }: NamedValue): string {
   return `${formatValueLabel(value, ',')} (${name})`
 }
 
+function describeRange(count: number, min: NamedValue, max: NamedValue): string {
+  if (count === 1) {
+    return `: ${describeValue(min)}`
+  }
+  return `, from ${describeValue(min)} to ${describeValue(max)}`
+}
+
 function describeRegions({ column, count, min, max, categories }: NonNullable<MapParts['regions']>): string {
   const by = column ? ` by ${column}` : ''
-  const range = min && max ? `, from ${describeValue(min)} to ${describeValue(max)}` : ''
+  const range = min && max ? describeRange(count, min, max) : ''
   const groups = categories ? `, in ${categories === 1 ? '1 category' : `${categories} categories`}` : ''
   return `${countOf(count, 'region')} colored${by}${range}${groups}.`
 }
@@ -133,7 +136,7 @@ function regionParts(ctx: MapContext): MapParts['regions'] {
 function symbolParts(ctx: MapContext): MapParts['symbols'] {
   const layers = layersOf(ctx.config, 'symbols')
   const drawn = layers.filter(layer => !layerIssue(ctx, layer))
-  const count = d3.sum(drawn, layer => d3.sum(symbolData(ctx, layer).symbols, ({ memberIds }) => memberIds.length))
+  const count = d3.sum(drawn, layer => symbolData(ctx, layer).rowCount)
   if (count === 0) {
     return undefined
   }
@@ -145,36 +148,31 @@ function symbolParts(ctx: MapContext): MapParts['symbols'] {
 /** What the drawn map tells about itself, for its description. */
 export function mapParts(ctx: MapContext): MapParts {
   const { id, label } = ctx.basemap!.entry
-  const { markers } = markerData(ctx)
+  const { names } = markerData(ctx)
   return {
     basemapLabel: id === 'none' ? '' : label,
     regions: regionParts(ctx),
     symbols: symbolParts(ctx),
-    markers: markers.map(markerName),
+    markers: names,
   }
 }
 
-function sightOf({ container, width, height }: MapContext): Sight {
-  const transform = readerTransform(container)
-  return [transform.invert([0, 0]), transform.invert([width, height])]
-}
-
-function isInSight({ x, y }: { x: number, y: number }, [[left, top], [right, bottom]]: Sight): boolean {
-  return x >= left && x <= right && y >= top && y <= bottom
-}
-
 /** Undefined when no part of the region is in sight. */
-function regionPosition({ path, config, width, height }: MapContext, feature: GeoJSON.Feature, [topLeft, bottomRight]: Sight): Point | undefined {
+function regionPosition({ path, config, width, height, readerTransform }: MapContext, feature: GeoJSON.Feature): Point | undefined {
   const { tilt } = config.view
   const [[west, north], [east, south]] = path.bounds(feature)
-  const [left, top] = groundPoint(topLeft, tilt, [width, height])
-  const [right, bottom] = groundPoint(bottomRight, tilt, [width, height])
+  const [left, top] = groundPoint(readerTransform.invert([0, 0]), tilt, [width, height])
+  const [right, bottom] = groundPoint(readerTransform.invert([width, height]), tilt, [width, height])
   const isShown = west <= right && east >= left && north <= bottom && south >= top
   const [x, y] = path.centroid(feature)
-  return isShown && Number.isFinite(x) && Number.isFinite(y) ? tiltPoint([x, y], tilt, [width, height]) : undefined
+  if (!isShown || !Number.isFinite(x) || !Number.isFinite(y)) {
+    return undefined
+  }
+  const upright = tiltPoint([x, y], tilt, [width, height])
+  return readerTransform.apply(upright)
 }
 
-function regionMarks(ctx: MapContext, sight: Sight): MapMark[] {
+function regionMarks(ctx: MapContext): MapMark[] {
   const [layer] = layersOf(ctx.config, 'regions')
   if (!layer) {
     return []
@@ -189,7 +187,7 @@ function regionMarks(ctx: MapContext, sight: Sight): MapMark[] {
     const feature = features[index]
     const element = elementById.get(region.id)
     const isClipped = clipRegion !== undefined && clipRegion !== feature
-    const position = hasData(region) && !isClipped && regionPosition(ctx, feature, sight)
+    const position = hasData(region) && !isClipped && regionPosition(ctx, feature)
     if (!element || !position) {
       return []
     }
@@ -208,7 +206,7 @@ function elementsByKey<D extends { key: string }>(parent: Element, selector: str
   return new Map(selection.data().map(({ key }, index) => [key, elements[index]]))
 }
 
-function symbolMarks(ctx: MapContext, sight: Sight): MapMark[] {
+function symbolMarks(ctx: MapContext): MapMark[] {
   const groups = [...ctx.overlay.querySelectorAll(SYMBOL_GROUP_SELECTOR)]
   return layersOf(ctx.config, 'symbols').flatMap((layer, layerIndex) => {
     if (layerIssue(ctx, layer)) {
@@ -217,7 +215,7 @@ function symbolMarks(ctx: MapContext, sight: Sight): MapMark[] {
     const elementByKey = elementsByKey<SymbolDatum>(groups[layerIndex], SYMBOL_SELECTOR)
     const { symbols, colorScale } = symbolData(ctx, layer)
     const textOf = symbolText(layer, colorScale)
-    const shown = symbols.filter(symbol => isInSight(symbol, sight))
+    const shown = symbols.filter(symbol => isInView(ctx, symbol))
     return shown.flatMap((symbol): MapMark[] => {
       const { key, x, y } = symbol
       const element = elementByKey.get(key)
@@ -228,10 +226,10 @@ function symbolMarks(ctx: MapContext, sight: Sight): MapMark[] {
   })
 }
 
-function markerMarks(ctx: MapContext, sight: Sight): MapMark[] {
+function markerMarks(ctx: MapContext): MapMark[] {
   const elementByKey = elementsByKey(ctx.overlay, MARKER_SELECTOR)
   const { markers } = markerData(ctx)
-  const shown = markers.filter(marker => isInSight(marker, sight))
+  const shown = markers.filter(marker => isInView(ctx, marker))
   return shown.flatMap((marker): MapMark[] => {
     const { key, x, y } = marker
     const element = elementByKey.get(key)
@@ -347,8 +345,7 @@ function listenToMarks(ctx: MapContext, marks: MapMark[]): void {
 /** Roving tabindex over the map's marks: one tab stop, arrow keys move between marks in reading order (north-west to south-east), Enter/Space shows the tooltip, Escape leaves. */
 export function enableKeyboardNavigation(ctx: MapContext): void {
   clearMarks(ctx)
-  const sight = sightOf(ctx)
-  const marks = readingOrder([...regionMarks(ctx, sight), ...symbolMarks(ctx, sight), ...markerMarks(ctx, sight)])
+  const marks = readingOrder([...regionMarks(ctx), ...symbolMarks(ctx), ...markerMarks(ctx)])
   if (marks.length === 0) {
     currentMarks.delete(ctx.svg)
     return

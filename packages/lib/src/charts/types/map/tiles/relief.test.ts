@@ -34,10 +34,10 @@ const SIDE = 8
 type ElevationAt = (x: number, y: number) => number
 
 /** Terrarium encoding of whole meters. */
-function terrain(elevationAt: ElevationAt): Pixels {
-  const cells = d3.cross(d3.range(SIDE), d3.range(SIDE), (y, x) => elevationAt(x, y) + 32768)
+function terrain(elevationAt: ElevationAt, side = SIDE): Pixels {
+  const cells = d3.cross(d3.range(side), d3.range(side), (y, x) => elevationAt(x, y) + 32768)
   const bytes = cells.flatMap(value => [Math.floor(value / 256), value % 256, 0, 255])
-  return { width: SIDE, height: SIDE, data: new Uint8ClampedArray(bytes) }
+  return { width: side, height: side, data: new Uint8ClampedArray(bytes) }
 }
 
 function rowOf(...colors: [number, number, number][]): Pixels {
@@ -62,13 +62,13 @@ describe('hillshade', () => {
   const facingSouthEast = terrain((x, y) => (2 * SIDE - x - y) * 10)
 
   it('flat terrain is fully transparent', () => {
-    const shade = hillshade(terrain(() => 1200), 30, 'light')
+    const shade = hillshade(terrain(() => 1200), () => 30, 'light')
     expect(alphas(shade)).toEqual(transparent)
   })
 
   it.each(['light', 'dark'] as const)('a slope facing north-west is lit and one facing south-east is shaded (%s)', (tone) => {
-    const lit = hillshade(facingNorthWest, 30, tone)
-    const shaded = hillshade(facingSouthEast, 30, tone)
+    const lit = hillshade(facingNorthWest, () => 30, tone)
+    const shaded = hillshade(facingSouthEast, () => 30, tone)
     expect(lit.data[0]).toBe(255)
     expect(shaded.data[0]).toBe(0)
     expect(alphas(lit)[0]).toBeGreaterThan(0)
@@ -76,22 +76,55 @@ describe('hillshade', () => {
   })
 
   it('is as strong on the edges of a tile as inside, or the seams would show', () => {
-    const shade = hillshade(facingSouthEast, 30, 'light')
+    const shade = hillshade(facingSouthEast, () => 30, 'light')
     const strengths = new Set(alphas(shade))
     expect(strengths.size).toBe(1)
   })
 
+  describe('beside other tiles', () => {
+    const bumpy: ElevationAt = (x, y) => (x * x + y * y + x * y) % 97
+    const whole = alphas(hillshade(terrain(bumpy, 2 * SIDE), () => 30, 'light'))
+    const wholeAt = (x: number, y: number) => whole[y * 2 * SIDE + x]
+    const tileAt = (column: number, row: number) => terrain((x, y) => bumpy(x + column * SIDE, y + row * SIDE))
+    /** The other ends of the edge have a third tile beside them. */
+    const along = d3.range(SIDE - 1)
+
+    it('goes on across the edge between west and east', () => {
+      const west = tileAt(0, 0)
+      const east = tileAt(1, 0)
+      const left = alphas(hillshade(west, () => 30, 'light', { east }))
+      const right = alphas(hillshade(east, () => 30, 'light', { west }))
+      expect(along.map(y => left[y * SIDE + SIDE - 1])).toEqual(along.map(y => wholeAt(SIDE - 1, y)))
+      expect(along.map(y => right[y * SIDE])).toEqual(along.map(y => wholeAt(SIDE, y)))
+    })
+
+    it('goes on across the edge between north and south', () => {
+      const north = tileAt(0, 0)
+      const south = tileAt(0, 1)
+      const top = alphas(hillshade(north, () => 30, 'light', { south }))
+      const bottom = alphas(hillshade(south, () => 30, 'light', { north }))
+      expect(along.map(x => top[(SIDE - 1) * SIDE + x])).toEqual(along.map(x => wholeAt(x, SIDE - 1)))
+      expect(along.map(x => bottom[x])).toEqual(along.map(x => wholeAt(x, SIDE)))
+    })
+  })
+
+  it('follows the size of a pixel, which changes with the latitude', () => {
+    const shade = alphas(hillshade(facingSouthEast, row => 30 + 5 * row, 'light'))
+    const firstColumn = d3.range(SIDE).map(row => shade[row * SIDE])
+    expect(new Set(firstColumn).size).toBe(SIDE)
+  })
+
   it('decodes terrarium elevation', () => {
     // 1600 m higher over 1600 m, then half a meter over half a meter: 45° both times.
-    const high = hillshade(rowOf([128, 0, 0], [134, 64, 0]), 1600, 'light')
-    const low = hillshade(rowOf([128, 0, 0], [128, 0, 128]), 0.5, 'light')
-    const gentle = hillshade(rowOf([128, 0, 0], [134, 64, 0]), 16000, 'light')
+    const high = hillshade(rowOf([128, 0, 0], [134, 64, 0]), () => 1600, 'light')
+    const low = hillshade(rowOf([128, 0, 0], [128, 0, 128]), () => 0.5, 'light')
+    const gentle = hillshade(rowOf([128, 0, 0], [134, 64, 0]), () => 16000, 'light')
     expect(alphas(high)[0]).toBeGreaterThan(alphas(gentle)[0])
     expect(alphas(low)).toEqual(alphas(high))
   })
 
   it('leaves the sea floor out', () => {
-    const shade = hillshade(terrain((x, y) => -3000 + (x + y) * 50), 30, 'light')
+    const shade = hillshade(terrain((x, y) => -3000 + (x + y) * 50), () => 30, 'light')
     expect(alphas(shade)).toEqual(transparent)
   })
 })
@@ -269,6 +302,27 @@ describe('relief layer', () => {
     expect(encode).toHaveBeenCalledTimes(2)
     expect(images()[0].getAttribute('href')).not.toBe(light)
     expect(requested).toHaveLength(1)
+  })
+
+  it('shades a tile again once others come beside it, and keeps the old shade until then', async () => {
+    const hrefs = () => images().map(image => image.getAttribute('href'))
+    await draw(STREET)
+    const [alone] = hrefs()
+    render(container, NO_DATA, { ...STREET, zoom: '13' })
+    expect(hrefs()).toEqual([alone])
+    await settle()
+    expect(hrefs().length).toBeGreaterThan(1)
+    expect(hrefs()).not.toContain(alone)
+    expect(images()).toHaveLength(requested.length)
+  })
+
+  it('shades each tile once, however often the map is drawn meanwhile', async () => {
+    const encode = vi.fn(nodeImageCodec.encode)
+    setImageCodec({ ...nodeImageCodec, encode })
+    render(container, NO_DATA, ALPS)
+    render(container, NO_DATA, ALPS)
+    await settle()
+    expect(encode).toHaveBeenCalledTimes(images().length)
   })
 
   it('relief is skipped with a notice on non-mercator projections', async () => {
