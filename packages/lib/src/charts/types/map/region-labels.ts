@@ -27,7 +27,7 @@ function largestPolygon({ path }: Pick<MapContext, 'path'>, { geometry }: Region
 }
 
 /** The rings as drawn: the projection may cut a polygon in several pieces. */
-function projectedRings({ projection }: MapContext, polygon: GeoJSON.Polygon): Point[][] {
+export function projectedRings({ projection }: MapContext, geometry: GeoJSON.Geometry): Point[][] {
   const rings: Point[][] = []
   const recorder: d3.GeoContext = {
     beginPath: () => {},
@@ -37,12 +37,12 @@ function projectedRings({ projection }: MapContext, polygon: GeoJSON.Polygon): P
     arc: () => {},
   }
   const trace = d3.geoPath(projection, recorder)
-  trace(polygon)
+  trace(geometry)
   return rings
 }
 
 /** A point inside a hole is in two rings. */
-function contains(rings: Point[][], point: Point): boolean {
+export function contains(rings: Point[][], point: Point): boolean {
   const around = rings.filter(ring => d3.polygonContains(ring, point))
   return around.length % 2 === 1
 }
