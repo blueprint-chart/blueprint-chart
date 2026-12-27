@@ -43,12 +43,16 @@ export function withAttribution(source: string | undefined, credits: string[]): 
   return parts.join(SOURCE_SEPARATOR)
 }
 
+export function mapCreditOf(config: MapConfig, basemap?: Basemap): string {
+  const credits = mapAttribution(config, basemap)
+  return withAttribution(undefined, credits)
+}
+
 /** `null` stays `null`: it asks for no frame at all. */
 export function creditFrame(frame: FrameOptions | null | undefined, config: MapConfig): FrameOptions | null {
   if (frame === null) {
     return null
   }
-  const credits = mapAttribution(config, undefined)
-  const mapCredit = withAttribution(undefined, credits)
+  const mapCredit = mapCreditOf(config)
   return { ...frame, mapCredit }
 }

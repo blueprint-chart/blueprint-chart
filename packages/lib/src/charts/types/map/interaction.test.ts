@@ -875,6 +875,25 @@ describe('interactive map', () => {
       expect(labels()).toEqual([])
     })
 
+    it.each(FLAT.slice(0, 2))('region labels keep off the symbols as the map zooms in on %s', async (_, options) => {
+      const layers = [{ kind: 'regions', props: { labels: 'name' } }, { kind: 'symbols', props: { size: 'Pop' } }]
+      const data: ChartData = { labels: ['Texas', 'Ohio'], values: [30, 12], series: [{ name: 'Pop', values: [30, 12] }] }
+      draw({ ...options, layers }, data)
+      setReaderView(container, { center: AUSTIN, zoom: authoredZoom() + 2 })
+      await nextFrame()
+      const texts = [...container.querySelectorAll('.bc-map__region-labels text')]
+      const label = texts.find(({ textContent }) => textContent === 'Texas')!
+      const labelX = Number(label.getAttribute('x'))
+      const labelY = Number(label.getAttribute('y'))
+      const size = labelSize('Texas')
+      const [x, y] = translation('.bc-map__symbol')
+      const outline = container.querySelector('.bc-map__symbol__shape')!.getAttribute('d')!
+      const radius = Number(outline.match(/[\d.]+/)![0])
+      const isBeside = Math.abs(labelX - x) >= radius + size.width / 2
+      const isAboveOrBelow = Math.abs(labelY - y) >= radius + size.height / 2
+      expect(isBeside || isAboveOrBelow).toBe(true)
+    })
+
     it('the code of a tile grows with its tile', async () => {
       draw({ ...FLAT[2][1], layers: [{ kind: 'regions', props: {} }] }, { labels: ['Texas'], values: [1] })
       click('zoom-in')

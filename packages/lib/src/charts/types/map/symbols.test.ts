@@ -5,6 +5,8 @@ import { settleAssets } from '../../../render/assets'
 import { astToDefinition } from '../../../render/ast-to-definition'
 import { loadGeoAsset } from '../../../render/backends/geo-loader'
 import { renderChart } from '../../../render/render-chart'
+import { CHART_CSS } from '../../../runtime/chart-css'
+import { wcagContrastRatio } from '../../contrast'
 import { measureTextWidth } from '../../text-measure'
 import type { ChartData, ChartOptions, LayerConfig } from '../../types'
 import { clearAssets, setAssetLoader } from './asset-store'
@@ -465,14 +467,6 @@ describe('symbols layer', () => {
       expect(highestTip()).toBeGreaterThanOrEqual(0)
     })
 
-    it('leaves the framing of the other shapes alone', () => {
-      const props: Props = { sizeLegend: 'false' }
-      const northern: ChartData = { labels: ['Washington', 'Colorado'], values: [15.8, 3.2] }
-      const circles = scaleOf(props, northern, US_STATES)
-      expect(scaleOf({ ...props, shape: 'diamond' }, northern, US_STATES)).toBe(circles)
-      expect(scaleOf({ ...props, shape: 'spike' }, northern, US_STATES)).toBeLessThan(circles)
-    })
-
     it('leaves a map whose spikes already fit alone', () => {
       const props: Props = { sizeLegend: 'false', maxSize: 2 }
       expect(scaleOf({ ...props, shape: 'spike' }, VOTES, US_STATES)).toBe(scaleOf(props, VOTES, US_STATES))
@@ -482,6 +476,103 @@ describe('symbols layer', () => {
       const props: Props = { sizeLegend: 'false' }
       const nordics = { labels: ['NOR', 'SWE'], values: [100, 60] }
       expect(scaleOf({ ...props, shape: 'spike' }, nordics, view)).toBe(scaleOf(props, nordics, view))
+    })
+  })
+
+  describe('room for whole symbols', () => {
+    const CAPITALS: ChartData = {
+      labels: ['Paris', 'Vienna', 'Oslo', 'Rome', 'Munich'],
+      values: [8, 4, 5, 6, 3],
+      series: [
+        { name: 'Lon', values: [2.35, 16.37, 10.7, 12.5, 11.58] },
+        { name: 'Lat', values: [48.85, 48.21, 59.9, 41.9, 48.14] },
+        { name: 'Magnitude', values: [8, 4, 5, 6, 3] },
+      ],
+    }
+    const ON_DATA: ChartOptions = { crop: 'data' }
+    const SHAPES = ['circle', 'square', 'triangle', 'diamond', 'spike', 'arrow']
+    const AMERICAS: ChartData = { labels: ['CAN', 'ARG'], values: [90, 80] }
+
+    function viewOf(props: Props, data: ChartData, options: ChartOptions) {
+      renderSymbols(props, data, options)
+      const { projection } = lastContext
+      return { scale: projection.scale(), translate: projection.translate() }
+    }
+
+    function expectWholeSymbols(count: number): void {
+      const { width, height } = lastContext
+      const elements = symbols() as SVGGElement[]
+      const drawn = d3.selectAll<SVGGElement, SymbolDatum>(elements).data()
+      expect(drawn).toHaveLength(count)
+      for (const { x, y, r, shape: name, angle } of drawn) {
+        const { top, bottom, halfWidth } = symbolExtent(name, r, angle)
+        expect(x - halfWidth).toBeGreaterThanOrEqual(0)
+        expect(x + halfWidth).toBeLessThanOrEqual(width)
+        expect(y - top).toBeGreaterThanOrEqual(0)
+        expect(y + bottom).toBeLessThanOrEqual(height)
+      }
+    }
+
+    it.each(SHAPES)('crop = data keeps the outermost symbols inside the plot (%s)', (name) => {
+      renderSymbols({ ...BY_LONLAT, shape: name }, CAPITALS, ON_DATA)
+      expectWholeSymbols(5)
+    })
+
+    it('crop = data keeps the outermost places inside the plot', async () => {
+      await loadGazetteer()
+      renderSymbols({ at: 'place', size: 'Magnitude' }, CAPITALS, ON_DATA)
+      expectWholeSymbols(5)
+    })
+
+    it.each(['mercator', 'conic-conformal', 'orthographic'])('also with the %s projection', (projection) => {
+      renderSymbols(BY_LONLAT, CAPITALS, { ...ON_DATA, projection })
+      expectWholeSymbols(5)
+    })
+
+    it('also on a tilted map', () => {
+      renderSymbols(BY_LONLAT, CAPITALS, { ...ON_DATA, tilt: '45' })
+      expect(lastContext.config.view.tilt).toBe(45)
+      expectWholeSymbols(5)
+    })
+
+    it('also when some of them are merged', () => {
+      renderSymbols({ ...BY_LONLAT, cluster: 60 }, CAPITALS, ON_DATA)
+      const { length } = symbols()
+      expect(length).toBeLessThan(5)
+      expectWholeSymbols(length)
+    })
+
+    it('also when the map shrinks enough to show a neighbour', () => {
+      const cities: ChartData = {
+        labels: ['Paris', 'Brest', 'Nice', 'Lille', 'Berlin', 'Munich', 'Vienna'],
+        values: [8, 5, 5, 5, 8, 6, 6],
+        series: [
+          { name: 'Lon', values: [2.35, -4.49, 7.26, 3.06, 13.4, 11.58, 16.37] },
+          { name: 'Lat', values: [48.85, 48.39, 43.7, 50.63, 52.52, 48.14, 48.21] },
+          { name: 'Magnitude', values: [8, 5, 5, 5, 8, 6, 6] },
+        ],
+      }
+      renderSymbols(BY_LONLAT, cities, { fit: 'France' })
+      expect(ids()).toContain('Berlin')
+      expectWholeSymbols(symbols().length)
+    })
+
+    it.each(['circle', 'arrow'])('keeps a %s of the largest size whole near the top of an automatic view', (name) => {
+      renderSymbols({ shape: name, maxSize: 100 }, AMERICAS)
+      expectWholeSymbols(2)
+    })
+
+    it.each(SHAPES)('leaves a map where no %s is cut alone', (name) => {
+      const props: Props = { sizeLegend: 'false', shape: name }
+      const small = viewOf({ ...props, maxSize: 1 }, COUNTRIES, {})
+      expect(viewOf({ ...props, maxSize: 8 }, COUNTRIES, {})).toEqual(small)
+    })
+
+    it.each<ChartOptions>([{ zoom: '4' }, { center: '10,60' }])('leaves the view the author set alone (%o)', (view) => {
+      const props: Props = { sizeLegend: 'false' }
+      const nordics = { labels: ['NOR', 'SWE'], values: [100, 60] }
+      const small = viewOf({ ...props, maxSize: 1 }, nordics, view)
+      expect(viewOf({ ...props, maxSize: 100 }, nordics, view)).toEqual(small)
     })
   })
 
@@ -621,6 +712,28 @@ describe('symbols layer', () => {
       const [x] = positionOf(symbol('Paris'))
       const [tip] = startOf(shape('Paris'))
       expect(numberOf(labels()[0], 'x')).toBeGreaterThan(x + tip)
+    })
+
+    /** The value of a color variable in a light chart is its fallback. */
+    function themedColor(color: string, theme: 'light' | 'dark'): string {
+      const [, name, fallback] = color.match(/^var\((--[\w-]+), (.+)\)$/)!
+      const darkValues = [...CHART_CSS.matchAll(new RegExp(`${name}:\\s*(#1c1c1c|rgba\\(255, ?255, ?255[^)]*\\))`, 'g'))]
+      return theme === 'light' ? fallback : darkValues[0][1]
+    }
+
+    it.each(['light', 'dark'] as const)('outlines the names and the counts beside a symbol, to read over any region in %s mode', (theme) => {
+      const regions = { kind: 'regions', props: { value: 'Growth' } }
+      const names = { kind: 'symbols', props: { ...BY_POPULATION, labels: 'name' } }
+      const spikes = { kind: 'symbols', props: { ...BY_POPULATION, shape: 'spike', cluster: 500 } }
+      renderLayers([regions, names, spikes], COUNTRIES, { center: '5,48', zoom: '4' })
+      const written = [...labels(), ...all('.bc-map__cluster-labels text')]
+      expect(written.length).toBeGreaterThan(2)
+      for (const label of written) {
+        expect(label.getAttribute('paint-order')).toBe('stroke')
+        const text = themedColor(label.getAttribute('fill')!, theme)
+        const halo = themedColor(label.getAttribute('stroke')!, theme)
+        expect(wcagContrastRatio(text, halo)).toBeGreaterThanOrEqual(4.5)
+      }
     })
 
     it('dims the label with its symbol', () => {

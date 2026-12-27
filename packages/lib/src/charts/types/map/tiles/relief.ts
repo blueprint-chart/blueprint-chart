@@ -4,6 +4,7 @@ import { ensureClipPath } from '../../../clip-path-helper'
 import { loadBinaryAsset, mapSources, peekBinaryAsset } from '../asset-store'
 import { registerMapLayer, type MapContext } from '../context'
 import { reachesZoom } from '../projection'
+import { coversView } from '../regions'
 import { groundPoint, groundRect, tiltPoint } from '../tilt'
 import { groundAnchor } from '../view-tween'
 import { imageCodec, type Pixels } from './image-codec'
@@ -257,16 +258,26 @@ function readTile(ctx: MapContext, tile: TileId, sides: Side[]): ShadedTile | un
   return previous?.href ? { tile, href: previous.href } : undefined
 }
 
-function visibleTiles(ctx: MapContext): TileId[] {
+/** Why the relief is left out of the map, if it is. */
+function reliefIssue(ctx: MapContext): string | undefined {
   const { projection, config, width, height } = ctx
   if (config.projection !== 'mercator') {
-    ctx.notice('Relief needs the mercator projection')
-    return []
+    return 'Relief needs the mercator projection'
   }
   if (!reachesZoom(projection, [width, height], MIN_ZOOM)) {
-    ctx.notice(`Relief needs a zoom of ${MIN_ZOOM} or more`)
+    return `Relief needs a zoom of ${MIN_ZOOM} or more`
+  }
+  return coversView(ctx) ? 'Colored regions hide the relief' : undefined
+}
+
+function visibleTiles(ctx: MapContext): TileId[] {
+  const issue = reliefIssue(ctx)
+  if (issue) {
+    ctx.notice(issue)
     return []
   }
+  ctx.hasRelief = true
+  const { projection } = ctx
   const bounds = visibleBounds(ctx)
   const zoom = tileZoom(projection.scale(), MAX_ZOOM)
   return bounds ? coveringTiles(bounds, zoom) : []
