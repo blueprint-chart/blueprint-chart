@@ -689,6 +689,49 @@ describe('symbols layer', () => {
       }
     })
 
+    it('tells the large arrows of a narrow map apart', async () => {
+      await loadBasemap('us-states')
+      const plot = { x: 0, y: 0, top: 0, left: 0, right: 310, bottom: 440, width: 310, height: 440, toJSON: () => ({}) }
+      const boundingRect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(plot)
+      const votes: [string, number, number][] = [
+        ['California', 10, 20], ['Texas', 9, -30], ['Florida', 7, -60], ['New York', 6, 0], ['Pennsylvania', 5, 90],
+        ['Illinois', 5, 90], ['Ohio', 5, -90], ['Georgia', 4, 10], ['Michigan', 4, -10], ['Washington', 3, 120],
+        ['Colorado', 2, 180], ['Maine', 1, 45], ['Vermont', 1, -90],
+      ]
+      const data: ChartData = {
+        labels: votes.map(([name]) => name),
+        values: votes.map(([, count]) => count),
+        series: [
+          { name: 'Votes', values: votes.map(([, count]) => count) },
+          { name: 'Swing', values: votes.map(([, , swing]) => swing) },
+        ],
+      }
+      const props = { size: 'Votes', shape: 'arrow', angle: 'Swing', labels: 'name', callouts: 'true' }
+      renderSymbols(props, data, { basemap: 'us-states' })
+      boundingRect.mockRestore()
+      expect(lastContext.width).toBeLessThan(320)
+      const linked = callouts().map(line => line.getAttribute('data-label-id'))
+      const beside = labels().filter(label => !linked.includes(label.getAttribute('data-label-id')))
+      expectNearestToOwn(beside)
+      for (const label of labels()) {
+        const gaps = symbols().map(element => gapBetween(label, element))
+        expect(Math.min(...gaps), label.textContent!).toBeGreaterThan(0)
+      }
+    })
+
+    it('leaves the room of a symbol without a size to the names of its neighbours', () => {
+      const [lon, lat] = CITIES.series!
+      const besideParis: ChartData = {
+        labels: ['Paris', 'Nowhere'],
+        values: [1, 0],
+        series: [{ ...lon, values: [2.35, 14] }, { ...lat, values: [48.85, 48.85] }, { name: 'Magnitude', values: [4, 0] }],
+      }
+      renderSymbols(LABELLED, besideParis)
+      const [x] = positionOf(symbol('Paris'))
+      expect(ids()).toEqual(['Paris'])
+      expect(numberOf(labels()[0], 'x')).toBeCloseTo(x + 6 + 3)
+    })
+
     it('dims the label with its symbol', () => {
       renderSymbols({ ...BY_LONLAT, labels: 'name' }, CITIES, { highlights: [{ target: 'Paris' }] })
       const shown = labels().filter(label => !isDimmed(label))

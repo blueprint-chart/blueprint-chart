@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { placeLabels, POSITIONS_AROUND, type LabelBox } from './labels'
-import { symbolGap, type PlacedSymbol } from './symbol-gap'
+import { symbolGap, symbolReach, symbolSlide, type PlacedSymbol } from './symbol-gap'
 
 const BOUNDS = { width: 400, height: 400 }
 
@@ -44,12 +44,13 @@ describe('label of a symbol', () => {
   ])('stays off its outline and close to it in every position ($shape)', (symbol) => {
     for (const position of POSITIONS_AROUND) {
       const gaps: number[] = []
-      const gapToMark = (box: LabelBox) => {
+      const gapTo = (box: LabelBox) => {
         const gap = symbolGap(symbol)(box)
         gaps.push(gap)
         return gap
       }
-      const [label] = placeLabels([{ id: 'a', text: 'Alpha', anchor: [200, 200], priority: 1, positions: [position], offset: 3, gapToMark }], BOUNDS)
+      const mark = { x: 200, y: 200, reach: symbolReach(symbol), gapTo, slideOff: symbolSlide(symbol) }
+      const [label] = placeLabels([{ id: 'a', text: 'Alpha', anchor: [200, 200], priority: 1, positions: [position], offset: 3, mark }], BOUNDS)
       const lastGap = gaps.at(-1)
       expect(label.position).toBe(position)
       expect(label.callout).toBeUndefined()

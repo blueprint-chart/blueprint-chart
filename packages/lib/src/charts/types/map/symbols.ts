@@ -13,12 +13,12 @@ import { isPlacedByName, layersOf, parseInRange, parseLonLat, type MapConfig } f
 import { registerMapLayer, registerMapLegend, type LegendContext, type MapContext } from './context'
 import { emphasisMembers } from './emphasis'
 import { loadGazetteer, peekGazetteer } from './gazetteer'
-import { drawLabels, labelSize, POSITIONS_AROUND, reserveBoxes, type GapTo, type LabelBox, type LabelCandidate } from './labels'
+import { drawLabels, labelSize, POSITIONS_AROUND, reserveBoxes, type LabelBox, type LabelCandidate, type LabelledMark } from './labels'
 import { drawColorLegend, drawSizeLegend, NO_DATA_FILL } from './legend'
 import { clippedRegion, regionCentre } from './region-labels'
 import { addTooltips, afterJoin, formatCell, legendKeyOf, matchRows, noticeRows, textProp, type RegionSource } from './regions'
 import { buildSizeScale, sizeLegendValues, type SizeScale } from './size-scale'
-import { symbolGap } from './symbol-gap'
+import { symbolGap, symbolReach, symbolSlide } from './symbol-gap'
 import { resolveShape, symbolExtent, symbolPath, symbolTop, type SymbolShapeName } from './symbol-shapes'
 import { labelFill } from './tile-labels'
 import { groundPoint } from './tilt'
@@ -510,12 +510,17 @@ export function spikeFitRatio(ctx: MapContext): number {
   return d3.min(ratios) ?? 1
 }
 
-type SymbolGaps = Map<SymbolDatum, GapTo>
+interface SymbolMark extends LabelledMark {
+  symbol: SymbolDatum
+}
 
-function labelCandidate(symbol: SymbolDatum, gaps: SymbolGaps, callout: boolean): LabelCandidate {
-  const { id, label, x, y, r } = symbol
-  const gapToMark = gaps.get(symbol)
-  const gapsToOthers = [...gaps.values()].filter(gapTo => gapTo !== gapToMark)
+function markOf(symbol: SymbolDatum): SymbolMark {
+  const { x, y } = symbol
+  return { symbol, x, y, reach: symbolReach(symbol), gapTo: symbolGap(symbol), slideOff: symbolSlide(symbol) }
+}
+
+function labelCandidate(mark: SymbolMark, marks: SymbolMark[], callout: boolean): LabelCandidate {
+  const { id, label, x, y, r } = mark.symbol
   return {
     id,
     text: label,
@@ -523,8 +528,8 @@ function labelCandidate(symbol: SymbolDatum, gaps: SymbolGaps, callout: boolean)
     priority: r,
     positions: POSITIONS_AROUND,
     offset: LABEL_GAP,
-    gapToMark,
-    gapsToOthers,
+    mark,
+    marks,
     callout,
   }
 }
@@ -549,10 +554,11 @@ function holdsText({ shape, r }: SymbolDatum, text: string): boolean {
 }
 
 /** How many rows a cluster stands for, inside its symbol when there is room. */
-function countCandidate(symbol: SymbolDatum, gaps: SymbolGaps, callout: boolean): LabelCandidate {
+function countCandidate(mark: SymbolMark, marks: SymbolMark[], callout: boolean): LabelCandidate {
+  const { symbol } = mark
   const { memberIds } = symbol
   const text = String(memberIds.length)
-  const beside = { ...labelCandidate(symbol, gaps, callout), text, memberIds }
+  const beside = { ...labelCandidate(mark, marks, callout), text, memberIds }
   if (!holdsText(symbol, text)) {
     return beside
   }
@@ -562,16 +568,16 @@ function countCandidate(symbol: SymbolDatum, gaps: SymbolGaps, callout: boolean)
 
 function drawSymbolLabels(ctx: MapContext, { props }: LayerConfig, symbols: SymbolDatum[]): void {
   const hasCallouts = String(props.callouts) === 'true'
-  const shown = symbols.filter(symbol => isInView(ctx, symbol))
-  const clusters = shown.filter(isCluster)
-  const singles = shown.filter(symbol => !isCluster(symbol))
-  const gaps: SymbolGaps = new Map(symbols.map(symbol => [symbol, symbolGap(symbol)]))
+  const marks = symbols.map(markOf)
+  const shown = marks.filter(({ symbol }) => isInView(ctx, symbol))
+  const clusters = shown.filter(({ symbol }) => isCluster(symbol))
+  const singles = shown.filter(({ symbol }) => !isCluster(symbol))
   if (clusters.length > 0) {
-    const counts = clusters.map(symbol => countCandidate(symbol, gaps, hasCallouts))
+    const counts = clusters.map(mark => countCandidate(mark, marks, hasCallouts))
     drawLabels(ctx, 'bc-map__cluster-labels', counts)
   }
   if (props.labels === 'name') {
-    const names = singles.map(symbol => labelCandidate(symbol, gaps, hasCallouts))
+    const names = singles.map(mark => labelCandidate(mark, marks, hasCallouts))
     drawLabels(ctx, 'bc-map__symbol-labels', names)
   }
 }

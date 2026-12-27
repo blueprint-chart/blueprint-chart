@@ -34,9 +34,10 @@ describe('placeLabels', () => {
   })
 
   it('keeps a label off the other marks, unless it is in the center', () => {
-    const gapsToOthers = [({ x, width }: LabelBox) => Math.max(110 - x - width, 0)]
-    const [beside] = placeLabels([candidate({ positions: ['E', 'W'], offset: 12, gapsToOthers })], BOUNDS)
-    const [centred] = placeLabels([candidate({ positions: ['C', 'W'], gapsToOthers })], BOUNDS)
+    const gapTo = ({ x, width }: LabelBox) => Math.max(110 - x - width, 0)
+    const marks = [{ x: 110, y: 50, reach: 0, gapTo, slideOff: () => 0 }]
+    const [beside] = placeLabels([candidate({ positions: ['E', 'W'], offset: 12, marks })], BOUNDS)
+    const [centred] = placeLabels([candidate({ positions: ['C', 'W'], marks })], BOUNDS)
     expect(beside.position).toBe('W')
     expect(centred.position).toBe('C')
   })

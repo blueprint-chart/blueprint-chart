@@ -28,10 +28,10 @@ export interface LabelCandidate {
   offset?: number
   /** Room a mark that is not round takes around the anchor. The offset then starts from its edges. */
   extent?: SymbolExtent
-  /** Room left by the drawn outline of the mark. The offset then starts where the label no longer overlaps it. */
-  gapToMark?: GapTo
-  /** Room left by the other marks. Unless its position is the center, a label without a line is nearest to its own mark. */
-  gapsToOthers?: GapTo[]
+  /** The mark as it is drawn. The offset then starts where the label no longer overlaps it. */
+  mark?: LabelledMark
+  /** The marks to keep clear of, its own aside. Unless its position is the center, a label without a line is nearest to its own mark. */
+  marks?: LabelledMark[]
   /** Ids of the rows the labelled mark stands for, when there are several. */
   memberIds?: string[]
   /** False drops the label rather than moving it away from its anchor, linked by a line. */
@@ -70,6 +70,18 @@ export interface LabelBox {
 /** Zero when the box overlaps the mark. */
 export type GapTo = (box: LabelBox) => number
 
+/** How far a box moves in a direction before it no longer overlaps the mark. */
+export type SlideOff = (box: LabelBox, direction: Point) => number
+
+export interface LabelledMark {
+  x: number
+  y: number
+  /** The farthest the mark goes from its point. */
+  reach: number
+  gapTo: GapTo
+  slideOff: SlideOff
+}
+
 export interface Placement {
   candidate: LabelCandidate
   label: PlacedLabel
@@ -83,8 +95,6 @@ const DEFAULT_OFFSET = 4
 const DISPLACEMENTS = [0, 12, 24, 36, 48]
 const CALLOUT_GAP = 2
 const HALO_WIDTH = 5
-const SLIDE_STEP = 1
-const SLIDE_PRECISION = 0.001
 export const TEXT_FILL = 'var(--bc-text-color, #555)'
 /** Color of the ground of the map, opaque even when the chart is transparent. */
 export const MAP_BACKGROUND = 'var(--bc-map-halo, #fff)'
@@ -121,6 +131,12 @@ export function overlaps(a: LabelBox, b: LabelBox): boolean {
   return isAcross && isDown
 }
 
+export function pointToBox([px, py]: Point, { x, y, width, height }: LabelBox): number {
+  const across = Math.max(x - px, 0, px - x - width)
+  const down = Math.max(y - py, 0, py - y - height)
+  return Math.hypot(across, down)
+}
+
 function isWithin({ x, y, width, height }: LabelBox, bounds: { width: number, height: number }): boolean {
   return x >= 0 && y >= 0 && x + width <= bounds.width && y + height <= bounds.height
 }
@@ -147,38 +163,16 @@ function boxAt([x, y]: Point, [dx, dy]: Point, { width, height }: LabelSize): La
   }
 }
 
-/** How far from the anchor the label stops overlapping its mark. */
-function slideOff(anchor: Point, direction: Point, size: LabelSize, gapToMark: GapTo): number {
-  const isOff = (distance: number) => {
-    const point = moveBy(anchor, direction, distance)
-    const box = boxAt(point, direction, size)
-    return gapToMark(box) > 0
-  }
-  let clear = 0
-  while (!isOff(clear)) {
-    clear += SLIDE_STEP
-  }
-  let covered = Math.max(clear - SLIDE_STEP, 0)
-  while (clear - covered > SLIDE_PRECISION) {
-    const middle = (clear + covered) / 2
-    if (isOff(middle)) {
-      clear = middle
-    }
-    else {
-      covered = middle
-    }
-  }
-  return clear
-}
-
 /** Where a label that does not have to move away touches its mark, the gap included. */
-function nearestPoint({ anchor, offset = DEFAULT_OFFSET, extent, gapToMark }: LabelCandidate, position: LabelPosition, size: LabelSize): Point {
+function nearestPoint({ anchor, offset = DEFAULT_OFFSET, extent, mark }: LabelCandidate, position: LabelPosition, size: LabelSize): Point {
   const direction = DIRECTIONS[position]
   if (position === 'C') {
     return anchor
   }
-  if (gapToMark) {
-    const distance = slideOff(anchor, direction, size, gapToMark)
+  if (mark) {
+    const box = boxAt(anchor, direction, size)
+    const unit = moveBy([0, 0], direction, 1)
+    const distance = mark.slideOff(box, unit)
     return moveBy(anchor, direction, distance + offset)
   }
   if (!extent) {
@@ -226,20 +220,36 @@ function* placementsOf(candidate: LabelCandidate): Generator<Placement> {
   }
 }
 
-function isClearOfMarks({ candidate, label, box }: Placement): boolean {
-  const { offset = DEFAULT_OFFSET, gapToMark, gapsToOthers = [] } = candidate
+/** The other marks a label can come too close to, wherever it ends up. */
+function marksInReach(candidate: LabelCandidate): LabelledMark[] {
+  const { anchor: [x, y], text, fontSize, fontWeight, offset = DEFAULT_OFFSET, mark, marks = [] } = candidate
+  const { width, height } = labelSize(text, fontSize, fontWeight)
+  const displacements = displacementsOf(candidate)
+  const farthestStart = (mark?.reach ?? 0) + offset + Math.max(...displacements)
+  const reach = farthestStart + Math.hypot(width, height) + offset
+  return marks.filter(other => other !== mark && Math.hypot(other.x - x, other.y - y) <= reach + other.reach)
+}
+
+/** The outline is only measured when the mark could reach that close to the box. */
+function isFartherThan({ x, y, reach, gapTo }: LabelledMark, box: LabelBox, gap: number): boolean {
+  return pointToBox([x, y], box) - reach > gap || gapTo(box) > gap
+}
+
+function isClearOfMarks({ candidate, label, box }: Placement, others: LabelledMark[]): boolean {
+  const { offset = DEFAULT_OFFSET, mark } = candidate
   if (label.position === 'C') {
     return true
   }
-  const ownGap = gapToMark?.(box) ?? offset
+  const ownGap = mark?.gapTo(box) ?? offset
   // A line tells which mark a label belongs to once it had to move away.
   const minGap = label.callout ? offset : ownGap
-  return ownGap > 0 && gapsToOthers.every(gapTo => gapTo(box) > minGap)
+  return ownGap > 0 && others.every(other => isFartherThan(other, box, minGap))
 }
 
 function findPlacement(candidate: LabelCandidate, isFree: (box: LabelBox) => boolean): Placement | undefined {
+  const others = marksInReach(candidate)
   for (const placement of placementsOf(candidate)) {
-    if (isFree(placement.box) && isClearOfMarks(placement)) {
+    if (isFree(placement.box) && isClearOfMarks(placement, others)) {
       return placement
     }
   }

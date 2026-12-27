@@ -1,12 +1,9 @@
 import * as d3 from 'd3'
-import type { GapTo, LabelBox } from './labels'
+import { pointToBox, type GapTo, type LabelBox, type SlideOff } from './labels'
 import { symbolCorners, type SymbolShapeName } from './symbol-shapes'
 
 type Point = [number, number]
 type Segment = [Point, Point]
-
-/** Larger than the gap between a label and its own symbol, the only one others are compared to. */
-const FAR_GAP = 10
 
 export interface PlacedSymbol {
   x: number
@@ -19,12 +16,6 @@ export interface PlacedSymbol {
 
 function cornersOf({ x, y, width, height }: LabelBox): Point[] {
   return [[x, y], [x + width, y], [x + width, y + height], [x, y + height]]
-}
-
-function pointToBox([px, py]: Point, { x, y, width, height }: LabelBox): number {
-  const across = Math.max(x - px, 0, px - x - width)
-  const down = Math.max(y - py, 0, py - y - height)
-  return Math.hypot(across, down)
 }
 
 function pointToSegment([px, py]: Point, [[x1, y1], [x2, y2]]: Segment): number {
@@ -59,19 +50,72 @@ function polygonToBox(polygon: Point[], edges: Segment[], box: LabelBox): number
   return Math.min(...fromPolygon, ...fromBox)
 }
 
-/** Room between a box and the drawn outline of a symbol. Zero when they overlap, and an underestimate above FAR_GAP. */
-export function symbolGap({ x, y, r, shape, angle }: PlacedSymbol): GapTo {
-  const anchor: Point = [x, y]
-  if (shape === 'circle') {
-    return box => Math.max(pointToBox(anchor, box) - r, 0)
-  }
+/** How far a box moves before it leaves a point behind. Zero when it never meets it. */
+function distancePastPoint([px, py]: Point, { x, y, width, height }: LabelBox, [dx, dy]: Point): number {
+  // Without a move along an axis, these are infinite: of opposite signs when the point is within the box, of the same sign otherwise.
+  const [left, right] = [(px - x) / dx, (px - x - width) / dx]
+  const [top, bottom] = [(py - y) / dy, (py - y - height) / dy]
+  const start = Math.max(Math.min(left, right), Math.min(top, bottom))
+  const end = Math.min(Math.max(left, right), Math.max(top, bottom))
+  return start < end ? end : 0
+}
+
+/** How far a point moves before it crosses an edge. Zero when it never does. */
+function distanceToEdge([px, py]: Point, [[x1, y1], [x2, y2]]: Segment, [dx, dy]: Point): number {
+  const [edgeX, edgeY] = [x2 - x1, y2 - y1]
+  const [toEdgeX, toEdgeY] = [x1 - px, y1 - py]
+  const slope = dx * edgeY - dy * edgeX
+  const share = (toEdgeX * dy - toEdgeY * dx) / slope
+  const isMet = slope !== 0 && share >= 0 && share <= 1
+  return isMet ? (toEdgeX * edgeY - toEdgeY * edgeX) / slope : 0
+}
+
+type PolygonSymbol = PlacedSymbol & { shape: Exclude<SymbolShapeName, 'circle'> }
+
+function outlineOf({ x, y, r, shape, angle }: PolygonSymbol): { polygon: Point[], edges: Segment[] } {
   const corners = symbolCorners(shape, r, angle)
-  const reaches = corners.map(([dx, dy]) => Math.hypot(dx, dy))
-  const reach = Math.max(...reaches)
   const polygon = corners.map(([dx, dy]): Point => [x + dx, y + dy])
-  const edges: Segment[] = d3.pairs([...polygon, polygon[0]])
-  return (box) => {
-    const leastGap = pointToBox(anchor, box) - reach
-    return leastGap > FAR_GAP ? leastGap : polygonToBox(polygon, edges, box)
+  return { polygon, edges: d3.pairs([...polygon, polygon[0]]) }
+}
+
+/** How far the outline of a symbol goes from its anchor. */
+export function symbolReach({ r, shape, angle }: PlacedSymbol): number {
+  if (shape === 'circle') {
+    return r
   }
+  const reaches = symbolCorners(shape, r, angle).map(([dx, dy]) => Math.hypot(dx, dy))
+  return Math.max(...reaches)
+}
+
+/** How far a label that touches the anchor moves to leave the drawn outline of the symbol. */
+export function symbolSlide(symbol: PlacedSymbol): SlideOff {
+  const { r, shape } = symbol
+  if (shape === 'circle') {
+    return () => r
+  }
+  const { polygon, edges } = outlineOf({ ...symbol, shape })
+  return (box, direction) => {
+    let farthest = 0
+    for (const point of polygon) {
+      const distance = distancePastPoint(point, box, direction)
+      farthest = Math.max(farthest, distance)
+    }
+    for (const corner of cornersOf(box)) {
+      for (const edge of edges) {
+        const distance = distanceToEdge(corner, edge, direction)
+        farthest = Math.max(farthest, distance)
+      }
+    }
+    return farthest
+  }
+}
+
+/** Room between a box and the drawn outline of a symbol. Zero when they overlap. */
+export function symbolGap(symbol: PlacedSymbol): GapTo {
+  const { x, y, r, shape } = symbol
+  if (shape === 'circle') {
+    return box => Math.max(pointToBox([x, y], box) - r, 0)
+  }
+  const { polygon, edges } = outlineOf({ ...symbol, shape })
+  return box => polygonToBox(polygon, edges, box)
 }
