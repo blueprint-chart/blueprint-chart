@@ -9,7 +9,7 @@ import { readMapConfig } from '../charts/types/map/config'
 import type { ChartDefinition, ResolvedChartState } from './types'
 import { ChartParseError } from './errors'
 import { resolveScene } from './resolve-scene'
-import { layoutFrameSvg, buildFrameSvg, resolveFrameTheme, themeColor } from './frame-svg'
+import { layoutFrameSvg, buildFrameSvg, resolveFrameTheme, themeColor, type FrameSvgLayout } from './frame-svg'
 import { inlineThemeColors, stabilizeIds } from './standalone-svg'
 import { buildChartAccessibility } from './chart-a11y'
 import { darkSchemeQuery } from '../charts/themes'
@@ -156,14 +156,23 @@ export async function render(source: string, options: RenderApiOptions = {}): Pr
         cleanup()
       }
     }
-    const layout = layoutFrameSvg({ width, height, frame: exportFrame(scene), theme })
+    const chartFrame = exportFrame(scene)
+    const layout = layoutFrameSvg({ width, height, frame: chartFrame, theme })
+    /** The plot keeps its size, or it could show something else than what it credits. */
+    const creditPlot = (mapCredit: string | undefined): FrameSvgLayout => {
+      if (!chartFrame || mapCredit === undefined) {
+        return layout
+      }
+      const { blocks } = layoutFrameSvg({ width, height, frame: { ...chartFrame, mapCredit }, theme })
+      return { ...layout, blocks }
+    }
     const { container, cleanup } = backend.createContainer(layout.plot.width, layout.plot.height)
     try {
       applyThemeSurface(container, theme)
       await renderSettled(container, true, sceneIndex)
-      const { bcMapParts } = container as MapContainer
+      const { bcMapParts, bcMapCredit } = container as MapContainer
       const a11y = buildChartAccessibility(scene.chartType, scene.frame, scene.data, scene.overlays, scene.options.stackMode, bcMapParts)
-      const svg = buildFrameSvg(layout, backend.serializeSvg(container), a11y)
+      const svg = buildFrameSvg(creditPlot(bcMapCredit), backend.serializeSvg(container), a11y)
       return toStandalone(svg, theme)
     }
     finally {
