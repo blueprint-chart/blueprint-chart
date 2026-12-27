@@ -175,7 +175,7 @@ function labelPositions({ style, layer }: MarkerDatum): LabelPosition[] {
 }
 
 function labelCandidate(marker: MarkerDatum, ink: Ink): LabelCandidate {
-  const { key, id, label, x, y, style, layer, layerIndex } = marker
+  const { key, id, label, lonLat, x, y, style, layer, layerIndex } = marker
   const { rise, halfWidth, halfHeight } = roomOf(marker)
   const positions = labelPositions(marker)
   const callout = String(layer.props.callout)
@@ -194,6 +194,7 @@ function labelCandidate(marker: MarkerDatum, ink: Ink): LabelCandidate {
     extent: { top: halfHeight, bottom: halfHeight, halfWidth },
     callout: callout !== 'false',
     alwaysCallout: callout === 'true' && canMoveAway,
+    place: { type: 'Feature', geometry: { type: 'Point', coordinates: lonLat }, properties: { name: label } },
     color: ownColor ?? ink.color,
     halo: ink.halo,
   }

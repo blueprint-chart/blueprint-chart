@@ -18,6 +18,19 @@ import { controlClock } from '../test-helpers'
 import { coveringTiles } from './tile-math'
 import { TILE_STYLES } from './tile-style'
 
+/** Added to those of the fixture, which only holds the suburbs of Paris. */
+const { addedPlaces } = vi.hoisted(() => ({ addedPlaces: [] as GeoJSON.Feature[] }))
+
+vi.mock('./tile-source', async (importOriginal) => {
+  const original = await importOriginal<typeof import('./tile-source')>()
+  const decodeTile: typeof original.decodeTile = (buffer, tile) => {
+    const features = original.decodeTile(buffer, tile)
+    const place = [...features.place ?? [], ...addedPlaces]
+    return { ...features, place }
+  }
+  return { ...original, decodeTile }
+})
+
 const FIXTURE_PATH = join(import.meta.dirname, '__fixtures__/14-8299-5634.pbf')
 const FIXTURE = new Uint8Array(readFileSync(FIXTURE_PATH))
 const NO_DATA: ChartData = { labels: [], values: [] }
@@ -92,6 +105,7 @@ describe('tiles layer', () => {
   }
 
   beforeEach(() => {
+    addedPlaces.length = 0
     clearAssets()
     setAssetLoader(loadGeoAsset)
     stubServer(answerFixture)
@@ -518,6 +532,81 @@ describe('tiles layer', () => {
       expect(shown.length).toBeGreaterThan(0)
       expect(shown.length).toBeLessThan(count)
       expect(outside).toHaveLength(0)
+    })
+
+    describe('named once', () => {
+      const EUROPE: ChartOptions = { basemap: 'world-countries', tiles: 'light', center: '5,48', zoom: '5' }
+      const ITALY: ChartOptions = { ...EUROPE, center: '12,43', zoom: '6' }
+      const CLOSE_TO_PARIS: ChartOptions = { ...PARIS, center: '2.35,48.85', zoom: '12' }
+
+      const names = () => places().map(place => place.textContent)
+      const regionNames = () => all('.bc-map__region-labels text').map(label => label.textContent)
+
+      function addPlace(coordinates: [number, number], properties: Record<string, string>): void {
+        addedPlaces.push({ type: 'Feature', geometry: { type: 'Point', coordinates }, properties })
+      }
+
+      async function drawRegions(labels: string, options = EUROPE): Promise<void> {
+        const layers = [{ kind: 'regions', props: { labels } }]
+        render(container, { labels: ['ITA'], values: [83] }, { ...options, layers })
+        await settle()
+      }
+
+      beforeEach(() => {
+        stubServer(answerNothing)
+        addPlace([2.351, 48.854], { 'class': 'city', 'name': 'Paris', 'name:latin': 'Paris', 'name:it': 'Parigi' })
+        addPlace([13.398, 52.516], { 'class': 'city', 'name': 'Berlin', 'name:latin': 'Berlin' })
+        addPlace([12.673, 42.638], { 'class': 'country', 'iso_a2': 'IT', 'name': 'Italia', 'name:latin': 'Italia' })
+        addPlace([10.333, 55.671], { 'class': 'country', 'iso_a2': 'DK', 'name': 'Danmark', 'name:latin': 'Danmark' })
+      })
+
+      it('leaves out the name of a place under a symbol', async () => {
+        await draw(EUROPE)
+        expect(names()).toEqual(expect.arrayContaining(['Paris', 'Berlin']))
+        const layers = [{ kind: 'symbols', props: { at: 'place' } }]
+        render(container, { labels: ['Paris'], values: [11] }, { ...EUROPE, layers })
+        await settle()
+        expect(all('.bc-map__symbol')).toHaveLength(1)
+        expect(names()).toContain('Berlin')
+        expect(names()).not.toContain('Paris')
+      })
+
+      it.each(['Paris', 'Parigi'])('leaves out the name of a place that a marker names "%s"', async (target) => {
+        await draw(CLOSE_TO_PARIS)
+        expect(names()).toContain('Paris')
+        await draw(CLOSE_TO_PARIS, [{ kind: 'marker', target, props: { at: '2.35,48.85' } }])
+        expect(names()).not.toContain('Paris')
+      })
+
+      it('keeps the name of a place far from a marker with the same name', async () => {
+        await draw(EUROPE, [{ kind: 'marker', target: 'Paris', props: { at: '0,45' } }])
+        expect(names()).toContain('Paris')
+      })
+
+      it('keeps the name of a place beside a marker with another name', async () => {
+        await draw(CLOSE_TO_PARIS, [{ kind: 'marker', target: 'Office', props: { at: '2.35,48.85' } }])
+        expect(names()).toContain('Paris')
+      })
+
+      it.each(['name', 'both'])('leaves out the name of a country that its region has in another language (labels = "%s")', async (labels) => {
+        await draw(ITALY)
+        expect(names()).toContain('Italia')
+        await drawRegions(labels, ITALY)
+        expect(regionNames().join()).toContain('Italy')
+        expect(names()).not.toContain('Italia')
+      })
+
+      it('keeps the name of a country whose region has no room for its own', async () => {
+        await drawRegions('name')
+        expect(regionNames()).not.toContain('Denmark')
+        expect(names()).toContain('Danmark')
+      })
+
+      it('keeps the names of the countries when only the values are written', async () => {
+        await drawRegions('value')
+        expect(regionNames()).toEqual(['83'])
+        expect(names()).toContain('Italia')
+      })
     })
   })
 })

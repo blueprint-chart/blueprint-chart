@@ -251,7 +251,7 @@ function drawColoredRegions(ctx: MapContext, layer: LayerConfig, regions: Region
     const feature = features[index]
     const name = ctx.basemap?.entry.planar ? tileCode(feature) : region.name
     const text = labelText({ ...region, name }, content, numberFormat)
-    return { feature, text, fill: fills[index] }
+    return { feature, text, hasName: content !== 'value', fill: fills[index] }
   })
   const written = labels.filter(({ text }) => text !== '')
   drawRegionLabels(ctx, written)

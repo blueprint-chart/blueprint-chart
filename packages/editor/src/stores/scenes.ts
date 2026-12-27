@@ -29,7 +29,7 @@ export interface ScenesSnapshot {
 
 const CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789'
 
-function generateSceneId(): string {
+export function generateSceneId(): string {
   let id = ''
   for (let i = 0; i < 8; i++) {
     id += CHARS[Math.floor(Math.random() * CHARS.length)]
