@@ -28,6 +28,14 @@ describe('describeMap', () => {
     expect(describeMap({ basemapLabel: 'World countries', regions })).toBe('Map of World countries. 3 regions colored by Rate, from 1.2 (Niger) to 84.8 (Japan).')
   })
 
+  it('says a single value once', () => {
+    const france = { name: 'France', value: 1 }
+    const regions = { column: '', count: 1, min: france, max: france }
+    expect(describeMap({ basemapLabel: 'Europe', regions })).toBe('Map of Europe. 1 region colored: 1 (France).')
+    const named = { ...regions, column: 'Rate' }
+    expect(describeMap({ basemapLabel: 'Europe', regions: named })).toBe('Map of Europe. 1 region colored by Rate: 1 (France).')
+  })
+
   it('counts the categories of a categorical map', () => {
     const regions = { column: 'Bloc', count: 1, categories: 2 }
     expect(describeMap({ basemapLabel: 'Continents', regions })).toBe('Map of Continents. 1 region colored by Bloc, in 2 categories.')
@@ -95,6 +103,23 @@ describe('map accessibility', () => {
     it('counts the rows of a cluster', () => {
       draw(`${DATA} symbols { size = "Rate" cluster = 2000 }`)
       expect(desc().textContent).toContain('3 symbols sized by Rate.')
+    })
+
+    it.each([
+      ['zoomed in', 'projection = "mercator" center = "140,38" zoom = 5'],
+      ['on the far side of a globe', 'projection = "orthographic" center = "140,38"'],
+    ])('counts regions, symbols and markers out of sight the same way: %s', (_, view) => {
+      draw(`${view} ${DATA} ${REGIONS} symbols { size = "Rate" } marker "Lima" { at = "-77,-12" } marker "Tokyo" { at = "139.7,35.7" }`)
+      expect(desc().textContent).toContain('3 regions colored')
+      expect(desc().textContent).toContain('3 symbols sized by Rate.')
+      expect(desc().textContent).toContain('2 markers: Lima, Tokyo.')
+      expect(labels()).toContain('Tokyo, marker')
+      expect(labels()).not.toContain('Lima, marker')
+    })
+
+    it('leaves out the markers that have no place on the map', () => {
+      draw(`projection = "albers-usa" ${DATA} ${REGIONS} marker "Paris" { at = "2.3,48.8" } marker "Nowhere" { at = "?" } marker "Denver" { at = "-105,39.7" }`)
+      expect(desc().textContent).toContain('1 marker: Denver.')
     })
 
     it('altText from the chart wins over the generated description', () => {

@@ -11,6 +11,8 @@ const { currentOptions, setOption } = useChartTypeOptions()
 const tiles = computed(() => currentOptions.value.tiles || 'none')
 const hasTiles = computed(() => tiles.value !== 'none')
 const tilesReason = computed(() => hasTiles.value ? undefined : TILES_REASON)
+const isReliefDisabled = computed(() => !hasTiles.value && !currentOptions.value.relief)
+const isBuildingsDisabled = computed(() => !hasTiles.value && !currentOptions.value.buildings)
 </script>
 
 <template>
@@ -32,14 +34,14 @@ const tilesReason = computed(() => hasTiles.value ? undefined : TILES_REASON)
     </div>
     <FormControlCheckbox
       label="Relief shading"
-      :disabled="!hasTiles"
+      :disabled="isReliefDisabled"
       :description="tilesReason"
       :model-value="currentOptions.relief ?? false"
       @update:model-value="(value) => setOption('relief', value)"
     />
     <FormControlCheckbox
       label="Buildings"
-      :disabled="!hasTiles"
+      :disabled="isBuildingsDisabled"
       :description="tilesReason"
       :model-value="currentOptions.buildings ?? false"
       @update:model-value="(value) => setOption('buildings', value)"

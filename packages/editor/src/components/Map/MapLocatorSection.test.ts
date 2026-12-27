@@ -24,4 +24,20 @@ describe('MapLocatorSection', () => {
     await findCheckbox(wrapper, 'Scale bar').setValue(true)
     expect(currentOptions.value).toMatchObject({ tiles: 'light', relief: true, buildings: true, scaleBar: true })
   })
+
+  it.each([
+    ['Relief shading', 'relief'],
+    ['Buildings', 'buildings'],
+  ] as const)('%s can be turned off without a background map style', async (name, key) => {
+    const { currentOptions, setOption } = openMap().options
+    setOption('tiles', 'light')
+    setOption(key, true)
+    const wrapper = mount(MapLocatorSection)
+    await wrapper.find('#map-locator-tiles').setValue('none')
+    expect(findCheckbox(wrapper, name).element.matches(':disabled')).toBe(false)
+
+    await findCheckbox(wrapper, name).setValue(false)
+    expect(currentOptions.value[key]).toBe(false)
+    expect(findCheckbox(wrapper, name).element.matches(':disabled')).toBe(true)
+  })
 })

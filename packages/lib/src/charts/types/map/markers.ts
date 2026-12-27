@@ -2,9 +2,11 @@ import * as d3 from 'd3'
 import { featureJoin, getSceneTransition } from '../../../transitions'
 import { DEFAULT_COLORS } from '../../palettes'
 import { numberRepeatedLabels } from '../../parse-data'
+import type { Ink } from '../../plugins/annotations'
 import type { LayerConfig } from '../../types'
 import { layersOf, MARKER_STYLES, parseInRange, parseLonLat } from './config'
 import { raiseLayerGroup, registerMapLayer, type MapContext } from './context'
+import { mapInk } from './ink'
 import { arrangeInOverlay, AUTHORED_LABEL, drawPlacement, labelSize, MAP_BACKGROUND, POSITIONS_AROUND, reserveBoxes, type LabelBox, type LabelCandidate, type LabelPosition, type Placement } from './labels'
 import { MARKER_ICONS } from './marker-icons'
 import { addTooltips, afterJoin, textProp } from './regions'
@@ -34,6 +36,8 @@ export interface MarkerDatum {
 
 interface MarkerData {
   markers: MarkerDatum[]
+  /** Of all that have a place on the map, those out of sight included. */
+  names: string[]
   /** Without a usable position. */
   skipped: string[]
   /** Where the projection cannot draw. */
@@ -81,7 +85,7 @@ export function markerData(ctx: MapContext): MarkerData {
   const layers = layersOf(ctx.config, 'marker')
   const keys = numberRepeatedLabels(layers.map(({ target }) => target ?? ''))
   const [defaultColor] = ctx.options.colors ?? DEFAULT_COLORS
-  const result: MarkerData = { markers: [], skipped: [], outside: [] }
+  const result: MarkerData = { markers: [], names: [], skipped: [], outside: [] }
   layers.forEach((layer, index) => {
     const { target: id = '', props } = layer
     const lonLat = parseLonLat(props.at)
@@ -89,18 +93,22 @@ export function markerData(ctx: MapContext): MarkerData {
       result.skipped.push(id)
       return
     }
+    if (isOutsideProjection(ctx, lonLat)) {
+      result.outside.push(id)
+      return
+    }
+    const label = textProp(layer, 'label') ?? id
+    const name = markerName({ label, id })
+    result.names.push(name)
     const point = ctx.project(lonLat)
     if (!point) {
-      if (isOutsideProjection(ctx, lonLat)) {
-        result.outside.push(id)
-      }
       return
     }
     const [x, y] = point
     result.markers.push({
       key: keys[index],
       id,
-      label: textProp(layer, 'label') ?? id,
+      label,
       lonLat,
       x,
       y,
@@ -140,7 +148,7 @@ export function markerOutline(marker: MarkerDatum): string {
   return `M${-right},${-rise - reach}H${right}V${reach - rise}H${-right}Z`
 }
 
-export function markerName({ label, id }: MarkerDatum): string {
+export function markerName({ label, id }: Pick<MarkerDatum, 'label' | 'id'>): string {
   return label || id
 }
 
@@ -153,12 +161,13 @@ function labelPositions({ style, layer }: MarkerDatum): LabelPosition[] {
   return style === 'text' ? known : POSITIONS_AROUND
 }
 
-function labelCandidate(marker: MarkerDatum): LabelCandidate {
+function labelCandidate(marker: MarkerDatum, ink: Ink): LabelCandidate {
   const { key, id, label, lonLat, x, y, style, layer, layerIndex } = marker
   const { rise, halfWidth, halfHeight } = roomOf(marker)
   const positions = labelPositions(marker)
   const callout = String(layer.props.callout)
   const canMoveAway = positions.some(position => position !== 'C')
+  const ownColor = style === 'text' ? textProp(layer, 'color') : undefined
   return {
     ...AUTHORED_LABEL,
     key,
@@ -173,7 +182,8 @@ function labelCandidate(marker: MarkerDatum): LabelCandidate {
     callout: callout !== 'false',
     alwaysCallout: callout === 'true' && canMoveAway,
     place: { type: 'Feature', geometry: { type: 'Point', coordinates: lonLat }, properties: { name: label } },
-    color: style === 'text' ? textProp(layer, 'color') : undefined,
+    color: ownColor ?? ink.color,
+    halo: ink.halo,
   }
 }
 
@@ -211,7 +221,9 @@ function drawMarkerLabels(ctx: MapContext): void {
   const shaped = shown.filter(({ style }) => style !== 'text')
   reserveBoxes(ctx, shaped.map(markerBox))
   const named = shown.filter(({ label }) => label !== '')
-  const placements = arrangeInOverlay(ctx, named.map(labelCandidate))
+  const ink = mapInk(ctx)
+  const candidates = named.map(marker => labelCandidate(marker, ink))
+  const placements = arrangeInOverlay(ctx, candidates)
   const group = raiseLayerGroup(ctx.overlay, LABELS_CLASS, placements.length === 0)
   if (group) {
     joinLabels(ctx, group, placements)

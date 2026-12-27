@@ -108,6 +108,13 @@ async function notifySettled(container: HTMLElement, onAssets: () => void): Prom
   }
 }
 
+/** The ground of a tiled map goes on around it, unless its legend was colored for the card. */
+function thumbnailBackground(container: HTMLElement): string {
+  const ground = container.querySelector('.bc-map__tiles > rect')?.getAttribute('fill')
+  const hasLegend = container.querySelector('.bc-map__legend > *') !== null
+  return ground && !hasLegend ? ground : resolveBackgroundColor(container)
+}
+
 /** `onAssets` runs when the thumbnail was drawn without its map, and the map has since loaded. */
 export function renderThumbnailSvg(definition: ChartDefinition, theme: 'light' | 'dark', onAssets?: () => void): string | null {
   return withOffscreen('__bc_thumb', THUMB_W, THUMB_H, THUMB_CSS, (container) => {
@@ -119,7 +126,7 @@ export function renderThumbnailSvg(definition: ChartDefinition, theme: 'light' |
       void notifySettled(container, onAssets)
     }
     // Baked in so the thumbnail keeps its own theme wherever the tile is shown.
-    container.querySelector('svg')?.style.setProperty('background', resolveBackgroundColor(container))
+    container.querySelector('svg')?.style.setProperty('background', thumbnailBackground(container))
     return extractSvg(container)
   })
 }

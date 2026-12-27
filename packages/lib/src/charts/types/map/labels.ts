@@ -77,11 +77,11 @@ const DEFAULT_OFFSET = 4
 const DISPLACEMENTS = [0, 12, 24, 36, 48]
 const CALLOUT_GAP = 2
 const HALO_WIDTH = 5
-const TEXT_FILL = 'var(--bc-text-color, #555)'
+export const TEXT_FILL = 'var(--bc-text-color, #555)'
 /** Color of the ground of the map, opaque even when the chart is transparent. */
 export const MAP_BACKGROUND = 'var(--bc-map-halo, #fff)'
-/** Look of the labels an author places one by one. */
-export const AUTHORED_LABEL = { fontSize: 12, fontWeight: 600, halo: MAP_BACKGROUND, haloWidth: 3, required: true }
+/** Look of the labels an author places one by one. Their colors depend on the ground. */
+export const AUTHORED_LABEL = { fontSize: 12, fontWeight: 600, haloWidth: 3, required: true }
 export const POSITIONS_AROUND: LabelPosition[] = ['E', 'W', 'N', 'S', 'NE', 'NW', 'SE', 'SW']
 
 const DIRECTIONS: Record<LabelPosition, Point> = {
