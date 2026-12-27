@@ -8,6 +8,7 @@ import { astToDefinition } from '../../../../render/ast-to-definition'
 import { loadGeoAsset } from '../../../../render/backends/geo-loader'
 import { render as renderSource } from '../../../../render/public-render'
 import { renderChart } from '../../../../render/render-chart'
+import { getSceneTransition } from '../../../../transitions'
 import { measureTextWidth } from '../../../text-measure'
 import type { ChartData, ChartOptions, LayerConfig } from '../../../types'
 import { clearAssets, configureMapSources, mapSources, setAssetLoader } from '../asset-store'
@@ -393,6 +394,93 @@ describe('tiles layer', () => {
       expect(places().length).toBeLessThan(count)
       const overlapping = places().filter(place => intersect(boxOf(place), markerBox))
       expect(overlapping).toHaveLength(0)
+    })
+
+    describe('around a notice', () => {
+      const STRAY_MARKER: LayerConfig = { kind: 'marker', target: 'Stray', props: { at: 'nowhere' } }
+      const NEAR_MARKER: LayerConfig = { kind: 'marker', target: 'Near', props: { at: CENTER, style: 'dot' } }
+
+      function noticeBox() {
+        const text = container.querySelector('.bc-map__notice')!
+        const lines = [...text.querySelectorAll('tspan')]
+        const widths = lines.map(line => measureTextWidth(line.textContent!, 11))
+        const top = Number(text.getAttribute('y')) - 11
+        return { left: 6, right: 6 + Math.max(...widths), top, bottom: lastContext.height }
+      }
+
+      function barBox() {
+        const bar = container.querySelector('.bc-map__scale-bar')!
+        const [left, top] = bar.getAttribute('transform')!.match(/-?[\d.]+/g)!.map(Number)
+        const width = measureTextWidth(bar.querySelector('text')!.textContent!, 11)
+        return { left, right: left + width, top, bottom: top + 11 }
+      }
+
+      const placesOver = (box: ReturnType<typeof boxOf>) => places().filter(place => intersect(boxOf(place), box))
+
+      /** A view with a place name around a point near the bottom left corner. */
+      async function viewWithNameAt(options: ChartOptions, left: number, fromBottom: number): Promise<ChartOptions> {
+        await draw(options)
+        const [place] = places()
+        const { width, height, projection } = lastContext
+        const x = Number(place.getAttribute('x')) - left + width / 2
+        const y = Number(place.getAttribute('y')) - (height - fromBottom) + height / 2
+        const view = { ...options, center: projection.invert!([x, y])!.join(',') }
+        await draw(view)
+        const point = { left, right: left + 1, top: height - fromBottom, bottom: height - fromBottom + 1 }
+        expect(placesOver(point)).toHaveLength(1)
+        return view
+      }
+
+      it('a failed tile leaves no name under its notice', async () => {
+        const view = await viewWithNameAt(AROUND_PARIS, 80, 14)
+        clearAssets()
+        stubServer(index => index === 0 ? new Response('', { status: 500 }) : answerFixture())
+        await draw(view)
+        expect(notice()).toBe(FAILURE_NOTICE)
+        expect(places().length).toBeGreaterThan(0)
+        expect(placesOver(noticeBox())).toHaveLength(0)
+      })
+
+      it('a message that comes after the names makes them leave too', async () => {
+        const view = await viewWithNameAt(AROUND_PARIS, 80, 14)
+        await draw(view, [STRAY_MARKER])
+        expect(notice()).toBe('Marker "Stray" has no valid position')
+        expect(places().length).toBeGreaterThan(0)
+        expect(placesOver(noticeBox())).toHaveLength(0)
+      })
+
+      it('gives the names their room back once the message is gone', async () => {
+        const view = await viewWithNameAt(AROUND_PARIS, 80, 14)
+        const count = places().length
+        await draw(view, [STRAY_MARKER])
+        await draw(view)
+        expect(places()).toHaveLength(count)
+      })
+
+      it('the scale bar the notice moves up stands on no name', async () => {
+        const options = { ...AROUND_PARIS, scaleBar: true }
+        const view = await viewWithNameAt(options, 40, 45)
+        await draw(view, [STRAY_MARKER])
+        expect(barBox().bottom).toBeLessThan(noticeBox().top)
+        expect(placesOver(barBox())).toHaveLength(0)
+      })
+
+      it('makes room at the end of a scene change that brings a message', async () => {
+        const view = await viewWithNameAt(AROUND_PARIS, 80, 14)
+        const scene = getSceneTransition(container)
+        const advance = controlClock()
+        scene.run(() => render(container, NO_DATA, { ...view, layers: [NEAR_MARKER] }, true))
+        await advance(1000)
+        const marker = container.querySelector('.bc-map__marker')
+        expect(notice()).toBe('')
+        scene.run(() => render(container, NO_DATA, { ...view, layers: [NEAR_MARKER, STRAY_MARKER] }, true))
+        await advance(1000)
+        await settle()
+        vi.restoreAllMocks()
+        expect(notice()).toBe('Marker "Stray" has no valid position')
+        expect(container.querySelector('.bc-map__marker')).toBe(marker)
+        expect(placesOver(noticeBox())).toHaveLength(0)
+      })
     })
 
     it('stands under the markers', async () => {
