@@ -1,5 +1,5 @@
 import * as d3 from 'd3'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parse } from '../../../dsl/parser'
 import { serialize } from '../../../dsl/serializer'
 import { needAsset, settleAssets } from '../../../render/assets'
@@ -7,10 +7,12 @@ import { astToDefinition } from '../../../render/ast-to-definition'
 import { loadGeoAsset } from '../../../render/backends/geo-loader'
 import { renderChart } from '../../../render/render-chart'
 import { contrastTextColor } from '../../contrast'
+import { measureTextWidth } from '../../text-measure'
 import type { ChartData, ChartOptions } from '../../types'
 import { clearAssets, setAssetLoader } from './asset-store'
 import { loadBasemap } from './basemaps'
 import { registerMapLayer, type MapContext } from './context'
+import { setReaderView } from './interaction'
 import { labelSize } from './labels'
 import { render } from './map'
 import { groundPoint, tiltMatrix } from './tilt'
@@ -169,6 +171,61 @@ describe('map chart', () => {
     expect(notice()).toBe('Unknown basemap "nope"')
   })
 
+  describe('in a narrow plot', () => {
+    const WIDTH = 200
+    const HEIGHT = 300
+    const INSET = 6
+    const FONT_PX = 11
+    const LINE_PX = 15
+    const LONG_NAME = 'Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogoch'
+
+    const lines = () => [...container.querySelectorAll('.bc-map__notice tspan')]
+    const lineTexts = () => lines().map(line => line.textContent!)
+
+    beforeEach(() => {
+      const box = { width: WIDTH, height: HEIGHT } as DOMRect
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(box)
+    })
+
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    function expectInsidePlot(): void {
+      const widths = lineTexts().map(text => measureTextWidth(text, FONT_PX))
+      const firstBaseline = Number(container.querySelector('.bc-map__notice')!.getAttribute('y'))
+      const lastBaseline = firstBaseline + (lines().length - 1) * LINE_PX
+      const steps = lines().map(line => Number(line.getAttribute('dy')))
+      expect(Math.max(...widths)).toBeLessThanOrEqual(WIDTH - 2 * INSET)
+      expect(firstBaseline).toBeGreaterThan(FONT_PX)
+      expect(lastBaseline).toBe(HEIGHT - INSET)
+      expect(steps).toEqual(steps.map((_, index) => index === 0 ? 0 : LINE_PX))
+    }
+
+    it('splits a long notice over several lines, all inside the plot', () => {
+      render(container, NO_DATA, { basemap: 'a basemap with quite a long name' })
+      expect(lineTexts().length).toBeGreaterThan(1)
+      expect(lineTexts().join(' ')).toBe('Unknown basemap "a basemap with quite a long name"')
+      expectInsidePlot()
+    })
+
+    it('breaks a word that is wider than the plot', () => {
+      render(container, NO_DATA, { basemap: LONG_NAME })
+      expect(lineTexts().join('')).toContain(LONG_NAME)
+      expectInsidePlot()
+    })
+
+    it('stacks several notices when some are split', async () => {
+      await loadBasemap('world-countries')
+      const messages = ['The first message is far too long for one line', 'Short', 'The last message is also too long for one line']
+      registerMapLayer('test-notices', ctx => messages.forEach(ctx.notice), 40)
+      render(container, NO_DATA, { ...WORLD, layers: [{ kind: 'test-notices', props: {} }] })
+      expect(lineTexts().length).toBeGreaterThan(messages.length)
+      expect(lineTexts().join(' ')).toBe(messages.join(' '))
+      expectInsidePlot()
+    })
+  })
+
   it('reads the view from the DSL', async () => {
     await loadBasemap('world-countries')
     const contexts: MapContext[] = []
@@ -203,7 +260,7 @@ describe('map chart', () => {
     await loadBasemap('world-countries')
     render(container, NO_DATA, { ...WORLD, clip: 'Atlantis' })
     expect(notice()).toBe('Region "Atlantis" not found')
-    expect(plane().hasAttribute('clip-path')).toBe(false)
+    expect(container.querySelector('clipPath > path')).toBeNull()
   })
 
   it.each([
@@ -213,7 +270,71 @@ describe('map chart', () => {
     await loadBasemap('world-countries')
     render(container, NO_DATA, { ...WORLD, ...view, clip: 'FRA' })
     expect(notice()).toBe('Region "FRA" is outside this view')
-    expect(plane().hasAttribute('clip-path')).toBe(false)
+    expect(container.querySelector('clipPath > path')).toBeNull()
+  })
+
+  describe('inside its plot', () => {
+    const PARIS = 'projection = "mercator" center = "2.35,48.86" zoom = 6'
+
+    async function draw(source: string): Promise<MapContext> {
+      await loadBasemap('world-countries')
+      const contexts: MapContext[] = []
+      registerMapLayer('test-plot', ctx => contexts.push(ctx), 5, true)
+      const definition = astToDefinition(parse(`chart map { ${source} }`))
+      renderChart(container, definition)
+      return contexts[0]
+    }
+
+    function clipSize(name: string): number[] | undefined {
+      const clip = container.querySelector(`.bc-map__${name}`)!.getAttribute('clip-path')
+      if (!clip) {
+        return undefined
+      }
+      const id = clip.slice('url('.length, -1)
+      const rect = container.querySelector(`${id} rect`)!
+      return ['x', 'y', 'width', 'height'].map(side => Number(rect.getAttribute(side)))
+    }
+
+    it('clips a map with a center and a zoom, without a legend', async () => {
+      const { width, height } = await draw(PARIS)
+      expect(clipSize('overlay')).toEqual([0, 0, width, height])
+      expect(clipSize('plane')).toEqual([0, 0, width, height])
+    })
+
+    it('stays between the header and the footer of a fixed height', async () => {
+      const offsetHeight = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
+      offsetHeight.mockImplementation(function (this: HTMLElement) {
+        return this.matches('.bc-frame-header, .bc-frame-footer') ? 30 : 0
+      })
+      const { svg, width, height } = await draw(`title = "Paris" heightMode = "fixed" fixedHeight = 400 ${PARIS}`)
+      offsetHeight.mockRestore()
+      expect(svg.getAttribute('viewBox')).toBe('0 0 600 400')
+      expect(height).toBe(340)
+      expect(clipSize('overlay')).toEqual([0, 0, width, height])
+      expect(clipSize('plane')).toEqual([0, 0, width, height])
+    })
+
+    it.each([
+      'fit = "FRA"',
+      'clip = "FRA"',
+      'crop = "data" legend = false regions { } data { "FRA" = 1 }',
+    ])('clips a map framed on a part of its basemap (%s)', async (source) => {
+      const { width, height } = await draw(source)
+      expect(clipSize('overlay')).toEqual([0, 0, width, height])
+    })
+
+    it('clips the ground of a whole-world map, but not its labels and symbols', async () => {
+      const { width, height } = await draw('marker "Edge" { at = "179,0" }')
+      expect(clipSize('plane')).toEqual([0, 0, width, height])
+      expect(clipSize('overlay')).toBeUndefined()
+    })
+
+    it('clips a whole-world map once the reader has zoomed in', async () => {
+      await draw('interactive = true')
+      expect(clipSize('overlay')).toBeUndefined()
+      setReaderView(container, { center: [2.35, 48.86], zoom: 5 })
+      await vi.waitFor(() => expect(clipSize('overlay')).toBeDefined())
+    })
   })
 
   describe('framing', () => {
@@ -316,7 +437,7 @@ describe('map chart', () => {
         const ctx = await draw({ projection: 'albers-usa', [key]: id })
         expect(notice(), key).toBe(`Region "${id}" is outside this view`)
         expect(ctx.projection.scale(), key).toBe(whole.projection.scale())
-        expect(plane().hasAttribute('clip-path'), key).toBe(false)
+        expect(container.querySelector('clipPath > path'), key).toBeNull()
       }
     })
 
