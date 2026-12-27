@@ -469,6 +469,38 @@ describe('tiles layer', () => {
       })
     })
 
+    it.each([
+      ['alone', []],
+      ['above a notice', [{ kind: 'marker', target: 'Stray', props: { at: 'nowhere' } }]],
+    ])('stay out of the box of a corner legend %s', async (_, strays: LayerConfig[]) => {
+      const values = { labels: ['FRA', 'DEU', 'ESP'], values: [1, 2, 3] }
+      const layers = [{ kind: 'regions', props: {} }, ...strays]
+      const legendPosition = 'bottom-left' as ChartOptions['legendPosition']
+      const drawLegend = async (view: ChartOptions) => {
+        render(container, values, { ...view, legendPosition, layers })
+        await settle()
+        const background = container.querySelector('.bc-map__legend__background')!
+        const [left, top, width, height] = ['x', 'y', 'width', 'height'].map(name => Number(background.getAttribute(name)))
+        const shift = container.querySelector('.bc-map__legend')!.getAttribute('transform')?.match(/-?[\d.]+/g) ?? [0, 0]
+        const shiftedTop = top + Number(shift[1])
+        return { left, right: left + width, top: shiftedTop, bottom: shiftedTop + height }
+      }
+      const around: ChartOptions = { ...AROUND_PARIS, basemap: 'world-countries' }
+      const legend = await drawLegend(around)
+      await draw(around)
+      const [place] = places()
+      const { width, height, projection } = lastContext
+      const x = Number(place.getAttribute('x')) + width / 2 - (legend.left + legend.right) / 2
+      const y = Number(place.getAttribute('y')) + height / 2 - legend.top
+      const view = { ...around, center: projection.invert!([x, y])!.join(',') }
+      await draw(view)
+      const isUnderLegend = (name: Element) => intersect(boxOf(name), legend)
+      expect(places().some(isUnderLegend)).toBe(true)
+      await drawLegend(view)
+      expect(places().length).toBeGreaterThan(0)
+      expect(places().filter(isUnderLegend)).toHaveLength(0)
+    })
+
     it('stands under the markers', async () => {
       await draw(PARIS, [{ kind: 'marker', target: 'A', props: { at: CENTER } }])
       const [lowest] = all('.bc-map__overlay > g')

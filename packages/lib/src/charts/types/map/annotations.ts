@@ -9,6 +9,7 @@ import type { AnnotationConfig, PointAnnotationConfig } from '../../types'
 import { parseLonLat } from './config'
 import { raiseLayerGroup, registerMapLayer, type MapContext } from './context'
 import { groundInk } from './ink'
+import { isOverInset, touchesInset } from './inset'
 import { MAP_BACKGROUND, reserveBoxes, type LabelBox } from './labels'
 import { findRegion } from './match'
 import { clippedRegion, regionCentre } from './region-labels'
@@ -86,6 +87,21 @@ function isPoint(annotation: AnnotationConfig): annotation is PointAnnotationCon
   return (annotation.kind ?? AnnotationKind.Point) === AnnotationKind.Point
 }
 
+/** A text cut by the inset cannot be read, and a line to a hidden place points to nothing. */
+function withoutCovered(ctx: MapContext, annotations: AnnotationConfig[]): AnnotationConfig[] {
+  if (!ctx.inset) {
+    return annotations
+  }
+  const boxes = textBoxes(ctx, annotations)
+  return annotations.filter((annotation) => {
+    const box = boxes.get(annotation)
+    const anchor = isPoint(annotation) ? annotationAnchor(ctx, annotation.target) : undefined
+    const isTextCovered = box !== undefined && touchesInset(ctx, [box])
+    const isAnchorCovered = anchor !== undefined && isOverInset(ctx, anchor)
+    return !isTextCovered && !isAnchorCovered
+  })
+}
+
 function annotationData(ctx: MapContext): AnnotationData {
   const hasList = findList(ctx.container) !== null
   const data: AnnotationData = { drawn: [], refs: [], notices: [] }
@@ -112,11 +128,15 @@ function annotationData(ctx: MapContext): AnnotationData {
       return
     }
     if (hasList && text) {
-      data.refs.push({ key, number: data.refs.length + 1, text, x, y })
+      const ref = { key, number: data.refs.length + 1, text, x, y }
+      if (!touchesInset(ctx, [refBox(ref)])) {
+        data.refs.push(ref)
+      }
       return
     }
     data.drawn.push(annotation)
   })
+  data.drawn = withoutCovered(ctx, data.drawn)
   return data
 }
 
@@ -149,21 +169,38 @@ function refBox({ x, y }: AnnotationRef): LabelBox {
 }
 
 /** Only known once the plugin has wrapped and placed the texts, hence a draft. */
-function textBoxes(ctx: MapContext, annotations: AnnotationConfig[]): LabelBox[] {
+function textBoxes(ctx: MapContext, annotations: AnnotationConfig[]): Map<AnnotationConfig, LabelBox> {
+  const boxes = new Map<AnnotationConfig, LabelBox>()
   if (annotations.length === 0) {
-    return []
+    return boxes
   }
   const draft = d3.select(ctx.overlay).append('g')
   const context = pluginContext(ctx, false)
   renderAnnotations(draft.node()!, annotations, context)
   const texts = draft.selectAll<SVGTextElement, unknown>('.bc-annotation-text').nodes()
   draft.remove()
-  return texts.map(annotationTextBox)
+  for (const text of texts) {
+    const group = text.closest('[data-annotation-index]')!
+    const index = Number(group.getAttribute('data-annotation-index'))
+    const box = annotationTextBox(text)
+    boxes.set(annotations[index], box)
+  }
+  return boxes
+}
+
+/** What an inset would hide: the texts, the places they point to and the dots. */
+export function annotationBoxes(ctx: MapContext): LabelBox[] {
+  const { drawn, refs } = annotationData(ctx)
+  const anchors = drawn.filter(isPoint).map(({ target }) => annotationAnchor(ctx, target)!)
+  const anchorBoxes = anchors.map(([x, y]) => ({ x, y, width: 0, height: 0 }))
+  const texts = textBoxes(ctx, drawn)
+  return [...texts.values(), ...anchorBoxes, ...refs.map(refBox)]
 }
 
 function reserveAnnotations(ctx: MapContext): void {
   const { drawn, refs } = annotationData(ctx)
-  reserveBoxes(ctx, [...textBoxes(ctx, drawn), ...refs.map(refBox)])
+  const texts = textBoxes(ctx, drawn)
+  reserveBoxes(ctx, [...texts.values(), ...refs.map(refBox)])
 }
 
 /** Also called without an annotation, so that those of the previous scene leave. */
