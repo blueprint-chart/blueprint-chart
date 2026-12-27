@@ -4,7 +4,7 @@ import type { AttrMap } from '../../../transitions/types'
 import { DEFAULT_COLORS } from '../../palettes'
 import { numberRepeatedLabels } from '../../parse-data'
 import type { LayerConfig } from '../../types'
-import { peekInlineBasemap, type RegionFeature } from './basemaps'
+import { peekInlineBasemap, type Basemap, type RegionFeature } from './basemaps'
 import { layersOf, parseInRange } from './config'
 import { raiseLayerGroup, registerMapLayer, type MapContext } from './context'
 import { mapInk } from './ink'
@@ -13,6 +13,7 @@ import { findRegion } from './match'
 import { clippedRegion, coverRegions, regionCentre, type RegionCover } from './region-labels'
 import { textProp } from './regions'
 import { isInView } from './symbols'
+import { tileCodeBox } from './tile-labels'
 import { geometryKinds } from './upload'
 import { followOutlines } from './view-tween'
 
@@ -43,7 +44,8 @@ const DEFAULT_AREA_OPACITY = 0.4
 const DEFAULT_AREA_STROKE_WIDTH = 1
 const DEFAULT_PATH_STROKE_WIDTH = 2
 const AREA_LABEL_POSITIONS: LabelPosition[] = ['C', ...POSITIONS_AROUND]
-const PATH_LABEL_POSITIONS: LabelPosition[] = ['N', 'S', 'E', 'W', 'NE', 'NW', 'SE', 'SW']
+const BESIDE_POSITIONS: LabelPosition[] = ['N', 'S', 'E', 'W', 'NE', 'NW', 'SE', 'SW']
+const CODE_GAP = 2
 
 /** Dash and gap, relative to the width of the line. */
 const DASHES = new Map<string, [number, number]>([
@@ -202,6 +204,19 @@ function pathMidpoint({ features }: Shape): LonLat | undefined {
   return undefined
 }
 
+/** On a tile grid, the center of an area is taken by its code. */
+function roomBesideCodes(ctx: MapContext, { features: [tile] }: Shape, basemap: Basemap): Partial<LabelCandidate> {
+  const { width, height } = tileCodeBox(ctx, tile)
+  return {
+    positions: BESIDE_POSITIONS,
+    offset: CODE_GAP,
+    extent: { top: height / 2, bottom: height / 2, halfWidth: width / 2 },
+    avoid: basemap.features.map(feature => tileCodeBox(ctx, feature)),
+    // The line would strike through the code.
+    callout: false,
+  }
+}
+
 function shapeLabel(ctx: MapContext, shape: Shape): LabelCandidate | undefined {
   const { id, layer } = shape
   const text = textProp(layer, 'label')
@@ -211,8 +226,12 @@ function shapeLabel(ctx: MapContext, shape: Shape): LabelCandidate | undefined {
   if (!text || !anchor || !isInView(ctx, { x: anchor[0], y: anchor[1] })) {
     return undefined
   }
-  const positions = isArea ? AREA_LABEL_POSITIONS : PATH_LABEL_POSITIONS
-  return { ...AUTHORED_LABEL, ...mapInk(ctx), id, text, anchor, priority: 0, positions }
+  const candidate = { ...AUTHORED_LABEL, ...mapInk(ctx), id, text, anchor, priority: 0 }
+  if (isArea && ctx.basemap?.entry.planar) {
+    return { ...candidate, ...roomBesideCodes(ctx, shape, ctx.basemap) }
+  }
+  const positions = isArea ? AREA_LABEL_POSITIONS : BESIDE_POSITIONS
+  return { ...candidate, positions }
 }
 
 /** On a map clipped to one region, the areas on the others are out of sight. */

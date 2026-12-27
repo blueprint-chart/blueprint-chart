@@ -69,11 +69,11 @@ When several keys frame the map, the order is `fit`, then `crop = "data"`, then 
 | `scaleBar` | boolean | `false` | Shows a distance in meters or kilometers | `scaleBar = true` |
 | `interactive` | boolean | `false` | Lets readers zoom and pan | `interactive = true` |
 
-Some of these only work in certain views. The map says so in a short notice, with two exceptions. The scale bar stays hidden without a notice. So do tiles below a zoom of 3, unless `basemap = "none"`.
+Some of these only work in certain views. The map says so in a short notice, with two exceptions: the scale bar, and tiles on a tile grid, stay hidden without one. Without a `zoom`, the automatic one depends on the width of the map: the same map can show tiles when it is wide and none when it is narrow. Set `zoom` to 3 or more to keep the tiles at any width.
 
 | Option | Needs |
 | --- | --- |
-| Tiles | A zoom of 3 or more, and any projection but `albers-usa` |
+| Tiles | A geographic basemap or `none`, a zoom of 3 or more, and any projection but `albers-usa` |
 | Relief | The `mercator` projection, and a zoom of 3 or more |
 | Buildings | `tiles` set to a style, and a zoom of 14 or more |
 | Scale bar | A zoom of 4 or more, and any projection but `albers-usa` |
@@ -204,7 +204,7 @@ Points to one place. The name in quotes is also its label.
 | `color` | color | First chart color | Any CSS color | `color = "#C94044"` |
 | `size` | number | `6` | Radius of a dot, in pixels. Other styles grow alike | `size = 9` |
 | `label` | text | The name in quotes | Any text. `\n` starts a new line | `label = "Paris\nHead office"` |
-| `labelPosition` | text | Where there is room | `N`, `NE`, `E`, `SE`, `S`, `SW`, `W`, `NW`, `C` | `labelPosition = "W"` |
+| `labelPosition` | text | Where there is room | `N`, `NE`, `E`, `SE`, `S`, `SW`, `W`, `NW`, `C`. Another side is used when there is no room | `labelPosition = "W"` |
 | `callout` | text | When crowded | `true` always links the label with a line, `false` never does | `callout = true` |
 | `visible` | boolean | `true` | `true`, `false` | `visible = false` |
 
