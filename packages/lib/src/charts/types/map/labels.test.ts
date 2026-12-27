@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { measureTextWidth } from '../../text-measure'
 import type { MapContext } from './context'
-import { drawLabels, placeLabels, type LabelCandidate } from './labels'
+import { drawLabels, labelSize, placeLabels, type LabelCandidate, type PlacedLabel } from './labels'
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
 const BOUNDS = { width: 200, height: 100 }
@@ -95,6 +95,68 @@ describe('placeLabels', () => {
     const stacked = { ...single, text: 'Alpha\n10' }
     expect(placeLabels([single, below], BOUNDS)).toHaveLength(2)
     expect(placeLabels([stacked, below], BOUNDS)).toHaveLength(1)
+  })
+
+  describe('a required label', () => {
+    const required = (props: Partial<LabelCandidate>) => candidate({ required: true, ...props })
+
+    function expectInside({ text, x, y, textAnchor }: PlacedLabel): void {
+      const { width, height } = labelSize(text)
+      const left = x - { start: 0, middle: width / 2, end: width }[textAnchor]
+      const top = y - height / 2
+      expect(left).toBeGreaterThanOrEqual(0)
+      expect(top).toBeGreaterThanOrEqual(0)
+      expect(left + width).toBeLessThanOrEqual(BOUNDS.width)
+      expect(top + height).toBeLessThanOrEqual(BOUNDS.height)
+    }
+
+    it('goes to the other side of its anchor when its position is out of bounds', () => {
+      const mark = { x: 184, y: 44, width: 12, height: 12 }
+      const [label] = placeLabels([required({ text: 'Gare du Nord', anchor: [190, 50], positions: ['E'], offset: 9 })], BOUNDS, [mark])
+      expectInside(label)
+      expect(label.text).toBe('Gare du Nord')
+      expect(label.position).toBe('W')
+    })
+
+    it('slides along the edge to keep its position', () => {
+      const [label] = placeLabels([required({ text: 'Gare du Nord', anchor: [190, 50], positions: ['N'] })], BOUNDS)
+      expectInside(label)
+      expect(label.position).toBe('N')
+      expect(label.y).toBeLessThan(50)
+    })
+
+    it('is shortened when it is wider than the bounds', () => {
+      const text = 'A label of about fifty characters, or a little more\nShort'
+      const [label] = placeLabels([required({ text, anchor: [60, 50] })], BOUNDS)
+      expectInside(label)
+      expect(label.text).toMatch(/^A label.*…\nShort$/)
+    })
+
+    it('moves apart from another one pinned to the same side', () => {
+      const [first, second] = placeLabels([
+        required({ id: 'first', text: 'Pinned E', positions: ['E'] }),
+        required({ id: 'second', text: 'Pinned E too', anchor: [102, 50], positions: ['E'] }),
+      ], BOUNDS)
+      expect(first.position).toBe('E')
+      expect(second.position).toBe('W')
+      expectInside(second)
+    })
+
+    it('leaves a gap beside another one', () => {
+      const { width } = labelSize('anchor')
+      const [first, second] = placeLabels([
+        required({ id: 'first', text: 'anchor', anchor: [60, 50] }),
+        required({ id: 'second', text: 'anchor', anchor: [60 + width + 1, 50] }),
+      ], BOUNDS)
+      expect(first.position).toBe('C')
+      expect(second.position).not.toBe('C')
+    })
+
+    it('covers as little as it can when there is no room left', () => {
+      const obstacles = [{ x: 0, y: 0, width: 200, height: 55 }, { x: 0, y: 64, width: 200, height: 36 }]
+      const [label] = placeLabels([required({ positions: ['N'], callout: false })], BOUNDS, obstacles)
+      expect(label.y).toBeGreaterThan(50)
+    })
   })
 })
 
