@@ -31,6 +31,10 @@ export const MIN_ZOOM = 3
 /** The view is probed at the corners of a grid of so many cells a side. */
 const PROBE_CELLS = 16
 const PROBE_TOLERANCE_PX = 0.5
+export const BUILDINGS_MIN_ZOOM = 14
+/** The first tiles to hold buildings. */
+export const BUILDINGS_TILE_ZOOM = 13
+const MAX_BUILDINGS_TILES = 48
 const PATH_DIGITS = 1
 const HALO_WIDTH = 3
 const FALLBACK_FIELD = 'name'
@@ -66,8 +70,18 @@ export function visibleBounds({ projection, width, height, config }: MapContext)
   return coordinates.length > 0 ? d3.geoBounds({ type: 'MultiPoint', coordinates }) : undefined
 }
 
+/** Large tilted maps fall back to tiles without buildings, unless they may ask for more of them. */
+function tilesWithBuildings(bounds: LonLatBounds, zoom: number, tiles: TileId[]): TileId[] {
+  const isCoarser = tiles.length > 0 && tiles[0].z < BUILDINGS_TILE_ZOOM
+  if (zoom < BUILDINGS_TILE_ZOOM || !isCoarser) {
+    return tiles
+  }
+  const detailedTiles = coveringTiles(bounds, BUILDINGS_TILE_ZOOM, MAX_BUILDINGS_TILES)
+  return detailedTiles[0].z === BUILDINGS_TILE_ZOOM ? detailedTiles : tiles
+}
+
 function visibleTiles(ctx: MapContext): TileId[] {
-  const { projection, basemap, width, height } = ctx
+  const { projection, basemap, config, width, height } = ctx
   // The composite US projection moves Alaska and Hawaii over what the tiles show there.
   if (!isMovable(projection)) {
     ctx.notice('Background tiles cannot be drawn with the albers-usa projection')
@@ -80,9 +94,13 @@ function visibleTiles(ctx: MapContext): TileId[] {
     return []
   }
   const bounds = visibleBounds(ctx)
-  const scale = projection.scale()
-  const maxZoom = sourceMaxZoom()
-  return bounds ? coveringTiles(bounds, tileZoom(scale, maxZoom)) : []
+  if (!bounds) {
+    return []
+  }
+  const zoom = tileZoom(projection.scale(), sourceMaxZoom())
+  const tiles = coveringTiles(bounds, zoom)
+  const hasBuildings = config.buildings && reachesZoom(projection, [width, height], BUILDINGS_MIN_ZOOM)
+  return hasBuildings ? tilesWithBuildings(bounds, zoom, tiles) : tiles
 }
 
 function decodeSafely(buffer: ArrayBuffer, tile: TileId): TileFeatures | null {
