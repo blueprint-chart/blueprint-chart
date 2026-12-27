@@ -97,7 +97,7 @@
 
           <BFormGroup>
             <BFormCheckbox
-              :model-value="annotation.showArrow ?? true"
+              :model-value="annotation.showArrow ?? false"
               switch
               @update:model-value="(v) => update('showArrow', v)"
             >
@@ -167,7 +167,8 @@ const annotation = defineModel<PointAnnotationConfig>('annotation', { required: 
 const targetOptions = computed(() => {
   const { target } = annotation.value
   const isListed = !target || props.labels.includes(target)
-  const targets = isListed ? props.labels : [target, ...props.labels]
+  // Last: the select keeps the position of what is picked, even once this one is gone.
+  const targets = isListed ? props.labels : [...props.labels, target]
   return targets.map(value => ({ value, text: value }))
 })
 

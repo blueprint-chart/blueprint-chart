@@ -24,7 +24,28 @@ function showLineControl(card: Card) {
 describe('EditorAnnotationPoint', () => {
   it.each(['2.35,48.85', 'BRA'])('shows a target that is not a data label (%s)', (target) => {
     const card = mountWith({ target })
-    expect(targetSelect(card)).toEqual({ value: target, options: [target, 'France', 'Germany'] })
+    expect(targetSelect(card)).toEqual({ value: target, options: ['France', 'Germany', target] })
+  })
+
+  it.each(['France', 'Germany'])('shows the label picked instead of coordinates (%s)', async (label) => {
+    const card = mountWith({ target: '2.35,48.85' })
+    // The select is patched differently when its model changes within the event, as it does in the editor.
+    await card.setProps({ 'onUpdate:annotation': (annotation: PointAnnotationConfig) => card.setProps({ annotation }) })
+    await card.find('select').setValue(label)
+    await nextTick()
+    expect(targetSelect(card)).toEqual({ value: label, options: ['France', 'Germany'] })
+  })
+
+  it.each<[boolean, Partial<PointAnnotationConfig>]>([
+    [false, { showLine: true }],
+    [true, { showLine: true, showArrow: true }],
+    [false, { showLine: true, showArrow: false }],
+  ])('"Show arrow" is %s, as drawn, with %j', (isDrawn, props) => {
+    const card = mountWith(props)
+    const switches = card.findAll('.form-switch')
+    const arrow = switches.find(item => item.text() === 'Show arrow')!
+    const { checked } = arrow.find<HTMLInputElement>('input').element
+    expect(checked).toBe(isDrawn)
   })
 
   it.each(['France', ''])('only lists the data labels otherwise (%j)', (target) => {
