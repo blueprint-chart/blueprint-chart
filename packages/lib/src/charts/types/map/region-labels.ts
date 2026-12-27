@@ -11,6 +11,8 @@ type Point = [number, number]
 export interface RegionLabel {
   feature: RegionFeature
   text: string
+  /** Whether the text holds the name of the region. */
+  hasName: boolean
   /** Color of the region under the label. */
   fill: string
 }
@@ -99,7 +101,7 @@ function toOverlay({ projection, project }: MapContext, point: Point): Point | n
 }
 
 /** Undefined when the label does not fit inside its region: its color would not suit the neighbors. */
-function toCandidate(ctx: MapContext, { feature, text, fill }: RegionLabel): LabelCandidate | undefined {
+function toCandidate(ctx: MapContext, { feature, text, hasName, fill }: RegionLabel): LabelCandidate | undefined {
   const polygon = largestPolygon(ctx, feature)
   if (!polygon) {
     return undefined
@@ -111,7 +113,8 @@ function toCandidate(ctx: MapContext, { feature, text, fill }: RegionLabel): Lab
     return undefined
   }
   const priority = ctx.path.area(feature)
-  return { id: feature.properties.id, text, anchor, priority, color: labelFill(fill), halo: fill }
+  const place = hasName ? feature : undefined
+  return { id: feature.properties.id, text, anchor, priority, place, color: labelFill(fill), halo: fill }
 }
 
 /** On a map clipped to one region, the others are out of sight. */
