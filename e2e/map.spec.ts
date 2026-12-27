@@ -40,7 +40,23 @@ test('new map from pasted data', async ({ page }) => {
   await expect(page.locator('.cm-content')).toContainText('regions {')
 })
 
-test('a map with a marker and no data', async ({ page }) => {
+test('the messages of the code editor can be read in dark mode', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('bc-theme', JSON.stringify({ theme: 'dark' })))
+  await createMap(page, TSV)
+  await page.locator('.chart-edit-toolbar [aria-label="View options"]').click()
+  await page.locator('.canvas-view-picker').getByText('BPC', { exact: true }).click()
+  await page.locator('.cm-content').click()
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.insertText('chart map { inset { size = 400 } }')
+  await page.locator('.cm-lint-marker-error').hover()
+
+  const tooltip = page.locator('.cm-tooltip')
+  await expect(tooltip).toContainText('size must be a number from 1 to 100')
+  await expect(tooltip).toHaveCSS('color', 'rgb(237, 237, 237)')
+  await expect(tooltip).toHaveCSS('background-color', 'rgb(31, 31, 31)')
+})
+
+test('a map with a marker and no data',async ({ page }) => {
   await gotoRender(page, 'chart map { marker "Paris" { at = "2.35,48.85" } }')
   await expect(page.locator('.bc-frame-body g.bc-map__marker')).toHaveCount(1)
   await expect(page.locator('.bc-map__marker-labels text')).toHaveText('Paris')

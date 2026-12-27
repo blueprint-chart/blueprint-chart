@@ -15,7 +15,7 @@ import type { ResolvedChartState } from '../render/types'
 import { dotPlotIssues } from '../charts/types/dot-plot/issues'
 import { geometryName, peekMapBasemap } from '../charts/types/map/basemaps'
 import { columnValues } from '../charts/types/map/columns'
-import { DEFAULT_BASEMAP, layersOf, MARKER_STYLES, parseInRange, parseLonLat, readMapConfig, TILT_RANGE, ZOOM_RANGE } from '../charts/types/map/config'
+import { CLUSTER_RANGE, DEFAULT_BASEMAP, INSET_CORNERS, INSET_SIZE_RANGE, layersOf, MARKER_STYLES, parseInRange, parseLonLat, PROJECTION_NAMES, readMapConfig, TILT_RANGE, ZOOM_RANGE } from '../charts/types/map/config'
 import { findRegion } from '../charts/types/map/match'
 import { TRANSFORM_TYPES } from '../transforms'
 import { SCENE_DURATION_MIN, SCENE_DURATION_MAX } from '../runtime/playback'
@@ -274,6 +274,20 @@ const MAP_VIEW_RULES = new Map<string, MapViewRule>([
   ['tilt', rangeRule('invalid-tilt', TILT_RANGE)],
 ])
 
+const LAYER_VALUE_RULES = new Map<string, MapViewRule>([
+  ['symbols.cluster', {
+    code: 'invalid-cluster',
+    expected: 'a number of pixels, 0 or more',
+    accepts: value => parseInRange(value, CLUSTER_RANGE) !== undefined,
+  }],
+  ['inset.size', rangeRule('invalid-inset-size', INSET_SIZE_RANGE)],
+])
+
+const LAYER_CHOICES = new Map<string, readonly string[]>([
+  ['inset.position', INSET_CORNERS],
+  ['inset.projection', PROJECTION_NAMES],
+])
+
 /** Map layers drawn one by one, each under its own name. */
 const MAP_MARK_KINDS = new Set(['marker', 'area', 'path'])
 
@@ -469,8 +483,25 @@ function validateLayers(chartType: string, layers: LayerNode[], basePath: string
       })
     }
     validateLayerKeys(kind, layer.properties, path, errors)
+    validateLayerValues(kind, layer.properties, path, errors)
     if (kind === 'marker') {
       validateMarker(layer.properties, path, errors)
+    }
+  }
+}
+
+function validateLayerValues(kind: LayerKind, properties: PropertyNode[], basePath: string, errors: ValidationIssue[]): void {
+  for (const prop of properties) {
+    const path = `${basePath}.${prop.key}`
+    const rule = LAYER_VALUE_RULES.get(`${kind}.${prop.key}`)
+    if (rule) {
+      validateRule(rule, prop, path, errors)
+    }
+    const choices = LAYER_CHOICES.get(`${kind}.${prop.key}`)
+    const value = String(prop.value)
+    const isUnset = value.trim() === ''
+    if (choices && !isUnset && !choices.includes(value)) {
+      pushInvalidChoice(prop.key, value, [...choices], path, errors)
     }
   }
 }

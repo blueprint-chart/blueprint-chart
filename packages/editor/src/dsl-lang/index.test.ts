@@ -1,5 +1,18 @@
+import { EditorView, showTooltip } from '@codemirror/view'
 import { LAYER_KINDS } from '@blueprint-chart/lib'
-import { bpcLanguage, highlightDsl } from '.'
+import { bpcEditorTheme, bpcLanguage, highlightDsl } from '.'
+
+describe('bpcEditorTheme', () => {
+  it('colors tooltips with the tokens of the app', () => {
+    const tooltip = { pos: 0, create: () => ({ dom: document.createElement('div') }) }
+    const view = new EditorView({ parent: document.body, extensions: [bpcEditorTheme, showTooltip.of(tooltip)] })
+    const element = view.dom.querySelector('.cm-tooltip')!
+    const { backgroundColor, color } = getComputedStyle(element)
+    view.destroy()
+    expect(backgroundColor).toBe('var(--bc-tile-bg-elevated)')
+    expect(color).toBe('var(--bs-body-color)')
+  })
+})
 
 describe('bpcLanguage', () => {
   it('returns a LanguageSupport instance', () => {
