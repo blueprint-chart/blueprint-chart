@@ -126,7 +126,8 @@ export function render(
   const allNumbers = rows.flatMap(r => [...r.values, ...(r.low === undefined ? [] : [r.low, r.high!])])
   const fmt = (v: number) => formatValueLabel(v, options.horizontalAxis?.numberFormat)
   const labelPicks = (r: DotPlotRow) => pickDumbbellLabels(r, columns, options.dotLabels, fmt)
-  const labelRoom = options.valueLabels ? labelRoomFor(rows, resolved.mode, labelPicks, fmt, width) : 0
+  const showValueLabels = options.valueLabels && columns.length > 0
+  const labelRoom = showValueLabels ? labelRoomFor(rows, resolved.mode, labelPicks, fmt, width) : 0
   const x = buildScatterScale(scaleType, allNumbers, options.horizontalAxis?.range).range([isDumbbell ? labelRoom : 0, width - labelRoom])
 
   axes.attach(chartArea, marginDelta)
@@ -238,7 +239,7 @@ export function render(
 
   const labelLayer = d3.select(chartArea).append('g').node()!
   labelLayer.append(...prior.labels)
-  const labels = options.valueLabels ? buildLabels(rows, resolved.mode, labelPicks, x, fmt) : []
+  const labels = showValueLabels ? buildLabels(rows, resolved.mode, labelPicks, x, fmt) : []
   renderValueLabels(orch, labelLayer, labels, rowY, opacityOf)
 
   if (options.annotations?.length) {

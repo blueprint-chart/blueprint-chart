@@ -84,7 +84,9 @@ export function renderArc(
 
   const { body } = createFrame(container, options.frame)
 
-  const order = sortByValue(data.labels.map((_, i) => i), i => data.values[i], options.sort)
+  const rows = data.labels.map((_, i) => i)
+  const plotted = rows.filter(i => Number.isFinite(data.values[i]))
+  const order = sortByValue(plotted, i => data.values[i], options.sort)
   let labels = order.map(i => data.labels[i])
   let values = order.map(i => data.values[i])
 
@@ -310,8 +312,9 @@ export function renderArc(
   const centerMode = options.centerLabel ?? 'total'
   if (options.showTotal && innerRadiusRatio > 0 && !(centerMode === 'total' && options.displayAsPercentage)) {
     const sliceIndex = Math.max(0, labels.indexOf(options.centerSlice ?? ''))
+    const slicePercentage = percentages[sliceIndex] ?? 0
     const [caption, valueText] = centerMode === 'slice'
-      ? [labels[sliceIndex], formatValueLabel(percentages[sliceIndex] / 100, '.0%')]
+      ? [labels[sliceIndex], formatValueLabel(slicePercentage / 100, '.0%')]
       : centerMode === 'custom'
         ? ['', options.centerText ?? '']
         : [options.totalLabel ?? 'Total', numberFormat ? formatValueLabel(total, numberFormat) : formatArcValue(total)]
