@@ -165,18 +165,31 @@ function projectCovers(ctx: MapContext): ProjectedCover[] {
   })
 }
 
+function alphaOf(color: string): number {
+  if (color === 'none') {
+    return 0
+  }
+  return chroma.valid(color) ? chroma(color).alpha() : 1
+}
+
+function isOpaqueColor(color: string): boolean {
+  return chroma.valid(color) && alphaOf(color) === 1
+}
+
 /** A color that follows the theme cannot be mixed here: the map background, which follows it too, stands for the result. */
 function mixColors(under: string, over: string, opacity: number): string {
-  if (opacity === 0) {
+  const alpha = alphaOf(over) * opacity
+  if (alpha === 0) {
     return under
   }
-  if (opacity === 1) {
+  if (alpha === 1) {
     return over
   }
-  if (!chroma.valid(under) || !chroma.valid(over)) {
+  if (!isOpaqueColor(under) || !chroma.valid(over)) {
     return MAP_BACKGROUND
   }
-  return chroma.mix(under, over, opacity, 'rgb').hex()
+  const paint = chroma(over).alpha(1)
+  return chroma.mix(under, paint, alpha, 'rgb').hex()
 }
 
 function groundColor(regionFill: string, covers: ProjectedCover[], point: Point): string {

@@ -294,6 +294,26 @@ describe('regions layer', () => {
         expectGround('FRA', fill('FRA')!)
       })
 
+      it.each<[string, Record<string, string | number>]>([
+        ['none', {}],
+        ['none', { opacity: 1 }],
+        ['transparent', {}],
+        ['transparent', { opacity: 1 }],
+      ])('keeps the region color under an area that only has an outline (fill = "%s", %o)', (color, props) => {
+        renderUnder([{ kind: 'area', target: 'DEU', props: { fill: color, stroke: '#102030', ...props } }])
+        expectGround('DEU', fill('DEU')!)
+      })
+
+      it.each([
+        ['#f5d76e80', 0.8],
+        ['#f5d76e80', 1],
+        ['rgba(245, 215, 110, 0.5)', 0.8],
+      ])('sees the region through a translucent fill (%s at %d)', (color, opacity) => {
+        renderUnder([area('DEU', color, opacity)])
+        const alpha = chroma(color).alpha() * opacity
+        expectGround('DEU', chroma.mix(fill('DEU')!, '#f5d76e', alpha, 'rgb').hex())
+      })
+
       it('mixes the areas in the order they are drawn', () => {
         renderUnder([area('DEU', '#f5d76e', 0.8), area('DEU', '#102030', 0.5)])
         const first = chroma.mix(fill('DEU')!, '#f5d76e', 0.8, 'rgb').hex()
