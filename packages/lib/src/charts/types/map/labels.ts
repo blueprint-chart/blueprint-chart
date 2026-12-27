@@ -7,6 +7,7 @@ import type { SymbolExtent } from './symbol-shapes'
 export type LabelPosition = 'C' | 'N' | 'NE' | 'E' | 'SE' | 'S' | 'SW' | 'W' | 'NW'
 
 type Point = [number, number]
+type Line = [Point, Point]
 
 export interface LabelCandidate {
   id: string
@@ -51,7 +52,7 @@ export interface PlacedLabel {
   textAnchor: 'start' | 'middle' | 'end'
   position: string
   /** From the anchor to the label, when it had to move away. */
-  callout?: [Point, Point]
+  callout?: Line
 }
 
 export interface LabelBox {
@@ -67,12 +68,25 @@ export interface Placement {
   box: LabelBox
 }
 
+interface Bounds {
+  width: number
+  height: number
+}
+
+/** What the next labels and their lines keep off. */
+interface Obstacles {
+  boxes: LabelBox[]
+  /** Callouts already placed. */
+  lines: Line[]
+}
+
 export const LABEL_FONT_PX = 11
 const LINE_HEIGHT = 1.2
 const DEFAULT_OFFSET = 4
 /** Extra distances to try, nearest first, once every position beside the anchor is taken. */
 const DISPLACEMENTS = [0, 12, 24, 36, 48]
 const CALLOUT_GAP = 2
+const NO_OBSTACLES: Obstacles = { boxes: [], lines: [] }
 const HALO_WIDTH = 5
 const TEXT_FILL = 'var(--bc-text-color, #555)'
 /** Color of the ground of the map, opaque even when the chart is transparent. */
@@ -94,7 +108,11 @@ const DIRECTIONS: Record<LabelPosition, Point> = {
 }
 
 /** The overlay is new on each render, so its obstacles never outlive it. */
-const obstaclesByOverlay = new WeakMap<SVGGElement, LabelBox[]>()
+const obstaclesByOverlay = new WeakMap<SVGGElement, Obstacles>()
+
+function obstaclesOf({ overlay }: Pick<MapContext, 'overlay'>): Obstacles {
+  return obstaclesByOverlay.get(overlay) ?? NO_OBSTACLES
+}
 
 export function labelSize(text: string, fontSize = LABEL_FONT_PX, fontWeight?: number): { width: number, height: number } {
   const lines = text.split('\n')
@@ -109,7 +127,34 @@ function overlaps(a: LabelBox, b: LabelBox): boolean {
   return isAcross && isDown
 }
 
-function isWithin({ x, y, width, height }: LabelBox, bounds: { width: number, height: number }): boolean {
+function contains({ x, y, width, height }: LabelBox, [px, py]: Point): boolean {
+  return px > x && px < x + width && py > y && py < y + height
+}
+
+/** The part of the way from `start` to `end` that lies between `low` and `high`, as ratios. */
+function ratiosBetween(start: number, end: number, low: number, high: number): [number, number] {
+  const length = end - start
+  if (length === 0) {
+    const isInside = start > low && start < high
+    return isInside ? [0, 1] : [1, 0]
+  }
+  const first = (low - start) / length
+  const second = (high - start) / length
+  return first < second ? [first, second] : [second, first]
+}
+
+function crosses([[x1, y1], [x2, y2]]: Line, { x, y, width, height }: LabelBox): boolean {
+  const [left, right] = ratiosBetween(x1, x2, x, x + width)
+  const [top, bottom] = ratiosBetween(y1, y2, y, y + height)
+  return Math.max(left, top, 0) < Math.min(right, bottom, 1)
+}
+
+function calloutsOf(placements: Placement[]): Line[] {
+  const callouts = placements.map(({ label }) => label.callout)
+  return callouts.filter(callout => callout !== undefined)
+}
+
+function isWithin({ x, y, width, height }: LabelBox, bounds: Bounds): boolean {
   return x >= 0 && y >= 0 && x + width <= bounds.width && y + height <= bounds.height
 }
 
@@ -180,34 +225,96 @@ function isClearOfMarks({ candidate, label, box }: Placement): boolean {
   return label.position === 'C' || !avoid.some(other => overlaps(box, other))
 }
 
-function findPlacement(candidate: LabelCandidate, isFree: (box: LabelBox) => boolean): Placement | undefined {
+function isClearOfLines({ label, box }: Placement, { boxes, lines }: Obstacles): boolean {
+  if (lines.some(line => crosses(line, box))) {
+    return false
+  }
+  const { callout } = label
+  if (!callout) {
+    return true
+  }
+  const [anchor] = callout
+  // The line has to leave the boxes that surround its anchor.
+  return !boxes.some(other => !contains(other, anchor) && crosses(callout, other))
+}
+
+function hasRoom(placement: Placement, bounds: Bounds, { boxes }: Obstacles): boolean {
+  const { box } = placement
+  return isWithin(box, bounds) && !boxes.some(other => overlaps(box, other)) && isClearOfMarks(placement)
+}
+
+function isClear(placement: Placement, bounds: Bounds, obstacles: Obstacles): boolean {
+  return hasRoom(placement, bounds, obstacles) && isClearOfLines(placement, obstacles)
+}
+
+function findPlacement(candidate: LabelCandidate, isSuitable: (placement: Placement) => boolean): Placement | undefined {
   for (const placement of placementsOf(candidate)) {
-    if (isFree(placement.box) && isClearOfMarks(placement)) {
+    if (isSuitable(placement)) {
       return placement
     }
   }
-  const [first] = placementsOf(candidate)
-  return candidate.required ? first : undefined
+  return undefined
 }
 
-function arrangeLabels(candidates: LabelCandidate[], bounds: { width: number, height: number }, obstacles: LabelBox[]): Placement[] {
-  const placements: Placement[] = []
-  const taken = [...obstacles]
-  const isFree = (box: LabelBox) => isWithin(box, bounds) && !taken.some(other => overlaps(box, other))
-  const byPriority = d3.sort(candidates, candidate => -candidate.priority)
-  for (const candidate of byPriority) {
-    const placement = findPlacement(candidate, isFree)
-    if (placement) {
-      placements.push(placement)
-      taken.push(placement.box)
+function withPlacements({ boxes, lines }: Obstacles, placements: Placement[]): Obstacles {
+  const placedBoxes = placements.map(({ box }) => box)
+  return { boxes: [...boxes, ...placedBoxes], lines: [...lines, ...calloutsOf(placements)] }
+}
+
+/** Moves a label whose line crosses a box to a clear place, and the one label in the way, if any, to another. */
+function untangle(tangled: Placement, placements: Placement[], bounds: Bounds, obstacles: Obstacles): Placement[] {
+  const others = placements.filter(placement => placement !== tangled)
+  for (const moved of placementsOf(tangled.candidate)) {
+    if (!isClear(moved, bounds, obstacles)) {
+      continue
+    }
+    const blockers = others.filter(other => !isClear(moved, bounds, withPlacements(NO_OBSTACLES, [other])))
+    if (blockers.length > 1) {
+      continue
+    }
+    const [blocker] = blockers
+    if (!blocker) {
+      return placements.map(placement => placement === tangled ? moved : placement)
+    }
+    const settled = others.filter(other => other !== blocker)
+    const taken = withPlacements(obstacles, [...settled, moved])
+    const turned = findPlacement(blocker.candidate, placement => isClear(placement, bounds, taken))
+    if (turned) {
+      const replacements = new Map([[tangled, moved], [blocker, turned]])
+      return placements.map(placement => replacements.get(placement) ?? placement)
     }
   }
   return placements
 }
 
+function arrangeLabels(candidates: LabelCandidate[], bounds: Bounds, obstacles: Obstacles): Placement[] {
+  const placements: Placement[] = []
+  const tangled: Placement[] = []
+  const taken = withPlacements(obstacles, [])
+  const byPriority = d3.sort(candidates, candidate => -candidate.priority)
+  for (const candidate of byPriority) {
+    const clear = findPlacement(candidate, placement => isClear(placement, bounds, taken))
+    const crossing = clear ? undefined : findPlacement(candidate, placement => hasRoom(placement, bounds, taken))
+    const [first] = candidate.required ? placementsOf(candidate) : []
+    const placement = clear ?? crossing ?? first
+    if (crossing) {
+      tangled.push(crossing)
+    }
+    if (placement) {
+      placements.push(placement)
+      taken.boxes.push(placement.box)
+      taken.lines.push(...calloutsOf([placement]))
+    }
+  }
+  return tangled.reduce((arranged, placement) => {
+    // An earlier turn may have moved it already.
+    return arranged.includes(placement) ? untangle(placement, arranged, bounds, obstacles) : arranged
+  }, placements)
+}
+
 /** Greedy placement, highest priority first. A label that fits nowhere is dropped. `obstacles` are boxes labels must avoid. */
-export function placeLabels(candidates: LabelCandidate[], bounds: { width: number, height: number }, obstacles: LabelBox[] = []): PlacedLabel[] {
-  const placements = arrangeLabels(candidates, bounds, obstacles)
+export function placeLabels(candidates: LabelCandidate[], bounds: Bounds, obstacles: LabelBox[] = []): PlacedLabel[] {
+  const placements = arrangeLabels(candidates, bounds, { boxes: obstacles, lines: [] })
   return placements.map(({ label }) => label)
 }
 
@@ -260,18 +367,26 @@ function drawText(group: SVGGElement, { id, text, x, y, textAnchor }: PlacedLabe
 }
 
 /** Keeps the labels drawn from now on off these boxes. */
-export function reserveBoxes({ overlay }: Pick<MapContext, 'overlay'>, boxes: LabelBox[]): void {
-  const obstacles = obstaclesByOverlay.get(overlay) ?? []
-  obstaclesByOverlay.set(overlay, [...obstacles, ...boxes])
+export function reserveBoxes(ctx: Pick<MapContext, 'overlay'>, boxes: LabelBox[], lines: Line[] = []): void {
+  const reserved = obstaclesOf(ctx)
+  obstaclesByOverlay.set(ctx.overlay, {
+    boxes: [...reserved.boxes, ...boxes],
+    lines: [...reserved.lines, ...lines],
+  })
+}
+
+/** Whether a label or a marker already takes this point. */
+export function isCovered(ctx: Pick<MapContext, 'overlay'>, point: Point): boolean {
+  const { boxes } = obstaclesOf(ctx)
+  return boxes.some(box => contains(box, point))
 }
 
 /** Places the labels that fit into the overlay. The layers of one render share their obstacles, so their labels never overlap. */
 export function arrangeInOverlay(ctx: MapContext, candidates: LabelCandidate[]): Placement[] {
-  const { overlay, width, height } = ctx
-  const obstacles = obstaclesByOverlay.get(overlay) ?? []
-  const placements = arrangeLabels(candidates, { width, height }, obstacles)
+  const { width, height } = ctx
+  const placements = arrangeLabels(candidates, { width, height }, obstaclesOf(ctx))
   const boxes = placements.map(({ box }) => box)
-  reserveBoxes(ctx, boxes)
+  reserveBoxes(ctx, boxes, calloutsOf(placements))
   return placements
 }
 

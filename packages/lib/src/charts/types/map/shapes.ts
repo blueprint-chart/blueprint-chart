@@ -7,7 +7,7 @@ import type { LayerConfig } from '../../types'
 import { peekInlineBasemap, type RegionFeature } from './basemaps'
 import { layersOf, parseInRange } from './config'
 import { raiseLayerGroup, registerMapLayer, type MapContext } from './context'
-import { AUTHORED_LABEL, drawLabels, POSITIONS_AROUND, type LabelCandidate, type LabelPosition } from './labels'
+import { AUTHORED_LABEL, drawLabels, isCovered, POSITIONS_AROUND, type LabelCandidate, type LabelPosition } from './labels'
 import { findRegion } from './match'
 import { clippedRegion, regionCentre } from './region-labels'
 import { textProp } from './regions'
@@ -16,6 +16,7 @@ import { geometryKinds } from './upload'
 import { followOutlines } from './view-tween'
 
 type LonLat = [number, number]
+type Point = [number, number]
 type ShapeKind = 'area' | 'path'
 
 interface Shape {
@@ -43,6 +44,8 @@ const DEFAULT_AREA_STROKE_WIDTH = 1
 const DEFAULT_PATH_STROKE_WIDTH = 2
 const AREA_LABEL_POSITIONS: LabelPosition[] = ['C', ...POSITIONS_AROUND]
 const PATH_LABEL_POSITIONS: LabelPosition[] = ['N', 'S', 'E', 'W', 'NE', 'NW', 'SE', 'SW']
+/** Where along a path its label may point, in order of preference. */
+const PATH_LABEL_RATIOS = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.1, 0.9]
 
 /** Dash and gap, relative to the width of the line. */
 const DASHES = new Map<string, [number, number]>([
@@ -186,11 +189,11 @@ function lengthOf(coordinates: GeoJSON.Position[]): number {
   return d3.geoLength({ type: 'LineString', coordinates })
 }
 
-/** Halfway along the longest line. */
-function pathMidpoint({ features }: Shape): LonLat | undefined {
+/** Part of the way along the longest line. */
+function pathPoint({ features }: Shape, ratio: number): LonLat | undefined {
   const lines = features.flatMap(({ geometry }) => linesOf(geometry))
   const longest = d3.greatest(lines, lengthOf) ?? []
-  let remaining = lengthOf(longest) / 2
+  let remaining = lengthOf(longest) * ratio
   for (const [start, end] of d3.pairs(longest as LonLat[])) {
     const length = d3.geoDistance(start, end)
     if (length > 0 && length >= remaining) {
@@ -201,13 +204,32 @@ function pathMidpoint({ features }: Shape): LonLat | undefined {
   return undefined
 }
 
+function isVisible(ctx: MapContext, [x, y]: Point): boolean {
+  return isInView(ctx, { x, y })
+}
+
+function areaAnchor(ctx: MapContext, shape: Shape): Point | null | undefined {
+  const centre = areaCentre(ctx, shape)
+  return centre && ctx.project(centre)
+}
+
+/** The middle of the path, or a point near it when a label or a marker covers the middle. */
+function pathAnchor(ctx: MapContext, shape: Shape): Point | null | undefined {
+  const places = PATH_LABEL_RATIOS.map(ratio => pathPoint(shape, ratio))
+  const [middle, ...others] = places.map(place => place && ctx.project(place))
+  if (!middle || !isCovered(ctx, middle)) {
+    return middle
+  }
+  const uncovered = others.find(point => point && isVisible(ctx, point) && !isCovered(ctx, point))
+  return uncovered ?? middle
+}
+
 function shapeLabel(ctx: MapContext, shape: Shape): LabelCandidate | undefined {
   const { id, layer } = shape
   const text = textProp(layer, 'label')
   const isArea = layer.kind === 'area'
-  const lonLat = isArea ? areaCentre(ctx, shape) : pathMidpoint(shape)
-  const anchor = lonLat && ctx.project(lonLat)
-  if (!text || !anchor || !isInView(ctx, { x: anchor[0], y: anchor[1] })) {
+  const anchor = isArea ? areaAnchor(ctx, shape) : pathAnchor(ctx, shape)
+  if (!text || !anchor || !isVisible(ctx, anchor)) {
     return undefined
   }
   const positions = isArea ? AREA_LABEL_POSITIONS : PATH_LABEL_POSITIONS

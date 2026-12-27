@@ -70,6 +70,33 @@ describe('placeLabels', () => {
     expect(placed.map(label => label.id)).toEqual(['near'])
   })
 
+  it('keeps a callout off the other boxes, except those around its anchor', () => {
+    const crowded = candidate({ positions: ['N', 'E'] })
+    const above = { x: 90, y: 40, width: 20, height: 5 }
+    const around = { x: 90, y: 40, width: 20, height: 20 }
+    const [turned] = placeLabels([crowded], BOUNDS, [above])
+    const [straight] = placeLabels([crowded], BOUNDS, [around])
+    expect(turned.position).toBe('E')
+    expect(straight.position).toBe('N')
+  })
+
+  it('still places a label whose callout has to cross another box', () => {
+    const above = { x: 90, y: 40, width: 20, height: 5 }
+    const [label] = placeLabels([candidate({ positions: ['N'] })], BOUNDS, [above])
+    expect(label.callout).toBeDefined()
+  })
+
+  it('keeps later labels off a callout, but not off the room beside a diagonal one', () => {
+    const line = candidate({ id: 'line', priority: 2, positions: ['SE'], alwaysCallout: true })
+    const [{ callout }] = placeLabels([line], BOUNDS)
+    const [[x1, y1], [x2, y2]] = callout!
+    const small = candidate({ text: '.', fontSize: 2, positions: ['C', 'E'] })
+    const [, onLine] = placeLabels([line, { ...small, anchor: [(x1 + x2) / 2, (y1 + y2) / 2] }], BOUNDS)
+    const [, besideLine] = placeLabels([line, { ...small, anchor: [x2 - 2, y1 + 2] }], BOUNDS)
+    expect(onLine.position).toBe('E')
+    expect(besideLine.position).toBe('C')
+  })
+
   it('clears a mark taller than it is wide', () => {
     const tall = candidate({ offset: 3, extent: { top: 27, bottom: 17, halfWidth: 2 } })
     const [above] = placeLabels([{ ...tall, positions: ['N'] }], BOUNDS)

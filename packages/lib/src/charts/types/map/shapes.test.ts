@@ -3,6 +3,7 @@ import { parse } from '../../../dsl/parser'
 import { astToDefinition } from '../../../render/ast-to-definition'
 import { loadGeoAsset } from '../../../render/backends/geo-loader'
 import { renderChart } from '../../../render/render-chart'
+import { measureTextWidth } from '../../text-measure'
 import type { ChartData, ChartOptions, LayerConfig } from '../../types'
 import { clearAssets, setAssetLoader } from './asset-store'
 import { loadBasemap } from './basemaps'
@@ -117,6 +118,20 @@ describe('areas and paths', () => {
     const [routeX, routeY] = lastContext.project([20, 0])!
     expect(Number(label('Route').getAttribute('x'))).toBeCloseTo(routeX, 0)
     expect(Math.abs(Number(label('Route').getAttribute('y')) - routeY)).toBeLessThan(20)
+  })
+
+  it('links the label of a path to a point that no other label covers', () => {
+    const paris = { kind: 'marker', target: 'Paris', props: { at: '18,0', labelPosition: 'E' } }
+    renderLayers([path({ geometry: 'route', label: 'Route' }), paris], { center: '20,0', zoom: '3' })
+    const parisLeft = Number(q('.bc-map__marker-labels text').getAttribute('x'))
+    const parisRight = parisLeft + measureTextWidth('Paris', 12, 600)
+    const [midpoint] = lastContext.project([20, 0])!
+    expect(midpoint).toBeGreaterThan(parisLeft)
+    expect(midpoint).toBeLessThan(parisRight)
+    expect(label('Route')).toBeDefined()
+    const starts = all('.bc-map__shape-labels line').map(line => Number(line.getAttribute('x1')))
+    const covered = starts.filter(x => x > parisLeft && x < parisRight)
+    expect(covered).toEqual([])
   })
 
   it('lets the pointer through to the regions', () => {

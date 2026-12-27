@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { parse } from '../../../dsl/parser'
 import { astToDefinition } from '../../../render/ast-to-definition'
 import { loadGeoAsset } from '../../../render/backends/geo-loader'
@@ -66,6 +66,37 @@ describe('markers layer', () => {
   function intersect(a: Element, b: Element): boolean {
     const [boxA, boxB] = [labelBox(a), labelBox(b)]
     return boxA.left < boxB.right && boxB.left < boxA.right && boxA.top < boxB.bottom && boxB.top < boxA.bottom
+  }
+
+  function markerBox(element: Element, reach: number) {
+    const [x, y] = positionOf(element)
+    return { left: x - reach, right: x + reach, top: y - reach, bottom: y + reach }
+  }
+
+  function covers({ left, right, top, bottom }: ReturnType<typeof markerBox>, [x, y]: Point): boolean {
+    return x > left && x < right && y > top && y < bottom
+  }
+
+  function pointsAlong(line: Element): Point[] {
+    const [x1, y1, x2, y2] = ['x1', 'y1', 'x2', 'y2'].map(name => Number(line.getAttribute(name)))
+    return Array.from({ length: 101 }, (_, index) => {
+      const ratio = index / 100
+      return [x1 + (x2 - x1) * ratio, y1 + (y2 - y1) * ratio]
+    })
+  }
+
+  /** The labels and the markers each line runs over, those already around its start aside. */
+  function crossings(markerReach: number): string[] {
+    const texts = labels().map(text => ({ name: text.textContent, box: labelBox(text) }))
+    const marks = markers().map(mark => ({ name: `marker ${mark.getAttribute('data-marker-id')}`, box: markerBox(mark, markerReach) }))
+    return callouts().flatMap((line) => {
+      const points = pointsAlong(line)
+      const crossedTexts = texts.filter(({ box }) => points.some(point => covers(box, point)))
+      const otherMarks = marks.filter(({ box }) => !covers(box, points[0]))
+      const crossedMarks = otherMarks.filter(({ box }) => points.some(point => covers(box, point)))
+      const crossed = [...crossedTexts, ...crossedMarks]
+      return crossed.map(({ name }) => `${line.getAttribute('data-label-id')} crosses ${name}`)
+    })
   }
 
   function renderMarkers(layers: LayerConfig[], options: ChartOptions = {}, data = NO_DATA): void {
@@ -188,6 +219,39 @@ describe('markers layer', () => {
       expect(labels().map(text => text.textContent)).toEqual(['Notre-Dame', 'Gare du Nord'])
       const [first, second] = labels()
       expect(intersect(first, second)).toBe(false)
+    })
+
+    it('keeps the lines of five markers a few pixels apart off the other labels', () => {
+      const places = { Alpha: '2.35,48.85', Beta: '2.50,48.85', Gamma: '2.35,48.70', Delta: '2.50,48.70', Epsilon: '2.42,48.78' }
+      const crowd = Object.entries(places).map(([name, at]) => marker(`${name} town`, { at }))
+      renderMarkers(crowd, { center: '3,48', zoom: '5' })
+      const texts = labels()
+      const overlapping = texts.filter((text, index) => texts.slice(index + 1).some(other => intersect(text, other)))
+      expect(texts).toHaveLength(5)
+      expect(overlapping).toEqual([])
+      expect(crossings(6)).toEqual([])
+    })
+
+    it('keeps the lines of a grid of icons off the other markers and labels', () => {
+      const names = [
+        'map-pin', 'star', 'flag', 'warning', 'fire',
+        'airplane', 'train', 'car', 'boat', 'house',
+        'buildings', 'hospital', 'graduation-cap', 'factory', 'lightning',
+        'drop', 'tree', 'mountains', 'camera', 'info',
+        'circle', 'square', 'x', 'check', 'nonsense',
+      ]
+      const grid = names.map((name, index) => {
+        const lon = -140 + (index % 5) * 70
+        const lat = 65 - Math.floor(index / 5) * 28
+        return marker(name, { at: `${lon},${lat}`, style: 'icon' })
+      })
+      const size = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      size.mockReturnValue({ width: 424, height: 400 } as DOMRect)
+      renderMarkers(grid)
+      size.mockRestore()
+      expect(labels()).toHaveLength(25)
+      expect(callouts().length).toBeGreaterThan(0)
+      expect(crossings(13)).toEqual([])
     })
 
     it('writes them semibold with a halo', () => {
