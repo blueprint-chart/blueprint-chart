@@ -8,6 +8,7 @@ import { astToDefinition } from '../../../../render/ast-to-definition'
 import { loadGeoAsset } from '../../../../render/backends/geo-loader'
 import { render as renderSource } from '../../../../render/public-render'
 import { renderChart } from '../../../../render/render-chart'
+import { getSceneTransition } from '../../../../transitions'
 import { measureTextWidth } from '../../../text-measure'
 import type { ChartData, ChartOptions, LayerConfig } from '../../../types'
 import { clearAssets, configureMapSources, mapSources, setAssetLoader } from '../asset-store'
@@ -16,6 +17,19 @@ import { render } from '../map'
 import { controlClock } from '../test-helpers'
 import { coveringTiles } from './tile-math'
 import { TILE_STYLES } from './tile-style'
+
+/** Added to those of the fixture, which only holds the suburbs of Paris. */
+const { addedPlaces } = vi.hoisted(() => ({ addedPlaces: [] as GeoJSON.Feature[] }))
+
+vi.mock('./tile-source', async (importOriginal) => {
+  const original = await importOriginal<typeof import('./tile-source')>()
+  const decodeTile: typeof original.decodeTile = (buffer, tile) => {
+    const features = original.decodeTile(buffer, tile)
+    const place = [...features.place ?? [], ...addedPlaces]
+    return { ...features, place }
+  }
+  return { ...original, decodeTile }
+})
 
 const FIXTURE_PATH = join(import.meta.dirname, '__fixtures__/14-8299-5634.pbf')
 const FIXTURE = new Uint8Array(readFileSync(FIXTURE_PATH))
@@ -91,6 +105,7 @@ describe('tiles layer', () => {
   }
 
   beforeEach(() => {
+    addedPlaces.length = 0
     clearAssets()
     setAssetLoader(loadGeoAsset)
     stubServer(answerFixture)
@@ -381,6 +396,125 @@ describe('tiles layer', () => {
       expect(overlapping).toHaveLength(0)
     })
 
+    describe('around a notice', () => {
+      const STRAY_MARKER: LayerConfig = { kind: 'marker', target: 'Stray', props: { at: 'nowhere' } }
+      const NEAR_MARKER: LayerConfig = { kind: 'marker', target: 'Near', props: { at: CENTER, style: 'dot' } }
+
+      function noticeBox() {
+        const text = container.querySelector('.bc-map__notice')!
+        const lines = [...text.querySelectorAll('tspan')]
+        const widths = lines.map(line => measureTextWidth(line.textContent!, 11))
+        const top = Number(text.getAttribute('y')) - 11
+        return { left: 6, right: 6 + Math.max(...widths), top, bottom: lastContext.height }
+      }
+
+      function barBox() {
+        const bar = container.querySelector('.bc-map__scale-bar')!
+        const [left, top] = bar.getAttribute('transform')!.match(/-?[\d.]+/g)!.map(Number)
+        const width = measureTextWidth(bar.querySelector('text')!.textContent!, 11)
+        return { left, right: left + width, top, bottom: top + 11 }
+      }
+
+      const placesOver = (box: ReturnType<typeof boxOf>) => places().filter(place => intersect(boxOf(place), box))
+
+      /** A view with a place name around a point near the bottom left corner. */
+      async function viewWithNameAt(options: ChartOptions, left: number, fromBottom: number): Promise<ChartOptions> {
+        await draw(options)
+        const [place] = places()
+        const { width, height, projection } = lastContext
+        const x = Number(place.getAttribute('x')) - left + width / 2
+        const y = Number(place.getAttribute('y')) - (height - fromBottom) + height / 2
+        const view = { ...options, center: projection.invert!([x, y])!.join(',') }
+        await draw(view)
+        const point = { left, right: left + 1, top: height - fromBottom, bottom: height - fromBottom + 1 }
+        expect(placesOver(point)).toHaveLength(1)
+        return view
+      }
+
+      it('a failed tile leaves no name under its notice', async () => {
+        const view = await viewWithNameAt(AROUND_PARIS, 80, 14)
+        clearAssets()
+        stubServer(index => index === 0 ? new Response('', { status: 500 }) : answerFixture())
+        await draw(view)
+        expect(notice()).toBe(FAILURE_NOTICE)
+        expect(places().length).toBeGreaterThan(0)
+        expect(placesOver(noticeBox())).toHaveLength(0)
+      })
+
+      it('a message that comes after the names makes them leave too', async () => {
+        const view = await viewWithNameAt(AROUND_PARIS, 80, 14)
+        await draw(view, [STRAY_MARKER])
+        expect(notice()).toBe('Marker "Stray" has no valid position')
+        expect(places().length).toBeGreaterThan(0)
+        expect(placesOver(noticeBox())).toHaveLength(0)
+      })
+
+      it('gives the names their room back once the message is gone', async () => {
+        const view = await viewWithNameAt(AROUND_PARIS, 80, 14)
+        const count = places().length
+        await draw(view, [STRAY_MARKER])
+        await draw(view)
+        expect(places()).toHaveLength(count)
+      })
+
+      it('the scale bar the notice moves up stands on no name', async () => {
+        const options = { ...AROUND_PARIS, scaleBar: true }
+        const view = await viewWithNameAt(options, 40, 45)
+        await draw(view, [STRAY_MARKER])
+        expect(barBox().bottom).toBeLessThan(noticeBox().top)
+        expect(placesOver(barBox())).toHaveLength(0)
+      })
+
+      it('makes room at the end of a scene change that brings a message', async () => {
+        const view = await viewWithNameAt(AROUND_PARIS, 80, 14)
+        const scene = getSceneTransition(container)
+        const advance = controlClock()
+        scene.run(() => render(container, NO_DATA, { ...view, layers: [NEAR_MARKER] }, true))
+        await advance(1000)
+        const marker = container.querySelector('.bc-map__marker')
+        expect(notice()).toBe('')
+        scene.run(() => render(container, NO_DATA, { ...view, layers: [NEAR_MARKER, STRAY_MARKER] }, true))
+        await advance(1000)
+        await settle()
+        vi.restoreAllMocks()
+        expect(notice()).toBe('Marker "Stray" has no valid position')
+        expect(container.querySelector('.bc-map__marker')).toBe(marker)
+        expect(placesOver(noticeBox())).toHaveLength(0)
+      })
+    })
+
+    it.each([
+      ['alone', []],
+      ['above a notice', [{ kind: 'marker', target: 'Stray', props: { at: 'nowhere' } }]],
+    ])('stay out of the box of a corner legend %s', async (_, strays: LayerConfig[]) => {
+      const values = { labels: ['FRA', 'DEU', 'ESP'], values: [1, 2, 3] }
+      const layers = [{ kind: 'regions', props: {} }, ...strays]
+      const legendPosition = 'bottom-left' as ChartOptions['legendPosition']
+      const drawLegend = async (view: ChartOptions) => {
+        render(container, values, { ...view, legendPosition, layers })
+        await settle()
+        const background = container.querySelector('.bc-map__legend__background')!
+        const [left, top, width, height] = ['x', 'y', 'width', 'height'].map(name => Number(background.getAttribute(name)))
+        const shift = container.querySelector('.bc-map__legend')!.getAttribute('transform')?.match(/-?[\d.]+/g) ?? [0, 0]
+        const shiftedTop = top + Number(shift[1])
+        return { left, right: left + width, top: shiftedTop, bottom: shiftedTop + height }
+      }
+      const around: ChartOptions = { ...AROUND_PARIS, basemap: 'world-countries' }
+      const legend = await drawLegend(around)
+      await draw(around)
+      const [place] = places()
+      const { width, height, projection } = lastContext
+      const x = Number(place.getAttribute('x')) + width / 2 - (legend.left + legend.right) / 2
+      const y = Number(place.getAttribute('y')) + height / 2 - legend.top
+      const view = { ...around, center: projection.invert!([x, y])!.join(',') }
+      await draw(view)
+      const isUnderLegend = (name: Element) => intersect(boxOf(name), legend)
+      expect(places().some(isUnderLegend)).toBe(true)
+      await drawLegend(view)
+      expect(places().length).toBeGreaterThan(0)
+      expect(places().filter(isUnderLegend)).toHaveLength(0)
+    })
+
     it('stands under the markers', async () => {
       await draw(PARIS, [{ kind: 'marker', target: 'A', props: { at: CENTER } }])
       const [lowest] = all('.bc-map__overlay > g')
@@ -398,6 +532,81 @@ describe('tiles layer', () => {
       expect(shown.length).toBeGreaterThan(0)
       expect(shown.length).toBeLessThan(count)
       expect(outside).toHaveLength(0)
+    })
+
+    describe('named once', () => {
+      const EUROPE: ChartOptions = { basemap: 'world-countries', tiles: 'light', center: '5,48', zoom: '5' }
+      const ITALY: ChartOptions = { ...EUROPE, center: '12,43', zoom: '6' }
+      const CLOSE_TO_PARIS: ChartOptions = { ...PARIS, center: '2.35,48.85', zoom: '12' }
+
+      const names = () => places().map(place => place.textContent)
+      const regionNames = () => all('.bc-map__region-labels text').map(label => label.textContent)
+
+      function addPlace(coordinates: [number, number], properties: Record<string, string>): void {
+        addedPlaces.push({ type: 'Feature', geometry: { type: 'Point', coordinates }, properties })
+      }
+
+      async function drawRegions(labels: string, options = EUROPE): Promise<void> {
+        const layers = [{ kind: 'regions', props: { labels } }]
+        render(container, { labels: ['ITA'], values: [83] }, { ...options, layers })
+        await settle()
+      }
+
+      beforeEach(() => {
+        stubServer(answerNothing)
+        addPlace([2.351, 48.854], { 'class': 'city', 'name': 'Paris', 'name:latin': 'Paris', 'name:it': 'Parigi' })
+        addPlace([13.398, 52.516], { 'class': 'city', 'name': 'Berlin', 'name:latin': 'Berlin' })
+        addPlace([12.673, 42.638], { 'class': 'country', 'iso_a2': 'IT', 'name': 'Italia', 'name:latin': 'Italia' })
+        addPlace([10.333, 55.671], { 'class': 'country', 'iso_a2': 'DK', 'name': 'Danmark', 'name:latin': 'Danmark' })
+      })
+
+      it('leaves out the name of a place under a symbol', async () => {
+        await draw(EUROPE)
+        expect(names()).toEqual(expect.arrayContaining(['Paris', 'Berlin']))
+        const layers = [{ kind: 'symbols', props: { at: 'place' } }]
+        render(container, { labels: ['Paris'], values: [11] }, { ...EUROPE, layers })
+        await settle()
+        expect(all('.bc-map__symbol')).toHaveLength(1)
+        expect(names()).toContain('Berlin')
+        expect(names()).not.toContain('Paris')
+      })
+
+      it.each(['Paris', 'Parigi'])('leaves out the name of a place that a marker names "%s"', async (target) => {
+        await draw(CLOSE_TO_PARIS)
+        expect(names()).toContain('Paris')
+        await draw(CLOSE_TO_PARIS, [{ kind: 'marker', target, props: { at: '2.35,48.85' } }])
+        expect(names()).not.toContain('Paris')
+      })
+
+      it('keeps the name of a place far from a marker with the same name', async () => {
+        await draw(EUROPE, [{ kind: 'marker', target: 'Paris', props: { at: '0,45' } }])
+        expect(names()).toContain('Paris')
+      })
+
+      it('keeps the name of a place beside a marker with another name', async () => {
+        await draw(CLOSE_TO_PARIS, [{ kind: 'marker', target: 'Office', props: { at: '2.35,48.85' } }])
+        expect(names()).toContain('Paris')
+      })
+
+      it.each(['name', 'both'])('leaves out the name of a country that its region has in another language (labels = "%s")', async (labels) => {
+        await draw(ITALY)
+        expect(names()).toContain('Italia')
+        await drawRegions(labels, ITALY)
+        expect(regionNames().join()).toContain('Italy')
+        expect(names()).not.toContain('Italia')
+      })
+
+      it('keeps the name of a country whose region has no room for its own', async () => {
+        await drawRegions('name')
+        expect(regionNames()).not.toContain('Denmark')
+        expect(names()).toContain('Danmark')
+      })
+
+      it('keeps the names of the countries when only the values are written', async () => {
+        await drawRegions('value')
+        expect(regionNames()).toEqual(['83'])
+        expect(names()).toContain('Italia')
+      })
     })
   })
 })

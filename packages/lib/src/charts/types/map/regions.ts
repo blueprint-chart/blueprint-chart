@@ -214,10 +214,17 @@ function drawColoredRegions(ctx: MapContext, layer: LayerConfig, regions: Region
     const feature = features[index]
     const name = ctx.basemap?.entry.planar ? tileCode(feature) : region.name
     const text = labelText({ ...region, name }, content, numberFormat)
-    return { feature, text, fill: fills[index] }
+    return { feature, text, hasName: content !== 'value', fill: fills[index] }
   })
   const written = labels.filter(({ text }) => text !== '')
   drawRegionLabels(ctx, written)
+}
+
+function describeName(name: string): string {
+  if (name.trim() === '') {
+    return '(empty)'
+  }
+  return name.includes(',') ? `"${name}"` : name
 }
 
 /** Says which data rows are left out of the map, and why. */
@@ -226,7 +233,8 @@ export function noticeRows(ctx: MapContext, labels: string[], problem: string, n
     return
   }
   const rows = labels.length === 1 ? `1 ${noun}` : `${labels.length} ${noun}s`
-  const listed = labels.slice(0, MAX_LISTED_ROWS).join(', ')
+  const names = labels.slice(0, MAX_LISTED_ROWS).map(describeName)
+  const listed = names.join(', ')
   const hiddenCount = labels.length - MAX_LISTED_ROWS
   const more = hiddenCount > 0 ? ` and ${hiddenCount} more` : ''
   ctx.notice(`${rows} ${problem}: ${listed}${more}`)
@@ -268,8 +276,8 @@ function addRegionTooltips(ctx: MapContext, regions: RegionDatum[], numberFormat
 }
 
 /** During a scene change, the join only inserts the new regions when the transition commits. */
-export function afterJoin(ctx: MapContext, work: () => void): void {
-  const scene = getSceneTransition(ctx.container)
+export function afterJoin({ container }: Pick<MapContext, 'container'>, work: () => void): void {
+  const scene = getSceneTransition(container)
   if (scene.state === 'committing') {
     scene.register(work)
     return

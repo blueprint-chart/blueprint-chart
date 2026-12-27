@@ -2,7 +2,7 @@ import type { Ref } from 'vue'
 import { getReaderView, setReaderView } from '@blueprint-chart/lib'
 import { exportSvg, exportPng, exportFramePng, exportFrameSvg } from '@/utils/export/image'
 
-const NO_CHART_MESSAGE = 'There\'s no chart to export yet. Add data first.'
+const NO_CHART_MESSAGE = 'There\'s no chart to export here. Add data, or pick a scene that has a chart.'
 const PNG_FAILED_MESSAGE = 'Couldn\'t create the PNG. Try a smaller scale, or download SVG instead.'
 
 export function useImageExport(containerRef: Ref<HTMLElement | null>, cardRef?: Ref<HTMLElement | null>) {

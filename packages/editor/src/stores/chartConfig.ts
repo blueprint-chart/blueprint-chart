@@ -73,6 +73,7 @@ export interface ChartColorize {
   target: string
   color: string
   label?: string
+  fromHighlight?: boolean
 }
 
 export interface ChartLayout {

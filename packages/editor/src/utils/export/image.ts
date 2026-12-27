@@ -168,6 +168,19 @@ function readAccessibility(svgEl: SVGElement): ChartAccessibility {
   }
 }
 
+/** Nothing can be reached in a picture: the plot is a single image, as in a headless export. */
+function flattenAccessibility(plot: SVGElement) {
+  const interactive = plot.querySelectorAll('[tabindex], [role], [aria-label]')
+  interactive.forEach((el) => {
+    el.removeAttribute('tabindex')
+    el.removeAttribute('role')
+    el.removeAttribute('aria-label')
+  })
+  plot.removeAttribute('tabindex')
+  plot.removeAttribute('aria-describedby')
+  plot.setAttribute('role', 'img')
+}
+
 /**
  * Measure the live frame and describe it as an SVG layout. The browser owns the
  * real text metrics here, so lines and positions are read from the page rather
@@ -194,7 +207,7 @@ function measureFrameLayout(rootElement: HTMLElement, svgEl: SVGElement): { layo
 
   const svgRect = svgEl.getBoundingClientRect()
   const svgClone = svgEl.cloneNode(true) as SVGElement
-  svgClone.removeAttribute('tabindex')
+  flattenAccessibility(svgClone)
   svgClone.querySelectorAll('.bc-map__controls, .bc-map__hint').forEach(el => el.remove())
   svgClone.setAttribute('width', String(svgRect.width))
   svgClone.setAttribute('height', String(svgRect.height))

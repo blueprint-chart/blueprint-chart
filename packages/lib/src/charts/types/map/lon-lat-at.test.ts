@@ -80,7 +80,7 @@ describe('mapLonLatAt', () => {
     expectFound(DENVER)
     setReaderView(container, { center: [-100, 40], zoom: 5 })
     await nextFrame()
-    expect(contexts.at(-1)!.overlay.getAttribute('transform')).toContain('scale')
+    expect(contexts.at(-1)!.plane.getAttribute('transform')).toContain('scale')
     expectFound(DENVER)
   })
 

@@ -75,6 +75,18 @@ describe('parseChartState', () => {
     expect(state.scenes.map(s => s.id)).toEqual(['scene-0', 'scene-1'])
   })
 
+  it('reads a highlight with an empty body as a highlight', () => {
+    const state = parseChartState(chart(`
+  highlight "MLI" { }
+  scene {
+    highlight "NER" { }
+  }`))
+    expect(state.highlights).toEqual([{ target: 'MLI' }])
+    expect(state.colorizes).toEqual([])
+    expect(state.scenes[0].highlights).toEqual([{ target: 'NER' }])
+    expect(state.scenes[0].colorizes).toBeUndefined()
+  })
+
   it('drops unknown transform types', () => {
     const state = parseChartState(chart(`
   transform sort {
