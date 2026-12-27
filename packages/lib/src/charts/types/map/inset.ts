@@ -3,7 +3,7 @@ import { needAsset } from '../../../render/assets'
 import { ensureClipPath } from '../../clip-path-helper'
 import { DEFAULT_COLORS } from '../../palettes'
 import { loadBasemap, peekMapBasemap, type Basemap } from './basemaps'
-import { DEFAULT_INSET_PROJECTION, layersOf, parseInRange, readInsetConfig, type MapConfig, type MapView } from './config'
+import { DEFAULT_INSET_PROJECTION, INSET_CORNERS, INSET_SIZE_RANGE, layersOf, parseInRange, readInsetConfig, type MapConfig, type MapView } from './config'
 import { registerMapLayer, type MapContext } from './context'
 import { MAP_BACKGROUND, reserveBoxes, type LabelBox } from './labels'
 import { findRegion } from './match'
@@ -21,13 +21,11 @@ interface InsetPlan {
   basemap: Basemap
 }
 
-const CORNERS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const
-export type Corner = typeof CORNERS[number]
+export type Corner = typeof INSET_CORNERS[number]
 const DEFAULT_CORNER: Corner = 'bottom-right'
 /** Before every label, which then makes room. */
 const ROOM_ORDER = 4
 const INSET_ORDER = 80
-const SIZE_RANGE: [number, number] = [1, 100]
 /** In percent of the width of the map. */
 const DEFAULT_SIZE = 25
 const MIN_WIDTH = 96
@@ -125,7 +123,7 @@ function insetProp(ctx: MapContext, key: string): string | number | undefined {
 
 /** The room inside the padding, with the tallest height allowed. */
 function availableSize(ctx: MapContext): Size {
-  const percent = parseInRange(insetProp(ctx, 'size'), SIZE_RANGE) ?? DEFAULT_SIZE
+  const percent = parseInRange(insetProp(ctx, 'size'), INSET_SIZE_RANGE) ?? DEFAULT_SIZE
   const requested = Math.max(ctx.width * percent / 100, MIN_WIDTH)
   const width = Math.min(requested, ctx.width - 2 * MARGIN) - 2 * PADDING
   const height = ctx.height - ctx.noticeHeight - 2 * (MARGIN + PADDING)
@@ -135,7 +133,7 @@ function availableSize(ctx: MapContext): Size {
 /** Where an inset goes, if there is one. */
 export function insetCorner(ctx: MapContext): Corner {
   const position = insetProp(ctx, 'position')
-  return CORNERS.find(name => name === position) ?? DEFAULT_CORNER
+  return INSET_CORNERS.find(name => name === position) ?? DEFAULT_CORNER
 }
 
 function cornerBox(ctx: MapContext, [innerWidth, innerHeight]: Size): LabelBox {
