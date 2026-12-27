@@ -332,6 +332,17 @@ describe('map annotations', () => {
       expect(listItems()).toEqual(['About FRA'])
     })
 
+    it('leaves what the inset covers out of the list too', () => {
+      const options = { ...FRANCE_VIEW, layers: [{ kind: 'inset', props: { size: 40 } }] }
+      draw([], options)
+      const { width, height } = lastContext
+      const corners: Point[] = [[width - 40, height - 40], [40, 40], [width - 40, 40], [40, height - 40]]
+      const targets = corners.map(lonLatAt)
+      draw(targets.map(target => annotation(target)), options)
+      expect(refNumbers()).toEqual(['1', '2', '3'])
+      expect(listItems()).toEqual(targets.slice(1).map(target => `About ${target}`))
+    })
+
     it('hides the list when nothing is shown', () => {
       draw([annotation('Atlantis')])
       const list = q('ol.bc-map__annotation-list') as HTMLElement

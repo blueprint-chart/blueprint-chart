@@ -4,7 +4,7 @@ import { layersOf } from './config'
 import type { MapContext } from './context'
 import { hasDimmedMarks, isDimmed } from './emphasis'
 import { readerTransform } from './interaction'
-import { MARKER_SELECTOR, markerData, markerName, markerOutline } from './markers'
+import { isMarkerCovered, MARKER_SELECTOR, markerData, markerName, markerOutline } from './markers'
 import { regionPatterns } from './patterns'
 import { clippedRegion } from './region-labels'
 import { REGION_SELECTOR, regionData, regionText, textProp, type RegionDatum } from './regions'
@@ -231,7 +231,7 @@ function symbolMarks(ctx: MapContext, sight: Sight): MapMark[] {
 function markerMarks(ctx: MapContext, sight: Sight): MapMark[] {
   const elementByKey = elementsByKey(ctx.overlay, MARKER_SELECTOR)
   const { markers } = markerData(ctx)
-  const shown = markers.filter(marker => isInSight(marker, sight))
+  const shown = markers.filter(marker => isInSight(marker, sight) && !isMarkerCovered(ctx, marker))
   return shown.flatMap((marker): MapMark[] => {
     const { key, x, y } = marker
     const element = elementByKey.get(key)

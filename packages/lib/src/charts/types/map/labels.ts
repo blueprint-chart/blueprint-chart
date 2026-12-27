@@ -103,7 +103,7 @@ export function labelSize(text: string, fontSize = LABEL_FONT_PX, fontWeight?: n
   return { width, height }
 }
 
-function overlaps(a: LabelBox, b: LabelBox): boolean {
+export function overlaps(a: LabelBox, b: LabelBox): boolean {
   const isAcross = a.x < b.x + b.width && b.x < a.x + a.width
   const isDown = a.y < b.y + b.height && b.y < a.y + a.height
   return isAcross && isDown

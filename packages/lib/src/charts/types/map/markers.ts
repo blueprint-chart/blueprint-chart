@@ -5,6 +5,7 @@ import { numberRepeatedLabels } from '../../parse-data'
 import type { LayerConfig } from '../../types'
 import { layersOf, MARKER_STYLES, parseInRange, parseLonLat } from './config'
 import { raiseLayerGroup, registerMapLayer, type MapContext } from './context'
+import { isOverInset } from './inset'
 import { arrangeInOverlay, AUTHORED_LABEL, drawPlacement, labelSize, MAP_BACKGROUND, POSITIONS_AROUND, reserveBoxes, type LabelBox, type LabelCandidate, type LabelPosition, type Placement } from './labels'
 import { MARKER_ICONS } from './marker-icons'
 import { addTooltips, afterJoin, textProp } from './regions'
@@ -131,6 +132,18 @@ function markerBox(marker: MarkerDatum): LabelBox {
   }
 }
 
+export function markerBoxes(ctx: MapContext): LabelBox[] {
+  const { markers } = markerData(ctx)
+  const shown = markers.filter(marker => isInView(ctx, marker))
+  return shown.map(markerBox)
+}
+
+/** Whether the inset hides the middle of the marker. */
+export function isMarkerCovered(ctx: MapContext, marker: MarkerDatum): boolean {
+  const { rise } = roomOf(marker)
+  return isOverInset(ctx, [marker.x, marker.y - rise])
+}
+
 /** A box around the marker, or around the text that stands for it, from its position. */
 export function markerOutline(marker: MarkerDatum): string {
   const { rise, halfWidth, halfHeight } = roomOf(marker)
@@ -206,7 +219,7 @@ function drawMarkerLabels(ctx: MapContext): void {
     return
   }
   const { markers } = markerData(ctx)
-  const shown = markers.filter(marker => isInView(ctx, marker))
+  const shown = markers.filter(marker => isInView(ctx, marker) && !isMarkerCovered(ctx, marker))
   const shaped = shown.filter(({ style }) => style !== 'text')
   reserveBoxes(ctx, shaped.map(markerBox))
   const named = shown.filter(({ label }) => label !== '')

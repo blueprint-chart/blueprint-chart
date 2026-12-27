@@ -8,6 +8,7 @@ import type { Margin } from '../../types'
 import type { ColorBin, ColorScale } from './color-scale'
 import type { LegendContext } from './context'
 import { emphasizeFromLegend } from './emphasis'
+import type { LabelBox } from './labels'
 import { symbolExtent, symbolPath, type SymbolExtent, type SymbolShapeName } from './symbol-shapes'
 
 export const NO_DATA_KEY = 'no-data'
@@ -223,14 +224,23 @@ function stackOrigin(ctx: LegendContext, stack: Size, position: MapLegendPositio
   return origins[position]
 }
 
-function drawBackground({ legend }: LegendContext, { width, height }: Size, [left, top]: [number, number]): void {
+function backgroundBox({ width, height }: Size, [left, top]: [number, number]): LabelBox {
+  return {
+    x: left - BACKGROUND_PADDING,
+    y: top - BACKGROUND_PADDING,
+    width: width + 2 * BACKGROUND_PADDING,
+    height: height + 2 * BACKGROUND_PADDING,
+  }
+}
+
+function drawBackground({ legend }: LegendContext, { x, y, width, height }: LabelBox): void {
   d3.select(legend)
     .insert('rect', ':first-child')
     .attr('class', 'bc-map__legend__background')
-    .attr('x', left - BACKGROUND_PADDING)
-    .attr('y', top - BACKGROUND_PADDING)
-    .attr('width', width + 2 * BACKGROUND_PADDING)
-    .attr('height', height + 2 * BACKGROUND_PADDING)
+    .attr('x', x)
+    .attr('y', y)
+    .attr('width', width)
+    .attr('height', height)
     .attr('rx', BACKGROUND_RADIUS)
     .attr('fill', BACKGROUND_FILL)
 }
@@ -246,7 +256,8 @@ export function layoutLegends(ctx: LegendContext): Margin {
   const inset = stackInset(ctx, stack, position)
   const [left, top] = stackOrigin(ctx, stack, position, inset)
   if (isCorner(position)) {
-    drawBackground(ctx, stack, [left, top])
+    const box = backgroundBox(stack, [left, top])
+    drawBackground(ctx, box)
   }
   let blockTop = top
   for (const { group, height } of blocks) {
@@ -256,12 +267,30 @@ export function layoutLegends(ctx: LegendContext): Margin {
   return inset
 }
 
-/** Moves the legends up when they float at the bottom of the map. */
-export function raiseLegends(ctx: LegendContext, distance: number): void {
+function riseOf(ctx: LegendContext, noticeHeight: number): number {
   const isAtBottom = positionOf(ctx).startsWith('bottom-')
-  if (isAtBottom && distance > 0) {
-    ctx.legend.setAttribute('transform', `translate(0,${-distance})`)
+  return isAtBottom ? noticeHeight : 0
+}
+
+/** Moves the legends up when they float at the bottom of the map. */
+export function raiseLegends(ctx: LegendContext, noticeHeight: number): void {
+  const rise = riseOf(ctx, noticeHeight)
+  if (rise > 0) {
+    ctx.legend.setAttribute('transform', `translate(0,${-rise})`)
   }
+}
+
+/** What the legends hide of the map, once raised. Undefined when they are beside it. */
+export function floatingLegendBox(ctx: LegendContext, noticeHeight: number): LabelBox | undefined {
+  const blocks = blocksByLegend.get(ctx.legend) ?? []
+  const position = positionOf(ctx)
+  if (blocks.length === 0 || !isCorner(position)) {
+    return undefined
+  }
+  const stack = stackSize(blocks)
+  const origin = cornerOrigin(ctx, stack, position)
+  const box = backgroundBox(stack, origin)
+  return { ...box, y: box.y - riseOf(ctx, noticeHeight) }
 }
 
 export function clearLegends({ legend }: Pick<LegendContext, 'legend'>): void {
