@@ -4,6 +4,7 @@ import { gotoRender } from './support/render'
 
 const TSV = 'Country\tLife expectancy\nFrance\t82.5\nJapan\t84.8\nNigeria\t53.9'
 const WIDE_TSV = 'Country\tRate\tTotal\nFrance\t82.5\t1\nJapan\t84.8\t50\nNigeria\t53.9\t99'
+const SCENE_ONLY = 'chart map { title = "Scene only" basemap = "none" scene "Lyon" { title = "Lyon" marker "Lyon" { at = "4.84,45.76" } } }'
 const FRANCE = '.bc-frame-body path.bc-map__region[data-region-id="FRA"]'
 const CALIFORNIA = '.bc-frame-body path.bc-map__region[data-region-id="06"]'
 
@@ -43,6 +44,31 @@ test('a map with a marker and no data', async ({ page }) => {
   await gotoRender(page, 'chart map { marker "Paris" { at = "2.35,48.85" } }')
   await expect(page.locator('.bc-frame-body g.bc-map__marker')).toHaveCount(1)
   await expect(page.locator('.bc-map__marker-labels text')).toHaveText('Paris')
+})
+
+test('a map without data that only a scene fills can be exported', async ({ page }) => {
+  const marker = page.locator('.bc-frame-body g.bc-map__marker')
+  const payload = urlSafeB64Encode(SCENE_ONLY)
+  await page.goto(`/#/copy?bpc64=${payload}`)
+  await expect(page).toHaveURL(/\/visualize$/)
+  await page.locator('.scene-timeline [aria-label="Next scene"]').click()
+  await expect(marker).toHaveCount(1)
+  await page.locator('.navigation-stepper-tabs__step', { hasText: 'Export' }).click()
+  await expect(page).toHaveURL(/\/export$/)
+  await expect(marker).toHaveCount(1)
+})
+
+test('the embed of a map that only a scene fills reaches that scene and comes back', async ({ page }) => {
+  const card = page.locator('.render-page__card')
+  const next = card.getByRole('button', { name: 'Next scene' })
+  const payload = urlSafeB64Encode(SCENE_ONLY)
+  await page.goto(`/#/render?bpc64=${payload}`)
+  await expect(card).toContainText('No data to preview')
+  await next.click()
+  await expect(card.locator('g.bc-map__marker')).toHaveCount(1)
+  await card.getByRole('button', { name: 'Previous scene' }).click()
+  await expect(card).toContainText('No data to preview')
+  await expect(next).toBeEnabled()
 })
 
 test('the regions of a map are one tab stop, with a ring for the keyboard only', async ({ page }) => {
@@ -497,6 +523,24 @@ test('two scenes with different views', async ({ page }) => {
   expect(first).toMatch(/center = "[-\d.]+,[-\d.]+"\s+zoom = "[\d.]+"/)
   expect(chart + second).not.toMatch(/center = "[-\d]|zoom = "\d/)
   expect(chart).not.toContain('interactive = true')
+})
+
+test('undo and redo the view of a scene', async ({ page }) => {
+  await createMap(page, TSV)
+  const outline = () => page.locator(FRANCE).getAttribute('d')
+  const setView = page.getByRole('button', { name: 'Set this view for the scene' })
+  const start = await outline()
+  await page.locator('.button-add').click()
+  await page.getByRole('button', { name: 'Zoom in' }).click()
+  await setView.click()
+  await expect(setView).toBeHidden()
+  await expect.poll(outline).not.toBe(start)
+
+  await page.locator('.chart-edit-toolbar [aria-label="Undo"]').click()
+  await expect.poll(outline).toBe(start)
+  await page.locator('.chart-edit-toolbar [aria-label="Redo"]').click()
+  await expect(page.locator(FRANCE)).toBeVisible()
+  await expect.poll(outline).not.toBe(start)
 })
 
 test('place a marker by a tap on a narrow screen', async ({ page }) => {

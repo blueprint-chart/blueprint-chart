@@ -58,7 +58,7 @@ export function coveringTiles(bounds: LonLatBounds, z: number, max = MAX_TILES):
   return d3.cross(xs, ys, (x, y) => ({ z, x, y }))
 }
 
-function latitudeAt(row: number, tileCount: number): number {
+export function latitudeAt(row: number, tileCount: number): number {
   const mercatorY = (1 - 2 * row / tileCount) * Math.PI
   return Math.atan(Math.sinh(mercatorY)) * DEGREES_PER_RADIAN
 }

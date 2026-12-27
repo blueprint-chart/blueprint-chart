@@ -169,8 +169,11 @@ function hostedEntry(id: string): BasemapEntry | undefined {
   }
 }
 
-/** A core basemap, or a hosted geography such as `gb:FRA-ADM1`. */
+/** A core basemap, a hosted geography such as `gb:FRA-ADM1`, or `none`. */
 export function findBasemapEntry(id: string): BasemapEntry | undefined {
+  if (id === EMPTY_BASEMAP.entry.id) {
+    return EMPTY_BASEMAP.entry
+  }
   return CORE_BASEMAPS.find(entry => entry.id === id) ?? hostedEntry(id)
 }
 

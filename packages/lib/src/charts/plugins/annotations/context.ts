@@ -5,10 +5,14 @@ import type { AnnotationSnapshot } from './snapshots'
 // Annotation rendering context
 // ---------------------------------------------------------------------------
 
-/** Look of the lines, arrows and circles that cross marks of any color. */
-export interface ConnectorStyle {
+/** Color of a text or line, and of the outline that keeps it readable. */
+export interface Ink {
   color: string
   halo: string
+}
+
+/** Look of the lines, arrows and circles that cross marks of any color. */
+export interface ConnectorStyle extends Ink {
   /** Unique to the chart: a marker takes the theme of the chart that defines it, and its id is shared by the page. */
   markerPrefix: string
 }
@@ -21,6 +25,8 @@ export interface AnnotationContext {
   height: number
   backgroundColor?: string
   connector?: ConnectorStyle
+  /** Colors that suit what is under a point, for charts whose ground varies. Undefined where the default ones do. */
+  inkAt?: (point: [number, number]) => Ink | undefined
   orientation?: 'horizontal'
   transition?: boolean
   /** Centre of the mark a label names, for charts whose marks are dots on a band (dot plot). */

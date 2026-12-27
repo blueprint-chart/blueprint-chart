@@ -1,14 +1,17 @@
 import * as d3 from 'd3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AnnotationKind } from '../../../enums'
 import { settleAssets } from '../../../render/assets'
 import { loadGeoAsset } from '../../../render/backends/geo-loader'
 import { render as renderSource } from '../../../render/public-render'
-import type { ChartData, ChartOptions, LayerConfig } from '../../types'
+import type { AnnotationConfig, ChartData, ChartOptions, LayerConfig, PointAnnotationConfig } from '../../types'
 import { clearAssets, setAssetLoader } from './asset-store'
 import { loadBasemap } from './basemaps'
 import { registerMapLayer, type MapContext } from './context'
 import { viewExtent } from './inset'
+import { setReaderView } from './interaction'
 import { render } from './map'
+import { zoomOf } from './projection'
 import { importGeometry } from './upload'
 
 type Props = LayerConfig['props']
@@ -259,6 +262,192 @@ describe('inset map', () => {
     expect(Number(label().getAttribute('x'))).toBeLessThan(left)
   })
 
+  describe('what it would cover', () => {
+    const CORNERS = ['bottom-right', 'top-left', 'top-right', 'bottom-left']
+    const VALUES: ChartData = { labels: ['FRA', 'DEU', 'ESP'], values: [1, 2, 3] }
+
+    const numbersOf = (transform: string | null) => transform?.match(/-?[\d.]+/g)?.map(Number) ?? []
+    const markerLabel = (name: string) => container.querySelector(`.bc-map__marker-labels text[data-label-id="${name}"]`)
+    const markerPlace = (name: string) => q(`.bc-map__marker[data-marker-id="${name}"]`).getAttribute('transform')
+    const annotationTexts = () => [...container.querySelectorAll('.bc-annotation-text')].map(text => text.textContent)
+
+    function reachableMarkers(): (string | null)[] {
+      const reachable = [...container.querySelectorAll('.bc-map__marker[tabindex]')]
+      return reachable.map(marker => marker.getAttribute('data-marker-id'))
+    }
+
+    function legendBox(): Box {
+      const background = q('.bc-map__legend__background')
+      const [x, y, width, height] = ['x', 'y', 'width', 'height'].map(name => Number(background.getAttribute(name)))
+      const [, shift = 0] = numbersOf(q('.bc-map__legend').getAttribute('transform'))
+      return { left: x, right: x + width, top: y + shift, bottom: y + height + shift }
+    }
+
+    function intersect(a: Box, b: Box): boolean {
+      return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+    }
+
+    function cornerOf({ left, top }: Box): string {
+      const edge = top < 250 ? 'top' : 'bottom'
+      const side = left < 400 ? 'left' : 'right'
+      return `${edge}-${side}`
+    }
+
+    /** Coordinates of the middle of the inset, for each corner it may be in. */
+    function placesUnderInsets(view: ChartOptions = CLOSE_VIEW): string[] {
+      return CORNERS.map((position) => {
+        renderInset({ position }, view)
+        const { left, right, top, bottom } = frameBox()
+        const middle: Point = [(left + right) / 2, (top + bottom) / 2]
+        return lastContext.projection.invert!(middle)!.join(',')
+      })
+    }
+
+    function annotate(target: string, props: Partial<PointAnnotationConfig> = {}): AnnotationConfig {
+      return { kind: AnnotationKind.Point, target, text: `At ${target}`, ...props }
+    }
+
+    function mark(name: string, at: string): LayerConfig {
+      return { kind: 'marker', target: name, props: { at } }
+    }
+
+    function renderWithLegend(position: string, layers: LayerConfig[], view: ChartOptions = {}): void {
+      const legendPosition = position as ChartOptions['legendPosition']
+      const regions = { kind: 'regions', props: {} }
+      render(container, VALUES, { basemap: 'world-countries', frame: null, ...view, legendPosition, layers: [regions, ...layers] })
+    }
+
+    it.each(CORNERS)('leaves a corner to its legend: %s', (position) => {
+      const inset = { kind: 'inset', props: { position } }
+      renderWithLegend(position, [inset])
+      expect(intersect(frameBox(), legendBox())).toBe(false)
+      renderWithLegend(position, [inset, mark('Stray', 'nowhere')])
+      expect(notice()).not.toBe('')
+      expect(intersect(frameBox(), legendBox())).toBe(false)
+    })
+
+    it('goes to another corner rather than over a marker, which stays in place', () => {
+      const pin = { kind: 'marker', target: 'Marseille', props: { at: '5.37,43.3', style: 'pin' } }
+      const view = { projection: 'mercator', center: '0,46', zoom: '6' }
+      render(container, NO_DATA, { basemap: 'world-countries', frame: null, ...view, layers: [pin] })
+      const place = markerPlace('Marseille')
+      const [x, y] = numbersOf(place)
+      const pinBox = { left: x - 8, right: x + 8, top: y - 22, bottom: y }
+      renderInset({ size: 45 }, view)
+      expect(intersect(frameBox(), pinBox)).toBe(true)
+      renderInset({ size: 45 }, view, [pin])
+      expect(intersect(frameBox(), pinBox)).toBe(false)
+      expect(markerPlace('Marseille')).toBe(place)
+      expect(markerLabel('Marseille')).not.toBeNull()
+    })
+
+    it('goes to another corner rather than over an annotation or its text alone', () => {
+      const [place] = placesUnderInsets()
+      const [x, y] = lastContext.projection(place.split(',').map(Number) as Point)!
+      const away = lastContext.projection.invert!([x - 200, y - 200])!.join(',')
+      const annotations = [annotate(place), annotate(away, { textOffsetX: 200, textOffsetY: 200 })]
+      for (const annotation of annotations) {
+        renderInset({}, { ...CLOSE_VIEW, annotations: [annotation] })
+        expect(cornerOf(frameBox())).not.toBe('bottom-right')
+        expect(annotationTexts()).toHaveLength(1)
+      }
+    })
+
+    it('stays in its corner when every other one is taken too, and leaves out what it covers', () => {
+      const places = placesUnderInsets()
+      const markers = places.map((at, index) => mark(`M${index}`, at))
+      renderInset({}, CLOSE_VIEW, markers)
+      expect(cornerOf(frameBox())).toBe('bottom-right')
+      const isNamed = markers.map(({ target }) => markerLabel(target!) !== null)
+      expect(isNamed).toEqual([false, true, true, true])
+      renderInset({}, { ...CLOSE_VIEW, annotations: places.map(place => annotate(place)) })
+      expect(cornerOf(frameBox())).toBe('bottom-right')
+      expect(annotationTexts()).toHaveLength(3)
+      expect(annotationTexts()).not.toContain(`At ${places[0]}`)
+    })
+
+    it('goes to another corner rather than over a free note, or leaves it out when there is none', () => {
+      const places = [['86%', '86%'], ['14%', '14%'], ['86%', '14%'], ['14%', '86%']]
+      const notes = places.map(([x, y], index): AnnotationConfig => ({ kind: AnnotationKind.Free, text: `Note ${index}`, x, y }))
+      renderInset({}, { ...CLOSE_VIEW, annotations: notes.slice(0, 1) })
+      expect(cornerOf(frameBox())).not.toBe('bottom-right')
+      expect(annotationTexts()).toEqual(['Note 0'])
+      renderInset({}, { ...CLOSE_VIEW, annotations: notes })
+      expect(cornerOf(frameBox())).toBe('bottom-right')
+      expect(annotationTexts()).toEqual(['Note 1', 'Note 2', 'Note 3'])
+    })
+
+    it('measures all the annotations at once', () => {
+      const places = placesUnderInsets()
+      const annotations = places.map(place => annotate(place))
+      const setAttribute = vi.spyOn(Element.prototype, 'setAttribute')
+      const drawings = [1, 4].map((count) => {
+        setAttribute.mockClear()
+        renderInset({}, { ...CLOSE_VIEW, annotations: annotations.slice(0, count) })
+        return setAttribute.mock.calls.filter(([name]) => name === 'data-ctx-width').length
+      })
+      expect(drawings[1]).toBe(drawings[0])
+    })
+
+    it('a marker it covers is out of reach of the keyboard', () => {
+      const markers = placesUnderInsets().map((at, index) => mark(`M${index}`, at))
+      renderInset({}, { ...CLOSE_VIEW, frame: {} }, markers)
+      expect(reachableMarkers()).toEqual(['M1', 'M2', 'M3'])
+    })
+
+    it('follows the reader on a map that cannot be turned: a marker is only left out while covered', async () => {
+      vi.stubGlobal('requestAnimationFrame', (draw: () => void) => draw())
+      await loadBasemap('us-states')
+      const view: ChartOptions = { basemap: 'us-states', projection: 'albers-usa', interactive: true }
+      const places = placesUnderInsets(view)
+      const middle = lastContext.projection.invert!([400, 250])!.join(',')
+      const markers = [...places.map((at, index) => mark(`M${index}`, at)), mark('Middle', middle)]
+      renderInset({}, view, markers)
+      expect(reachableMarkers()).toEqual(['M1', 'M2', 'M3', 'Middle'])
+      const zoom = zoomOf(lastContext.projection)
+      const [bottomRight, topLeft] = places.map(place => place.split(',').map(Number) as Point)
+      setReaderView(container, { center: bottomRight, zoom })
+      expect(reachableMarkers()).toEqual(['M0', 'Middle'])
+      expect(markerLabel('M0')).not.toBeNull()
+      setReaderView(container, { center: topLeft, zoom })
+      vi.unstubAllGlobals()
+      expect(reachableMarkers()).toEqual(['M1'])
+      expect(markerLabel('Middle')).toBeNull()
+    })
+
+    it('never goes over the legend to make room for a marker', () => {
+      const markers = placesUnderInsets().map((at, index) => mark(`M${index}`, at))
+      renderWithLegend('bottom-right', [{ kind: 'inset', props: {} }, ...markers], CLOSE_VIEW)
+      expect(intersect(frameBox(), legendBox())).toBe(false)
+    })
+
+    it('keeps its corner while the reader moves the map', () => {
+      vi.stubGlobal('requestAnimationFrame', (draw: () => void) => draw())
+      const [place] = placesUnderInsets()
+      const options = { ...CLOSE_VIEW, interactive: true, annotations: [annotate(PARIS.join(','))] }
+      renderInset({}, options)
+      const box = frameBox()
+      expect(annotationTexts()).toHaveLength(1)
+      const [lon, lat] = place.split(',').map(Number)
+      setReaderView(container, { center: [2 * PARIS[0] - lon, 2 * PARIS[1] - lat], zoom: 5 })
+      vi.unstubAllGlobals()
+      expect(frameBox()).toEqual(box)
+      expect(annotationTexts()).toHaveLength(0)
+    })
+
+    it('the scale bar and the controls make room for it in its new corner', () => {
+      const [bottomRightPlace, topLeftPlace] = placesUnderInsets()
+      const markers = [mark('A', bottomRightPlace), mark('B', topLeftPlace)]
+      renderInset({}, { ...CLOSE_VIEW, scaleBar: true, interactive: true }, markers)
+      const box = frameBox()
+      expect(cornerOf(box)).toBe('top-right')
+      for (const name of ['scale-bar', 'controls']) {
+        const [x, y] = numbersOf(q(`.bc-map__${name}`).getAttribute('transform'))
+        expect(intersect(box, { left: x, right: x + 32, top: y, bottom: y + 20 }), name).toBe(false)
+      }
+    })
+  })
+
   it('region labels leave the room of the inset', () => {
     const data = { labels: ['AUS'], values: [1] }
     const regions = { kind: 'regions', props: { labels: 'name' } }
@@ -280,6 +469,21 @@ describe('inset map', () => {
     renderInset({ projection: 'orthographic', size: 50 })
     expect(frameBox().top).toBeGreaterThanOrEqual(MARGIN)
     expect(frameBox().bottom).toBeLessThanOrEqual(100 - MARGIN)
+  })
+
+  it.each([
+    ['one message', 500, 'bottom-left', ['A']],
+    ['two messages', 500, 'bottom-left', ['A', 'B']],
+    ['a message on a short plot', 130, 'bottom-left', ['A']],
+    ['messages up to a top corner', 130, 'top-left', ['A', 'B']],
+  ])('stands above the notice: %s', (_, height, position, names) => {
+    setSize(800, height)
+    const strays = names.map(name => ({ kind: 'marker', target: name, props: { at: 'nowhere' } }))
+    renderInset({ position, size: 50, projection: 'orthographic' }, {}, strays)
+    expect(container.querySelectorAll('.bc-map__notice tspan')).toHaveLength(names.length)
+    const noticeTop = Number(q('.bc-map__notice').getAttribute('y')) - 11
+    expect(frameBox().bottom).toBeLessThanOrEqual(noticeTop)
+    expect(frameBox().top).toBeGreaterThanOrEqual(MARGIN)
   })
 
   it('is not drawn on planar basemaps', async () => {

@@ -26,16 +26,18 @@ function codeFontSize({ path }: MapContext, tile: RegionFeature): number {
   return side * FONT_SHARE
 }
 
-/** The room the code of a tile takes. */
+/** The room the code of a tile takes in the overlay. */
 export function tileCodeBox(ctx: MapContext, tile: RegionFeature): LabelBox {
-  const fontSize = codeFontSize(ctx, tile)
+  const { path, readerTransform } = ctx
+  const fontSize = codeFontSize(ctx, tile) * readerTransform.k
   const width = measureTextWidth(tileCode(tile), fontSize)
   const height = fontSize * CAPITAL_HEIGHT
-  const [x, y] = ctx.path.centroid(tile)
+  const centroid = path.centroid(tile)
+  const [x, y] = readerTransform.apply(centroid)
   return { x: x - width / 2, y: y - height / 2, width, height }
 }
 
-/** Writes its code on each tile of a planar basemap. `fills` follows the order of the features. */
+/** Writes its code on each tile of a planar basemap, which it grows with. `fills` follows the order of the features. */
 export function drawTileLabels(ctx: MapContext, fills: string[]): void {
   if (!ctx.basemap?.entry.planar) {
     return
@@ -43,6 +45,7 @@ export function drawTileLabels(ctx: MapContext, fills: string[]): void {
   d3.select(ctx.overlay)
     .append('g')
     .attr('class', 'bc-map__tile-labels')
+    .attr('transform', String(ctx.readerTransform))
     .attr('clip-path', ctx.plane.getAttribute('clip-path'))
     .selectAll('text')
     .data(ctx.basemap.features)

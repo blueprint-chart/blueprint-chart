@@ -241,7 +241,7 @@ Draws a line, such as a route, a river or a front line.
 
 ### `inset`
 
-A small map in a corner. It outlines the place the main map shows.
+A small map in a corner. It outlines the place the main map shows. When the legend, a marker or an annotation is already in its corner, it goes to a free one. When no corner is free, it leaves out the markers and annotations it covers.
 
 | Key | Type | Default | Values | Example |
 | --- | --- | --- | --- | --- |

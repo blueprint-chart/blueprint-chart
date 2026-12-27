@@ -7,6 +7,7 @@ import type { LayerConfig } from '../../types'
 import { peekInlineBasemap, type Basemap, type RegionFeature } from './basemaps'
 import { layersOf, parseInRange } from './config'
 import { raiseLayerGroup, registerMapLayer, type MapContext } from './context'
+import { mapInk } from './ink'
 import { AUTHORED_LABEL, drawLabels, POSITIONS_AROUND, type LabelCandidate, type LabelPosition } from './labels'
 import { findRegion } from './match'
 import { clippedRegion, regionCentre } from './region-labels'
@@ -225,7 +226,7 @@ function shapeLabel(ctx: MapContext, shape: Shape): LabelCandidate | undefined {
   if (!text || !anchor || !isInView(ctx, { x: anchor[0], y: anchor[1] })) {
     return undefined
   }
-  const candidate = { ...AUTHORED_LABEL, id, text, anchor, priority: 0 }
+  const candidate = { ...AUTHORED_LABEL, ...mapInk(ctx), id, text, anchor, priority: 0 }
   if (isArea && ctx.basemap?.entry.planar) {
     return { ...candidate, ...roomBesideCodes(ctx, shape, ctx.basemap) }
   }
