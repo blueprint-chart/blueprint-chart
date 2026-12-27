@@ -550,6 +550,37 @@ describe('map annotations', () => {
         expect(lastContext.height).toBe(height)
         expect(height).toBe(fullHeight - 2 * LINE_PX)
       })
+
+      it('keeps no room for a text that the list itself pushes out of view', () => {
+        const nearBottom = lonLatAt([lastContext.width / 2, fullHeight - 5])
+        draw([annotation(nearBottom), annotation('FRA')], FRANCE_VIEW)
+        expect(listItems()).toEqual(['About FRA'])
+        expect(lastContext.height).toBe(fullHeight - LINE_PX)
+      })
+
+      it('keeps the room of a text that would come back into view without it', () => {
+        const nearBottom = lonLatAt([lastContext.width / 2, fullHeight - 5])
+        draw([annotation(nearBottom)], FRANCE_VIEW)
+        expect(listItems()).toEqual([])
+        expect(lastContext.height).toBe(fullHeight - LINE_PX)
+      })
+
+      it('keeps no room on an interactive map for a target that does not exist', () => {
+        draw([annotation('FRA'), annotation('Atlantis')], { ...FRANCE_VIEW, interactive: true })
+        expect(lastContext.height).toBe(fullHeight - LINE_PX)
+      })
+
+      it('keeps the room of the authored view while only the author can move the map', async () => {
+        container.dataset.bcAuthoring = ''
+        draw([...outOfView, annotation('FRA')], { ...FRANCE_VIEW, interactive: true })
+        expect(lastContext.height).toBe(fullHeight - LINE_PX)
+        setReaderView(container, { center: [138, 37], zoom: 5 })
+        await vi.waitFor(() => expect(listItems()).toEqual(['About JPN']))
+        expect(lastContext.height).toBe(fullHeight - LINE_PX)
+        setReaderView(container, { center: [70, 45], zoom: 0 })
+        await vi.waitFor(() => expect(listItems()).toHaveLength(3))
+        expect(lastContext.height).toBe(fullHeight - LINE_PX)
+      })
     })
   })
 })

@@ -311,8 +311,9 @@ function findInsetPlace(ctx: MapContext): PlacedInset | undefined {
   return placeInset(ctx, legend, marks)
 }
 
+/** The map on its authored view, wherever the reader moved it. */
 function createContext(stage: MapStage, plot: MapPlot, basemap: Basemap, transition: boolean): MapContext {
-  const { container, svg, width, height, margin, data, config, options, noticeLines } = stage
+  const { container, svg, width, height, data, config, options, noticeLines } = stage
   const noticeHeight = noticeLines.length * NOTICE_LINE_PX
   const projection = chooseProjection(config, basemap, plot.notice)
   frameMap(projection, stage, basemap, plot.notice)
@@ -322,15 +323,19 @@ function createContext(stage: MapStage, plot: MapPlot, basemap: Basemap, transit
   plot.plane.setAttribute('transform', groundTransform)
   const ctx: MapContext = { container, svg, ...plot, noticeHeight, width, height, projection, path, project, readerTransform: d3.zoomIdentity, basemap, data, config, options, transition }
   makeRoomForSymbols(ctx)
-  // On the authored view, or the inset would change corner while the reader moves the map.
+  // Before the reader moves the map, or the inset would change corner.
   ctx.inset = findInsetPlace(ctx)
+  return ctx
+}
+
+function moveToReader(ctx: MapContext, stage: MapStage, basemap: Basemap): void {
+  const { left, top } = stage.margin
   applyReaderView(ctx, {
-    origin: [margin.left, margin.top],
-    fitZoom: () => findFitZoom(projection, stage, basemap),
+    origin: [left, top],
+    fitZoom: () => findFitZoom(ctx.projection, stage, basemap),
     framedData: () => nameExtent(stage, basemap),
   })
   zoomPlot(ctx)
-  return ctx
 }
 
 function drawLegends(ctx: LegendContext): void {
@@ -381,10 +386,14 @@ function layOutPlot(stage: MapStage, basemap: Basemap): PlotLayout {
 function frameOnly(stage: MapStage, basemap: Basemap): MapContext {
   const { stage: plotStage, legendContext } = layOutPlot(stage, basemap)
   const { legend } = legendContext
+  const plane = appendGroup(stage, 'plane')
+  const overlay = appendGroup(stage, 'overlay')
+  // The browser only measures texts that are in the page.
+  const ctx = createContext(plotStage, { plane, overlay, legend, notice: () => {} }, basemap, false)
   legend.remove()
-  const plane = d3.create<SVGGElement>('svg:g').node()!
-  const overlay = d3.create<SVGGElement>('svg:g').node()!
-  return createContext(plotStage, { plane, overlay, legend, notice: () => {} }, basemap, false)
+  plane.remove()
+  overlay.remove()
+  return ctx
 }
 
 function shortenStage(stage: MapStage, listHeight: number): MapStage {
@@ -403,7 +412,10 @@ function makeRoomForList(stage: MapStage, basemap: Basemap): MapStage {
     const shortened = shortenStage(stage, listHeight)
     return frameOnly(shortened, basemap)
   }
-  const listHeight = isInteractive(stage) ? fullListHeight(stage) : shownListHeight(stage.container, frameAbove)
+  const { container, options } = stage
+  const isAuthoring = container.dataset.bcAuthoring !== undefined
+  const canReaderMove = isInteractive(stage) && !isAuthoring
+  const listHeight = canReaderMove ? fullListHeight({ container, options, basemap }) : shownListHeight(container, frameAbove)
   return shortenStage(stage, listHeight)
 }
 
@@ -568,6 +580,7 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
   const plot = resetPlot(plotStage, legendContext.legend)
   notices.forEach(plot.notice)
   const ctx = createContext(plotStage, plot, state.value, transition)
+  moveToReader(ctx, plotStage, state.value)
   drawnPlots.set(stage.container, { ctx, margin: plotStage.margin })
   redrawClusterLegends({ ...legendContext, project: ctx.project })
   const camera = cameraOf(ctx)

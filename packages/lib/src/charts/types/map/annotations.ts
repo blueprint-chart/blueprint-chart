@@ -50,12 +50,12 @@ const REF_FONT_PX = 11
 const REF_FILL = 'var(--bc-text-color, #555)'
 
 /** A planar basemap has no longitude or latitude. */
-function coordinatesOf({ basemap }: MapContext, target: string): Point | undefined {
+function coordinatesOf({ basemap }: Pick<MapContext, 'basemap'>, target: string): Point | undefined {
   return basemap?.entry.planar ? undefined : parseLonLat(target)
 }
 
 /** Why the target names no place at all, unlike one that is only out of sight. */
-function targetIssue(ctx: MapContext, target: string): string | undefined {
+function targetIssue(ctx: Pick<MapContext, 'basemap'>, target: string): string | undefined {
   if (coordinatesOf(ctx, target) || findRegion(target, ctx.basemap?.features ?? [])) {
     return undefined
   }
@@ -315,27 +315,41 @@ function measureList(container: HTMLElement, texts: string[]): number {
 }
 
 /** Height of the list with every text, for a map the reader can move to any of them. */
-export function fullListHeight({ container, options }: Pick<MapContext, 'container' | 'options'>): number {
-  const texts = listableTexts(options.annotations)
+export function fullListHeight(ctx: Pick<MapContext, 'container' | 'options' | 'basemap'>): number {
+  const { container, options } = ctx
+  const points = (options.annotations ?? []).filter(isPoint)
+  const reachable = points.filter(({ target }) => !targetIssue(ctx, target))
+  const texts = listableTexts(reachable)
   return measureList(container, texts)
 }
 
 /**
  * Height of the list with the texts in view only. Which ones are depends on the
  * height left to the map: any that shows up at some point keeps its room, so
- * that the search ends and the list always fits.
+ * that the search ends and the list always fits. That room is given back when
+ * the texts the list pushed out of view stay out without it.
  */
 export function shownListHeight(container: HTMLElement, frameAbove: (listHeight: number) => MapContext): number {
-  const texts = new Map<string, string>()
+  const textsAbove = (listHeight: number) => {
+    const frame = frameAbove(listHeight)
+    const { refs } = annotationData(frame)
+    return new Map(refs.map(({ key, text }) => [key, text]))
+  }
+  const heightOf = (texts: Map<string, string>) => measureList(container, [...texts.values()])
+  const seen = new Map<string, string>()
+  let shown: Map<string, string>
   let listHeight = 0
-  let knownCount: number
+  let seenCount: number
   do {
-    knownCount = texts.size
-    const { refs } = annotationData(frameAbove(listHeight))
-    refs.forEach(({ key, text }) => texts.set(key, text))
-    listHeight = measureList(container, [...texts.values()])
-  } while (texts.size > knownCount)
-  return listHeight
+    seenCount = seen.size
+    shown = textsAbove(listHeight)
+    shown.forEach((text, key) => seen.set(key, text))
+    listHeight = heightOf(seen)
+  } while (seen.size > seenCount)
+  const tightHeight = heightOf(shown)
+  const tightTexts = textsAbove(tightHeight)
+  const isSettled = String([...tightTexts.keys()]) === String([...shown.keys()])
+  return isSettled ? tightHeight : listHeight
 }
 
 /** Until the map is drawn, nothing tells which annotations are in view. */
