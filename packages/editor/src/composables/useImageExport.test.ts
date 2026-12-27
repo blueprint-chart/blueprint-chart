@@ -312,7 +312,7 @@ describe('downloadPng error surfacing (#69)', () => {
     container.remove()
   })
 
-  it('asks for data first when the SVG download has no chart', () => {
+  it('asks for data or another scene when the SVG download has no chart', () => {
     const container = document.createElement('div')
     const frame = document.createElement('div')
     frame.className = 'bc-frame'
@@ -321,17 +321,17 @@ describe('downloadPng error surfacing (#69)', () => {
     const { downloadSvg, error } = useImageExport(shallowRef(container))
     downloadSvg()
 
-    expect(error.value).toBe('There\'s no chart to export yet. Add data first.')
+    expect(error.value).toBe('There\'s no chart to export here. Add data, or pick a scene that has a chart.')
   })
 
-  it('asks for data first when there is no chart', async () => {
+  it('asks for data or another scene when there is no chart', async () => {
     const container = document.createElement('div')
     document.body.appendChild(container)
 
     const { downloadPng, error } = useImageExport(shallowRef(container))
     await downloadPng()
 
-    expect(error.value).toBe('There\'s no chart to export yet. Add data first.')
+    expect(error.value).toBe('There\'s no chart to export here. Add data, or pick a scene that has a chart.')
     container.remove()
   })
 })
