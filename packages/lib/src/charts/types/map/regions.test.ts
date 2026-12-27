@@ -77,6 +77,11 @@ describe('regions layer', () => {
     expect(notice()).toBe('5 rows not matched: Aa, Bb, Cc and 2 more')
   })
 
+  it('describes an empty name and keeps a name with a comma in one piece', () => {
+    renderMap({}, {}, { labels: ['FRA', 'Xyzzyville', 'Portland, Oregon', ' '], values: [1, 2, 3, 4] })
+    expect(notice()).toBe('3 rows not matched: Xyzzyville, "Portland, Oregon", (empty)')
+  })
+
   it('shows a notice when the value column does not exist', () => {
     renderMap({ value: 'Nope' })
     expect(notice()).toBe('Column "Nope" not found')

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { parse } from '../../../dsl/parser'
 import { astToDefinition } from '../../../render/ast-to-definition'
 import { loadGeoAsset } from '../../../render/backends/geo-loader'
@@ -8,6 +8,7 @@ import { clearAssets, setAssetLoader } from './asset-store'
 import { loadBasemap } from './basemaps'
 import { registerMapLayer, type MapContext } from './context'
 import { render } from './map'
+import { TILE_STYLES } from './tiles/tile-style'
 import { importGeometry } from './upload'
 
 type Props = LayerConfig['props']
@@ -67,6 +68,16 @@ describe('areas and paths', () => {
     const isAbove = region('FRA').compareDocumentPosition(france) & Node.DOCUMENT_POSITION_FOLLOWING
     expect(isAbove).toBeTruthy()
     expect(notice()).toBe('Region "Atlantis" not found')
+  })
+
+  it('the label of an area takes the colors of the tiles', () => {
+    vi.stubGlobal('fetch', () => new Promise(() => {}))
+    onTestFinished(() => {
+      vi.unstubAllGlobals()
+    })
+    renderLayers([area({ label: 'Here' }, 'FRA')], { center: '2.5,46.5', zoom: '5', tiles: 'dark' })
+    expect(label('Here').getAttribute('fill')).toBe(TILE_STYLES.dark.labelColor)
+    expect(label('Here').getAttribute('stroke')).toBe(TILE_STYLES.dark.background)
   })
 
   it('finds the region of an area by name', () => {

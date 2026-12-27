@@ -113,6 +113,8 @@ interface ScaledLayer extends Placement {
 export interface SymbolLayerData {
   /** From back to front. */
   symbols: SymbolDatum[]
+  /** Rows with a place on the map, those out of sight or in a cluster included. */
+  rowCount: number
   skipped: string[]
   unmatched: string[]
   colorScale?: ColorScale
@@ -349,11 +351,12 @@ function depthOrder(shape: SymbolShapeName): SymbolOrder {
 }
 
 /** A cluster stands between its rows rather than on the largest one. */
-function placeOf({ projection, config, width, height }: MapContext, { x, y, lonLat, members }: Omit<ProjectedRow, 'row'>): LonLat {
+function placeOf({ projection, config, width, height, readerTransform }: MapContext, { x, y, lonLat, members }: Omit<ProjectedRow, 'row'>): LonLat {
   if (members.length === 1) {
     return lonLat
   }
-  const ground = groundPoint([x, y], config.view.tilt, [width, height])
+  const authored = readerTransform.invert([x, y])
+  const ground = groundPoint(authored, config.view.tilt, [width, height])
   return projection.invert?.(ground) ?? lonLat
 }
 
@@ -381,6 +384,7 @@ export function symbolData(ctx: MapContext, layer: LayerConfig): SymbolLayerData
   })
   return {
     symbols: d3.sort(symbols, depthOrder(shape)),
+    rowCount: placed.length - outsideRows.length,
     skipped: [...skipped, ...outside],
     unmatched,
     colorScale,

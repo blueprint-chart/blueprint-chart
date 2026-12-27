@@ -5,7 +5,7 @@ import type { MapContext } from './context'
 import { drawLabels, labelSize, MAP_BACKGROUND, overlaps, type LabelBox, type LabelCandidate } from './labels'
 import { findRegion } from './match'
 import { labelFill } from './tile-labels'
-import { groundRect, tiltPoint } from './tilt'
+import { groundPoint, groundRect, tiltPoint } from './tilt'
 
 type Point = [number, number]
 
@@ -54,7 +54,7 @@ function largestPolygon({ path }: Pick<MapContext, 'path'>, { geometry }: Region
 }
 
 /** The rings as drawn: the projection may cut a polygon in several pieces. */
-function projectedRings({ projection }: MapContext, shape: d3.GeoPermissibleObjects): Point[][] {
+export function projectedRings({ projection }: MapContext, geometry: GeoJSON.Geometry): Point[][] {
   const rings: Point[][] = []
   const recorder: d3.GeoContext = {
     beginPath: () => {},
@@ -64,12 +64,12 @@ function projectedRings({ projection }: MapContext, shape: d3.GeoPermissibleObje
     arc: () => {},
   }
   const trace = d3.geoPath(projection, recorder)
-  trace(shape)
+  trace(geometry)
   return rings
 }
 
 /** A point inside a hole is in two rings. */
-function contains(rings: Point[][], point: Point): boolean {
+export function contains(rings: Point[][], point: Point): boolean {
   const around = rings.filter(ring => d3.polygonContains(ring, point))
   return around.length % 2 === 1
 }
@@ -102,10 +102,11 @@ export function regionCentre(feature: RegionFeature): Point | undefined {
   return contains(rings, centroid) ? centroid : middleOfLongestSpan(rings, centroid[1])
 }
 
-function holdsLabel(rings: Point[][], centre: Point, text: string, tilt: number): boolean {
+function holdsLabel({ config, readerTransform }: MapContext, rings: Point[][], centre: Point, text: string): boolean {
   const [x, y] = centre
   const label = labelSize(text)
-  const { width, height } = groundRect(tilt, [label.width, label.height])
+  const { k } = readerTransform
+  const { width, height } = groundRect(config.view.tilt, [label.width / k, label.height / k])
   const sides = [x - width / 2, x + width / 2]
   const edges = [y - height / 2, y + height / 2]
   const corners = d3.cross(sides, edges)
@@ -113,20 +114,23 @@ function holdsLabel(rings: Point[][], centre: Point, text: string, tilt: number)
 }
 
 /** The widest place of each row of pixels of the region in sight, nearest to the centroid first. */
-function rowCentres({ config, width, height }: MapContext, rings: Point[][], [, middle]: Point): Point[] {
-  const sight = groundRect(config.view.tilt, [width, height])
+function rowCentres({ config, width, height, readerTransform }: MapContext, rings: Point[][], [, middle]: Point): Point[] {
+  const { tilt } = config.view
+  const [, sightTop] = groundPoint(readerTransform.invert([0, 0]), tilt, [width, height])
+  const [, sightBottom] = groundPoint(readerTransform.invert([width, height]), tilt, [width, height])
   const ys = rings.flat().map(([, y]) => y)
-  const top = Math.max(d3.min(ys)!, sight.y)
-  const bottom = Math.min(d3.max(ys)!, sight.y + sight.height)
-  const rows = d3.range(top, bottom)
+  const top = Math.max(d3.min(ys)!, sightTop)
+  const bottom = Math.min(d3.max(ys)!, sightBottom)
+  const rows = d3.range(top, bottom, 1 / readerTransform.k)
   const nearestRows = d3.sort(rows, y => Math.abs(y - middle))
   const centres = nearestRows.map(y => middleOfLongestSpan(rings, y))
   return centres.filter(centre => centre !== undefined)
 }
 
-function isClearOfMarks({ overlay, config, width, height }: MapContext, centre: Point, text: string): boolean {
+function isClearOfMarks({ overlay, config, width, height, readerTransform }: MapContext, centre: Point, text: string): boolean {
   const marks = marksByOverlay.get(overlay) ?? []
-  const [x, y] = tiltPoint(centre, config.view.tilt, [width, height])
+  const upright = tiltPoint(centre, config.view.tilt, [width, height])
+  const [x, y] = readerTransform.apply(upright)
   const size = labelSize(text)
   const box = { x: x - size.width / 2, y: y - size.height / 2, ...size }
   return !marks.some(mark => overlaps(box, mark))
@@ -137,8 +141,7 @@ function isClearOfMarks({ overlay, config, width, height }: MapContext, centre: 
  * When marks cover them, the nearest row of the region with room for the label.
  */
 function findCentre(ctx: MapContext, polygon: GeoJSON.Polygon, text: string, rings: Point[][]): Point | undefined {
-  const { tilt } = ctx.config.view
-  const holds = (centre: Point) => holdsLabel(rings, centre, text, tilt)
+  const holds = (centre: Point) => holdsLabel(ctx, rings, centre, text)
   const isClear = (centre: Point) => isClearOfMarks(ctx, centre, text)
   const centroid = ctx.path.centroid(polygon)
   const widest = middleOfLongestSpan(rings, centroid[1]) ?? centroid
@@ -157,7 +160,7 @@ function findCentre(ctx: MapContext, polygon: GeoJSON.Polygon, text: string, rin
 function projectCovers(ctx: MapContext): ProjectedCover[] {
   const covers = coversByOverlay.get(ctx.overlay) ?? []
   return covers.map(({ features, fill, opacity }) => {
-    const outlines = features.map(feature => projectedRings(ctx, feature))
+    const outlines = features.map(({ geometry }) => projectedRings(ctx, geometry))
     return { outlines, fill, opacity }
   })
 }
