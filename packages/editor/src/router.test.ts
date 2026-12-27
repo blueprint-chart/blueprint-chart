@@ -1,7 +1,13 @@
 import { nextTick } from 'vue'
 import router from './router'
 
-vi.mock('@/stores/chartSession', () => ({ useChartSession: () => ({ sessionId: { value: 'x' } }), storageKey: vi.fn(), metaKey: vi.fn() }))
+const session = vi.hoisted(() => ({
+  sessionId: { value: 'x' },
+  loadChart: vi.fn(() => true),
+  startAutoSave: vi.fn(),
+}))
+
+vi.mock('@/stores/chartSession', () => ({ useChartSession: () => session, storageKey: vi.fn(), metaKey: vi.fn() }))
 vi.mock('@/components/Dashboard/DashboardPage.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/components/Wizard/WizardShell.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/components/Render/RenderPage.vue', () => ({ default: { template: '<div />' } }))
@@ -29,6 +35,14 @@ describe('router titles', () => {
     document.title = 'Stale'
     await router.push('/charts')
     expect(document.title).toBe('Stale')
+  })
+
+  it.each(['data', 'visualize', 'export'])('loads the other chart when only the id changes on the %s step', async (step) => {
+    await router.push(`/edit/x/${step}`)
+    session.loadChart.mockClear()
+    await router.push(`/edit/y/${step}`)
+    expect(session.loadChart).toHaveBeenCalledExactlyOnceWith('y')
+    expect(session.startAutoSave).toHaveBeenCalled()
   })
 
   describe('scrollBehavior', () => {
