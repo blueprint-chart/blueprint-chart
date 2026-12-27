@@ -22,8 +22,10 @@ export interface MapContext {
   config: MapConfig
   options: ChartOptions
   transition: boolean
-  /** Adds one line to the on-map notice (missing data, offline, unsupported combination). */
+  /** Adds one message to the on-map notice (missing data, offline, unsupported combination). */
   notice: (message: string) => void
+  /** Room the notice takes at the bottom of the map. */
+  noticeHeight: number
   /**
    * Only set while a scene change moves the camera: what to redraw on each frame.
    * Labels, annotations and tiles wait for the map to be drawn again at the end.
