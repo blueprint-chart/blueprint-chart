@@ -42,12 +42,12 @@
     />
 
     <FormControlCheckbox
-      :model-value="annotation.showLine ?? true"
+      :model-value="isLineShown"
       label="Show line"
       @update:model-value="(v: boolean) => update('showLine', v)"
     >
       <template
-        v-if="annotation.showLine"
+        v-if="isLineShown"
         #section
       >
         <div class="d-flex flex-column gap-2 mt-2">
@@ -164,7 +164,18 @@ const props = defineProps<{
 
 const annotation = defineModel<PointAnnotationConfig>('annotation', { required: true })
 
-const targetOptions = computed(() => props.labels.map(l => ({ value: l, text: l })))
+const targetOptions = computed(() => {
+  const { target } = annotation.value
+  const isListed = !target || props.labels.includes(target)
+  const targets = isListed ? props.labels : [target, ...props.labels]
+  return targets.map(value => ({ value, text: value }))
+})
+
+/** An arrow needs a line, so the chart draws one unless it is turned off. */
+const isLineShown = computed(() => {
+  const { showLine, showArrow } = annotation.value
+  return showLine ?? showArrow === true
+})
 
 const strokeStyleOptions = [
   { value: 'solid', text: 'Solid' },
