@@ -5,6 +5,8 @@ import { settleAssets } from '../../../render/assets'
 import { astToDefinition } from '../../../render/ast-to-definition'
 import { loadGeoAsset } from '../../../render/backends/geo-loader'
 import { renderChart } from '../../../render/render-chart'
+import { CHART_CSS } from '../../../runtime/chart-css'
+import { wcagContrastRatio } from '../../contrast'
 import { measureTextWidth } from '../../text-measure'
 import type { ChartData, ChartOptions, LayerConfig } from '../../types'
 import { clearAssets, setAssetLoader } from './asset-store'
@@ -710,6 +712,28 @@ describe('symbols layer', () => {
       const [x] = positionOf(symbol('Paris'))
       const [tip] = startOf(shape('Paris'))
       expect(numberOf(labels()[0], 'x')).toBeGreaterThan(x + tip)
+    })
+
+    /** The value of a color variable in a light chart is its fallback. */
+    function themedColor(color: string, theme: 'light' | 'dark'): string {
+      const [, name, fallback] = color.match(/^var\((--[\w-]+), (.+)\)$/)!
+      const darkValues = [...CHART_CSS.matchAll(new RegExp(`${name}:\\s*(#1c1c1c|rgba\\(255, ?255, ?255[^)]*\\))`, 'g'))]
+      return theme === 'light' ? fallback : darkValues[0][1]
+    }
+
+    it.each(['light', 'dark'] as const)('outlines the names and the counts beside a symbol, to read over any region in %s mode', (theme) => {
+      const regions = { kind: 'regions', props: { value: 'Growth' } }
+      const names = { kind: 'symbols', props: { ...BY_POPULATION, labels: 'name' } }
+      const spikes = { kind: 'symbols', props: { ...BY_POPULATION, shape: 'spike', cluster: 500 } }
+      renderLayers([regions, names, spikes], COUNTRIES, { center: '5,48', zoom: '4' })
+      const written = [...labels(), ...all('.bc-map__cluster-labels text')]
+      expect(written.length).toBeGreaterThan(2)
+      for (const label of written) {
+        expect(label.getAttribute('paint-order')).toBe('stroke')
+        const text = themedColor(label.getAttribute('fill')!, theme)
+        const halo = themedColor(label.getAttribute('stroke')!, theme)
+        expect(wcagContrastRatio(text, halo)).toBeGreaterThanOrEqual(4.5)
+      }
     })
 
     it('dims the label with its symbol', () => {
