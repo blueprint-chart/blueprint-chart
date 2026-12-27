@@ -34,6 +34,8 @@ export interface MarkerDatum {
 
 interface MarkerData {
   markers: MarkerDatum[]
+  /** Of all that have a place on the map, those out of sight included. */
+  names: string[]
   /** Without a usable position. */
   skipped: string[]
   /** Where the projection cannot draw. */
@@ -81,7 +83,7 @@ export function markerData(ctx: MapContext): MarkerData {
   const layers = layersOf(ctx.config, 'marker')
   const keys = numberRepeatedLabels(layers.map(({ target }) => target ?? ''))
   const [defaultColor] = ctx.options.colors ?? DEFAULT_COLORS
-  const result: MarkerData = { markers: [], skipped: [], outside: [] }
+  const result: MarkerData = { markers: [], names: [], skipped: [], outside: [] }
   layers.forEach((layer, index) => {
     const { target: id = '', props } = layer
     const lonLat = parseLonLat(props.at)
@@ -89,18 +91,22 @@ export function markerData(ctx: MapContext): MarkerData {
       result.skipped.push(id)
       return
     }
+    if (isOutsideProjection(ctx, lonLat)) {
+      result.outside.push(id)
+      return
+    }
+    const label = textProp(layer, 'label') ?? id
+    const name = markerName({ label, id })
+    result.names.push(name)
     const point = ctx.project(lonLat)
     if (!point) {
-      if (isOutsideProjection(ctx, lonLat)) {
-        result.outside.push(id)
-      }
       return
     }
     const [x, y] = point
     result.markers.push({
       key: keys[index],
       id,
-      label: textProp(layer, 'label') ?? id,
+      label,
       lonLat,
       x,
       y,
@@ -140,7 +146,7 @@ export function markerOutline(marker: MarkerDatum): string {
   return `M${-right},${-rise - reach}H${right}V${reach - rise}H${-right}Z`
 }
 
-export function markerName({ label, id }: MarkerDatum): string {
+export function markerName({ label, id }: Pick<MarkerDatum, 'label' | 'id'>): string {
   return label || id
 }
 

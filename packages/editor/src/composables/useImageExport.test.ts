@@ -44,6 +44,41 @@ describe('an interactive map', () => {
   })
 })
 
+describe('a map with marks to explore', () => {
+  const OUTLINE = [[0, 0], [0, 1], [1, 1], [1, 0], [0, 0]]
+  const REGION = { type: 'Polygon', arcs: [[0]], properties: { id: 'A', name: 'A' } }
+  const TOPOLOGY = { type: 'Topology', objects: { regions: { type: 'GeometryCollection', geometries: [REGION] } }, arcs: [OUTLINE] }
+  const GEOMETRY = JSON.stringify(JSON.stringify(TOPOLOGY))
+  const MAP = `chart map {\n title = "Rates"\n basemap = "geometry:shape"\n geometry "shape" { topojson = ${GEOMETRY} }\n data { series = "Rate" "A" = 1 }\n regions { value = "Rate" }\n marker "Here" { at = "0.5,0.5" }\n}`
+
+  it('is exported as a single image with its title and description', () => {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    renderBpc(container, MAP)
+    const live = container.innerHTML
+    for (const mark of ['region', 'marker', 'legend__item']) {
+      expect(container.querySelector(`.bc-map__${mark}[tabindex]`)).not.toBeNull()
+    }
+
+    const { markup } = buildFrameSvgFromDom(container)!
+    const exported = new DOMParser().parseFromString(markup, 'image/svg+xml')
+    const root = exported.documentElement
+    const plot = root.querySelector('svg.bc-map')!
+
+    expect(exported.querySelectorAll('[tabindex]')).toHaveLength(0)
+    expect(plot.getAttribute('role')).toBe('img')
+    expect(plot.querySelectorAll('[role], [aria-label]')).toHaveLength(0)
+    expect(plot.hasAttribute('aria-describedby')).toBe(false)
+    for (const image of [root, plot]) {
+      expect(image.getAttribute('aria-label')).toBe('Rates')
+      expect(image.querySelector(':scope > title')?.textContent).toBe('Rates')
+      expect(image.querySelector(':scope > desc')?.textContent).toContain('1 marker: Here.')
+    }
+    expect(container.innerHTML).toBe(live)
+    container.remove()
+  })
+})
+
 describe('exportSvg', () => {
   it('serializes the SVG and triggers a download', () => {
     const revokeObjectURL = vi.fn()
