@@ -86,6 +86,15 @@ describe('placeLabels', () => {
     expect(label.callout).toBeDefined()
   })
 
+  it('makes way for a callout, unless the label in the way has a higher priority', () => {
+    const inTheWay = candidate({ id: 'way', anchor: [88, 40], positions: ['C', 'W'] })
+    const linked = candidate({ positions: ['N'] })
+    const [equal] = placeLabels([inTheWay, linked], BOUNDS)
+    const [higher] = placeLabels([{ ...inTheWay, priority: 2 }, linked], BOUNDS)
+    expect(equal.position).toBe('W')
+    expect(higher.position).toBe('C')
+  })
+
   it('keeps later labels off a callout, but not off the room beside a diagonal one', () => {
     const line = candidate({ id: 'line', priority: 2, positions: ['SE'], alwaysCallout: true })
     const [{ callout }] = placeLabels([line], BOUNDS)

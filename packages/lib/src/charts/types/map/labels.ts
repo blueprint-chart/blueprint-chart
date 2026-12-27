@@ -85,6 +85,8 @@ const LINE_HEIGHT = 1.2
 const DEFAULT_OFFSET = 4
 /** Extra distances to try, nearest first, once every position beside the anchor is taken. */
 const DISPLACEMENTS = [0, 12, 24, 36, 48]
+/** A label may also come a little nearer to its mark rather than let a line cross a box. */
+const TIGHT_DISPLACEMENTS = [0, -2, 12, 24, 36, 48]
 const CALLOUT_GAP = 2
 const NO_OBSTACLES: Obstacles = { boxes: [], lines: [] }
 const HALO_WIDTH = 5
@@ -202,16 +204,16 @@ function placeAt(candidate: LabelCandidate, position: LabelPosition, displacemen
   return { candidate, label, box }
 }
 
-function displacementsOf({ callout, alwaysCallout }: LabelCandidate): number[] {
+function displacementsOf({ callout, alwaysCallout }: LabelCandidate, displacements: number[]): number[] {
   if (alwaysCallout) {
-    return DISPLACEMENTS.slice(1)
+    return displacements.filter(displacement => displacement > 0)
   }
-  return callout === false ? [0] : DISPLACEMENTS
+  return callout === false ? [0] : displacements
 }
 
-function* placementsOf(candidate: LabelCandidate): Generator<Placement> {
+function* placementsOf(candidate: LabelCandidate, displacements = DISPLACEMENTS): Generator<Placement> {
   const positions = candidate.positions ?? ['C']
-  for (const displacement of displacementsOf(candidate)) {
+  for (const displacement of displacementsOf(candidate, displacements)) {
     for (const position of positions) {
       if (position !== 'C' || displacement === 0) {
         yield placeAt(candidate, position, displacement)
@@ -247,8 +249,8 @@ function isClear(placement: Placement, bounds: Bounds, obstacles: Obstacles): bo
   return hasRoom(placement, bounds, obstacles) && isClearOfLines(placement, obstacles)
 }
 
-function findPlacement(candidate: LabelCandidate, isSuitable: (placement: Placement) => boolean): Placement | undefined {
-  for (const placement of placementsOf(candidate)) {
+function findPlacement(candidate: LabelCandidate, isSuitable: (placement: Placement) => boolean, displacements = DISPLACEMENTS): Placement | undefined {
+  for (const placement of placementsOf(candidate, displacements)) {
     if (isSuitable(placement)) {
       return placement
     }
@@ -261,15 +263,16 @@ function withPlacements({ boxes, lines }: Obstacles, placements: Placement[]): O
   return { boxes: [...boxes, ...placedBoxes], lines: [...lines, ...calloutsOf(placements)] }
 }
 
-/** Moves a label whose line crosses a box to a clear place, and the one label in the way, if any, to another. */
+/** Moves a label whose line crosses a box to a clear place, and the one label in the way, if any, to another. A label of a higher priority stays. */
 function untangle(tangled: Placement, placements: Placement[], bounds: Bounds, obstacles: Obstacles): Placement[] {
   const others = placements.filter(placement => placement !== tangled)
-  for (const moved of placementsOf(tangled.candidate)) {
+  for (const moved of placementsOf(tangled.candidate, TIGHT_DISPLACEMENTS)) {
     if (!isClear(moved, bounds, obstacles)) {
       continue
     }
     const blockers = others.filter(other => !isClear(moved, bounds, withPlacements(NO_OBSTACLES, [other])))
-    if (blockers.length > 1) {
+    const isOutranked = blockers.some(({ candidate }) => candidate.priority > tangled.candidate.priority)
+    if (blockers.length > 1 || isOutranked) {
       continue
     }
     const [blocker] = blockers
@@ -278,7 +281,7 @@ function untangle(tangled: Placement, placements: Placement[], bounds: Bounds, o
     }
     const settled = others.filter(other => other !== blocker)
     const taken = withPlacements(obstacles, [...settled, moved])
-    const turned = findPlacement(blocker.candidate, placement => isClear(placement, bounds, taken))
+    const turned = findPlacement(blocker.candidate, placement => isClear(placement, bounds, taken), TIGHT_DISPLACEMENTS)
     if (turned) {
       const replacements = new Map([[tangled, moved], [blocker, turned]])
       return placements.map(placement => replacements.get(placement) ?? placement)
