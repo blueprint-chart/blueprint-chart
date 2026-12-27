@@ -499,6 +499,24 @@ test('two scenes with different views', async ({ page }) => {
   expect(chart).not.toContain('interactive = true')
 })
 
+test('undo and redo the view of a scene', async ({ page }) => {
+  await createMap(page, TSV)
+  const outline = () => page.locator(FRANCE).getAttribute('d')
+  const setView = page.getByRole('button', { name: 'Set this view for the scene' })
+  const start = await outline()
+  await page.locator('.button-add').click()
+  await page.getByRole('button', { name: 'Zoom in' }).click()
+  await setView.click()
+  await expect(setView).toBeHidden()
+  await expect.poll(outline).not.toBe(start)
+
+  await page.locator('.chart-edit-toolbar [aria-label="Undo"]').click()
+  await expect.poll(outline).toBe(start)
+  await page.locator('.chart-edit-toolbar [aria-label="Redo"]').click()
+  await expect(page.locator(FRANCE)).toBeVisible()
+  await expect.poll(outline).not.toBe(start)
+})
+
 test('place a marker by a tap on a narrow screen', async ({ page }) => {
   await createMap(page, TSV)
   await page.setViewportSize({ width: 390, height: 844 })
