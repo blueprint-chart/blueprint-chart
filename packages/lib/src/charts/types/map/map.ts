@@ -88,6 +88,7 @@ interface DataExtent {
 interface DrawnPlot {
   ctx: MapContext
   margin: Margin
+  stage: MapStage
 }
 
 const NO_PRIOR_MARKS: PriorMarks = { plane: [], overlay: [], ground: [] }
@@ -562,7 +563,7 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
   notices.forEach(plot.notice)
   const hasLegendRoom = plotStage.width < stage.width || plotStage.height < stage.height
   const ctx = createContext(plotStage, plot, state.value, transition)
-  drawnPlots.set(stage.container, { ctx, margin: plotStage.margin })
+  drawnPlots.set(stage.container, { ctx, margin: plotStage.margin, stage })
   redrawClusterLegends({ ...legendContext, project: ctx.project })
   const shot: Shot = { camera: cameraOf(ctx), inset }
   const start = takeOffShot(ctx, shot, prior)
@@ -715,10 +716,10 @@ function prepareReader(stage: MapStage, transition: boolean): void {
   }
 }
 
-/** Lon/lat under a client pixel of a rendered map container, or undefined outside the map, over its inset and while a scene change moves the camera. */
+/** Lon/lat under a client pixel of a rendered map container, or undefined outside the map, over its inset and while a scene change moves the camera or the plot. */
 export function mapLonLatAt(container: HTMLElement, clientX: number, clientY: number): [number, number] | undefined {
   const drawn = drawnPlots.get(container)
-  if (!drawn || drawn.ctx.flight || !container.contains(drawn.ctx.svg) || drawn.ctx.basemap?.entry.planar) {
+  if (!drawn || drawn.stage.isFlying || !container.contains(drawn.ctx.svg) || drawn.ctx.basemap?.entry.planar) {
     return undefined
   }
   const { ctx, margin } = drawn

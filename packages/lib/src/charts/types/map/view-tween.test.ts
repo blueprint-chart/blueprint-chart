@@ -524,9 +524,20 @@ describe('camera between scenes', () => {
       expect(distance(outlineStart('USA'), almost)).toBeLessThan(1)
     })
 
+    it('finds no place under a pixel until the end of the move on a map whose view cannot move', async () => {
+      const goToScene = play(`projection = "albers-usa" data { series = "A" "USA" = 10 } symbols { size = "A" }
+        scene "Next" { ${HIDDEN} }`)
+      expect(mapLonLatAt(container, 400, 250)).toBeDefined()
+      goToScene()
+      await advance(DURATION / 2)
+      expect(mapLonLatAt(container, 400, 250)).toBeUndefined()
+      await advance(DURATION)
+      expect(mapLonLatAt(container, 400, 250)).toBeDefined()
+    })
+
     it('reduced motion jumps to the end state', () => {
       vi.stubGlobal('matchMedia', () => ({ matches: true }))
-      const body = `${SYMBOLS} scene "Next" { ${VIEW} ${HIDDEN} }`
+      const body = `${SYMBOLS}scene "Next" { ${VIEW} ${HIDDEN} }`
       const goToScene = play(body)
       goToScene()
       expect(outline('FRA')).toBe(openedOutline(body))
