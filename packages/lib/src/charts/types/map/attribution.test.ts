@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { settleAssets } from '../../../render/assets'
 import { loadGeoAsset } from '../../../render/backends/geo-loader'
 import { render as renderSource } from '../../../render/public-render'
-import type { ChartData, FrameOptions } from '../../types'
+import type { ChartData, ChartOptions, FrameOptions, LayerConfig } from '../../types'
 import { clearAssets, setAssetLoader } from './asset-store'
 import { mapAttribution, withAttribution } from './attribution'
 import { inlineBasemap, loadBasemap } from './basemaps'
@@ -141,5 +142,69 @@ describe('map attribution', () => {
     const svg = await handle.toSvg()
     expect(svg).toContain('Source: WHO')
     expect(svg).not.toContain('Map:')
+  })
+
+  describe('once the map is drawn', () => {
+    const WORLD_FILE = 'world-countries.json'
+    const CHOROPLETH: ChartData = { labels: ['FRA'], values: [1] }
+    const RELIEF: ChartOptions = { relief: true, projection: 'mercator', center: '10,46', zoom: '5' }
+    let container: HTMLElement
+
+    const source = () => container.querySelector('.bc-frame-source')?.textContent
+    const notice = () => container.querySelector('.bc-map__notice')?.textContent ?? ''
+    const inset = (basemap: string): LayerConfig => ({ kind: 'inset', props: { basemap } })
+
+    async function draw(options: ChartOptions, data = NO_DATA): Promise<void> {
+      render(container, data, options)
+      let wasPending = true
+      while (wasPending) {
+        wasPending = await settleAssets(container)
+        await Promise.resolve()
+      }
+    }
+
+    beforeEach(() => {
+      setAssetLoader(file => file === WORLD_FILE ? loadGeoAsset(file) : Promise.reject(new Error('404')))
+      container = document.createElement('div')
+      container.dataset.bcContentWidth = '640'
+      container.dataset.bcContentHeight = '400'
+      document.body.replaceChildren(container)
+    })
+
+    it.each([
+      ['nope', 'Map: Natural Earth'],
+      ['gb:ZZZ-ADM1', 'Map: Natural Earth, geoBoundaries'],
+      ['us-states', 'Map: Natural Earth, US Census Bureau'],
+    ])('credits nothing for an inset that is not drawn: %s', async (basemap, pendingCredit) => {
+      const drawn = draw({ layers: [inset(basemap)], frame: { source: 'WHO' } })
+      expect(source()).toBe(`Source: WHO · ${pendingCredit}`)
+      await drawn
+      expect(container.querySelector('.bc-map__inset')).toBeNull()
+      expect(source()).toBe('Source: WHO · Map: Natural Earth')
+    })
+
+    it('leaves the credit of a missing inset out of an SVG export', async () => {
+      const handle = await renderSource('chart map { inset { basemap = "gb:ZZZ-ADM1" } }')
+      const svg = await handle.toSvg()
+      expect(svg).toContain('Map: Natural Earth')
+      expect(svg).not.toContain('geoBoundaries')
+    })
+
+    it.each([['set', '2'], ['of the whole world', undefined]])('credits no terrain below the zoom relief needs: %s', async (_, zoom) => {
+      await draw({ ...RELIEF, zoom })
+      expect(notice()).toBe('Relief needs a zoom of 3 or more')
+      expect(source()).toBe('Map: Natural Earth')
+    })
+
+    it('leaves no source line when nothing is left to credit', async () => {
+      await draw({ ...RELIEF, basemap: 'none', zoom: '2' })
+      expect(source()).toBeUndefined()
+    })
+
+    it('says that colored regions hide the relief, and credits no terrain', async () => {
+      await draw({ ...RELIEF, layers: [{ kind: 'regions', props: {} }] }, CHOROPLETH)
+      expect(notice()).toBe('Colored regions hide the relief')
+      expect(source()).toBe('Map: Natural Earth')
+    })
   })
 })

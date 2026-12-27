@@ -232,9 +232,24 @@ describe('relief layer', () => {
   })
 
   it('stays under the colors of a choropleth, which it would change', async () => {
-    const data = { labels: ['FRA'], values: [1] }
-    await draw(PARIS_ON_WORLD, [{ kind: 'regions', props: {} }], data)
+    const data = { labels: ['CA'], values: [1] }
+    await draw({ ...PARIS_ON_WORLD, basemap: 'us-states' }, [{ kind: 'regions', props: {} }], data)
     expect(container.querySelector('.bc-map__plane')!.firstElementChild).toBe(relief())
+  })
+
+  it.each<[string, string, ChartOptions, LayerConfig['props'], boolean]>([
+    ['the whole land', 'world-countries', {}, {}, true],
+    ['all of the view', 'nuts-2', {}, {}, true],
+    ['all of the clipped region', 'nuts-2', { ...ALPS, clip: 'ITC1' }, {}, true],
+    ['a part of the view', 'nuts-2', { center: '7.03,45.09', zoom: '3' }, {}, false],
+    ['nothing without data', 'world-countries', {}, { noDataColor: 'transparent' }, false],
+    ['too little, once dimmed by a highlight', 'world-countries', { highlights: [{ target: 'ITA' }] }, {}, false],
+  ])('is only left out when colored regions cover %s', async (_, basemap, options, props, isHidden) => {
+    const data = { labels: ['Unknown'], values: [1] }
+    await draw({ ...PARIS_ON_WORLD, ...options, basemap, projection: 'mercator' }, [{ kind: 'regions', props }], data)
+    expect(relief() === null).toBe(isHidden)
+    expect(notice().includes('Colored regions hide the relief')).toBe(isHidden)
+    expect(source().includes(CREDIT)).toBe(!isHidden)
   })
 
   it('never asks for more than zoom 12', async () => {

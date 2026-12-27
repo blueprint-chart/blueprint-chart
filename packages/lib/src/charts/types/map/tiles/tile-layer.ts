@@ -57,12 +57,17 @@ function placeAt(projection: d3.GeoProjection, point: Point): Point | undefined 
   return drift < PROBE_TOLERANCE_PX ? lonLat : undefined
 }
 
-export function visibleBounds({ projection, width, height, config }: MapContext): LonLatBounds | undefined {
+/** A grid of places in view. */
+export function visiblePlaces({ projection, width, height, config }: MapContext): Point[] {
   const ground = groundRect(config.view.tilt, [width, height])
   const steps = d3.range(PROBE_CELLS + 1).map(step => step / PROBE_CELLS)
   const probes = d3.cross(steps, steps, (x, y): Point => [x * ground.width, ground.y + y * ground.height])
   const places = probes.map(probe => placeAt(projection, probe))
-  const coordinates = places.filter(place => place !== undefined)
+  return places.filter(place => place !== undefined)
+}
+
+export function visibleBounds(ctx: MapContext): LonLatBounds | undefined {
+  const coordinates = visiblePlaces(ctx)
   return coordinates.length > 0 ? d3.geoBounds({ type: 'MultiPoint', coordinates }) : undefined
 }
 

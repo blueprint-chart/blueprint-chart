@@ -9,13 +9,14 @@ import type { LayerConfig } from '../../types'
 import type { RegionFeature } from './basemaps'
 import { buildColorScale, colorScaleSpec, type ColorScale } from './color-scale'
 import { columnValues } from './columns'
+import { layersOf } from './config'
 import { registerMapLayer, registerMapLegend, type LegendContext, type MapContext } from './context'
 import { drawColorLegend, NO_DATA_FILL, NO_DATA_KEY, NO_DATA_LABEL, type ColorLegendOptions } from './legend'
 import { MATCH_KEYS, matchRegions, type MatchResult } from './match'
-import { drawRegionLabels, type RegionLabel } from './region-labels'
+import { clippedRegion, drawRegionLabels, type RegionLabel } from './region-labels'
 import { drawTileLabels, tileCode } from './tile-labels'
 import { RELIEF_SELECTOR } from './tiles/relief'
-import { TILES_SELECTOR } from './tiles/tile-layer'
+import { TILES_SELECTOR, visiblePlaces } from './tiles/tile-layer'
 import { followOutlines } from './view-tween'
 
 export const REGION_SELECTOR = 'path.bc-map__region'
@@ -25,6 +26,8 @@ export const BORDER_WIDTH = 0.5
 const REGIONS_ORDER = 10
 const MAX_LISTED_ROWS = 3
 const CONTINUOUS_KEY = 'continuous'
+/** Basemaps with every land of the world: only water is left around their regions. */
+const WHOLE_LAND_BASEMAPS = ['world-countries', 'continents']
 const LABEL_CONTENTS = ['name', 'value', 'both'] as const
 
 type LabelContent = typeof LABEL_CONTENTS[number]
@@ -190,10 +193,47 @@ function labelText(region: RegionDatum, content: LabelContent, numberFormat?: st
   return lines.join('\n')
 }
 
+function noDataFillOf(layer: LayerConfig): string {
+  return textProp(layer, 'noDataColor') ?? NO_DATA_FILL
+}
+
+/** A color d3 cannot read, such as a CSS variable, counts as opaque. */
+function isOpaque(fill: string): boolean {
+  const opacity = d3.color(fill)?.opacity ?? 1
+  return fill !== 'none' && opacity === 1
+}
+
+/** Whether colored regions hide all the land in view. Highlights dim the other regions, which then show what is under them. */
+export function coversLand(ctx: MapContext): boolean {
+  const { basemap, config, options, projection, path } = ctx
+  const [layer] = layersOf(config, 'regions')
+  const hasHighlights = (options.highlights ?? []).length > 0
+  if (!basemap || !layer || !hasColumn(ctx, layer) || hasHighlights) {
+    return false
+  }
+  const noDataFill = noDataFillOf(layer)
+  const { regions } = regionData(ctx, layer)
+  if (!regions.every(({ color }) => isOpaque(color ?? noDataFill))) {
+    return false
+  }
+  const { entry, features } = basemap
+  if (WHOLE_LAND_BASEMAPS.includes(entry.id) || clippedRegion(ctx)) {
+    return true
+  }
+  const outlines = features.map(feature => ({ feature, bounds: path.bounds(feature) }))
+  const isCovered = (place: [number, number]) => {
+    const [x, y] = projection(place)!
+    // Much faster to rule out than on the globe, with thousands of regions.
+    const nearby = outlines.filter(({ bounds: [[left, top], [right, bottom]] }) => x >= left && x <= right && y >= top && y <= bottom)
+    return nearby.some(({ feature }) => d3.geoContains(feature, place))
+  }
+  return visiblePlaces(ctx).every(isCovered)
+}
+
 function drawColoredRegions(ctx: MapContext, layer: LayerConfig, regions: RegionDatum[]): void {
   const features = ctx.basemap?.features ?? []
   const marks = regions.map((region, index): RegionMark => ({ ...region, feature: features[index] }))
-  const noDataFill = textProp(layer, 'noDataColor') ?? NO_DATA_FILL
+  const noDataFill = noDataFillOf(layer)
   const stroke = textProp(layer, 'stroke') ?? BORDER_STROKE
   const strokeWidth = textProp(layer, 'strokeWidth') ?? BORDER_WIDTH
   joinRegions(ctx, marks, ({ color, legendKey }) => ({
