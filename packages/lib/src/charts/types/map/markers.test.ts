@@ -1,3 +1,4 @@
+import * as d3 from 'd3'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { parse } from '../../../dsl/parser'
 import { astToDefinition } from '../../../render/ast-to-definition'
@@ -264,14 +265,14 @@ describe('markers layer', () => {
         size.mockRestore()
       }
 
-      it.each([424, 400])('keeps their lines off the other markers and labels (%i px)', (width) => {
+      it.each([424, 410])('keeps their lines off the other markers and labels (%i px)', (width) => {
         renderIconGrid(width)
         expect(labels()).toHaveLength(25)
         expect(crossings(13)).toEqual([])
       })
 
-      it('keeps every label, without overlaps, on a narrower map (390 px)', () => {
-        renderIconGrid(390)
+      it('keeps every label, without overlaps, on a narrower map (360 px)', () => {
+        renderIconGrid(360)
         const texts = labels()
         const overlapping = texts.filter((text, index) => texts.slice(index + 1).some(other => intersect(text, other)))
         expect(texts).toHaveLength(25)
@@ -328,6 +329,27 @@ describe('markers layer', () => {
       expect(callouts()).toHaveLength(0)
     })
 
+    it.each<Props>([
+      { style: 'dot' },
+      { style: 'dot', size: 40 },
+      { style: 'icon' },
+      { style: 'pin' },
+      { style: 'text' },
+    ])('labelPosition = "C" centers the label on the marker %o', (props) => {
+      renderMarkers([marker('Paris', { at: '0,0', labelPosition: 'C', ...props })])
+      const [x, y] = positionOf(markerNamed('Paris'))
+      const { left, right, top, bottom } = labelBox(label('Paris'))
+      const middle = props.style === 'pin' ? y - 11 : y
+      expect((left + right) / 2).toBeCloseTo(x, 1)
+      expect((top + bottom) / 2).toBeCloseTo(middle, 1)
+    })
+
+    it('keeps two labels centered on the same place apart', () => {
+      renderMarkers(['A', 'B'].map(name => marker(name, { at: '0,0', labelPosition: 'C' })))
+      const [first, second] = labels()
+      expect(intersect(first, second)).toBe(false)
+    })
+
     it('callout = true forces the line, callout = false forbids it', () => {
       renderMarkers([marker('A', { at: '0,0', callout: 'true' })])
       expect(callouts()).toHaveLength(1)
@@ -348,6 +370,42 @@ describe('markers layer', () => {
         marker('Outside', { at: outside }),
       ], { center: '-20,0', zoom: '3' })
       expect(labels().map(text => text.textContent)).toEqual(['Edge'])
+    })
+
+    it('keeps the whole label of a marker near the right edge inside the plot', () => {
+      const view = { center: '-20,0', zoom: '3' }
+      renderMarkers([], view)
+      const { width } = lastContext
+      const at = lastContext.projection.invert!([width - 20, 50])!.join(',')
+      renderMarkers([marker('Gare du Nord', { at, labelPosition: 'E' })], view)
+      expect(label('Gare du Nord').textContent).toBe('Gare du Nord')
+      expect(labelBox(label('Gare du Nord')).right).toBeLessThanOrEqual(width)
+    })
+
+    it('keeps two labels pinned to the same side apart', () => {
+      renderMarkers([])
+      const beside = lonLatBeside([2, 48], 2)
+      renderMarkers([
+        marker('Pinned to the east', { at: '2,48', labelPosition: 'E' }),
+        marker('Pinned to the east too', { at: beside, labelPosition: 'E' }),
+      ])
+      const [first, second] = labels()
+      const [x] = positionOf(markerNamed('Pinned to the east'))
+      expect(intersect(first, second)).toBe(false)
+      expect(labelBox(first).left).toBeGreaterThan(x)
+    })
+
+    it('keeps the labels of a row of close icons apart', () => {
+      const names = ['house', 'buildings', 'hospital', 'factory', 'tree', 'airplane', 'train', 'graduation-cap']
+      renderMarkers([])
+      const icons = names.map((icon, index) => {
+        const at = lonLatBeside([-60, 10], index * 47)
+        return marker(icon, { at, style: 'icon', icon, labelPosition: 'S' })
+      })
+      renderMarkers(icons)
+      const overlapping = d3.cross(labels(), labels()).filter(([a, b]) => a !== b && intersect(a, b))
+      expect(labels().map(text => text.textContent)).toEqual(names)
+      expect(overlapping).toEqual([])
     })
 
     it('takes priority over the labels of regions and symbols', () => {

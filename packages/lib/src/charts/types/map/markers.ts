@@ -174,7 +174,7 @@ function labelPositions({ style, layer }: MarkerDatum): LabelPosition[] {
   return style === 'text' ? known : POSITIONS_AROUND
 }
 
-function labelCandidate(marker: MarkerDatum, ink: Ink): LabelCandidate {
+function labelCandidate(marker: MarkerDatum, ink: Ink, mark?: LabelBox): LabelCandidate {
   const { key, id, label, lonLat, x, y, style, layer, layerIndex } = marker
   const { rise, halfWidth, halfHeight } = roomOf(marker)
   const positions = labelPositions(marker)
@@ -192,6 +192,7 @@ function labelCandidate(marker: MarkerDatum, ink: Ink): LabelCandidate {
     positions,
     offset: LABEL_GAP,
     extent: { top: halfHeight, bottom: halfHeight, halfWidth },
+    mark,
     callout: callout !== 'false',
     alwaysCallout: callout === 'true' && canMoveAway,
     place: { type: 'Feature', geometry: { type: 'Point', coordinates: lonLat }, properties: { name: label } },
@@ -232,10 +233,11 @@ function drawMarkerLabels(ctx: MapContext): void {
   const { markers } = markerData(ctx)
   const shown = markers.filter(marker => isInView(ctx, marker) && !isMarkerCovered(ctx, marker))
   const shaped = shown.filter(({ style }) => style !== 'text')
-  reserveBoxes(ctx, shaped.map(markerBox))
+  const boxes = new Map(shaped.map(marker => [marker, markerBox(marker)]))
+  reserveBoxes(ctx, [...boxes.values()])
   const named = shown.filter(({ label }) => label !== '')
   const ink = mapInk(ctx)
-  const candidates = named.map(marker => labelCandidate(marker, ink))
+  const candidates = named.map(marker => labelCandidate(marker, ink, boxes.get(marker)))
   const placements = arrangeInOverlay(ctx, candidates)
   const group = raiseLayerGroup(ctx.overlay, LABELS_CLASS, placements.length === 0)
   if (group) {

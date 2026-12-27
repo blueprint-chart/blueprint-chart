@@ -1,5 +1,5 @@
 import * as d3 from 'd3'
-import { measureMaxTextWidth } from '../../text-measure'
+import { measureMaxTextWidth, truncateToWidth } from '../../text-measure'
 import type { MapContext } from './context'
 import { emphasisMembers } from './emphasis'
 import type { NamedPlace } from './named-places'
@@ -9,6 +9,7 @@ export type LabelPosition = 'C' | 'N' | 'NE' | 'E' | 'SE' | 'S' | 'SW' | 'W' | '
 
 type Point = [number, number]
 type Line = [Point, Point]
+type Bounds = Pick<MapContext, 'width' | 'height'>
 
 export interface LabelCandidate {
   id: string
@@ -30,13 +31,15 @@ export interface LabelCandidate {
   extent?: SymbolExtent
   /** Boxes the label must stay clear of, unless the position is the center. */
   avoid?: LabelBox[]
+  /** Box of the labelled mark. A label in the center covers it, even when it is reserved. */
+  mark?: LabelBox
   /** Ids of the rows the labelled mark stands for, when there are several. */
   memberIds?: string[]
   /** False drops the label rather than moving it away from its anchor, linked by a line. */
   callout?: boolean
   /** Moves the label away and links it by a line even when there is room beside the anchor. */
   alwaysCallout?: boolean
-  /** Draws the label at its first position, over whatever is there, when it fits nowhere. */
+  /** Always draws the label inside the map: shortened, at another position, or over others when there is no room left. */
   required?: boolean
   /** What the label names, for the background tiles not to name it again. */
   place?: NamedPlace
@@ -71,14 +74,12 @@ export interface Placement {
   box: LabelBox
 }
 
-interface Bounds {
-  width: number
-  height: number
-}
-
 /** What the next labels and their lines keep off. */
 interface Obstacles {
+  /** What a line may not cross. */
   boxes: LabelBox[]
+  /** What a label may not cover: the same boxes, with a gap beside the required labels. */
+  rooms: LabelBox[]
   /** Callouts already placed. */
   lines: Line[]
 }
@@ -91,7 +92,9 @@ const DISPLACEMENTS = [0, 12, 24, 36, 48]
 /** A label may also come a little nearer to its mark rather than let a line cross a box. */
 const TIGHT_DISPLACEMENTS = [0, -2, 12, 24, 36, 48]
 const CALLOUT_GAP = 2
-const NO_OBSTACLES: Obstacles = { boxes: [], lines: [] }
+/** Between two required labels on the same line, for them not to read as one. */
+const NEIGHBOR_GAP = 4
+const NO_OBSTACLES: Obstacles = { boxes: [], rooms: [], lines: [] }
 const HALO_WIDTH = 5
 export const TEXT_FILL = 'var(--bc-text-color, #555)'
 /** Color of the ground of the map, opaque even when the chart is transparent. */
@@ -226,9 +229,12 @@ function* placementsOf(candidate: LabelCandidate, displacements = DISPLACEMENTS)
   }
 }
 
-function isClearOfMarks({ candidate, label, box }: Placement): boolean {
-  const { avoid = [] } = candidate
-  return label.position === 'C' || !avoid.some(other => overlaps(box, other))
+function roomsToAvoid({ candidate, label }: Placement, { rooms }: Obstacles): LabelBox[] {
+  const { avoid = [], mark } = candidate
+  if (label.position === 'C') {
+    return rooms.filter(room => room !== mark)
+  }
+  return [...rooms, ...avoid]
 }
 
 function isClearOfLines({ label, box }: Placement, { boxes, lines }: Obstacles): boolean {
@@ -244,9 +250,10 @@ function isClearOfLines({ label, box }: Placement, { boxes, lines }: Obstacles):
   return !boxes.some(other => !contains(other, anchor) && crosses(callout, other))
 }
 
-function hasRoom(placement: Placement, bounds: Bounds, { boxes }: Obstacles): boolean {
+function hasRoom(placement: Placement, bounds: Bounds, obstacles: Obstacles): boolean {
   const { box } = placement
-  return isWithin(box, bounds) && !boxes.some(other => overlaps(box, other)) && isClearOfMarks(placement)
+  const rooms = roomsToAvoid(placement, obstacles)
+  return isWithin(box, bounds) && !rooms.some(room => overlaps(box, room))
 }
 
 function isClear(placement: Placement, bounds: Bounds, obstacles: Obstacles): boolean {
@@ -262,9 +269,68 @@ function findPlacement(candidate: LabelCandidate, isSuitable: (placement: Placem
   return undefined
 }
 
-function withPlacements({ boxes, lines }: Obstacles, placements: Placement[]): Obstacles {
+function shiftWithin(start: number, size: number, limit: number): number {
+  const latest = Math.max(0, limit - size)
+  const inside = d3.median([0, start, latest])!
+  return inside - start
+}
+
+/** The same placement, slid along the edges it crosses. The callout follows the label. */
+function slideInside({ candidate, label, box }: Placement, bounds: Bounds): Placement {
+  const dx = shiftWithin(box.x, box.width, bounds.width)
+  const dy = shiftWithin(box.y, box.height, bounds.height)
+  const slid: PlacedLabel = { ...label, x: label.x + dx, y: label.y + dy }
+  if (label.callout) {
+    const [start, [endX, endY]] = label.callout
+    slid.callout = [start, [endX + dx, endY + dy]]
+  }
+  return { candidate, label: slid, box: { ...box, x: box.x + dx, y: box.y + dy } }
+}
+
+function overlapArea(a: LabelBox, b: LabelBox): number {
+  const across = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)
+  const down = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y)
+  return Math.max(0, across) * Math.max(0, down)
+}
+
+/** The position of the author first, then any other. Covers as little as possible when there is no room left. */
+function findRequiredPlacement(candidate: LabelCandidate, bounds: Bounds, obstacles: Obstacles): Placement | undefined {
+  const preferred = [...placementsOf(candidate)]
+  const others = [...placementsOf({ ...candidate, positions: POSITIONS_AROUND })]
+  const slide = (placement: Placement) => slideInside(placement, bounds)
+  const slidPreferred = preferred.map(slide)
+  const slidOthers = others.map(slide)
+  const roomy = [...slidPreferred, ...others, ...slidOthers].filter(placement => hasRoom(placement, bounds, obstacles))
+  const clear = roomy.find(placement => isClearOfLines(placement, obstacles))
+  const coveredBy = (placement: Placement) => {
+    const rooms = roomsToAvoid(placement, obstacles)
+    return d3.sum(rooms, room => overlapArea(placement.box, room))
+  }
+  return clear ?? roomy[0] ?? d3.least([...slidPreferred, ...slidOthers], coveredBy)
+}
+
+function withNeighborGap({ x, y, width, height }: LabelBox): LabelBox {
+  return { x: x - NEIGHBOR_GAP, y, width: width + NEIGHBOR_GAP * 2, height }
+}
+
+function roomOf({ candidate, box }: Placement): LabelBox {
+  return candidate.required ? withNeighborGap(box) : box
+}
+
+function shorten(candidate: LabelCandidate, maxWidth: number): LabelCandidate {
+  const { text, fontSize = LABEL_FONT_PX, fontWeight } = candidate
+  const lines = text.split('\n').map(line => truncateToWidth(line, maxWidth, fontSize, '…', fontWeight))
+  return { ...candidate, text: lines.join('\n') }
+}
+
+function withPlacements({ boxes, rooms, lines }: Obstacles, placements: Placement[]): Obstacles {
   const placedBoxes = placements.map(({ box }) => box)
-  return { boxes: [...boxes, ...placedBoxes], lines: [...lines, ...calloutsOf(placements)] }
+  const placedRooms = placements.map(roomOf)
+  return {
+    boxes: [...boxes, ...placedBoxes],
+    rooms: [...rooms, ...placedRooms],
+    lines: [...lines, ...calloutsOf(placements)],
+  }
 }
 
 /** Moves a label whose line crosses a box to a clear place, and the one label in the way, if any, to another. A label of a higher priority stays. */
@@ -300,16 +366,18 @@ function arrangeLabels(candidates: LabelCandidate[], bounds: Bounds, obstacles: 
   const taken = withPlacements(obstacles, [])
   const byPriority = d3.sort(candidates, candidate => -candidate.priority)
   for (const candidate of byPriority) {
-    const clear = findPlacement(candidate, placement => isClear(placement, bounds, taken))
-    const crossing = clear ? undefined : findPlacement(candidate, placement => hasRoom(placement, bounds, taken))
-    const [first] = candidate.required ? placementsOf(candidate) : []
-    const placement = clear ?? crossing ?? first
+    const fitted = candidate.required ? shorten(candidate, bounds.width) : candidate
+    const clear = findPlacement(fitted, placement => isClear(placement, bounds, taken))
+    const crossing = clear ? undefined : findPlacement(fitted, placement => hasRoom(placement, bounds, taken))
+    const found = clear ?? crossing
+    const placement = !found && candidate.required ? findRequiredPlacement(fitted, bounds, taken) : found
     if (crossing) {
       tangled.push(crossing)
     }
     if (placement) {
       placements.push(placement)
       taken.boxes.push(placement.box)
+      taken.rooms.push(roomOf(placement))
       taken.lines.push(...calloutsOf([placement]))
     }
   }
@@ -321,7 +389,7 @@ function arrangeLabels(candidates: LabelCandidate[], bounds: Bounds, obstacles: 
 
 /** Greedy placement, highest priority first. A label that fits nowhere is dropped. `obstacles` are boxes labels must avoid. */
 export function placeLabels(candidates: LabelCandidate[], bounds: Bounds, obstacles: LabelBox[] = []): PlacedLabel[] {
-  const placements = arrangeLabels(candidates, bounds, { boxes: obstacles, lines: [] })
+  const placements = arrangeLabels(candidates, bounds, { boxes: obstacles, rooms: obstacles, lines: [] })
   return placements.map(({ label }) => label)
 }
 
@@ -378,6 +446,7 @@ export function reserveBoxes(ctx: Pick<MapContext, 'overlay'>, boxes: LabelBox[]
   const reserved = obstaclesOf(ctx)
   obstaclesByOverlay.set(ctx.overlay, {
     boxes: [...reserved.boxes, ...boxes],
+    rooms: [...reserved.rooms, ...boxes],
     lines: [...reserved.lines, ...lines],
   })
 }
