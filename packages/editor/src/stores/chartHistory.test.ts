@@ -4,6 +4,7 @@ import { useChartSession } from '@/stores/chartSession'
 import { useChartTypeOptions } from '@/stores/chartTypeOptions'
 import { useMapLayers } from '@/stores/mapLayers'
 import { useScenes } from '@/stores/scenes'
+import { useDslSync } from '@/composables/useDslSync'
 import { useMapViewOptions } from '@/composables/useMapViewOptions'
 import { ChartType, TransformType } from '@blueprint-chart/lib'
 
@@ -387,6 +388,68 @@ describe('chart history of scenes', () => {
     await nextTick()
     expect(config._base.title.value).toBe('')
     expect(titles()).toEqual(['Two', 'Three'])
+  })
+
+  describe('edited as code', () => {
+    async function writeCode(title: string, sceneTitles: string[]) {
+      const blocks = sceneTitles.map(sceneTitle => `scene { title = "${sceneTitle}" }`)
+      const code = `chart map { title = "${title}" regions { } ${blocks.join(' ')} }`
+      const result = useDslSync().applyDsl(code)
+      expect(result.success).toBe(true)
+      await nextTick()
+    }
+
+    async function openCode(sceneTitles: string[]) {
+      const { history, config, scenes } = await openMapWithScene()
+      await writeCode('Chart', sceneTitles)
+      const titles = () => scenes.scenes.value.map(({ properties }) => properties?.title)
+      return { history, config, titles }
+    }
+
+    it.each([
+      ['removed', ['Two', 'Three']],
+      ['inserted', ['Zero', 'One', 'Two', 'Three']],
+    ])('never gives a scene the changes of another one when a scene is %s', async (_change, sceneTitles) => {
+      const { history, config, titles } = await openCode(['One', 'Two', 'Three'])
+      await writeCode('Edited', ['One', 'Two', 'Three'])
+      await writeCode('Edited', sceneTitles)
+
+      history.undo()
+      await nextTick()
+      expect(titles()).toEqual(sceneTitles)
+      expect(config._base.title.value).toBe('Chart')
+
+      history.redo()
+      await nextTick()
+      expect(titles()).toEqual(sceneTitles)
+      expect(config._base.title.value).toBe('Edited')
+    })
+
+    it('undoes a change made to the code of a scene', async () => {
+      const { history, titles } = await openCode(['One', 'Two'])
+      await writeCode('Chart', ['One', 'Second'])
+
+      history.undo()
+      await nextTick()
+      expect(titles()).toEqual(['One', 'Two'])
+    })
+  })
+
+  it('undoes the change of the right scene after the scenes are reordered', async () => {
+    const { history, config, scenes } = await openMapWithScene()
+    const titles = () => scenes.scenes.value.map(({ properties }) => properties?.title)
+    scenes.add()
+    scenes.update(1, { properties: { title: 'Two' } })
+    await nextTick()
+    config.title.value = 'One'
+    await nextTick()
+    scenes.reorder(0, 1)
+    await nextTick()
+    expect(titles()).toEqual(['Two', 'One'])
+
+    history.undo()
+    await nextTick()
+    expect(titles()).toEqual(['Two', undefined])
   })
 
   it('keeps what a scene changes when its chart is opened again', async () => {
