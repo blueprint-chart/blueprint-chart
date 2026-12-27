@@ -107,8 +107,8 @@ describe('initBlueprint', () => {
     it('re-renders a constrained frame once it has measured the footer with the player in it', () => {
       const srcdoc = buildSrcdoc(SRC, RUNTIME)
       const mountAt = srcdoc.indexOf('BlueprintChart.mountScenePlayer')
-      expect(srcdoc.indexOf('requestAnimationFrame(rerenderConstrained)')).toBeGreaterThan(mountAt)
-      expect(srcdoc).toContain('if (!chart.querySelector(".bc-frame--constrained")) {')
+      expect(srcdoc.lastIndexOf('requestAnimationFrame(rerenderConstrained)')).toBeGreaterThan(mountAt)
+      expect(srcdoc).toContain('if (chart.querySelector(".bc-frame--constrained")) {')
     })
 
     it('reports an error thrown by the constrained re-render', () => {
@@ -230,6 +230,76 @@ describe('initBlueprint', () => {
       teardownBlueprint()
 
       expect(listeners).toHaveLength(0)
+    })
+  })
+
+  describe('page width', () => {
+    const BAR = 'chart bar { data { "A" = 10 } }'
+    const SCENES = 'chart bar { data { "A" = 10 } scene "One" { title = "1" } scene "Two" { title = "2" } }'
+    const renderBpc = vi.fn()
+    let width: number
+    let goToStep: (step: number) => void
+    let observers: Array<() => void>
+
+    function runPage(dsl: string) {
+      const srcdoc = buildSrcdoc(dsl, 'https://example.com/blueprint-runtime.js')
+      const page = new DOMParser().parseFromString(srcdoc, 'text/html')
+      const script = page.querySelector('script:not([src])')!
+      document.body.innerHTML = '<div id="chart"></div>'
+      new Function(script.textContent!)()
+      vi.runAllTimers()
+      renderBpc.mockClear()
+    }
+
+    function resizeTo(newWidth: number) {
+      width = newWidth
+      observers.forEach(notify => notify())
+      vi.runAllTimers()
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers()
+      width = 844
+      observers = []
+      vi.spyOn(document.body, 'clientWidth', 'get').mockImplementation(() => width)
+      vi.stubGlobal('BlueprintChart', {
+        renderBpc,
+        mountScenePlayer: (_chart: unknown, _config: unknown, onStep: typeof goToStep) => {
+          goToStep = onStep
+        },
+      })
+      vi.stubGlobal('ResizeObserver', class {
+        constructor(callback: () => void) {
+          observers.push(callback)
+        }
+
+        observe() {}
+      })
+    })
+
+    afterEach(() => {
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+      vi.restoreAllMocks()
+    })
+
+    it('renders the chart again when its width changes', () => {
+      runPage(BAR)
+      resizeTo(343)
+      expect(renderBpc).toHaveBeenCalledTimes(1)
+    })
+
+    it('does not render the chart again when only its height changes', () => {
+      runPage(BAR)
+      resizeTo(844)
+      expect(renderBpc).not.toHaveBeenCalled()
+    })
+
+    it('stays on the scene shown when its width changes', () => {
+      runPage(SCENES)
+      goToStep(3)
+      resizeTo(343)
+      expect(renderBpc).toHaveBeenLastCalledWith(expect.anything(), SCENES, { sceneIndex: 1 })
     })
   })
 
