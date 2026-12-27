@@ -115,6 +115,58 @@ describe('buildings layer', () => {
     expect(notice()).toBe('')
   })
 
+  describe('on a very large map', () => {
+    const LARGE: ChartOptions = { ...FLAT, center: '2.3553,48.8809', zoom: '14', tilt: '60' }
+    let requested: string[]
+
+    /** As on the real server, only the tiles from zoom 13 hold buildings. One of them is enough. */
+    function stubLargeServer(): void {
+      requested = []
+      vi.stubGlobal('fetch', async (url: string) => {
+        if (url === TILE_JSON_URL) {
+          return Response.json(TILE_JSON)
+        }
+        requested.push(url)
+        return new Response(url.includes('/13/4149/2817.') ? FIXTURE : '')
+      })
+    }
+
+    async function drawAt(width: number, height: number, options = LARGE): Promise<void> {
+      const boundingRect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      boundingRect.mockReturnValue({ width, height } as DOMRect)
+      stubLargeServer()
+      await draw(options)
+      boundingRect.mockRestore()
+      expect([lastContext.width, lastContext.height]).toEqual([width, height])
+    }
+
+    it('still draws the buildings', async () => {
+      await drawAt(1888, 899)
+      expect(roofs().length).toBeGreaterThan(10)
+      expect(notice()).toBe('')
+      expect(requested.length).toBeLessThanOrEqual(48)
+    })
+
+    it('asks for no more tiles than before without buildings', async () => {
+      await drawAt(1888, 899, { ...LARGE, buildings: false })
+      expect(requested.length).toBeLessThanOrEqual(24)
+    })
+
+    it('draws no buildings past the last tiles, near a pole', async () => {
+      const pole = { ...LARGE, projection: 'orthographic', center: '0,-89', tilt: '0' }
+      await drawAt(640, 400, pole)
+      expect(requested).toEqual([])
+      expect(roofs()).toHaveLength(0)
+    })
+
+    it('says why there are none when they would take too many tiles', async () => {
+      await drawAt(5000, 3000)
+      expect(roofs()).toHaveLength(0)
+      expect(notice()).toBe('Buildings need more detailed tiles than this map can load')
+      expect(requested.length).toBeLessThanOrEqual(24)
+    })
+  })
+
   it('stands under the names of the places, the labels and the markers', async () => {
     await draw({ ...TILTED, zoom: '14' }, [MARKER])
     const groups = overlayGroups()

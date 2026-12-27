@@ -2,9 +2,9 @@ import * as d3 from 'd3'
 import { RangeAnchor } from '../../types'
 import type { CompassDirection } from '../../types'
 import { StrokeStyle, AnnotationLineStyle } from '../../../enums'
-import type { AnnotationContext, ConnectorStyle } from './context'
+import type { AnnotationContext, ConnectorStyle, Ink } from './context'
 import { DIRECTION_VECTORS, RECT_ANCHOR } from './direction-helpers'
-import { measureMaxTextWidth, measureTextWidth, truncateToWidth } from '../../text-measure'
+import { measureMaxTextWidth, wrapToWidth } from '../../text-measure'
 
 // ---------------------------------------------------------------------------
 // Scale helpers
@@ -210,6 +210,18 @@ export function ensureDefaultMarkers(svg: SVGElement | null, connector?: Connect
   ensureArrowMarker(svg, connector?.color, connector?.markerPrefix)
   if (connector) {
     ensureHaloMarker(svg, connector)
+  }
+}
+
+/** The annotations of the previous scene are in a new SVG, which lacks the arrows of the colors they have. */
+export function restoreMarkers(svg: SVGElement, parent: SVGGElement, connector: ConnectorStyle): void {
+  for (const line of parent.querySelectorAll('.bc-annotation-line[marker-end]')) {
+    const color = line.getAttribute('stroke')!
+    ensureArrowMarker(svg, color, connector.markerPrefix)
+  }
+  for (const outline of parent.querySelectorAll('.bc-annotation-line-halo[marker-end]')) {
+    const halo = outline.getAttribute('stroke')!
+    ensureHaloMarker(svg, { ...connector, halo })
   }
 }
 
@@ -432,40 +444,12 @@ function wrapText(
   text: string,
   maxWidth: number,
 ): void {
-  let lineNumber = 0
-  const emit = (line: string): void => {
+  wrapToWidth(text, maxWidth, TEXT_FONT_PX).forEach((line, index) => {
     textEl.append('tspan')
       .attr('x', textEl.attr('x'))
-      .attr('dy', lineNumber === 0 ? '0' : '1.2em')
+      .attr('dy', index === 0 ? '0' : '1.2em')
       .text(line)
-    lineNumber++
-  }
-
-  // Explicit newlines are hard breaks. Wrap each one to maxWidth on its own so
-  // a `\n` in the BPC survives wrapping instead of collapsing into whitespace.
-  for (const paragraph of text.split('\n')) {
-    let line = ''
-    for (const word of paragraph.split(/\s+/).filter(Boolean)) {
-      const candidate = line ? `${line} ${word}` : word
-      if (line && measureTextWidth(candidate, TEXT_FONT_PX) > maxWidth) {
-        emit(line)
-        line = word
-      }
-      else {
-        line = candidate
-      }
-      // A URL or a CJK sentence offers no whitespace to break on, so a single
-      // token wider than the box is broken mid-string instead of ignoring
-      // maxWidth altogether.
-      let head = truncateToWidth(line, maxWidth, TEXT_FONT_PX, '')
-      while (head !== line) {
-        emit(head)
-        line = line.slice(head.length)
-        head = truncateToWidth(line, maxWidth, TEXT_FONT_PX, '')
-      }
-    }
-    emit(line)
-  }
+  })
 }
 
 // ---------------------------------------------------------------------------
@@ -502,6 +486,19 @@ export function annotationTextBox(text: Element): TextBox {
     case 'end': return { x: x - width, y, width, height }
     default: return { x, y, width, height }
   }
+}
+
+/** Gives a text without a color of its own the one that suits what is under it. */
+export function inkText(text: SVGTextElement, { inkAt }: Pick<AnnotationContext, 'inkAt'>, ownColor?: string): Ink | undefined {
+  const { x, y, width, height } = annotationTextBox(text)
+  const ink = inkAt?.([x + width / 2, y + height / 2])
+  if (ink && !ownColor) {
+    text.setAttribute('fill', ink.color)
+    if (text.hasAttribute('stroke')) {
+      text.setAttribute('stroke', ink.halo)
+    }
+  }
+  return ink
 }
 
 /** What is larger than the plot keeps its start in sight. */

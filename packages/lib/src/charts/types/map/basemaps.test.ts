@@ -58,6 +58,7 @@ describe('basemaps', () => {
     expect(await loadBasemap('none')).toMatchObject({ entry: { id: 'none' }, features: [] })
     expect(readMapConfig({ basemap: 'none' }).projection).toBe('mercator')
     expect(CORE_BASEMAPS.map(({ id }) => id)).not.toContain('none')
+    expect(findBasemapEntry('none')).toMatchObject({ id: 'none', label: 'None' })
   })
 
   it('world-countries only carries well-formed ISO codes', async () => {

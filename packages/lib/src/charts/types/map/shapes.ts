@@ -7,6 +7,7 @@ import type { LayerConfig } from '../../types'
 import { peekInlineBasemap, type RegionFeature } from './basemaps'
 import { layersOf, parseInRange } from './config'
 import { raiseLayerGroup, registerMapLayer, type MapContext } from './context'
+import { mapInk } from './ink'
 import { AUTHORED_LABEL, drawLabels, isCovered, POSITIONS_AROUND, type LabelCandidate, type LabelPosition } from './labels'
 import { findRegion } from './match'
 import { clippedRegion, regionCentre } from './region-labels'
@@ -233,7 +234,7 @@ function shapeLabel(ctx: MapContext, shape: Shape): LabelCandidate | undefined {
     return undefined
   }
   const positions = isArea ? AREA_LABEL_POSITIONS : PATH_LABEL_POSITIONS
-  return { ...AUTHORED_LABEL, id, text, anchor, priority: 0, positions }
+  return { ...AUTHORED_LABEL, ...mapInk(ctx), id, text, anchor, priority: 0, positions }
 }
 
 /** On a map clipped to one region, the areas on the others are out of sight. */
