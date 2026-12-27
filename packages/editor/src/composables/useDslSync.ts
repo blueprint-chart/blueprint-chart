@@ -5,6 +5,7 @@ import { useChartThemeStore } from './useChartTheme'
 import { useChartTypeOptions } from './useChartTypeOptions'
 import { useDataTransforms } from '@/stores/dataTransforms'
 import { useMapLayers } from '@/stores/mapLayers'
+import { generateSceneId } from '@/stores/scenes'
 import { useDataTable } from './useDataTable'
 import { parseBpcData } from './useDataParser'
 import { useScenes } from './useScenes'
@@ -69,9 +70,18 @@ export function useDslSync() {
       if (state.scenes.length) {
         // Reuse existing scene ids by position so re-parsing the same DSL keeps
         // stable identities (a random id per parse churned references on every
-        // keystroke). New scenes fall back to a deterministic positional id.
+        // keystroke). When a scene was added or removed, a position can hold
+        // another scene, so all get a new id and undo never mixes them up.
         const prevSceneIds = scenesComposable.scenes.value.map(s => s.id)
-        const scenes = state.scenes.map((scene, i) => ({ ...scene, id: prevSceneIds[i] ?? scene.id }))
+        const isFirstParse = prevSceneIds.length === 0
+        const isSameCount = prevSceneIds.length === state.scenes.length
+        const scenes = state.scenes.map((scene, i) => {
+          if (isFirstParse) {
+            return scene
+          }
+          const id = isSameCount ? prevSceneIds[i] : generateSceneId()
+          return { ...scene, id }
+        })
         scenesComposable.hydrate({ scenes, activeIndex: -1 })
       }
       else {

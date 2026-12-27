@@ -99,7 +99,12 @@ function serializeColorize(colorize: ColorizeNode, indent: string): string {
 }
 
 function serializeHighlight(highlight: HighlightNode, indent: string): string {
-  return [...commentLines(highlight.leadingComments, indent), withTrailing(`${indent}highlight ${quoteDslString(highlight.target)}`, highlight.trailingComment)].join('\n')
+  const leading = commentLines(highlight.leadingComments, indent)
+  const line = `${indent}highlight ${quoteDslString(highlight.target)}`
+  if (highlight.trailingComments?.length) {
+    return [...leading, `${line} {`, ...closingBrace(highlight, indent)].join('\n')
+  }
+  return [...leading, withTrailing(line, highlight.trailingComment)].join('\n')
 }
 
 function serializeAreaFill(areaFill: AreaFillNode, indent: string): string {

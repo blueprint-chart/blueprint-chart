@@ -117,6 +117,19 @@ describe('ChartEditPanel sections', () => {
     expect(editorPanelState.selectTab).toHaveBeenCalledWith('type')
   })
 
+  it.each(['layout-panel__body', 'layout-bottom-drawer__body'])('shows the top of another section in %s', async (scrollArea) => {
+    sections.value = [{ key: 'type', label: 'Type' }, { key: 'layers', label: 'Layers' }]
+    const PanelShell = { template: `<div class="${scrollArea}"><slot /></div>` }
+    const wrapper = shallowMount(ChartEditPanel, {
+      global: { plugins: [createPinia()], stubs: { PanelShell } },
+    })
+    const { element } = wrapper.find(`.${scrollArea}`)
+    element.scrollTop = 300
+    editorPanelState.activeTab.value = 'type'
+    await nextTick()
+    expect(element.scrollTop).toBe(0)
+  })
+
   it('opens on the chart type when the last chart was left on a section this one does not have', () => {
     sections.value = [{ key: 'type', label: 'Type' }]
     mountPanel()

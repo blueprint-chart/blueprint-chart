@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { parse } from '../../../dsl/parser'
 import { astToDefinition } from '../../../render/ast-to-definition'
 import { loadGeoAsset } from '../../../render/backends/geo-loader'
@@ -11,6 +11,7 @@ import { registerMapLayer, type MapContext } from './context'
 import { render } from './map'
 import { listMarkerIcons, MARKER_ICONS } from './marker-icons'
 import { markerData } from './markers'
+import { TILE_STYLES } from './tiles/tile-style'
 
 type Props = LayerConfig['props']
 type Point = [number, number]
@@ -196,6 +197,38 @@ describe('markers layer', () => {
       expect(label('A').getAttribute('font-weight')).toBe('600')
       expect(label('A').getAttribute('stroke-width')).toBe('3')
       expect(label('A').getAttribute('paint-order')).toBe('stroke')
+    })
+
+    describe('over tiles', () => {
+      const CLOSE_VIEW: ChartOptions = { center: '10,48', zoom: '5' }
+      const PAGE_COLORS = ['var(--bc-text-color, #555)', 'var(--bc-map-halo, #fff)']
+      const colorsOf = (name: string) => ['fill', 'stroke'].map(attribute => label(name).getAttribute(attribute))
+
+      beforeEach(() => {
+        vi.stubGlobal('fetch', () => new Promise(() => {}))
+        onTestFinished(() => {
+          vi.unstubAllGlobals()
+        })
+      })
+
+      it.each(['light', 'dark'] as const)('takes the colors of the %s tiles', (tiles) => {
+        renderMarkers([marker('Bern', { at: '7.45,46.95' })], { ...CLOSE_VIEW, tiles })
+        const { labelColor, background } = TILE_STYLES[tiles]
+        expect(colorsOf('Bern')).toEqual([labelColor, background])
+      })
+
+      it('keeps the color of a text marker', () => {
+        renderMarkers([marker('Bern', { at: '7.45,46.95', style: 'text', color: '#c00' })], { ...CLOSE_VIEW, tiles: 'dark' })
+        expect(colorsOf('Bern')).toEqual(['#c00', TILE_STYLES.dark.background])
+      })
+
+      it.each<[string, ChartOptions]>([
+        ['without tiles', CLOSE_VIEW],
+        ['too far away for the tiles to be drawn', { tiles: 'dark' }],
+      ])('keeps the colors of the page %s', (_, options) => {
+        renderMarkers([marker('Bern', { at: '7.45,46.95' })], options)
+        expect(colorsOf('Bern')).toEqual(PAGE_COLORS)
+      })
     })
 
     it.each([['N', 0, -1], ['E', 1, 0], ['S', 0, 1], ['W', -1, 0]])('labelPosition = "%s" pins the side', (labelPosition, dx, dy) => {

@@ -2,7 +2,8 @@ import * as d3 from 'd3'
 import { needAsset } from '../../../../render/assets'
 import { loadBinaryAsset, mapSources, peekAsset, peekBinaryAsset } from '../asset-store'
 import { registerMapLayer, type MapContext } from '../context'
-import { drawLabels, type LabelCandidate } from '../labels'
+import { drawLabels, namedPlaces, type LabelCandidate } from '../labels'
+import { placeMatcher } from '../named-places'
 import { isMovable, reachesZoom } from '../projection'
 import { clippedRegion } from '../region-labels'
 import { groundRect } from '../tilt'
@@ -31,6 +32,10 @@ export const MIN_ZOOM = 3
 /** The view is probed at the corners of a grid of so many cells a side. */
 const PROBE_CELLS = 16
 const PROBE_TOLERANCE_PX = 0.5
+export const BUILDINGS_MIN_ZOOM = 14
+/** The first tiles to hold buildings. */
+export const BUILDINGS_TILE_ZOOM = 13
+const MAX_BUILDINGS_TILES = 48
 const PATH_DIGITS = 1
 const HALO_WIDTH = 3
 const FALLBACK_FIELD = 'name'
@@ -57,17 +62,32 @@ function placeAt(projection: d3.GeoProjection, point: Point): Point | undefined 
   return drift < PROBE_TOLERANCE_PX ? lonLat : undefined
 }
 
-export function visibleBounds({ projection, width, height, config }: MapContext): LonLatBounds | undefined {
+/** A grid of places in view. */
+export function visiblePlaces({ projection, width, height, config }: MapContext): Point[] {
   const ground = groundRect(config.view.tilt, [width, height])
   const steps = d3.range(PROBE_CELLS + 1).map(step => step / PROBE_CELLS)
   const probes = d3.cross(steps, steps, (x, y): Point => [x * ground.width, ground.y + y * ground.height])
   const places = probes.map(probe => placeAt(projection, probe))
-  const coordinates = places.filter(place => place !== undefined)
+  return places.filter(place => place !== undefined)
+}
+
+export function visibleBounds(ctx: MapContext): LonLatBounds | undefined {
+  const coordinates = visiblePlaces(ctx)
   return coordinates.length > 0 ? d3.geoBounds({ type: 'MultiPoint', coordinates }) : undefined
 }
 
+/** Large tilted maps fall back to tiles without buildings, unless they may ask for more of them. */
+function tilesWithBuildings(bounds: LonLatBounds, zoom: number, tiles: TileId[]): TileId[] {
+  const isCoarser = tiles.length > 0 && tiles[0].z < BUILDINGS_TILE_ZOOM
+  if (zoom < BUILDINGS_TILE_ZOOM || !isCoarser) {
+    return tiles
+  }
+  const detailedTiles = coveringTiles(bounds, BUILDINGS_TILE_ZOOM, MAX_BUILDINGS_TILES)
+  return detailedTiles[0].z === BUILDINGS_TILE_ZOOM ? detailedTiles : tiles
+}
+
 function visibleTiles(ctx: MapContext): TileId[] {
-  const { projection, basemap, width, height } = ctx
+  const { projection, basemap, config, width, height } = ctx
   // The composite US projection moves Alaska and Hawaii over what the tiles show there.
   if (!isMovable(projection)) {
     ctx.notice('Background tiles cannot be drawn with the albers-usa projection')
@@ -80,9 +100,13 @@ function visibleTiles(ctx: MapContext): TileId[] {
     return []
   }
   const bounds = visibleBounds(ctx)
-  const scale = projection.scale()
-  const maxZoom = sourceMaxZoom()
-  return bounds ? coveringTiles(bounds, tileZoom(scale, maxZoom)) : []
+  if (!bounds) {
+    return []
+  }
+  const zoom = tileZoom(projection.scale(), sourceMaxZoom())
+  const tiles = coveringTiles(bounds, zoom)
+  const hasBuildings = config.buildings && reachesZoom(projection, [width, height], BUILDINGS_MIN_ZOOM)
+  return hasBuildings ? tilesWithBuildings(bounds, zoom, tiles) : tiles
 }
 
 function decodeSafely(buffer: ArrayBuffer, tile: TileId): TileFeatures | null {
@@ -206,9 +230,12 @@ function drawPlaces(ctx: MapContext): void {
     return
   }
   const clipRegion = clippedRegion(ctx)
-  const isShown = ({ geometry }: GeoJSON.Feature) => {
-    const { coordinates } = geometry as GeoJSON.Point
-    return !clipRegion || d3.geoContains(clipRegion, coordinates as Point)
+  const matchers = namedPlaces(ctx).map(placeMatcher)
+  const isShown = (feature: GeoJSON.Feature) => {
+    const place = feature as GeoJSON.Feature<GeoJSON.Point>
+    const { coordinates } = place.geometry
+    const isInside = !clipRegion || d3.geoContains(clipRegion, coordinates as Point)
+    return isInside && !matchers.some(isNamed => isNamed(place))
   }
   const candidates = style.rules.flatMap((rule) => {
     const { label } = rule

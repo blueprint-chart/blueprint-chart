@@ -109,8 +109,3 @@ export function symbolExtent(shape: SymbolShapeName, r: number, angleDeg = 0): S
     halfWidth: shape === 'spike' ? SPIKE_HALF_WIDTH : halfWidth * r,
   }
 }
-
-/** Vertical extent above the anchor, for label placement. */
-export function symbolTop(shape: SymbolShapeName, r: number): number {
-  return symbolExtent(shape, r).top
-}

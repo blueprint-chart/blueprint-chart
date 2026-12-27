@@ -3,6 +3,8 @@ import 'd3-transition'
 import { D3Blueprint } from 'd3-blueprint'
 import type { ChartData, FrameOptions } from '../types'
 
+const SOURCE_CLASS = 'bc-frame-source'
+
 export interface FrameElements {
   wrapper: HTMLElement
   header: HTMLElement
@@ -211,7 +213,7 @@ function buildFooterLeftItems(options: FrameOptions): FooterItem[] {
   if (options.source) {
     items.push({
       tag: 'span',
-      className: 'bc-frame-source',
+      className: SOURCE_CLASS,
       text: options.source,
       prefix: 'Source: ',
       suffix: options.mapCredit ? ` · ${options.mapCredit}` : undefined,
@@ -219,7 +221,7 @@ function buildFooterLeftItems(options: FrameOptions): FooterItem[] {
     })
   }
   else if (options.mapCredit) {
-    items.push({ tag: 'span', className: 'bc-frame-source', text: options.mapCredit })
+    items.push({ tag: 'span', className: SOURCE_CLASS, text: options.mapCredit })
   }
   if (options.getTheData && options.data) {
     items.push({
@@ -231,6 +233,25 @@ function buildFooterLeftItems(options: FrameOptions): FooterItem[] {
     })
   }
   return items
+}
+
+/** Writes the source line of a drawn frame again, or removes it once there is nothing to credit. */
+export function updateSourceLine(container: HTMLElement, options: FrameOptions): void {
+  container.querySelector(`.${SOURCE_CLASS}`)?.remove()
+  const items = buildFooterLeftItems(options)
+  const item = items.find(({ className }) => className === SOURCE_CLASS)
+  if (!item) {
+    return
+  }
+  const line = document.createElement(item.tag)
+  line.className = SOURCE_CLASS
+  fillFooterLeftItem.call(line, item)
+  const byline = container.querySelector('.bc-frame-byline')
+  if (byline) {
+    byline.after(line)
+    return
+  }
+  container.querySelector('.bc-frame-footer-left')?.prepend(line)
 }
 
 function chartDataToCsv(data: ChartData): string {

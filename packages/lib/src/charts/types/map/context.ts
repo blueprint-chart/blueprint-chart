@@ -2,6 +2,7 @@ import * as d3 from 'd3'
 import type { ChartData, ChartOptions, LayerConfig } from '../../types'
 import type { Basemap } from './basemaps'
 import type { MapConfig } from './config'
+import type { PlacedInset } from './inset'
 
 export interface MapContext {
   container: HTMLElement
@@ -15,7 +16,9 @@ export interface MapContext {
   height: number
   projection: d3.GeoProjection
   path: d3.GeoPath
-  /** Projection plus tilt. Null when the point is clipped or not finite. Upright layers must use this, never `projection` directly. */
+  /** What the reader's moves add to a map whose projection cannot be moved. The plane is drawn with it. */
+  readerTransform: d3.ZoomTransform
+  /** Projection plus tilt and reader transform. Null when the point is clipped or not finite. Upright layers must use this, never `projection` directly. */
   project: (lonLat: [number, number]) => [number, number] | null
   basemap: Basemap | undefined
   data: ChartData
@@ -26,6 +29,10 @@ export interface MapContext {
   notice: (message: string) => void
   /** Room the notice takes at the bottom of the map. */
   noticeHeight: number
+  /** Set by the relief layer, unless something keeps the relief from being seen. */
+  hasRelief?: boolean
+  /** Only set when there is an inset to draw. */
+  inset?: PlacedInset
   /**
    * Only set while a scene change moves the camera: what to redraw on each frame.
    * Labels, annotations and tiles wait for the map to be drawn again at the end.
