@@ -44,8 +44,8 @@ export function hasDimmedMarks({ svg }: Pick<MapContext, 'svg'>): boolean {
   return svg.querySelector(`.${DIMMED_CLASS}`) !== null
 }
 
-/** Emphasises the targets of the `highlight` statements. A target is a region name or code, or the id of another mark. */
-export function emphasizeHighlights(ctx: EmphasisContext): void {
+/** Ids of the drawn marks the `highlight` statements target, by region name or code, or by the id of another mark. Empty when nothing is dimmed. */
+export function highlightedIds(ctx: EmphasisContext): Set<string> {
   const features = ctx.basemap?.features ?? []
   const marks = ctx.svg.querySelectorAll<SVGElement>(MARK_SELECTOR)
   const targets = (ctx.options.highlights ?? []).flatMap(({ target }) => {
@@ -54,7 +54,12 @@ export function emphasizeHighlights(ctx: EmphasisContext): void {
     return region ? [{ target }, { target: region.properties.id }] : [{ target }]
   })
   const knownIds = [...marks].flatMap(representedIds)
-  const ids = highlightTargetSet(targets, knownIds)
+  return highlightTargetSet(targets, knownIds)
+}
+
+/** Emphasises the targets of the `highlight` statements. */
+export function emphasizeHighlights(ctx: EmphasisContext): void {
+  const ids = highlightedIds(ctx)
   setEmphasis(ctx, ids)
 }
 

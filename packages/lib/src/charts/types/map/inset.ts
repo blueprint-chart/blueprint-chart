@@ -5,7 +5,7 @@ import { DEFAULT_COLORS } from '../../palettes'
 import { loadBasemap, peekMapBasemap, type Basemap } from './basemaps'
 import { DEFAULT_INSET_PROJECTION, layersOf, parseInRange, readInsetConfig, type MapConfig, type MapView } from './config'
 import { registerMapLayer, type MapContext } from './context'
-import { MAP_BACKGROUND, reserveBoxes, type LabelBox } from './labels'
+import { MAP_BACKGROUND, overlaps, reserveBoxes, type LabelBox } from './labels'
 import { findRegion } from './match'
 import { applyView, canDraw, createProjection, currentView, isHemisphere, isMovable, viewTarget } from './projection'
 import { BORDER_STROKE, BORDER_WIDTH, LAND_FILL } from './regions'
@@ -23,6 +23,12 @@ interface InsetPlan {
 
 const CORNERS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const
 export type Corner = typeof CORNERS[number]
+
+export interface PlacedInset {
+  corner: Corner
+  box: LabelBox
+}
+
 const DEFAULT_CORNER: Corner = 'bottom-right'
 /** Before every label, which then makes room. */
 const ROOM_ORDER = 4
@@ -132,14 +138,17 @@ function availableSize(ctx: MapContext): Size {
   return [width, Math.min(width, height)]
 }
 
-/** Where an inset goes, if there is one. */
-export function insetCorner(ctx: MapContext): Corner {
+function requestedCorner(ctx: MapContext): Corner {
   const position = insetProp(ctx, 'position')
   return CORNERS.find(name => name === position) ?? DEFAULT_CORNER
 }
 
-function cornerBox(ctx: MapContext, [innerWidth, innerHeight]: Size): LabelBox {
-  const corner = insetCorner(ctx)
+/** Where an inset goes, if there is one. */
+export function insetCorner(ctx: MapContext): Corner {
+  return ctx.inset?.corner ?? requestedCorner(ctx)
+}
+
+function cornerBox(ctx: MapContext, corner: Corner, [innerWidth, innerHeight]: Size): LabelBox {
   const width = innerWidth + 2 * PADDING
   const height = innerHeight + 2 * PADDING
   const x = corner.endsWith('left') ? MARGIN : ctx.width - width - MARGIN
@@ -183,18 +192,46 @@ function planInset(ctx: MapContext): InsetPlan | undefined {
   const { height } = frameInset(ctx, config!, basemap, available)
   const size: Size = [available[0], height]
   const { projection } = frameInset(ctx, config!, basemap, size)
-  return { box: cornerBox(ctx, size), projection, basemap }
+  const corner = insetCorner(ctx)
+  return { box: cornerBox(ctx, corner, size), projection, basemap }
+}
+
+/** Prefers the requested corner, then one where the inset hides no mark. Hiding a mark is better than hiding the legend. */
+export function placeInset(ctx: MapContext, legend: LabelBox | undefined, marks: LabelBox[]): PlacedInset | undefined {
+  const plan = planInset(ctx)
+  if (!plan) {
+    return undefined
+  }
+  const size: Size = [plan.box.width - 2 * PADDING, plan.box.height - 2 * PADDING]
+  const requested = requestedCorner(ctx)
+  const corners = [requested, ...CORNERS.filter(corner => corner !== requested)]
+  const places = corners.map(corner => ({ corner, box: cornerBox(ctx, corner, size) }))
+  const besideLegend = places.filter(({ box }) => !legend || !overlaps(box, legend))
+  const clear = besideLegend.find(({ box }) => !marks.some(mark => overlaps(box, mark)))
+  return clear ?? besideLegend[0] ?? places[0]
+}
+
+/** Also true while its basemap loads, or its credit would come and go. */
+export function isInsetShown(ctx: MapContext): boolean {
+  const config = readInsetConfig(ctx.config)
+  const status = config && peekMapBasemap(config).status
+  const isLoading = status === 'idle' || status === 'loading'
+  return isLoading || ctx.inset !== undefined
 }
 
 /** Whether a point of the plot is covered by the inset, which shows other places than the map under it. */
 export function isOverInset(ctx: MapContext, [x, y]: Point): boolean {
-  const box = planInset(ctx)?.box
+  const box = ctx.inset?.box
   if (!box) {
     return false
   }
   const isInWidth = x >= box.x && x <= box.x + box.width
   const isInHeight = y >= box.y && y <= box.y + box.height
   return isInWidth && isInHeight
+}
+
+export function touchesInset({ inset }: MapContext, boxes: LabelBox[]): boolean {
+  return inset !== undefined && boxes.some(box => overlaps(box, inset.box))
 }
 
 /** Says what is missing, and asks for a basemap that is not loaded yet. */
@@ -310,9 +347,8 @@ function drawInset(ctx: MapContext): void {
 }
 
 function reserveRoom(ctx: MapContext): void {
-  const plan = planInset(ctx)
-  if (plan) {
-    reserveBoxes(ctx, [plan.box])
+  if (ctx.inset) {
+    reserveBoxes(ctx, [ctx.inset.box])
   }
 }
 

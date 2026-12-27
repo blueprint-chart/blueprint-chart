@@ -1,6 +1,7 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import RenderPage from './RenderPage.vue'
 
+const query = vi.hoisted((): { bpc64?: string } => ({}))
 const resizeCallbacks = vi.hoisted(() => [] as ((entries: { target: Element }[]) => void)[])
 
 vi.mock('@vueuse/core', async importOriginal => ({
@@ -11,13 +12,14 @@ vi.mock('@vueuse/core', async importOriginal => ({
 }))
 
 vi.mock('vue-router', () => ({
-  useRoute: () => ({ query: {} }),
+  useRoute: () => ({ query }),
   RouterLink: { template: '<a><slot /></a>' },
 }))
 
 describe('RenderPage', () => {
   beforeEach(() => {
     resizeCallbacks.length = 0
+    delete query.bpc64
     vi.restoreAllMocks()
   })
 
@@ -41,5 +43,28 @@ describe('RenderPage', () => {
     resizeCallbacks.forEach(callback => callback([{ target: card }]))
 
     expect(postMessage).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['the first frame', 'chart map { basemap = "none" scene "Lyon" { marker "Lyon" { at = "4.84,45.76" } } }'],
+    ['a scene', 'chart map { basemap = "none" annotation "FRA" { text = "France" } scene "Next" { } }'],
+  ])('keeps the scene buttons in the card when %s has nothing to draw', async (_, source) => {
+    query.bpc64 = btoa(source)
+    const wrapper = mount(RenderPage, { attachTo: document.body, global: { plugins: [createPinia()] } })
+    const card = wrapper.find('.render-page__card').element
+    const counter = () => card.querySelector('.bc-scene-player__counter')?.textContent
+    const click = async (label: string) => {
+      const button = card.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)
+      button?.click()
+      await flushPromises()
+    }
+
+    await flushPromises()
+    expect(counter()).toBe('1 / 2')
+    await click('Next scene')
+    expect(counter()).toBe('2 / 2')
+    await click('Previous scene')
+    expect(counter()).toBe('1 / 2')
+    wrapper.unmount()
   })
 })

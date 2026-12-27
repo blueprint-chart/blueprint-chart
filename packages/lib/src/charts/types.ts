@@ -52,6 +52,8 @@ export interface ColorizeConfig {
   target: string
   color: string
   label?: string
+  /** Written as `highlight "<target>" { … }` in BPC. */
+  fromHighlight?: boolean
 }
 
 export interface HighlightConfig {
