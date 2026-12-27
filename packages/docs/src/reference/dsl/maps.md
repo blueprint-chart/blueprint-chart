@@ -69,11 +69,11 @@ When several keys frame the map, the order is `fit`, then `crop = "data"`, then 
 | `scaleBar` | boolean | `false` | Shows a distance in meters or kilometers | `scaleBar = true` |
 | `interactive` | boolean | `false` | Lets readers zoom and pan | `interactive = true` |
 
-Some of these only work in certain views. The map says so in a short notice, except for the scale bar, which stays hidden without one. Without a `zoom`, the automatic one depends on the width of the map: the same map can show tiles when it is wide and none when it is narrow. Set `zoom` to 3 or more to keep the tiles at any width.
+Some of these only work in certain views. The map says so in a short notice, with two exceptions: the scale bar, and tiles on a tile grid, stay hidden without one. Without a `zoom`, the automatic one depends on the width of the map: the same map can show tiles when it is wide and none when it is narrow. Set `zoom` to 3 or more to keep the tiles at any width.
 
 | Option | Needs |
 | --- | --- |
-| Tiles | A zoom of 3 or more, and any projection but `albers-usa` |
+| Tiles | A geographic basemap or `none`, a zoom of 3 or more, and any projection but `albers-usa` |
 | Relief | The `mercator` projection, and a zoom of 3 or more |
 | Buildings | `tiles` set to a style, and a zoom of 14 or more |
 | Scale bar | A zoom of 4 or more, and any projection but `albers-usa` |

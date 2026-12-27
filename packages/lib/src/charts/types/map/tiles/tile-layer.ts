@@ -3,7 +3,7 @@ import { needAsset } from '../../../../render/assets'
 import { loadBinaryAsset, mapSources, peekAsset, peekBinaryAsset } from '../asset-store'
 import { MAP_TILES } from '../config'
 import { registerMapLayer, type MapContext } from '../context'
-import { getReaderView } from '../interaction'
+import { authoredZoom } from '../interaction'
 import { drawLabels, type LabelCandidate } from '../labels'
 import { isMovable, reachesZoom } from '../projection'
 import { clippedRegion } from '../region-labels'
@@ -80,10 +80,11 @@ function reportUnknownStyle({ options, notice }: MapContext): void {
   }
 }
 
-function farMessage({ container, config }: MapContext): string {
+function farMessage(ctx: MapContext): string {
   const need = `Background tiles need a zoom of ${MIN_ZOOM} or more`
-  const isAutomatic = config.view.zoom === undefined && getReaderView(container) === undefined
-  return isAutomatic ? `${need}. Without a set zoom, it depends on the width of the map` : need
+  const isAutomatic = ctx.config.view.zoom === undefined
+  const isTooNarrow = isAutomatic && authoredZoom(ctx) < MIN_ZOOM
+  return isTooNarrow ? `${need}. Without a set zoom, it depends on the width of the map` : need
 }
 
 /** Large tilted maps fall back to tiles without buildings, unless they may ask for more of them. */

@@ -13,8 +13,9 @@ import { measureTextWidth } from '../../../text-measure'
 import type { ChartData, ChartOptions, LayerConfig } from '../../../types'
 import { clearAssets, configureMapSources, mapSources, setAssetLoader } from '../asset-store'
 import { registerMapLayer, type MapContext } from '../context'
-import { setReaderView } from '../interaction'
+import { getReaderView, setReaderView } from '../interaction'
 import { render } from '../map'
+import { zoomOf } from '../projection'
 import { controlClock } from '../test-helpers'
 import { coveringTiles } from './tile-math'
 import { TILE_STYLES } from './tile-style'
@@ -237,6 +238,18 @@ describe('tiles layer', () => {
     await new Promise(resolve => requestAnimationFrame(resolve))
     await settle()
     expect(notice()).toBe(FAR_NOTICE)
+  })
+
+  it('still blames the width once the reader has moved a map too narrow for the tiles', async () => {
+    container.dataset.bcContentWidth = '264'
+    await draw({ basemap: 'nuts-0', projection: 'conic-conformal', tiles: 'light', interactive: true, frame: null })
+    expect(notice()).toBe(AUTOMATIC_FAR_NOTICE)
+    const zoom = zoomOf(lastContext.projection)
+    setReaderView(container, { center: MIDDLE, zoom })
+    await new Promise(resolve => requestAnimationFrame(resolve))
+    await settle()
+    expect(getReaderView(container)?.center).toEqual(MIDDLE)
+    expect(notice()).toBe(AUTOMATIC_FAR_NOTICE)
   })
 
   it.each(['none', 'world-countries'])('names a tile style that does not exist (%s)', async (basemap) => {

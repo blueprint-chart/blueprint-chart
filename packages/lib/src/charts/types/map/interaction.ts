@@ -136,6 +136,12 @@ export function getReaderView(container: HTMLElement): ReaderView | undefined {
   return currentReader(container)?.view
 }
 
+/** Zoom of the map before the reader moved it. */
+export function authoredZoom({ container, projection }: MapContext): number {
+  const drawn = readers.get(container)?.drawn
+  return drawn?.authored.zoom ?? zoomOf(projection)
+}
+
 function notify(container: HTMLElement, { center, zoom }: ReaderView, source: MapViewDetail['source']): void {
   const detail: MapViewDetail = { center, zoom, source }
   const event = new CustomEvent(MAP_VIEW_EVENT, { detail, bubbles: true })
