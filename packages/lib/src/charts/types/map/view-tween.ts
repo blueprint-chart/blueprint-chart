@@ -15,7 +15,7 @@ export interface Camera {
 export interface Shot {
   /** Undefined when the projection has a single view. */
   camera: Camera | undefined
-  /** Room the legends take around the plot. */
+  /** Room the legends and the list of annotations take around the plot. */
   inset: Margin
 }
 

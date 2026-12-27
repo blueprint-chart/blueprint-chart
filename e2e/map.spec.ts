@@ -40,7 +40,23 @@ test('new map from pasted data', async ({ page }) => {
   await expect(page.locator('.cm-content')).toContainText('regions {')
 })
 
-test('a map with a marker and no data', async ({ page }) => {
+test('the messages of the code editor can be read in dark mode', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('bc-theme', JSON.stringify({ theme: 'dark' })))
+  await createMap(page, TSV)
+  await page.locator('.chart-edit-toolbar [aria-label="View options"]').click()
+  await page.locator('.canvas-view-picker').getByText('BPC', { exact: true }).click()
+  await page.locator('.cm-content').click()
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.insertText('chart map { inset { size = 400 } }')
+  await page.locator('.cm-lint-marker-error').hover()
+
+  const tooltip = page.locator('.cm-tooltip')
+  await expect(tooltip).toContainText('size must be a number from 1 to 100')
+  await expect(tooltip).toHaveCSS('color', 'rgb(237, 237, 237)')
+  await expect(tooltip).toHaveCSS('background-color', 'rgb(31, 31, 31)')
+})
+
+test('a map with a marker and no data',async ({ page }) => {
   await gotoRender(page, 'chart map { marker "Paris" { at = "2.35,48.85" } }')
   await expect(page.locator('.bc-frame-body g.bc-map__marker')).toHaveCount(1)
   await expect(page.locator('.bc-map__marker-labels text')).toHaveText('Paris')
@@ -91,6 +107,51 @@ test('the regions of a map are one tab stop, with a ring for the keyboard only',
   await expect(page.locator('.bc-frame-body svg.bc-map')).toBeFocused()
   await expect(ring).toHaveCount(0)
 })
+
+for (const step of ['published', 'Visualize']) {
+  test(`a narrow map of a fixed height only leaves room for the annotations in view (${step})`, async ({ page }) => {
+    const view = 'heightMode = "fixed" fixedHeight = 480 projection = "mercator" center = "10,50" zoom = 4 legend = false'
+    const data = 'data { "FRA" = 9 "DEU" = 7 } regions { }'
+    const longText = 'A long text that takes several lines on a narrow screen. '.repeat(3)
+    const outOfView = `annotation "BRA" { text = "${longText}" } annotation "ARG" { text = "${longText}" }`
+    const inView = 'annotation "DEU" { text = "Germany" }'
+    const list = page.locator('.bc-map__annotation-list')
+    const plotHeight = () => page.locator('.bc-map__overlay').evaluate((overlay) => {
+      const clipId = overlay.getAttribute('clip-path')!.slice('url('.length, -1)
+      const plot = document.querySelector(`${clipId} rect`)!
+      return Number(plot.getAttribute('height'))
+    })
+    const open = async (annotations: string) => {
+      // Another chart in the address alone would not load the page again.
+      await page.goto('about:blank')
+      const source = `chart map { ${view} ${data} ${annotations} }`
+      if (step === 'published') {
+        await gotoRender(page, source)
+      }
+      else {
+        await page.goto(`/#/copy?bpc64=${urlSafeB64Encode(source)}`)
+      }
+      await expect(page.locator(FRANCE)).toBeVisible()
+    }
+
+    await page.setViewportSize({ width: 375, height: 800 })
+    await open('')
+    let fullHeight = await plotHeight()
+    await expect(async () => {
+      const previous = fullHeight
+      fullHeight = await plotHeight()
+      expect(fullHeight).toBe(previous)
+    }).toPass({ intervals: [500] })
+    await open(outOfView)
+    await expect.poll(plotHeight).toBeCloseTo(fullHeight, 0)
+    await expect(list).toBeHidden()
+
+    await open(`${outOfView} ${inView}`)
+    await expect(list).toHaveText('Germany')
+    const listBox = await list.boundingBox()
+    await expect.poll(plotHeight).toBeCloseTo(fullHeight - listBox!.height, -1)
+  })
+}
 
 test.describe('an interactive map', () => {
   const PLOT = '.bc-frame-body svg.bc-map'

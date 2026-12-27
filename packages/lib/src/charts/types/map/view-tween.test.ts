@@ -510,6 +510,37 @@ describe('camera between scenes', () => {
       expect(insetPlace()).toEqual(start)
     })
 
+    describe('with a list of annotations inside a fixed height', () => {
+      const LIST_HEIGHT = 60
+      const NOTE = 'annotation "FRA" { text = "About France" }'
+
+      beforeEach(() => {
+        container.dataset.bcContentWidth = '375'
+        container.style.display = 'flex'
+        container.style.flexDirection = 'column'
+        vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+          const isFilledList = this.matches('.bc-map__annotation-list') && this.children.length > 0
+          return isFilledList ? LIST_HEIGHT : 0
+        })
+      })
+
+      it.each([
+        ['a legend leaves above it', `${SYMBOLS} ${NOTE} scene "Next" { ${VIEW} ${HIDDEN} ${NOTE} }`],
+        ['it leaves', `${SYMBOLS} ${NOTE} scene "Next" { ${VIEW} }`],
+        ['it arrives', `${SYMBOLS} scene "Next" { ${VIEW} ${NOTE} }`],
+      ])('starts from and ends on what is on screen when %s', async (_, body) => {
+        const goToScene = play(body)
+        const before = places()
+        goToScene()
+        await advance(1)
+        expectSamePlaces(places(), before)
+        await advance(DURATION - 2)
+        const almost = places()
+        await advance(DURATION)
+        expectSamePlaces(places(), almost)
+      })
+    })
+
     it('starts from what is on screen on a map whose view cannot move', async () => {
       const goToScene = play(`projection = "albers-usa" data { series = "A" "USA" = 10 } symbols { size = "A" }
         scene "Next" { ${HIDDEN} }`)

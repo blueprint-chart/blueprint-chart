@@ -204,7 +204,7 @@ Points to one place. The name in quotes is also its label.
 | `color` | color | First chart color | Any CSS color | `color = "#C94044"` |
 | `size` | number | `6` | Radius of a dot, in pixels. Other styles grow alike | `size = 9` |
 | `label` | text | The name in quotes | Any text. `\n` starts a new line | `label = "Paris\nHead office"` |
-| `labelPosition` | text | Where there is room | `N`, `NE`, `E`, `SE`, `S`, `SW`, `W`, `NW`, `C` | `labelPosition = "W"` |
+| `labelPosition` | text | Where there is room | `N`, `NE`, `E`, `SE`, `S`, `SW`, `W`, `NW`, `C`. Another side is used when there is no room | `labelPosition = "W"` |
 | `callout` | text | When crowded | `true` always links the label with a line, `false` never does | `callout = true` |
 | `visible` | boolean | `true` | `true`, `false` | `visible = false` |
 
@@ -302,7 +302,8 @@ See [Scenes and transforms](/reference/dsl/scenes-and-transforms#scenes-on-a-map
 | `layer-needs-target` | error | A `marker`, `geometry` or `pattern` has no name |
 | `layer-not-supported` | error | A map layer on another chart type |
 | `invalid-lonlat` | error | Not a longitude and a latitude |
-| `invalid-zoom`, `invalid-tilt` | error | Out of range |
+| `invalid-zoom`, `invalid-tilt`, `invalid-cluster`, `invalid-inset-size` | error | Not a number, or out of range |
+| `invalid-choice` | error | Not one of the listed values, such as the `position` or `projection` of an inset |
 | `unknown-marker-style` | error | Not one of the four marker styles |
 | `unknown-geometry` | error | `geometry:name` has no matching block |
 | `map-raw-counts` | warning | Regions seem colored by totals. See [Maps handbook](/handbook/maps#normalize-before-you-color) |
