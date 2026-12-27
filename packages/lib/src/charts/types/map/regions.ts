@@ -26,8 +26,6 @@ export const BORDER_WIDTH = 0.5
 const REGIONS_ORDER = 10
 const MAX_LISTED_ROWS = 3
 const CONTINUOUS_KEY = 'continuous'
-/** Basemaps with every land of the world, but for small islands. */
-const WHOLE_LAND_BASEMAPS = ['world-countries', 'continents']
 const LABEL_CONTENTS = ['name', 'value', 'both'] as const
 
 type LabelContent = typeof LABEL_CONTENTS[number]
@@ -203,8 +201,8 @@ function isOpaque(fill: string): boolean {
   return fill !== 'none' && opacity === 1
 }
 
-/** Whether colored regions hide all the land in view. Highlights dim the other regions, which then show what is under them. */
-export function coversLand(ctx: MapContext): boolean {
+/** Whether colored regions cover the whole view. The sea counts as uncovered: small islands are missing from some basemaps. Highlights dim the other regions, which then show what is under them. */
+export function coversView(ctx: MapContext): boolean {
   const { basemap, config, options, projection, path } = ctx
   const [layer] = layersOf(config, 'regions')
   const hasHighlights = (options.highlights ?? []).length > 0
@@ -216,20 +214,17 @@ export function coversLand(ctx: MapContext): boolean {
   if (!regions.every(({ color }) => isOpaque(color ?? noDataFill))) {
     return false
   }
-  const { entry, features } = basemap
   if (clippedRegion(ctx)) {
     return true
   }
-  const outlines = features.map(feature => ({ feature, bounds: path.bounds(feature) }))
+  const outlines = basemap.features.map(feature => ({ feature, bounds: path.bounds(feature) }))
   const isCovered = (place: [number, number]) => {
     const [x, y] = projection(place)!
     // Much faster to rule out than on the globe, with thousands of regions.
     const nearby = outlines.filter(({ bounds: [[left, top], [right, bottom]] }) => x >= left && x <= right && y >= top && y <= bottom)
     return nearby.some(({ feature }) => d3.geoContains(feature, place))
   }
-  const places = visiblePlaces(ctx)
-  // Around the regions of these basemaps is the sea, unless none is in view: they lack small islands.
-  return WHOLE_LAND_BASEMAPS.includes(entry.id) ? places.some(isCovered) : places.every(isCovered)
+  return visiblePlaces(ctx).every(isCovered)
 }
 
 function drawColoredRegions(ctx: MapContext, layer: LayerConfig, regions: RegionDatum[]): void {

@@ -27,7 +27,7 @@ import { afterJoin, matchRows, REGION_SELECTOR } from './regions'
 import { SHAPE_GROUPS_SELECTOR } from './shapes'
 import { clusterTolerance, isPlacedByCoordinates, limitSymbolSizes, spikeFitRatio, SYMBOL_GROUP_SELECTOR, symbolPoints } from './symbols'
 import { groundPoint, tiltMatrix, tiltPoint } from './tilt'
-import { RELIEF_SELECTOR, reliefIssue } from './tiles/relief'
+import { RELIEF_SELECTOR } from './tiles/relief'
 import { TILES_SELECTOR } from './tiles/tile-layer'
 import { cameraOf, holdGround, interpolateCamera, isSameCamera, lastCamera, rememberCamera, type Camera } from './view-tween'
 import { isInsetShown, isOverInset, toLonLat } from './inset'
@@ -404,10 +404,12 @@ function drawLayers(ctx: MapContext): void {
 
 /** The frame is drawn before anyone knows what the map can show. */
 function creditDrawn({ container, options }: MapStage, ctx: MapContext): void {
-  const { config, basemap } = ctx
-  const relief = config.relief && !reliefIssue(ctx)
+  const { config, basemap, hasRelief: relief = false } = ctx
   const layers = isInsetShown(ctx) ? config.layers : config.layers.filter(({ kind }) => kind !== 'inset')
   const mapCredit = mapCreditOf({ ...config, relief, layers }, basemap)
+  if (mapCredit === container.bcMapCredit) {
+    return
+  }
   container.bcMapCredit = mapCredit
   if (options.frame !== null) {
     updateSourceLine(container, { ...options.frame, mapCredit })
@@ -684,10 +686,10 @@ export function render(
   const noticeLines = readNotice(container)
   container.replaceChildren()
   delete container.bcMapParts
-  delete container.bcMapCredit
   const config = readMapConfig(options)
   const frame = creditFrame(options.frame, config)
   const { body } = createFrame(container, frame)
+  container.bcMapCredit = frame?.mapCredit
   if (frame) {
     addAnnotationList(container, body, options.annotations)
   }

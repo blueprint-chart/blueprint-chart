@@ -196,13 +196,23 @@ describe('map attribution', () => {
       expect(source()).toBe('Map: Natural Earth')
     })
 
+    it('keeps the source line in place when its credit stays the same', async () => {
+      const link = () => container.querySelector('.bc-frame-source a')
+      const drawn = draw({ frame: { source: 'WHO', sourceUrl: 'https://who.int' } })
+      const pendingLink = link()
+      expect(pendingLink).not.toBeNull()
+      await drawn
+      expect(container.querySelector('.bc-map__region')).not.toBeNull()
+      expect(link()).toBe(pendingLink)
+    })
+
     it('leaves no source line when nothing is left to credit', async () => {
       await draw({ ...RELIEF, basemap: 'none', zoom: '2' })
       expect(source()).toBeUndefined()
     })
 
     it('says that colored regions hide the relief, and credits no terrain', async () => {
-      await draw({ ...RELIEF, layers: [{ kind: 'regions', props: {} }] }, CHOROPLETH)
+      await draw({ ...RELIEF, center: '10,49', zoom: '7', layers: [{ kind: 'regions', props: {} }] }, CHOROPLETH)
       expect(notice()).toBe('Colored regions hide the relief')
       expect(source()).toBe('Map: Natural Earth')
     })

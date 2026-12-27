@@ -28,6 +28,8 @@ export interface MapContext {
   notice: (message: string) => void
   /** Room the notice takes at the bottom of the map. */
   noticeHeight: number
+  /** Set by the relief layer, unless something keeps the relief from being seen. */
+  hasRelief?: boolean
   /**
    * Only set while a scene change moves the camera: what to redraw on each frame.
    * Labels, annotations and tiles wait for the map to be drawn again at the end.

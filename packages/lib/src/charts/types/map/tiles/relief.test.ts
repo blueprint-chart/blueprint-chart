@@ -265,17 +265,22 @@ describe('relief layer', () => {
   })
 
   it('stays under the colors of a choropleth, which it would change', async () => {
-    const data = { labels: ['CA'], values: [1] }
-    await draw({ ...PARIS_ON_WORLD, basemap: 'us-states' }, [{ kind: 'regions', props: {} }], data)
+    const data = { labels: ['FRA'], values: [1] }
+    await draw(PARIS_ON_WORLD, [{ kind: 'regions', props: { noDataColor: 'transparent' } }], data)
+    const france = container.querySelector('[data-region-id="FRA"]')!
+    expect(france.classList).not.toContain('bc-map__region--no-data')
     expect(container.querySelector('.bc-map__plane')!.firstElementChild).toBe(relief())
   })
 
   it.each<[string, string, ChartOptions, LayerConfig['props'], boolean]>([
-    ['the whole land', 'world-countries', {}, {}, true],
-    ['all of the view', 'nuts-2', {}, {}, true],
+    ['all of the view', 'world-countries', {}, {}, true],
+    ['all of the view, by finer regions', 'nuts-2', {}, {}, true],
     ['all of the clipped region', 'nuts-2', { ...ALPS, clip: 'ITC1' }, {}, true],
     ['a part of the view', 'nuts-2', { center: '7.03,45.09', zoom: '3' }, {}, false],
     ['nothing on an island the basemap lacks', 'world-countries', { center: '55.5,-21.1', zoom: '10' }, {}, false],
+    ['all but Hong Kong, which the basemap lacks', 'world-countries', { center: '114.17,22.28', zoom: '9' }, {}, false],
+    ['all but Singapore, which the basemap lacks', 'world-countries', { center: '103.82,1.35', zoom: '8' }, {}, false],
+    ['all but Malta, which the basemap lacks', 'world-countries', { center: '14.4,36.6', zoom: '7' }, {}, false],
     ['nothing without data', 'world-countries', {}, { noDataColor: 'transparent' }, false],
     ['too little, once dimmed by a highlight', 'world-countries', { highlights: [{ target: 'ITA' }] }, {}, false],
   ])('is only left out when colored regions cover %s', async (_, basemap, options, props, isHidden) => {
