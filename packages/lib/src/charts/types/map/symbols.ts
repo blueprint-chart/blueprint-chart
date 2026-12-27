@@ -109,6 +109,8 @@ interface ScaledLayer extends Placement {
 export interface SymbolLayerData {
   /** From back to front. */
   symbols: SymbolDatum[]
+  /** Rows with a place on the map, those out of sight or in a cluster included. */
+  rowCount: number
   skipped: string[]
   unmatched: string[]
   colorScale?: ColorScale
@@ -377,6 +379,7 @@ export function symbolData(ctx: MapContext, layer: LayerConfig): SymbolLayerData
   })
   return {
     symbols: d3.sort(symbols, depthOrder(shape)),
+    rowCount: placed.length - outsideRows.length,
     skipped: [...skipped, ...outside],
     unmatched,
     colorScale,

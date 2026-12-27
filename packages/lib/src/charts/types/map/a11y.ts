@@ -75,9 +75,16 @@ function describeValue({ name, value }: NamedValue): string {
   return `${formatValueLabel(value, ',')} (${name})`
 }
 
+function describeRange(count: number, min: NamedValue, max: NamedValue): string {
+  if (count === 1) {
+    return `: ${describeValue(min)}`
+  }
+  return `, from ${describeValue(min)} to ${describeValue(max)}`
+}
+
 function describeRegions({ column, count, min, max, categories }: NonNullable<MapParts['regions']>): string {
   const by = column ? ` by ${column}` : ''
-  const range = min && max ? `, from ${describeValue(min)} to ${describeValue(max)}` : ''
+  const range = min && max ? describeRange(count, min, max) : ''
   const groups = categories ? `, in ${categories === 1 ? '1 category' : `${categories} categories`}` : ''
   return `${countOf(count, 'region')} colored${by}${range}${groups}.`
 }
@@ -133,7 +140,7 @@ function regionParts(ctx: MapContext): MapParts['regions'] {
 function symbolParts(ctx: MapContext): MapParts['symbols'] {
   const layers = layersOf(ctx.config, 'symbols')
   const drawn = layers.filter(layer => !layerIssue(ctx, layer))
-  const count = d3.sum(drawn, layer => d3.sum(symbolData(ctx, layer).symbols, ({ memberIds }) => memberIds.length))
+  const count = d3.sum(drawn, layer => symbolData(ctx, layer).rowCount)
   if (count === 0) {
     return undefined
   }
@@ -145,12 +152,12 @@ function symbolParts(ctx: MapContext): MapParts['symbols'] {
 /** What the drawn map tells about itself, for its description. */
 export function mapParts(ctx: MapContext): MapParts {
   const { id, label } = ctx.basemap!.entry
-  const { markers } = markerData(ctx)
+  const { names } = markerData(ctx)
   return {
     basemapLabel: id === 'none' ? '' : label,
     regions: regionParts(ctx),
     symbols: symbolParts(ctx),
-    markers: markers.map(markerName),
+    markers: names,
   }
 }
 
