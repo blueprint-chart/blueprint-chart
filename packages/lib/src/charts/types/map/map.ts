@@ -10,7 +10,7 @@ import { setRenderTransition } from '../../motion'
 import { wrapToWidth } from '../../text-measure'
 import { getCachedChart, setCachedChart } from '../../transition-cache'
 import { enableKeyboardNavigation, keepMarkFocus, mapParts, type MapContainer } from './a11y'
-import { addAnnotationList, ANNOTATION_GROUPS_SELECTOR, annotationBoxes, clearAnnotationList, fullListHeight, shownListHeight } from './annotations'
+import { addAnnotationList, ANNOTATION_GROUPS_SELECTOR, annotationBoxes, clearAnnotationList, fitAnnotationList, fullListHeight, limitAnnotationList } from './annotations'
 import { creditFrame, mapCreditOf } from './attribution'
 import { loadBasemap, peekMapBasemap, type Basemap } from './basemaps'
 import { layersOf, readMapConfig, type MapConfig, type MapView } from './config'
@@ -410,15 +410,26 @@ function makeRoomForList(stage: MapStage, basemap: Basemap): MapStage {
   if (!stage.hasListInside) {
     return stage
   }
-  const frameAbove = (listHeight: number) => {
-    const shortened = shortenStage(stage, listHeight)
-    return frameOnly(shortened, basemap)
-  }
-  const { container } = stage
+  const { container, options } = stage
+  limitAnnotationList(container)
   const isAuthoring = container.dataset.bcAuthoring !== undefined
   const canReaderMove = isInteractive(stage) && !isAuthoring
-  const listHeight = canReaderMove ? fullListHeight({ ...stage, basemap }) : shownListHeight(container, frameAbove)
-  return shortenStage(stage, listHeight)
+  if (canReaderMove) {
+    const listHeight = fullListHeight({ ...stage, basemap })
+    return shortenStage(stage, listHeight)
+  }
+  const { annotations, listHeight } = fitAnnotationList(container, options.annotations ?? [], (room) => {
+    const candidate = { ...stage, options: { ...options, annotations: room.annotations } }
+    const shortened = shortenStage(candidate, room.listHeight)
+    return frameOnly(shortened, basemap)
+  })
+  const fittedStage = { ...stage, options: { ...options, annotations } }
+  const roomyStage = shortenStage(fittedStage, listHeight)
+  // The author may bring more texts into view than the published map has room for.
+  if (getReaderView(container)) {
+    limitAnnotationList(container, stage.height - roomyStage.height)
+  }
+  return roomyStage
 }
 
 /** Whether the map goes on past the edges of its plot. Labels and symbols may stand on the edges of a whole one. */
