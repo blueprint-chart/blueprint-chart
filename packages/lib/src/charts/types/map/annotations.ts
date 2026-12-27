@@ -6,6 +6,7 @@ import { containerId } from '../../clip-path-helper'
 import { resolveBackgroundColor } from '../../contrast'
 import { annotationTextBox, renderAnnotations, type AnnotationContext } from '../../plugins/annotations'
 import type { AnnotationConfig, PointAnnotationConfig } from '../../types'
+import type { RegionFeature } from './basemaps'
 import { parseLonLat } from './config'
 import { raiseLayerGroup, registerMapLayer, type MapContext } from './context'
 import { groundInk } from './ink'
@@ -50,7 +51,7 @@ const REF_FONT_PX = 11
 const REF_FILL = 'var(--bc-text-color, #555)'
 
 /** A planar basemap has no longitude or latitude. */
-function coordinatesOf({ basemap }: MapContext, target: string): Point | undefined {
+function coordinatesOf({ basemap }: Pick<MapContext, 'basemap'>, target: string): Point | undefined {
   return basemap?.entry.planar ? undefined : parseLonLat(target)
 }
 
@@ -64,18 +65,21 @@ function targetIssue(ctx: MapContext, target: string): string | undefined {
     : `Annotation target "${target}" not found`
 }
 
+/** Undefined for a region the map is clipped out of. */
+function targetRegion(ctx: Pick<MapContext, 'basemap' | 'config'>, target: string): RegionFeature | undefined {
+  const region = findRegion(target, ctx.basemap?.features ?? [])
+  const clipRegion = clippedRegion(ctx)
+  return !clipRegion || region === clipRegion ? region : undefined
+}
+
 /** Pixel anchor of a map annotation target: "lon,lat" first, then a region. Undefined when neither resolves or the point is clipped. */
 export function annotationAnchor(ctx: MapContext, target: string): Point | undefined {
   const coordinates = coordinatesOf(ctx, target)
   if (coordinates) {
     return ctx.project(coordinates) ?? undefined
   }
-  const region = findRegion(target, ctx.basemap?.features ?? [])
-  const clipRegion = clippedRegion(ctx)
-  if (!region || (clipRegion && region !== clipRegion)) {
-    return undefined
-  }
-  const centre = regionCentre(region)
+  const region = targetRegion(ctx, target)
+  const centre = region && regionCentre(region)
   return centre && (ctx.project(centre) ?? undefined)
 }
 
@@ -279,15 +283,19 @@ function fillList(list: HTMLOListElement, texts: string[]): void {
   list.style.display = items.length > 0 ? '' : 'none'
 }
 
+function listableTexts(annotations: AnnotationConfig[] = []): string[] {
+  return annotations.filter(isPoint).flatMap(({ text }) => text ? [text] : [])
+}
+
 /**
- * On a narrow map, the texts go below it. The list is filled before the map is
- * drawn, since a frame of a fixed height has to leave room for it.
+ * On a narrow map, the texts go below it. Returns whether the list takes its
+ * room from the map, which is the case in a frame of a fixed height.
  */
-export function addAnnotationList(container: HTMLElement, body: HTMLElement, annotations: AnnotationConfig[] = []): void {
+export function addAnnotationList(container: HTMLElement, body: HTMLElement, annotations?: AnnotationConfig[]): boolean {
   const { width } = contentSize(container)
-  const texts = annotations.filter(isPoint).flatMap(({ text }) => text ? [text] : [])
+  const texts = listableTexts(annotations)
   if (width === 0 || width >= LIST_BELOW_WIDTH || texts.length === 0) {
-    return
+    return false
   }
   const list = container.ownerDocument.createElement('ol')
   list.className = `bc-frame-note ${LIST_CLASS}`
@@ -295,13 +303,57 @@ export function addAnnotationList(container: HTMLElement, body: HTMLElement, ann
   list.style.whiteSpace = 'pre-line'
   // The page may style notes for its own theme, which is not always the theme of the chart.
   list.style.color = 'var(--bc-text-color, inherit)'
-  fillList(list, texts)
+  fillList(list, [])
   body.after(list)
-  if (body.closest('.bc-frame--constrained')) {
-    const footerHeight = Number(body.dataset.footerH)
-    list.style.bottom = `${footerHeight}px`
-    body.dataset.footerH = String(footerHeight + list.offsetHeight)
+  const isConstrained = body.closest('.bc-frame--constrained') !== null
+  if (isConstrained) {
+    list.style.bottom = `${body.dataset.footerH}px`
   }
+  return isConstrained
+}
+
+function measureList(container: HTMLElement, texts: string[]): number {
+  const list = findList(container)!
+  fillList(list, texts)
+  return list.offsetHeight
+}
+
+/** Height of the list with every text, for a map the reader can move to any of them. */
+export function fullListHeight(ctx: Pick<MapContext, 'container' | 'options' | 'basemap' | 'config'>): number {
+  const { container, options } = ctx
+  const points = (options.annotations ?? []).filter(isPoint)
+  const reachable = points.filter(({ target }) => coordinatesOf(ctx, target) || targetRegion(ctx, target))
+  const texts = listableTexts(reachable)
+  return measureList(container, texts)
+}
+
+/**
+ * Height of the list with the texts in view only. Which ones are depends on the
+ * height left to the map: any that shows up at some point keeps its room, so
+ * that the search ends and the list always fits. That room is given back when
+ * the texts the list pushed out of view stay out without it.
+ */
+export function shownListHeight(container: HTMLElement, frameAbove: (listHeight: number) => MapContext): number {
+  const textsAbove = (listHeight: number) => {
+    const frame = frameAbove(listHeight)
+    const { refs } = annotationData(frame)
+    return new Map(refs.map(({ key, text }) => [key, text]))
+  }
+  const heightOf = (texts: Map<string, string>) => measureList(container, [...texts.values()])
+  const seen = new Map<string, string>()
+  let shown: Map<string, string>
+  let listHeight = 0
+  let seenCount: number
+  do {
+    seenCount = seen.size
+    shown = textsAbove(listHeight)
+    shown.forEach((text, key) => seen.set(key, text))
+    listHeight = heightOf(seen)
+  } while (seen.size > seenCount)
+  const tightHeight = heightOf(shown)
+  const tightTexts = textsAbove(tightHeight)
+  const isSettled = String([...tightTexts.keys()]) === String([...shown.keys()])
+  return isSettled ? tightHeight : listHeight
 }
 
 /** Until the map is drawn, nothing tells which annotations are in view. */

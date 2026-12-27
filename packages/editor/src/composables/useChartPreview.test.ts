@@ -473,16 +473,53 @@ describe('base + scene annotation merging', () => {
 })
 
 const PreviewHost = defineComponent({
-  props: { container: { type: Object as PropType<HTMLElement>, required: true } },
+  props: {
+    container: { type: Object as PropType<HTMLElement>, required: true },
+    interactive: { type: Boolean, default: undefined },
+  },
   setup(props) {
-    useChartPreview(toRef(props, 'container'))
+    useChartPreview(toRef(props, 'container'), { interactive: toRef(props, 'interactive') })
     return () => h('div')
   },
 })
 
-function mountPreviewOn(container: HTMLElement) {
-  return mount(PreviewHost, { props: { container }, attachTo: document.body })
+function mountPreviewOn(container: HTMLElement, interactive?: boolean) {
+  return mount(PreviewHost, { props: { container, interactive }, attachTo: document.body })
 }
+
+describe('useChartPreview › map only the author can move', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    const config = useChartConfig()
+    config.reset()
+    config._base.data.value = '"FRA" = 9\n"DEU" = 7'
+    config._base.chartType.value = ChartType.Map
+  })
+
+  it.each([
+    { published: false, preview: true, isAuthoring: true },
+    { published: true, preview: true, isAuthoring: false },
+    { published: false, preview: false, isAuthoring: false },
+  ])('is flagged only when the published chart does not move: %j', async ({ published, preview, isAuthoring }) => {
+    useChartTypeOptions().setOption('interactive', published)
+    const container = document.createElement('div')
+    const wrapper = mountPreviewOn(container, preview)
+    await nextTick()
+    expect('bcAuthoring' in container.dataset).toBe(isAuthoring)
+    wrapper.unmount()
+  })
+
+  it('loses the flag once the published chart moves too', async () => {
+    const container = document.createElement('div')
+    const wrapper = mountPreviewOn(container, true)
+    await nextTick()
+    expect('bcAuthoring' in container.dataset).toBe(true)
+    useChartTypeOptions().setOption('interactive', true)
+    await nextTick()
+    expect('bcAuthoring' in container.dataset).toBe(false)
+    wrapper.unmount()
+  })
+})
 
 describe('useChartPreview › renderChart annotations windowing', () => {
   // Minimal data string that parseData turns into non-empty labels

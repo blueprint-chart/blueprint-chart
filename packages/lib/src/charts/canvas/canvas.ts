@@ -57,7 +57,7 @@ export const DEFAULT_HEIGHT = 400
  * zero or less, which paints nothing at all. Scaling the pair back down keeps
  * their ratio, so the plot stays where the estimate put it, only smaller.
  */
-const MIN_PLOT_SHARE = 0.25
+export const MIN_PLOT_SHARE = 0.25
 
 function fitMargins(total: number, near: number, far: number): [number, number] {
   const used = near + far

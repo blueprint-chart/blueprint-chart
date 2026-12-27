@@ -92,6 +92,12 @@ function withInteractive(definition: ChartDefinition, interactive: boolean | und
   return { ...definition, options: { ...definition.options, interactive } }
 }
 
+/** Tells the map that only its author can move it, so that it is laid out as it will be published. */
+function flagAuthoring(container: HTMLElement, published: ChartDefinition, shown: ChartDefinition) {
+  const isAuthoring = shown.options?.interactive === true && published.options?.interactive !== true
+  container.toggleAttribute('data-bc-authoring', isAuthoring)
+}
+
 export function useChartPreview(containerRef: Ref<HTMLElement | null>, { interactive }: PreviewOptions = {}) {
   const config = useChartConfig()
   const { currentOptions } = useChartTypeOptions()
@@ -145,6 +151,7 @@ export function useChartPreview(containerRef: Ref<HTMLElement | null>, { interac
     const isSceneTransition = prevActiveScene !== UNSET && rawScene !== prevActiveScene
 
     const definition = withInteractive(r.definition, interactive?.value)
+    flagAuthoring(containerRef.value, r.definition, definition)
     renderChart(containerRef.value, definition, {
       transition: isSceneTransition,
       // Layout is driven by reactive layout config on the container element, not BPC properties.
