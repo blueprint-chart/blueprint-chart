@@ -4,7 +4,8 @@ import { loadBinaryAsset, mapSources, peekAsset, peekBinaryAsset } from '../asse
 import { MAP_TILES } from '../config'
 import { registerMapLayer, type MapContext } from '../context'
 import { authoredZoom } from '../interaction'
-import { drawLabels, type LabelCandidate } from '../labels'
+import { drawLabels, namedPlaces, type LabelCandidate } from '../labels'
+import { placeMatcher } from '../named-places'
 import { isMovable, reachesZoom } from '../projection'
 import { clippedRegion } from '../region-labels'
 import { groundRect } from '../tilt'
@@ -241,9 +242,12 @@ function drawPlaces(ctx: MapContext): void {
     return
   }
   const clipRegion = clippedRegion(ctx)
-  const isShown = ({ geometry }: GeoJSON.Feature) => {
-    const { coordinates } = geometry as GeoJSON.Point
-    return !clipRegion || d3.geoContains(clipRegion, coordinates as Point)
+  const matchers = namedPlaces(ctx).map(placeMatcher)
+  const isShown = (feature: GeoJSON.Feature) => {
+    const place = feature as GeoJSON.Feature<GeoJSON.Point>
+    const { coordinates } = place.geometry
+    const isInside = !clipRegion || d3.geoContains(clipRegion, coordinates as Point)
+    return isInside && !matchers.some(isNamed => isNamed(place))
   }
   const candidates = style.rules.flatMap((rule) => {
     const { label } = rule

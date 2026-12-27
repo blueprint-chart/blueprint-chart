@@ -2,6 +2,7 @@ import * as d3 from 'd3'
 import { measureMaxTextWidth } from '../../text-measure'
 import type { MapContext } from './context'
 import { emphasisMembers } from './emphasis'
+import type { NamedPlace } from './named-places'
 import type { SymbolExtent } from './symbol-shapes'
 
 export type LabelPosition = 'C' | 'N' | 'NE' | 'E' | 'SE' | 'S' | 'SW' | 'W' | 'NW'
@@ -36,6 +37,8 @@ export interface LabelCandidate {
   alwaysCallout?: boolean
   /** Draws the label at its first position, over whatever is there, when it fits nowhere. */
   required?: boolean
+  /** What the label names, for the background tiles not to name it again. */
+  place?: NamedPlace
   color?: string
   /** Color of an outline that keeps the text readable over a busy ground. */
   halo?: string
@@ -95,6 +98,7 @@ const DIRECTIONS: Record<LabelPosition, Point> = {
 
 /** The overlay is new on each render, so its obstacles never outlive it. */
 const obstaclesByOverlay = new WeakMap<SVGGElement, LabelBox[]>()
+const placesByOverlay = new WeakMap<SVGGElement, NamedPlace[]>()
 
 export function labelSize(text: string, fontSize = LABEL_FONT_PX, fontWeight?: number): { width: number, height: number } {
   const lines = text.split('\n')
@@ -103,7 +107,7 @@ export function labelSize(text: string, fontSize = LABEL_FONT_PX, fontWeight?: n
   return { width, height }
 }
 
-function overlaps(a: LabelBox, b: LabelBox): boolean {
+export function overlaps(a: LabelBox, b: LabelBox): boolean {
   const isAcross = a.x < b.x + b.width && b.x < a.x + a.width
   const isDown = a.y < b.y + b.height && b.y < a.y + a.height
   return isAcross && isDown
@@ -265,6 +269,11 @@ export function reserveBoxes({ overlay }: Pick<MapContext, 'overlay'>, boxes: La
   obstaclesByOverlay.set(overlay, [...obstacles, ...boxes])
 }
 
+/** What the labels drawn so far name. */
+export function namedPlaces({ overlay }: Pick<MapContext, 'overlay'>): NamedPlace[] {
+  return placesByOverlay.get(overlay) ?? []
+}
+
 /** Places the labels that fit into the overlay. The layers of one render share their obstacles, so their labels never overlap. */
 export function arrangeInOverlay(ctx: MapContext, candidates: LabelCandidate[]): Placement[] {
   const { overlay, width, height } = ctx
@@ -272,6 +281,9 @@ export function arrangeInOverlay(ctx: MapContext, candidates: LabelCandidate[]):
   const placements = arrangeLabels(candidates, { width, height }, obstacles)
   const boxes = placements.map(({ box }) => box)
   reserveBoxes(ctx, boxes)
+  const places = placements.map(({ candidate }) => candidate.place)
+  const named = places.filter(place => place !== undefined)
+  placesByOverlay.set(overlay, [...namedPlaces(ctx), ...named])
   return placements
 }
 

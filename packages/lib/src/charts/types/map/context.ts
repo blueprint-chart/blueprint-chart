@@ -2,6 +2,7 @@ import * as d3 from 'd3'
 import type { ChartData, ChartOptions, LayerConfig } from '../../types'
 import type { Basemap } from './basemaps'
 import type { MapConfig } from './config'
+import type { PlacedInset } from './inset'
 
 export interface MapContext {
   container: HTMLElement
@@ -28,6 +29,8 @@ export interface MapContext {
   notice: (message: string) => void
   /** Room the notice takes at the bottom of the map. */
   noticeHeight: number
+  /** Only set when there is an inset to draw. */
+  inset?: PlacedInset
   /**
    * Only set while a scene change moves the camera: what to redraw on each frame.
    * Labels, annotations and tiles wait for the map to be drawn again at the end.
