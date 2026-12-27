@@ -5,32 +5,32 @@ import { applyChartAccessibility, buildChartAccessibility } from '../../../rende
 import { getSceneTransition } from '../../../transitions'
 import { createCanvas, MIN_PLOT_SHARE } from '../../canvas/canvas'
 import { ensureClipPath } from '../../clip-path-helper'
-import { createFrame } from '../../frame/frame'
+import { createFrame, updateSourceLine } from '../../frame/frame'
 import { setRenderTransition } from '../../motion'
 import { wrapToWidth } from '../../text-measure'
 import { getCachedChart, setCachedChart } from '../../transition-cache'
 import { enableKeyboardNavigation, keepMarkFocus, mapParts, type MapContainer } from './a11y'
-import { addAnnotationList, ANNOTATION_GROUPS_SELECTOR, clearAnnotationList, fullListHeight, shownListHeight } from './annotations'
-import { creditFrame } from './attribution'
+import { addAnnotationList, ANNOTATION_GROUPS_SELECTOR, annotationBoxes, clearAnnotationList, fullListHeight, shownListHeight } from './annotations'
+import { creditFrame, mapCreditOf } from './attribution'
 import { loadBasemap, peekMapBasemap, type Basemap } from './basemaps'
 import { layersOf, readMapConfig, type MapConfig, type MapView } from './config'
 import { findMapLegend, isExplorable, orderedMapLayers, type LegendContext, type MapContext } from './context'
 import { emphasizeHighlights } from './emphasis'
 import { labelSize, MAP_BACKGROUND, reserveBoxes } from './labels'
-import { clearLegends, layoutLegends, raiseLegends } from './legend'
-import { MARKER_GROUPS_SELECTOR } from './markers'
+import { clearLegends, floatingLegendBox, layoutLegends, raiseLegends } from './legend'
+import { MARKER_GROUPS_SELECTOR, markerBoxes } from './markers'
 import { findRegion } from './match'
 import { toPlanarConfig } from './planar'
 import { applyView, canDraw, createProjection, hasFixedView, moveView, shrinkView, viewTarget, zoomOf } from './projection'
 import { applyReaderView, forgetReader, getReaderView, readerTransform, trackReader } from './interaction'
 import { afterJoin, matchRows, REGION_SELECTOR } from './regions'
 import { SHAPE_GROUPS_SELECTOR } from './shapes'
-import { clusterTolerance, isPlacedByCoordinates, limitSymbolSizes, spikeFitRatio, SYMBOL_GROUP_SELECTOR, symbolPoints } from './symbols'
+import { clusterTolerance, fitSymbols, isPlacedByCoordinates, limitSymbolSizes, SYMBOL_GROUP_SELECTOR, symbolPoints } from './symbols'
 import { groundPoint, tiltMatrix, tiltPoint } from './tilt'
 import { RELIEF_SELECTOR } from './tiles/relief'
 import { TILES_SELECTOR } from './tiles/tile-layer'
 import { cameraOf, holdGround, interpolateCamera, isSameCamera, lastCamera, rememberCamera, type Camera } from './view-tween'
-import { isOverInset, toLonLat } from './inset'
+import { isInsetShown, isOverInset, placeInset, toLonLat, type PlacedInset } from './inset'
 import './patterns'
 import './scale-bar'
 import './tiles/buildings'
@@ -44,10 +44,10 @@ const PLANE_MARKS_SELECTOR = `${REGION_SELECTOR}, ${SHAPE_GROUPS_SELECTOR}`
 /** The relief may also be a part of the tiles, which then move it. */
 const GROUND_SELECTOR = [TILES_SELECTOR, RELIEF_SELECTOR].map(name => `.bc-map__plane > ${name}`).join()
 const OVERLAY_MARKS_SELECTOR = `${SYMBOL_GROUP_SELECTOR}, ${MARKER_GROUPS_SELECTOR}, ${ANNOTATION_GROUPS_SELECTOR}`
-/** On a very small map, cut spikes are better than hardly any map. */
-const MIN_SPIKE_FIT_RATIO = 0.5
-/** Shrinking the map merges more symbols, whose spike may then need more room. */
-const MAX_CLUSTER_PASSES = 5
+/** On a very small map, cut symbols are better than hardly any map. */
+const MIN_SYMBOL_FIT_RATIO = 0.5
+/** Shrinking the map brings more symbols into view and merges others into larger ones, which may then need more room. */
+const MAX_FIT_PASSES = 5
 
 /** What it takes to draw the plot again in place once an asset has arrived. */
 interface MapStage {
@@ -257,20 +257,19 @@ function hasClusters(config: MapConfig): boolean {
   return symbolLayers.some(layer => clusterTolerance(layer) > 0)
 }
 
-function makeRoomForSpikes(ctx: MapContext): void {
+function makeRoomForSymbols(ctx: MapContext): void {
   const { projection, config, width, height } = ctx
   if (hasFixedView(projection, config.view)) {
     return
   }
-  const passCount = hasClusters(config) ? MAX_CLUSTER_PASSES : 1
   let shrunk = 1
-  for (let pass = 0; pass < passCount; pass += 1) {
-    const ratio = Math.max(spikeFitRatio(ctx), MIN_SPIKE_FIT_RATIO / shrunk)
-    if (ratio >= 1) {
+  for (let pass = 0; pass < MAX_FIT_PASSES; pass += 1) {
+    const fit = fitSymbols(ctx, MIN_SYMBOL_FIT_RATIO / shrunk)
+    if (!fit) {
       return
     }
-    shrinkView(projection, ratio, [width, height], config.view.tilt)
-    shrunk *= ratio
+    shrinkView(projection, fit, [width, height], config.view.tilt)
+    shrunk *= fit.ratio
   }
 }
 
@@ -303,6 +302,15 @@ function zoomPlot(ctx: MapContext): void {
   }
 }
 
+function findInsetPlace(ctx: MapContext): PlacedInset | undefined {
+  if (layersOf(ctx.config, 'inset').length === 0) {
+    return undefined
+  }
+  const legend = floatingLegendBox(ctx, ctx.noticeHeight)
+  const marks = [...markerBoxes(ctx), ...annotationBoxes(ctx)]
+  return placeInset(ctx, legend, marks)
+}
+
 function createContext(stage: MapStage, plot: MapPlot, basemap: Basemap, transition: boolean): MapContext {
   const { container, svg, width, height, margin, data, config, options, noticeLines } = stage
   const noticeHeight = noticeLines.length * NOTICE_LINE_PX
@@ -313,7 +321,9 @@ function createContext(stage: MapStage, plot: MapPlot, basemap: Basemap, transit
   const groundTransform = tiltMatrix(config.view.tilt, [width, height])
   plot.plane.setAttribute('transform', groundTransform)
   const ctx: MapContext = { container, svg, ...plot, noticeHeight, width, height, projection, path, project, readerTransform: d3.zoomIdentity, basemap, data, config, options, transition }
-  makeRoomForSpikes(ctx)
+  makeRoomForSymbols(ctx)
+  // On the authored view, or the inset would change corner while the reader moves the map.
+  ctx.inset = findInsetPlace(ctx)
   applyReaderView(ctx, {
     origin: [margin.left, margin.top],
     fitZoom: () => findFitZoom(projection, stage, basemap),
@@ -454,6 +464,20 @@ function drawLayers(ctx: MapContext): void {
   }
 }
 
+/** The frame is drawn before anyone knows what the map can show. */
+function creditDrawn({ container, options }: MapStage, ctx: MapContext): void {
+  const { config, basemap, hasRelief: relief = false } = ctx
+  const layers = isInsetShown(ctx) ? config.layers : config.layers.filter(({ kind }) => kind !== 'inset')
+  const mapCredit = mapCreditOf({ ...config, relief, layers }, basemap)
+  if (mapCredit === container.bcMapCredit) {
+    return
+  }
+  container.bcMapCredit = mapCredit
+  if (options.frame !== null) {
+    updateSourceLine(container, { ...options.frame, mapCredit })
+  }
+}
+
 function reserveNotice(ctx: MapContext, lines: string[]): void {
   if (lines.length === 0) {
     return
@@ -461,6 +485,13 @@ function reserveNotice(ctx: MapContext, lines: string[]): void {
   const { width } = labelSize(lines.join('\n'), NOTICE_FONT_PX)
   const height = ctx.noticeHeight + NOTICE_INSET
   reserveBoxes(ctx, [{ x: NOTICE_INSET, y: ctx.height - height, width, height }])
+}
+
+function reserveLegend(ctx: MapContext): void {
+  const box = floatingLegendBox(ctx, ctx.noticeHeight)
+  if (box) {
+    reserveBoxes(ctx, [box])
+  }
 }
 
 /** Where the camera takes off from. Undefined when there is no scene change, or none that moves it. */
@@ -555,9 +586,11 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
     clipOverlayToPlot(ctx)
   }
   reserveNotice(ctx, stage.noticeLines)
+  reserveLegend(ctx)
   drawLayers(ctx)
   raiseLegends(ctx, ctx.noticeHeight)
   stage.container.bcMapParts = mapParts(ctx)
+  creditDrawn(stage, ctx)
   afterJoin(ctx, () => {
     emphasizeHighlights(ctx)
     if (isExplorable(ctx)) {
@@ -719,6 +752,7 @@ export function render(
   const config = readMapConfig(options)
   const frame = creditFrame(options.frame, config)
   const { body } = createFrame(container, frame)
+  container.bcMapCredit = frame?.mapCredit
   const hasListInside = frame !== null && addAnnotationList(container, body, options.annotations)
   const canvas = createCanvas(body, NO_MARGIN)
   canvas.svg.classList.add('bc-map')

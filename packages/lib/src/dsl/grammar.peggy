@@ -136,7 +136,9 @@ Colorize
   { error('colorize needs a quoted target, e.g. colorize "2021" { ... }'); }
 
 Highlight
-  = "highlight" __ target:String _ "{" props:BlockProperty* trailing:LeadingComments "}"
+  = "highlight" __ target:String _ "{" trailing:LeadingComments "}"
+  { return { type: 'highlight', target, properties: [], ...(trailing.length ? { trailingComments: trailing } : {}) }; }
+  / "highlight" __ target:String _ "{" props:BlockProperty+ trailing:LeadingComments "}"
   { return { type: 'colorize', target, properties: props, fromHighlight: true, ...(trailing.length ? { trailingComments: trailing } : {}) }; }
   / "highlight" __ target:String !(_ "{")
   { return { type: 'highlight', target, properties: [] }; }

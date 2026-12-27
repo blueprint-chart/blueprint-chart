@@ -2,7 +2,8 @@ import * as d3 from 'd3'
 import { needAsset } from '../../../../render/assets'
 import { loadBinaryAsset, mapSources, peekAsset, peekBinaryAsset } from '../asset-store'
 import { registerMapLayer, type MapContext } from '../context'
-import { drawLabels, type LabelCandidate } from '../labels'
+import { drawLabels, namedPlaces, type LabelCandidate } from '../labels'
+import { placeMatcher } from '../named-places'
 import { isMovable, reachesZoom } from '../projection'
 import { clippedRegion } from '../region-labels'
 import { groundRect } from '../tilt'
@@ -61,12 +62,17 @@ function placeAt(projection: d3.GeoProjection, point: Point): Point | undefined 
   return drift < PROBE_TOLERANCE_PX ? lonLat : undefined
 }
 
-export function visibleBounds({ projection, width, height, config }: MapContext): LonLatBounds | undefined {
+/** A grid of places in view. */
+export function visiblePlaces({ projection, width, height, config }: MapContext): Point[] {
   const ground = groundRect(config.view.tilt, [width, height])
   const steps = d3.range(PROBE_CELLS + 1).map(step => step / PROBE_CELLS)
   const probes = d3.cross(steps, steps, (x, y): Point => [x * ground.width, ground.y + y * ground.height])
   const places = probes.map(probe => placeAt(projection, probe))
-  const coordinates = places.filter(place => place !== undefined)
+  return places.filter(place => place !== undefined)
+}
+
+export function visibleBounds(ctx: MapContext): LonLatBounds | undefined {
+  const coordinates = visiblePlaces(ctx)
   return coordinates.length > 0 ? d3.geoBounds({ type: 'MultiPoint', coordinates }) : undefined
 }
 
@@ -224,9 +230,12 @@ function drawPlaces(ctx: MapContext): void {
     return
   }
   const clipRegion = clippedRegion(ctx)
-  const isShown = ({ geometry }: GeoJSON.Feature) => {
-    const { coordinates } = geometry as GeoJSON.Point
-    return !clipRegion || d3.geoContains(clipRegion, coordinates as Point)
+  const matchers = namedPlaces(ctx).map(placeMatcher)
+  const isShown = (feature: GeoJSON.Feature) => {
+    const place = feature as GeoJSON.Feature<GeoJSON.Point>
+    const { coordinates } = place.geometry
+    const isInside = !clipRegion || d3.geoContains(clipRegion, coordinates as Point)
+    return isInside && !matchers.some(isNamed => isNamed(place))
   }
   const candidates = style.rules.flatMap((rule) => {
     const { label } = rule

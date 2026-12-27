@@ -4,6 +4,7 @@ import { AnnotationKind, AnnotationLineStyle, CompassDirection } from '../../../
 import { astToDefinition } from '../../../render/ast-to-definition'
 import { loadGeoAsset } from '../../../render/backends/geo-loader'
 import { renderChart } from '../../../render/render-chart'
+import { contrastTextColor } from '../../contrast'
 import { measureTextWidth } from '../../text-measure'
 import type { AnnotationConfig, ChartData, ChartOptions, PointAnnotationConfig } from '../../types'
 import { annotationAnchor } from './annotations'
@@ -13,6 +14,7 @@ import { registerMapLayer, type MapContext } from './context'
 import { setReaderView } from './interaction'
 import { render } from './map'
 import { controlClock } from './test-helpers'
+import { TILE_STYLES } from './tiles/tile-style'
 
 type Point = [number, number]
 
@@ -196,6 +198,84 @@ describe('map annotations', () => {
     expect(texts()[0].getAttribute('stroke')).toBe('var(--bc-map-halo, rgb(28, 28, 28))')
   })
 
+  describe('over a ground of another color than the page', () => {
+    const PAGE_HALO = 'var(--bc-map-halo, #fff)'
+    const SAHEL_VIEW: ChartOptions = { center: '9,17', zoom: '4', layers: [{ kind: 'regions', props: {} }] }
+    const SAHEL: ChartData = { labels: ['NER', 'TCD'], values: [1, 9] }
+    const ON_TARGET = { textOffsetX: 0, textOffsetY: 0, showLine: true, showArrow: true, showCircle: true }
+
+    const strokeOf = (name: string) => q(`.bc-annotation-${name}`).getAttribute('stroke')
+    const fillOf = (id: string) => q(`path.bc-map__region[data-region-id="${id}"]`).getAttribute('fill')!
+    const arrowOf = (name: string) => q(`.bc-annotation-${name}`).getAttribute('marker-end')!.slice('url('.length, -1)
+
+    function drawSahel(props: Partial<PointAnnotationConfig>, target = 'NER', options: ChartOptions = {}, transition = false): void {
+      render(container, SAHEL, { basemap: 'world-countries', ...SAHEL_VIEW, annotations: [annotation(target, props)], ...options }, transition)
+    }
+
+    it.each(['NER', 'TCD'])('outlines the text and the line with the color of the region under the text (%s)', (id) => {
+      drawSahel(ON_TARGET, id)
+      const fill = fillOf(id)
+      const color = contrastTextColor(fill)
+      expect(texts()[0].getAttribute('fill')).toBe(color)
+      expect(['text', 'line-halo', 'circle-halo'].map(strokeOf)).toEqual([fill, fill, fill])
+      expect(['line', 'circle'].map(strokeOf)).toEqual([color, color])
+      expect(q(`${arrowOf('line')} path`).getAttribute('stroke')).toBe(color)
+      expect(q(`${arrowOf('line-halo')} path`).getAttribute('stroke')).toBe(fill)
+    })
+
+    it('goes by the place of the text, not of the target', () => {
+      drawSahel({ ...ON_TARGET, textOffsetY: 150 })
+      expect(['text', 'line-halo'].map(strokeOf)).toEqual([PAGE_HALO, PAGE_HALO])
+      expect(strokeOf('line')).toBe('currentColor')
+    })
+
+    it('keeps the outline of what has a color of its own', () => {
+      drawSahel({ ...ON_TARGET, textColor: '#fff', circleColor: '#c00' })
+      expect(texts()[0].getAttribute('fill')).toBe('#fff')
+      expect(strokeOf('line')).toBe('#c00')
+      expect(['text', 'line-halo', 'circle-halo'].map(strokeOf)).toEqual([PAGE_HALO, PAGE_HALO, PAGE_HALO])
+    })
+
+    it('ignores the color of a region faded by a highlight', () => {
+      const highlights = [{ target: 'Niger' }]
+      drawSahel(ON_TARGET, 'TCD', { highlights })
+      expect(['text', 'line-halo'].map(strokeOf)).toEqual([PAGE_HALO, PAGE_HALO])
+      drawSahel(ON_TARGET, 'NER', { highlights })
+      expect(['text', 'line-halo'].map(strokeOf)).toEqual([fillOf('NER'), fillOf('NER')])
+    })
+
+    it('works on a planar basemap', async () => {
+      await loadBasemap('us-states-hex')
+      const data = { labels: ['CO', 'KS'], values: [1, 9] }
+      const layers = [{ kind: 'regions', props: {} }]
+      render(container, data, { basemap: 'us-states-hex', layers, annotations: [annotation('CO', { ...ON_TARGET, text: 'A' })] })
+      expect(strokeOf('text')).toBe(fillOf('08'))
+    })
+
+    it('also suits a free note', () => {
+      drawSahel({}, 'NER', { annotations: [{ kind: AnnotationKind.Free, text: 'A note', x: '50%', y: '50%' }] })
+      expect(strokeOf('text')).toBe(fillOf('NER'))
+    })
+
+    it('takes the colors of the tiles', () => {
+      vi.stubGlobal('fetch', () => new Promise(() => {}))
+      onTestFinished(() => {
+        vi.unstubAllGlobals()
+      })
+      draw([annotation('FRA', ON_TARGET)], { ...FRANCE_VIEW, tiles: 'dark' })
+      const { labelColor, background } = TILE_STYLES.dark
+      expect(texts()[0].getAttribute('fill')).toBe(labelColor)
+      expect(['text', 'line', 'line-halo'].map(strokeOf)).toEqual([background, labelColor, background])
+    })
+
+    it('a line keeps its arrow while it leaves', () => {
+      drawSahel({ ...ON_TARGET, key: 'a' })
+      drawSahel({}, 'NER', { annotations: [] }, true)
+      expect(q(arrowOf('line'))).not.toBeNull()
+      expect(q(arrowOf('line-halo'))).not.toBeNull()
+    })
+  })
+
   it('reads the annotations of the DSL', () => {
     const source = 'chart map { annotation "FRA" { text = "Highest rate" anchorDirection = "NE" showArrow = true } }'
     renderChart(container, astToDefinition(parse(source)))
@@ -331,6 +411,30 @@ describe('map annotations', () => {
       draw([annotation('JPN'), annotation('Atlantis'), annotation('FRA')], FRANCE_VIEW)
       expect(refNumbers()).toEqual(['1'])
       expect(listItems()).toEqual(['About FRA'])
+    })
+
+    it('moves the inset away from a numbered dot, which stays in the list', () => {
+      const options = { ...FRANCE_VIEW, layers: [{ kind: 'inset', props: { size: 40 } }] }
+      const insetX = () => Number(q('.bc-map__inset__frame').getAttribute('x'))
+      draw([], options)
+      const { width, height } = lastContext
+      expect(insetX()).toBeGreaterThan(width / 2)
+      const target = lonLatAt([width - 40, height - 40])
+      draw([annotation(target)], options)
+      expect(insetX()).toBeLessThan(width / 2)
+      expect(refNumbers()).toEqual(['1'])
+      expect(listItems()).toEqual([`About ${target}`])
+    })
+
+    it('leaves what the inset covers out of the list too', () => {
+      const options = { ...FRANCE_VIEW, layers: [{ kind: 'inset', props: { size: 40 } }] }
+      draw([], options)
+      const { width, height } = lastContext
+      const corners: Point[] = [[width - 40, height - 40], [40, 40], [width - 40, 40], [40, height - 40]]
+      const targets = corners.map(lonLatAt)
+      draw(targets.map(target => annotation(target)), options)
+      expect(refNumbers()).toEqual(['1', '2', '3'])
+      expect(listItems()).toEqual(targets.slice(1).map(target => `About ${target}`))
     })
 
     it('hides the list when nothing is shown', () => {

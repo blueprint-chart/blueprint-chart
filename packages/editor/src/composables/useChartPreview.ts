@@ -73,7 +73,7 @@ export function readBaseRenderSnapshot(): RenderSnapshot {
 function showPlaceholder(el: HTMLElement, message: string) {
   el.replaceChildren()
   const div = document.createElement('div')
-  div.className = 'text-center text-muted p-5'
+  div.className = 'chart-placeholder text-center text-muted p-5'
   div.textContent = message
   el.appendChild(div)
 }

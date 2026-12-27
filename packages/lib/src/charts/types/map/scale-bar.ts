@@ -1,11 +1,11 @@
 import * as d3 from 'd3'
 import { layersOf } from './config'
 import { registerMapLayer, type MapContext } from './context'
+import { mapInk } from './ink'
 import { insetCorner, type Corner } from './inset'
-import { labelSize, MAP_BACKGROUND, reserveBoxes, type LabelBox } from './labels'
+import { labelSize, reserveBoxes, type LabelBox } from './labels'
 import { positionOf } from './legend'
 import { isMovable, reachesZoom } from './projection'
-import { tileStyle } from './tiles/tile-layer'
 
 export interface ScaleBarSpec {
   meters: number
@@ -37,7 +37,6 @@ const TICK_HEIGHT = 5
 const LABEL_GAP = 4
 const LINE_WIDTH = 1.5
 const HALO_WIDTH = 3
-const TEXT_COLOR = 'var(--bc-text-color, #555)'
 
 /** The largest of 1, 2 or 5 x 10^n that is not above the value. */
 function roundDown(value: number): number {
@@ -133,9 +132,7 @@ function drawScaleBar(ctx: MapContext): void {
     .node()!
   const top = box.height - TICK_HEIGHT
   const outline = `M0,${top}V${box.height}H${spec.px}V${top}`
-  const style = tileStyle(ctx)
-  const color = style?.labelColor ?? TEXT_COLOR
-  const halo = style?.background ?? MAP_BACKGROUND
+  const { color, halo } = mapInk(ctx)
   appendLine(group, outline, halo, LINE_WIDTH + HALO_WIDTH)
   appendLine(group, outline, color, LINE_WIDTH)
   appendLabel(group, spec.label, color, halo)

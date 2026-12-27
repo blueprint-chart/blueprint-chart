@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { createFrame } from './frame'
+import { createFrame, updateSourceLine } from './frame'
 
 describe('createFrame', () => {
   let container: HTMLElement
@@ -62,6 +62,17 @@ describe('createFrame', () => {
     expect(link.href).toBe('https://reuters.com/')
     expect(link.textContent).toBe('Reuters')
     expect(span!.textContent).toBe('Source: Reuters')
+  })
+
+  it('removes the source line and writes it again in its place', () => {
+    const options = { byline: 'By someone', getTheData: true, data: { labels: ['a'], values: [1] } }
+    const { footer } = createFrame(container, { ...options, mapCredit: 'Map: A' })
+    const names = () => [...footer.querySelector('.bc-frame-footer-left')!.children].map(({ className }) => className)
+    updateSourceLine(container, options)
+    expect(names()).toEqual(['bc-frame-byline', 'bc-frame-get-the-data'])
+    updateSourceLine(container, { ...options, mapCredit: 'Map: B' })
+    expect(names()).toEqual(['bc-frame-byline', 'bc-frame-source', 'bc-frame-get-the-data'])
+    expect(footer.querySelector('.bc-frame-source')!.textContent).toBe('Map: B')
   })
 
   it('renders the credit as a clickable link', () => {
