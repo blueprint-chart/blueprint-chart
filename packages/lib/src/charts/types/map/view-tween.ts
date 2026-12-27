@@ -1,4 +1,5 @@
 import * as d3 from 'd3'
+import type { Margin } from '../../types'
 import type { MapContext } from './context'
 import { currentView, isMovable, zoomOf } from './projection'
 
@@ -11,9 +12,15 @@ export interface Camera {
   tilt: number
 }
 
-interface Shot {
+export interface Shot {
+  /** Undefined when the projection has a single view. */
+  camera: Camera | undefined
+  /** Room the legends take around the plot. */
+  inset: Margin
+}
+
+interface TakenShot extends Shot {
   svg: SVGSVGElement
-  camera: Camera
 }
 
 /** Where the tiles were drawn, to hold them on their place while the camera moves. */
@@ -28,7 +35,7 @@ const TILE_SIZE = 256
 const MAX_LATITUDE = 85
 const SAME_VIEW_TOLERANCE = 1e-6
 
-const shots = new WeakMap<HTMLElement, Shot>()
+const shots = new WeakMap<HTMLElement, TakenShot>()
 
 function mercatorOf([lon, lat]: Point): Point {
   const latitude = Math.min(Math.max(lat, -MAX_LATITUDE), MAX_LATITUDE)
@@ -78,10 +85,15 @@ export function interpolateCamera(from: Camera, to: Camera, size: Size): (t: num
   }
 }
 
-/** The camera of what a container shows now, even in the middle of a move. Undefined without a map whose view can move. */
-export function lastCamera(container: HTMLElement): Camera | undefined {
+/** What a container shows now, even in the middle of a move. Undefined without a map. */
+export function lastShot(container: HTMLElement): Shot | undefined {
   const shot = shots.get(container)
-  return shot && container.contains(shot.svg) ? shot.camera : undefined
+  return shot && container.contains(shot.svg) ? shot : undefined
+}
+
+/** Undefined without a map whose view can move. */
+export function lastCamera(container: HTMLElement): Camera | undefined {
+  return lastShot(container)?.camera
 }
 
 /** Undefined when the projection has a single view. */
@@ -93,13 +105,13 @@ export function cameraOf({ projection, config, width, height }: MapContext): Cam
   return { center, zoom: zoomOf(projection), tilt: config.view.tilt }
 }
 
-export function rememberCamera({ container, svg }: MapContext, camera: Camera | undefined): void {
-  if (camera) {
-    shots.set(container, { svg, camera })
-  }
-  else {
-    shots.delete(container)
-  }
+export function rememberShot({ container, svg }: MapContext, { camera, inset }: Shot): void {
+  shots.set(container, { svg, camera, inset })
+}
+
+export function isSameInset(a: Margin, b: Margin): boolean {
+  const differences = [a.top - b.top, a.right - b.right, a.bottom - b.bottom, a.left - b.left]
+  return differences.every(difference => Math.abs(difference) < SAME_VIEW_TOLERANCE)
 }
 
 export function isSameCamera(a: Camera, b: Camera): boolean {

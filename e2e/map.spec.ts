@@ -499,6 +499,33 @@ test('two scenes with different views', async ({ page }) => {
   expect(chart).not.toContain('interactive = true')
 })
 
+test('a map does not jump when a scene removes its legend', async ({ page }) => {
+  await gotoRender(page, `chart map {
+    center = "5,45"
+    zoom = 3
+    data { series = "A" "FRA" = 10 "DEU" = 30 }
+    symbols { size = "A" }
+    scene "Next" { symbols { visible = false } }
+  }`)
+  await expect(page.locator('.bc-map__legend__size')).toHaveCount(1)
+  const tops = await page.locator('.bc-frame').first().evaluate(async (_, france) => {
+    const topOf = () => document.querySelector(france)!.getBoundingClientRect().top
+    const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve))
+    const before = topOf()
+    const map = document.querySelector('svg.bc-map')
+    document.querySelector<HTMLElement>('[aria-label="Next scene"]')!.click()
+    while (document.querySelector('svg.bc-map') === map) {
+      await nextFrame()
+    }
+    const first = topOf()
+    await new Promise(resolve => setTimeout(resolve, 1500))
+    return { before, first, last: topOf() }
+  }, FRANCE)
+  await expect(page.locator('.bc-map__legend__size')).toHaveCount(0)
+  expect(Math.abs(tops.last - tops.before)).toBeGreaterThan(10)
+  expect(Math.abs(tops.first - tops.before)).toBeLessThan(5)
+})
+
 test('place a marker by a tap on a narrow screen', async ({ page }) => {
   await createMap(page, TSV)
   await page.setViewportSize({ width: 390, height: 844 })
