@@ -84,6 +84,21 @@ describe('map chart', () => {
     expect(container.childElementCount).toBe(0)
   })
 
+  it('keeps the last width when it changes while the basemap loads', async () => {
+    const drawnWidths: Array<string | null> = []
+    registerMapLayer('test-width', ctx => drawnWidths.push(ctx.svg.getAttribute('width')), 90, true)
+    container.dataset.bcContentHeight = '400'
+    for (const width of ['628', '268']) {
+      container.dataset.bcContentWidth = width
+      render(container, NO_DATA, { ...WORLD, frame: null })
+    }
+    drawnWidths.length = 0
+    await settle()
+    expect(regions().length).toBeGreaterThan(170)
+    expect(new Set(drawnWidths)).toEqual(new Set(['268']))
+    expect(container.querySelector('svg.bc-map')!.getAttribute('width')).toBe('268')
+  })
+
   it('never writes NaN into the DOM (antimeridian, poles, every projection)', async () => {
     await loadBasemap('world-countries')
     for (const projection of PROJECTIONS) {

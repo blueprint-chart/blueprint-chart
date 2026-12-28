@@ -2,6 +2,7 @@ import { useChartHistory } from '@/stores/chartHistory'
 import { useChartConfig } from '@/stores/chartConfig'
 import { useChartSession } from '@/stores/chartSession'
 import { useChartTypeOptions } from '@/stores/chartTypeOptions'
+import { useDataTable } from '@/stores/dataTable'
 import { useMapLayers } from '@/stores/mapLayers'
 import { useScenes } from '@/stores/scenes'
 import { useDslOutput } from '@/composables/useDslOutput'
@@ -392,6 +393,26 @@ describe('chart history of scenes', () => {
   })
 
   describe('edited as code', () => {
+    it('undoes and redoes the removal of the data in the table too', async () => {
+      const { history } = await openMapWithScene()
+      const { rows, sourceFormat } = useDataTable()
+      const { applyDsl } = useDslSync()
+      applyDsl('chart map { data { "France" = 5 } }')
+      await nextTick()
+      applyDsl('chart map { }')
+      await nextTick()
+      expect(rows.value).toEqual([])
+
+      history.undo()
+      await nextTick()
+      expect(rows.value).toEqual([['France', '5']])
+      expect(sourceFormat.value).toBe('bpc')
+
+      history.redo()
+      await nextTick()
+      expect(rows.value).toEqual([])
+    })
+
     async function writeCode(title: string, sceneTitles: string[]) {
       const blocks = sceneTitles.map(sceneTitle => `scene { title = "${sceneTitle}" }`)
       const code = `chart map { title = "${title}" regions { } ${blocks.join(' ')} }`

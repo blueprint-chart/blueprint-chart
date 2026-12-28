@@ -248,6 +248,11 @@ export const useChartHistoryStore = defineStore('chartHistory', () => {
 
     /** The data step and the transforms read the table, so an undone rename must leave it too. */
     function restoreRows(data: string) {
+      const isTableEmpty = dataTable.rows.value.length === 0
+      if (!data || isTableEmpty) {
+        dataTable.loadBpc(data)
+        return
+      }
       const { columns, rows } = parseBpcData(data)
       const isSameTable = columns.length === dataTable.columns.value.length
       if (isSameTable && data !== dataTable.serialize()) {
