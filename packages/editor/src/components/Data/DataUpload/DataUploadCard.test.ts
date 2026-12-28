@@ -1,5 +1,7 @@
 import { ChartType } from '@blueprint-chart/lib'
 import { mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { useParseOptions } from '@/stores/parseOptions'
 import DataUploadCard from './DataUploadCard.vue'
 
 vi.mock('@blueprint-chart/lib', async (importOriginal) => {
@@ -67,6 +69,7 @@ function mountCard() {
 
 describe('DataUploadCard', () => {
   beforeEach(() => {
+    setActivePinia(createPinia())
     mockDataTable.rawInput.value = ''
     mockDataTable.sourceFormat.value = 'delimited'
     columnsRef.value = []
@@ -119,6 +122,18 @@ describe('DataUploadCard', () => {
     const value = (textarea.element as HTMLTextAreaElement).value
     expect(value).not.toContain('=')
     expect(value).toBe('label\tNew York\tDetroit\n2000\t5\t3.8')
+  })
+
+  it('gives back the same numbers when its table is loaded again with a decimal comma', () => {
+    mockDataTable.sourceFormat.value = 'bpc'
+    columnsRef.value = ['label', 'Rate']
+    rowsRef.value = [['France', '1.234'], ['Japan', '-7.500'], ['Nigeria', '3.125%']]
+    useParseOptions().setOption('decimalSeparator', ',')
+
+    const w = mountCard()
+    const textarea = w.find('.upload-card__paste__wrap__area')
+    const value = (textarea.element as HTMLTextAreaElement).value
+    expect(parseDelimited(value, { decimalSeparator: ',' }).rows).toEqual(rowsRef.value)
   })
 
   it('shows raw input when source format is delimited', () => {

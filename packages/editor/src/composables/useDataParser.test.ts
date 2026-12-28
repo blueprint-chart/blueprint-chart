@@ -210,6 +210,36 @@ describe('parseDelimited', () => {
     expect(result.columnTypes[1]).toBe('number')
   })
 
+  it.each([
+    { decimalSeparator: '.', pasted: ['1,234', '7,500', '3,100'], read: ['1234', '7500', '3100'] },
+    { decimalSeparator: '.', pasted: ['-1,234,567.89', '<2,500', '12%', ''], read: ['-1234567.89', '2500', '12%', ''] },
+    { decimalSeparator: '.', pasted: ['12,34,567', '5'], read: ['1234567', '5'] },
+    { decimalSeparator: ',', pasted: ['1.234', '7.500', '3.100'], read: ['1234', '7500', '3100'] },
+    { decimalSeparator: ',', pasted: ['1.234.567,89', '-2,5', '4,5%'], read: ['1234567.89', '-2.5', '4.5%'] },
+    { decimalSeparator: ',', pasted: ['1,234', '7,500'], read: ['1.234', '7.500'] },
+  ] as const)('reads $pasted as numbers with "$decimalSeparator" as the decimal separator', ({ decimalSeparator, pasted, read }) => {
+    const lines = pasted.map((cell, i) => `Row ${i}\t${cell}`)
+    const result = parseDelimited(['Country\tRate', ...lines].join('\n'), { decimalSeparator })
+    expect(result.rows.map(row => row[1])).toEqual(read)
+    expect(result.columnTypes).toEqual(['string', 'number'])
+  })
+
+  it.each([
+    { decimalSeparator: '.', pasted: ['1,234', 'Paris'] },
+    { decimalSeparator: '.', pasted: ['1,234', '3,14'] },
+    { decimalSeparator: '.', pasted: ['1,234', '0,125'] },
+    { decimalSeparator: ',', pasted: ['1.234', '2.5'] },
+  ] as const)('keeps $pasted as written with "$decimalSeparator" as the decimal separator', ({ decimalSeparator, pasted }) => {
+    const lines = pasted.map((cell, i) => `Row ${i}\t${cell}`)
+    const result = parseDelimited(['Country\tRate', ...lines].join('\n'), { decimalSeparator })
+    expect(result.rows.map(row => row[1])).toEqual(pasted)
+  })
+
+  it('still reads pasted years as dates', () => {
+    const result = parseDelimited('Year\tRate\n2009\t1,234\n2010\t7,500')
+    expect(result.columnTypes).toEqual(['date', 'number'])
+  })
+
   it('detects column types in parsed result', () => {
     const csv = 'Name,Amount,Date\nApples,42,2024-01-15\nBananas,58,2024-02-20'
     const result = parseDelimited(csv)

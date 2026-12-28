@@ -274,7 +274,8 @@ function describeName(name: string): string {
   if (name.trim() === '') {
     return '(empty)'
   }
-  return name.includes(',') ? `"${name}"` : name
+  const isAmbiguous = /[",]/.test(name)
+  return isAmbiguous ? JSON.stringify(name) : name
 }
 
 /** Says which data rows are left out of the map, and why. */

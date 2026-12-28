@@ -5,6 +5,7 @@ import { useDslOutput } from '@/composables/useDslOutput'
 import { TransformType } from '@/enums'
 import { useChartConfig } from '@/stores/chartConfig'
 import { useDataTable } from '@/stores/dataTable'
+import { useParseOptions } from '@/stores/parseOptions'
 import { useDataTransforms } from '@/stores/dataTransforms'
 import { useChartTypeOptions } from '@/stores/chartTypeOptions'
 import { useScenes } from '@/stores/scenes'
@@ -342,6 +343,49 @@ describe('useChartSession', () => {
   })
 })
 
+describe('decimal separator of the pasted source', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+  })
+
+  function savePasted(decimalSeparator: '.' | ','): string {
+    const session = useChartSession()
+    session.newChart()
+    useParseOptions().setOption('decimalSeparator', decimalSeparator)
+    const table = useDataTable()
+    table.rawInput.value = 'Country\tRate\nFrance\t1,234'
+    table.sourceFormat.value = 'delimited'
+    session.save()
+    return session.sessionId.value
+  }
+
+  it('comes back with the chart', () => {
+    const id = savePasted(',')
+    setActivePinia(createPinia())
+
+    useChartSession().load(id)
+    expect(useParseOptions().decimalSeparator.value).toBe(',')
+  })
+
+  it('does not leak into a chart saved without one', () => {
+    const id = savePasted('.')
+    const { decimalSeparator: _, ...olderMeta } = readLocalMeta(id)
+    localStorage.setItem(metaKey(id), JSON.stringify(olderMeta))
+    useParseOptions().setOption('decimalSeparator', ',')
+
+    useChartSession().load(id)
+    expect(useParseOptions().decimalSeparator.value).toBe('.')
+  })
+
+  it('does not leak into a new chart', () => {
+    savePasted(',')
+
+    useChartSession().prepareNew()
+    expect(useParseOptions().decimalSeparator.value).toBe('.')
+  })
+})
+
 describe('createFromDsl', () => {
   const BPC = 'chart bar-horizontal {\n  data {\n    "A" = 1\n  }\n}\n'
 
@@ -356,13 +400,14 @@ describe('createFromDsl', () => {
   })
 
   it('stores the pasted source in the meta sidecar', () => {
-    const id = useChartSession().createFromDsl(BPC, { rawInput: 'a,b\n1,2', sourceLabel: 'gdp.csv' })
+    const id = useChartSession().createFromDsl(BPC, { rawInput: 'a,b\n1,2', sourceLabel: 'gdp.csv', decimalSeparator: ',' })
 
     expect(readLocalMeta(id!)).toMatchObject({
       schema: 2,
       rawInput: 'a,b\n1,2',
       sourceLabel: 'gdp.csv',
       sourceFormat: 'delimited',
+      decimalSeparator: ',',
     })
   })
 
