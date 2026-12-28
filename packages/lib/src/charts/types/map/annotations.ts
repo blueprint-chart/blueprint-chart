@@ -21,11 +21,18 @@ type Point = [number, number]
 
 /** The dot that stands for an annotation whose text is in the list below the map. */
 interface AnnotationRef {
+  annotation: AnnotationConfig
   key: string
   number: number
   text: string
   x: number
   y: number
+}
+
+/** What a narrow map of a fixed height has room for. */
+interface ListRoom {
+  annotations: AnnotationConfig[]
+  listHeight: number
 }
 
 interface AnnotationData {
@@ -106,6 +113,15 @@ function withoutCovered(ctx: MapContext, annotations: AnnotationConfig[]): Annot
   })
 }
 
+/** The edge of the plot would cut the number of a place next to it. */
+function keepDotInPlot({ width, height }: MapContext, [x, y]: Point): Pick<AnnotationRef, 'x' | 'y'> {
+  const right = Math.max(REF_RADIUS, width - REF_RADIUS)
+  const bottom = Math.max(REF_RADIUS, height - REF_RADIUS)
+  const dotX = Math.min(Math.max(x, REF_RADIUS), right)
+  const dotY = Math.min(Math.max(y, REF_RADIUS), bottom)
+  return { x: dotX, y: dotY }
+}
+
 function annotationData(ctx: MapContext): AnnotationData {
   const hasList = findList(ctx.container) !== null
   const data: AnnotationData = { drawn: [], refs: [], notices: [] }
@@ -132,7 +148,8 @@ function annotationData(ctx: MapContext): AnnotationData {
       return
     }
     if (hasList && text) {
-      const ref = { key, number: data.refs.length + 1, text, x, y }
+      const place = keepDotInPlot(ctx, anchor)
+      const ref = { annotation, key, number: data.refs.length + 1, text, ...place }
       if (!touchesInset(ctx, [refBox(ref)])) {
         data.refs.push(ref)
       }
@@ -312,6 +329,10 @@ export function addAnnotationList(container: HTMLElement, body: HTMLElement, ann
   return isConstrained
 }
 
+function isSameList(first: AnnotationConfig[], second: AnnotationConfig[]): boolean {
+  return first.length === second.length && first.every((annotation, index) => annotation === second[index])
+}
+
 function measureList(container: HTMLElement, texts: string[]): number {
   const list = findList(container)!
   fillList(list, texts)
@@ -328,32 +349,53 @@ export function fullListHeight(ctx: Pick<MapContext, 'container' | 'options' | '
 }
 
 /**
- * Height of the list with the texts in view only. Which ones are depends on the
- * height left to the map: any that shows up at some point keeps its room, so
- * that the search ends and the list always fits. That room is given back when
- * the texts the list pushed out of view stay out without it.
+ * The list with the texts in view only. Which ones are depends on the height
+ * left to the map: any that shows up at some point keeps its room, until the
+ * list no longer pushes any of its own texts out of view. When it always does,
+ * the last text pushed out is left out of the map, so that the search ends and
+ * the room matches the texts listed.
  */
-export function shownListHeight(container: HTMLElement, frameAbove: (listHeight: number) => MapContext): number {
-  const textsAbove = (listHeight: number) => {
-    const frame = frameAbove(listHeight)
-    const { refs } = annotationData(frame)
-    return new Map(refs.map(({ key, text }) => [key, text]))
+export function fitAnnotationList(
+  container: HTMLElement,
+  authored: AnnotationConfig[],
+  frameAbove: (room: ListRoom) => MapContext,
+): ListRoom {
+  let annotations = authored
+  let seen: AnnotationConfig[] = []
+  const heightOf = (listed: AnnotationConfig[]) => {
+    const texts = listableTexts(listed)
+    return measureList(container, texts)
   }
-  const heightOf = (texts: Map<string, string>) => measureList(container, [...texts.values()])
-  const seen = new Map<string, string>()
-  let shown: Map<string, string>
-  let listHeight = 0
-  let seenCount: number
-  do {
-    seenCount = seen.size
-    shown = textsAbove(listHeight)
-    shown.forEach((text, key) => seen.set(key, text))
-    listHeight = heightOf(seen)
-  } while (seen.size > seenCount)
-  const tightHeight = heightOf(shown)
-  const tightTexts = textsAbove(tightHeight)
-  const isSettled = String([...tightTexts.keys()]) === String([...shown.keys()])
-  return isSettled ? tightHeight : listHeight
+  const shownAbove = (listHeight: number) => {
+    const frame = frameAbove({ annotations, listHeight })
+    const { refs } = annotationData(frame)
+    return refs.map(({ annotation }) => annotation)
+  }
+  for (;;) {
+    const seenHeight = heightOf(seen)
+    const shown = shownAbove(seenHeight)
+    const reached = annotations.filter(annotation => seen.includes(annotation) || shown.includes(annotation))
+    if (reached.length > seen.length) {
+      seen = reached
+      continue
+    }
+    const pushedOut = seen.filter(annotation => !shown.includes(annotation))
+    const listHeight = heightOf(shown)
+    if (pushedOut.length === 0 || isSameList(shownAbove(listHeight), shown)) {
+      return { annotations, listHeight }
+    }
+    const leftOut = pushedOut.at(-1)
+    annotations = annotations.filter(annotation => annotation !== leftOut)
+    seen = seen.filter(annotation => annotation !== leftOut)
+  }
+}
+
+/** Without a height, the list takes the one of its texts. */
+export function limitAnnotationList(container: HTMLElement, maxHeight?: number): void {
+  const list = findList(container)!
+  const isLimited = maxHeight !== undefined
+  list.style.maxHeight = isLimited ? `${maxHeight}px` : ''
+  list.style.overflowY = isLimited ? 'auto' : ''
 }
 
 /** Until the map is drawn, nothing tells which annotations are in view. */

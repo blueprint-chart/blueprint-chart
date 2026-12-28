@@ -153,6 +153,29 @@ for (const step of ['published', 'Visualize']) {
   })
 }
 
+test('a narrow map leaves no gap above texts too long to all fit', async ({ page }) => {
+  const codes = ['FRA', 'DEU', 'ITA', 'POL', 'ESP', 'GBR', 'CHE', 'AUT', 'CZE', 'BEL', 'NLD', 'DNK']
+  const notes = codes.map(code => `annotation "${code}" { text = "${code} is a country with a text that takes two lines here" }`)
+  const view = 'heightMode = "fixed" fixedHeight = 480 projection = "mercator" center = "10,50" zoom = 4'
+  await page.setViewportSize({ width: 375, height: 800 })
+  await gotoRender(page, `chart map { ${view} data { "FRA" = 9 "DEU" = 7 } regions { } ${notes.join(' ')} }`)
+  const dots = page.locator('.bc-map__annotation-ref')
+  const items = page.locator('.bc-map__annotation-list > li')
+  await expect(dots.first()).toBeVisible()
+  await expect(async () => {
+    expect(await items.count()).toBe(await dots.count())
+    const gap = await page.locator('.bc-map__overlay').evaluate((overlay) => {
+      const clipId = overlay.getAttribute('clip-path')!.slice('url('.length, -1)
+      const plot = document.querySelector(`${clipId} rect`)!
+      const matrix = (overlay as SVGGElement).getScreenCTM()!
+      const bottom = matrix.f + Number(plot.getAttribute('height'))
+      const list = document.querySelector('.bc-map__annotation-list')!
+      return list.getBoundingClientRect().top - bottom
+    })
+    expect(Math.abs(gap)).toBeLessThan(20)
+  }).toPass({ timeout: 10_000 })
+})
+
 test.describe('an interactive map', () => {
   const PLOT = '.bc-frame-body svg.bc-map'
   const source = 'chart map { title = "Europe" projection = "mercator" center = "10,48" zoom = 4 interactive = true marker "Paris" { at = "2.35,48.85" } }'

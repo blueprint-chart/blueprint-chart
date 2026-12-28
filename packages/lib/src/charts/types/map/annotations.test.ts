@@ -465,6 +465,18 @@ describe('map annotations', () => {
       expect(refNumbers()).toEqual(['1'])
     })
 
+    it('keeps a whole dot on the map when its place is at the edge', () => {
+      draw([], FRANCE_VIEW)
+      const { width, height } = lastContext
+      const corners: Point[] = [[2, 2], [width - 2, height - 2]]
+      const targets = corners.map(lonLatAt)
+      draw(targets.map(target => annotation(target)), FRANCE_VIEW)
+      const [first, last] = refs()
+      const radius = Number(first.getAttribute('r'))
+      expectNear(positionOfRef(first), [radius, radius])
+      expectNear(positionOfRef(last), [width - radius, height - radius])
+    })
+
     it('leaves the free notes on the map', () => {
       draw([{ kind: AnnotationKind.Free, text: 'A note', x: '50%', y: '25%' }, annotation('FRA')])
       expect(textContents()).toEqual(['A note'])
@@ -533,7 +545,7 @@ describe('map annotations', () => {
       })
 
       it('leaves some map above a long list', () => {
-        const annotations = Array.from({ length: 20 }, (_, index) => annotation('FRA', { key: `note-${index}` }))
+        const annotations = Array.from({ length: 20 }, (_, index) => annotation(FRANCE_VIEW.center, { key: `note-${index}` }))
         draw(annotations, FRANCE_VIEW)
         expect(lastContext.height).toBe(fullHeight / 4)
       })
@@ -558,11 +570,25 @@ describe('map annotations', () => {
         expect(lastContext.height).toBe(fullHeight - LINE_PX)
       })
 
-      it('keeps the room of a text that would come back into view without it', () => {
+      it('leaves out a text that has no place without its room, nor with it', () => {
         const nearBottom = lonLatAt([lastContext.width / 2, fullHeight - 5])
         draw([annotation(nearBottom)], FRANCE_VIEW)
         expect(listItems()).toEqual([])
+        expect(refs()).toHaveLength(0)
+        expect(lastContext.height).toBe(fullHeight)
+      })
+
+      it('matches its room to the texts listed when the others push their own targets out of view', () => {
+        const middle = lastContext.width / 2
+        const low = lonLatAt([middle, fullHeight - 1.2 * LINE_PX])
+        const lower = lonLatAt([middle, fullHeight - 0.8 * LINE_PX])
+        draw([annotation(lower), annotation('FRA')], FRANCE_VIEW)
+        expect(listItems()).toEqual(['About FRA'])
+        expect(refNumbers()).toEqual(['1'])
         expect(lastContext.height).toBe(fullHeight - LINE_PX)
+        draw([annotation(low), annotation('FRA'), annotation(lower)], FRANCE_VIEW)
+        expect(listItems()).toEqual([`About ${low}`, 'About FRA'])
+        expect(lastContext.height).toBe(fullHeight - 2 * LINE_PX)
       })
 
       it('keeps no room on an interactive map for a target that does not exist', () => {
@@ -585,6 +611,20 @@ describe('map annotations', () => {
         setReaderView(container, { center: [70, 45], zoom: 0 })
         await vi.waitFor(() => expect(listItems()).toHaveLength(3))
         expect(lastContext.height).toBe(fullHeight - LINE_PX)
+      })
+
+      it('keeps the list off the map while the author moves it', async () => {
+        const list = () => q('ol.bc-map__annotation-list') as HTMLElement
+        container.dataset.bcAuthoring = ''
+        draw([...outOfView, annotation('FRA')], { ...FRANCE_VIEW, interactive: true })
+        expect(list().style.maxHeight).toBe('')
+        setReaderView(container, { center: [70, 45], zoom: 0 })
+        await vi.waitFor(() => expect(listItems()).toHaveLength(3))
+        expect(list().style.maxHeight).toBe(`${LINE_PX}px`)
+        expect(list().style.overflowY).toBe('auto')
+        setReaderView(container, undefined)
+        await vi.waitFor(() => expect(listItems()).toEqual(['About FRA']))
+        expect(list().style.maxHeight).toBe('')
       })
     })
   })
