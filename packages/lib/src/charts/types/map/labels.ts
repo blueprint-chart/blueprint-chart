@@ -124,6 +124,8 @@ const CALLOUT_GAP = 2
 const MAX_UNLINKED_GAP = 16
 /** Between two required labels on the same line, for them not to read as one. */
 const NEIGHBOR_GAP = 4
+/** How many of the labels under a line are asked to make way for it, each in turn. */
+const MAX_BLOCKERS = 2
 /** Between two distances that are the same but for their last decimals. */
 const ROUNDING = 1e-6
 const NO_OBSTACLES: Obstacles = { boxes: [], rooms: [], lines: [] }
@@ -556,7 +558,7 @@ function settle(placement: Placement, others: Placement[], bounds: Bounds, obsta
   }
   const { callout } = placement.label
   const crossed = others.filter(({ box }) => callout && runsInto(callout, box))
-  for (const blocker of crossed) {
+  for (const blocker of crossed.slice(0, MAX_BLOCKERS)) {
     const settled = others.filter(other => other !== blocker)
     const freed = findFartherPlacement(placement.candidate, bounds, withPlacements(obstacles, settled))
     const turned = freed && findFartherPlacement(blocker.candidate, bounds, withPlacements(obstacles, [...settled, freed]))
