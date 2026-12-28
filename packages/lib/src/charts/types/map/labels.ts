@@ -129,7 +129,11 @@ const MAX_UNLINKED_GAP = 16
 /** How much nearer to its own mark than to any other an optional label without a line is, for nobody to confuse them. */
 const OWN_MARK_MARGIN = 3
 /** Two marks nearer than this look like one. */
-const SAME_PLACE_DISTANCE = 1
+const SAME_PLACE_DISTANCE = 2.5
+/** How far from the middle of a mark a line passes when it starts on that mark. */
+const CENTER_CLEARANCE = 3
+/** Nobody sees which of two marks is nearer below this difference. */
+const VISIBLE_DIFFERENCE = 1
 /** Between two required labels on the same line, for them not to read as one. */
 const NEIGHBOR_GAP = 4
 /** How many of the labels under a line are asked to make way for it, each in turn. */
@@ -355,6 +359,23 @@ function isAlignedWith({ x, y }: LabelledMark, box: LabelBox): boolean {
   return Math.min(across, down) < ROUNDING
 }
 
+/** Whether the mark covers the point. */
+function isOver({ x, y, reach, gapTo }: LabelledMark, [px, py]: Point): boolean {
+  const isNear = Math.hypot(x - px, y - py) <= reach
+  return isNear && gapTo({ x: px, y: py, width: 0, height: 0 }) === 0
+}
+
+/** Whether a line that starts on the mark goes on through its middle, unless it starts from there. */
+function runsThroughMiddle([start, end]: Line, mark: LabelledMark): boolean {
+  const [dx, dy] = [end[0] - start[0], end[1] - start[1]]
+  const [toX, toY] = [mark.x - start[0], mark.y - start[1]]
+  const length = Math.hypot(dx, dy)
+  const ahead = (toX * dx + toY * dy) / length
+  const aside = Math.abs(toX * dy - toY * dx) / length
+  const isApart = Math.hypot(toX, toY) >= SAME_PLACE_DISTANCE
+  return isApart && ahead > 0 && aside < CENTER_CLEARANCE && isOver(mark, start)
+}
+
 /** How far a label without a line has to be from another mark, given the gap to its own. */
 function unlinkedGap({ candidate, box }: Placement, other: LabelledMark, ownGap: number): number {
   const { mark, required } = candidate
@@ -368,6 +389,12 @@ function unlinkedGap({ candidate, box }: Placement, other: LabelledMark, ownGap:
   // A line could not tell them apart either.
   if (distance < SAME_PLACE_DISTANCE) {
     return 0
+  }
+  // The edges of a mark that covers the middle of another do not tell which one is nearer.
+  if (isOver(other, [mark.x, mark.y])) {
+    const ownDistance = pointToBox([mark.x, mark.y], box)
+    const otherDistance = pointToBox([other.x, other.y], box)
+    return otherDistance > ownDistance - VISIBLE_DIFFERENCE ? 0 : Infinity
   }
   // A wide label is as close to the marks beside its own.
   const isTieWon = isAlignedWith(mark, box) && !isAlignedWith(other, box)
@@ -411,7 +438,9 @@ function isLineClear(placement: Placement, obstacles: Obstacles): boolean {
   if (!callout) {
     return true
   }
-  return !isLineOverBox(placement, obstacles) && !marks.some(other => other !== mark && other.isCrossedBy(callout))
+  const others = marks.filter(other => other !== mark)
+  const isInTheWay = (other: LabelledMark) => other.isCrossedBy(callout) || runsThroughMiddle(callout, other)
+  return !isLineOverBox(placement, obstacles) && !others.some(isInTheWay)
 }
 
 function isClearOfLines(placement: Placement, obstacles: Obstacles): boolean {

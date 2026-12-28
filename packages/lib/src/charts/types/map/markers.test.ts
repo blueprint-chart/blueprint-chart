@@ -225,11 +225,62 @@ describe('markers layer', () => {
       expect(intersect(first, second)).toBe(false)
     })
 
-    function renderCloseMarkers(style: string, zoom: string): void {
+    function renderCloseMarkers(style: string, zoom: string, styles: Record<string, string> = {}): void {
       const places = { Alpha: '2.35,48.85', Beta: '2.50,48.85', Gamma: '2.35,48.70', Delta: '2.50,48.70', Epsilon: '2.42,48.78' }
-      const crowd = Object.entries(places).map(([name, at]) => marker(`${name} town`, { at, style }))
+      const crowd = Object.entries(places).map(([name, at]) => marker(`${name} town`, { at, style: styles[name] ?? style }))
       renderMarkers(crowd, { center: '3,48', zoom })
     }
+
+    describe('of a pin and an icon among dots that overlap', () => {
+      const names = ['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon'].map(name => `${name} town`)
+
+      function centerOf(name: string): Point {
+        const [x, y] = positionOf(markerNamed(name))
+        return name === 'Gamma town' ? [x, y - 11] : [x, y]
+      }
+
+      function distanceBetween([x1, y1]: Point, [x2, y2]: Point): number {
+        return Math.hypot(x2 - x1, y2 - y1)
+      }
+
+      function linesThroughCenters(): string[] {
+        return callouts().flatMap((line) => {
+          const own = line.getAttribute('data-label-id')!
+          const points = pointsAlong(line)
+          const others = names.filter(name => name !== own)
+          const crossed = others.filter(name => points.some(point => distanceBetween(point, centerOf(name)) < 2))
+          return crossed.map(name => `${own} runs through ${name}`)
+        })
+      }
+
+      function distanceToLabel(text: Element, name: string): number {
+        const { left, right, top, bottom } = labelBox(text)
+        const [x, y] = centerOf(name)
+        const across = Math.max(left - x, 0, x - right)
+        const down = Math.max(top - y, 0, y - bottom)
+        return Math.hypot(across, down)
+      }
+
+      // The most lines each map had before the labels kept off the other markers.
+      it.each([['5.5', 2], ['6', 1], ['6.5', 1], ['7', 1], ['7.5', 1]])('draws few lines, and none through another marker (zoom %s)', (zoom, mostLines) => {
+        renderCloseMarkers('dot', zoom, { Gamma: 'pin', Delta: 'icon' })
+        expect(labels()).toHaveLength(5)
+        expect(linesThroughCenters()).toEqual([])
+        expect(callouts().length).toBeLessThanOrEqual(mostLines)
+      })
+
+      it('writes a label without a line nearest to the middle of its own marker', () => {
+        renderCloseMarkers('dot', '6', { Gamma: 'pin', Delta: 'icon' })
+        const linked = callouts().map(line => line.getAttribute('data-label-id'))
+        const unlinked = labels().filter(text => !linked.includes(text.textContent))
+        const astray = unlinked.filter((text) => {
+          const own = distanceToLabel(text, text.textContent!)
+          return names.some(name => distanceToLabel(text, name) < own - 1)
+        })
+        expect(unlinked).not.toHaveLength(0)
+        expect(astray.map(text => text.textContent)).toEqual([])
+      })
+    })
 
     it('keeps the lines of icons on top of each other off the labels', () => {
       renderCloseMarkers('icon', '7')
