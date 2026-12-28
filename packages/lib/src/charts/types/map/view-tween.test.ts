@@ -670,11 +670,18 @@ describe('camera between scenes', () => {
     ])('moves the zoom buttons with the map when %s', async (_, body) => {
       const goToScene = play(body)
       const place = () => numbersIn(container.querySelector('.bc-map__controls')!.getAttribute('transform')!)
+      const placeInPlot = () => {
+        const [x, y] = place()
+        const [plotX, plotY] = screenPoint(container.querySelector('.bc-map__overlay')!.firstElementChild!, [0, 0])
+        return [x - plotX, y - plotY]
+      }
       const start = place()
+      const startInPlot = placeInPlot()
       goToScene()
       expect(distance(place(), start)).toBeLessThan(1)
       await advance(DURATION / 2)
       const midway = place()
+      expect(distance(placeInPlot(), startInPlot)).toBeLessThan(1)
       await advance(DURATION)
       const end = place()
       expect(distance(start, end)).toBeGreaterThan(5)

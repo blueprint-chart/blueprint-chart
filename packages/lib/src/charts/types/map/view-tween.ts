@@ -109,16 +109,26 @@ function isCamera(view: ShotView): view is Camera {
   return 'center' in view
 }
 
-/** Undefined when nothing leads from one view to the other, such as between two drawings. */
-export function interpolateView(from: ShotView | undefined, to: ShotView | undefined, size: Size): ((t: number) => ShotView) | undefined {
+/** Whether one view leads to the other, which two drawings do not. */
+export function isLinked(from: ShotView | undefined, to: ShotView | undefined): boolean {
   if (!from || !to) {
+    return false
+  }
+  if (isCamera(from) || isCamera(to)) {
+    return isCamera(from) && isCamera(to)
+  }
+  return from.drawing === to.drawing
+}
+
+/** Undefined when nothing leads from one view to the other. */
+export function interpolateView(from: ShotView | undefined, to: ShotView | undefined, size: Size): ((t: number) => ShotView) | undefined {
+  if (!from || !to || !isLinked(from, to)) {
     return undefined
   }
   if (isCamera(from)) {
-    return isCamera(to) ? interpolateCamera(from, to, size) : undefined
+    return interpolateCamera(from, to as Camera, size)
   }
-  const isSameDrawing = !isCamera(to) && from.drawing === to.drawing
-  return isSameDrawing ? interpolateFlatView(from, to) : undefined
+  return interpolateFlatView(from, to as FlatView)
 }
 
 /** What a container shows now, even in the middle of a move. Undefined without a map. */

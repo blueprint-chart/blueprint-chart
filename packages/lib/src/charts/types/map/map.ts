@@ -30,7 +30,7 @@ import { clusterTolerance, fitSymbols, isPlacedByCoordinates, limitSymbolSizes, 
 import { groundPoint, tiltMatrix, tiltPoint } from './tilt'
 import { RELIEF_SELECTOR } from './tiles/relief'
 import { TILES_SELECTOR } from './tiles/tile-layer'
-import { aimProjection, holdGround, interpolateView, isSameInset, isSameView, lastShot, rememberShot, viewOf, type Shot, type ShotView } from './view-tween'
+import { aimProjection, holdGround, interpolateView, isLinked, isSameInset, isSameView, lastShot, rememberShot, viewOf, type Shot, type ShotView } from './view-tween'
 import { isInsetShown, isOverInset, placeInset, toLonLat, type PlacedInset } from './inset'
 import './patterns'
 import './scale-bar'
@@ -567,13 +567,12 @@ function reserveLegend(ctx: MapContext): void {
 }
 
 /** Where the map takes off from. Undefined when there is no scene change, or none that moves the view or the plot. */
-function takeOffShot({ container, transition, width, height }: MapContext, target: Shot, { shot }: PriorMarks): Shot | undefined {
+function takeOffShot({ container, transition }: MapContext, target: Shot, { shot }: PriorMarks): Shot | undefined {
   const isSceneChange = transition && getSceneTransition(container).state === 'committing'
   if (!isSceneChange || !shot) {
     return undefined
   }
-  const isLinked = interpolateView(shot.view, target.view, [width, height]) !== undefined
-  const hasNewView = isLinked && !isSameView(shot.view!, target.view!)
+  const hasNewView = isLinked(shot.view, target.view) && !isSameView(shot.view!, target.view!)
   const isMoving = hasNewView || !isSameInset(shot.inset, target.inset)
   return isMoving ? shot : undefined
 }
@@ -672,7 +671,7 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
   const listHeight = stage.height - roomyStage.height
   const shot: Shot = { view: viewOf(ctx), inset: { ...inset, bottom: inset.bottom + listHeight } }
   const start = takeOffShot(ctx, shot, prior)
-  const isFlight = interpolateView(start?.view, shot.view, [ctx.width, ctx.height]) !== undefined
+  const isFlight = isLinked(start?.view, shot.view)
   const ground = isFlight ? prior.ground : []
   if (isFlight) {
     ctx.flight = []
