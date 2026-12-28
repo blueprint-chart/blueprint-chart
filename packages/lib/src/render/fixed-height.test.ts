@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadBasemap } from '../charts/types/map/basemaps'
 import { clearAssets, setAssetLoader } from '../charts/types/map/asset-store'
+import { setReaderView } from '../charts/types/map/interaction'
+import { stubTileServer } from '../charts/types/map/test-helpers'
 import { updateSourceLine } from '../charts/frame/frame'
 import { loadGeoAsset } from './backends/geo-loader'
 import { renderBpc } from './render-bpc'
@@ -28,11 +30,13 @@ describe('a chart of a fixed height', () => {
 
   const find = <T extends Element = HTMLElement>(selector: string) => container.querySelector<T>(selector)!
 
-  function footerHeight(footer: Element): number {
+  function footerHeight(footer: HTMLElement): number {
     const text = footer.querySelector('.bc-frame-source')?.textContent ?? ''
     const lineCount = Math.ceil(text.length / charsPerLine)
     const buttons = footer.querySelector('.buttons') ? BUTTONS_H : 0
-    return FOOTER_PADDING + lineCount * LINE_H + buttons
+    const contentHeight = lineCount * LINE_H + buttons
+    const minHeight = parseFloat(footer.style.minHeight) || 0
+    return FOOTER_PADDING + Math.max(contentHeight, minHeight)
   }
 
   function isShown(element: HTMLElement): boolean {
@@ -100,11 +104,21 @@ describe('a chart of a fixed height', () => {
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
       return layoutHeight(this)
     })
+    const computeStyle = globalThis.getComputedStyle
+    vi.spyOn(globalThis, 'getComputedStyle').mockImplementation((element) => {
+      const style = computeStyle(element)
+      if (element.matches('.bc-frame-footer')) {
+        const height = footerHeight(element as HTMLElement) - FOOTER_PADDING
+        style.setProperty('height', `${height}px`)
+      }
+      return style
+    })
     vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(() => frameHeight)
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, WIDTH, frameHeight))
   })
 
   afterEach(() => {
+    vi.unstubAllGlobals()
     vi.restoreAllMocks()
   })
 
@@ -163,6 +177,31 @@ describe('a chart of a fixed height', () => {
     updateSourceLine(container, { source: 'S', mapCredit: LONG_SOURCE })
     await paint()
     expect(find('.bc-frame')).not.toBe(frame)
+  })
+
+  it('keeps room for the credit of the tiles, which comes and goes with the zoom', async () => {
+    stubTileServer()
+    frameHeight = 480
+    renderBpc(container, 'chart map { tiles = "light" interactive = true heightMode = "fixed" fixedHeight = 480 }')
+    await paint()
+    const height = painted()
+    const frame = find('.bc-frame')
+    const credit = () => find('.bc-frame-source').textContent
+    expect(credit()).toBe('Map: Natural Earth')
+    setReaderView(container, { center: [2, 46], zoom: 5 })
+    await paint()
+    expect(credit()).toContain('OpenFreeMap')
+    expect(painted()).toBe(height)
+    expect(reserved()).toBe(height)
+    expect(find('.bc-frame')).toBe(frame)
+  })
+
+  it('keeps no such room on a map that the reader cannot move', async () => {
+    frameHeight = 480
+    renderBpc(container, 'chart map { tiles = "light" heightMode = "fixed" fixedHeight = 480 }')
+    await paint()
+    expect(find('.bc-frame-source').textContent).toBe('Map: Natural Earth')
+    expect(find('.bc-frame-footer').style.minHeight).toBe('')
   })
 
   it('draws again only once when the footer never settles', async () => {

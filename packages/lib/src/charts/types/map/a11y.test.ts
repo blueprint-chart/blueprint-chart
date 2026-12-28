@@ -36,6 +36,12 @@ describe('describeMap', () => {
     expect(describeMap({ basemapLabel: 'Europe', regions: named })).toBe('Map of Europe. 1 region colored by Rate: 1 (France).')
   })
 
+  it('says a value shared by every region once', () => {
+    const france = { name: 'France', value: 1 }
+    const regions = { column: 'Rate', count: 2, min: france, max: france }
+    expect(describeMap({ basemapLabel: 'Europe', regions })).toBe('Map of Europe. 2 regions colored by Rate, all 1.')
+  })
+
   it('counts the categories of a categorical map', () => {
     const regions = { column: 'Bloc', count: 1, categories: 2 }
     expect(describeMap({ basemapLabel: 'Continents', regions })).toBe('Map of Continents. 1 region colored by Bloc, in 2 categories.')
@@ -247,6 +253,31 @@ describe('map accessibility', () => {
       await nextFrame()
       expect(labels()).not.toContain('West, marker')
       expect(document.activeElement).toBe(svg())
+    })
+
+    it.each([
+      ['the map', 'svg.bc-map'],
+      ['a control', '.bc-map__controls__zoom-in'],
+      ['a region', '.bc-map__region[data-region-id="JPN"]'],
+    ])('drawing the whole chart again keeps the focus on %s', (_, selector) => {
+      const find = () => container.querySelector<SVGElement>(selector)!
+      const body = `interactive = true ${DATA} ${REGIONS}`
+      draw(body)
+      const before = find()
+      before.focus()
+      draw(body)
+      expect(find()).not.toBe(before)
+      expect(document.activeElement).toBe(find())
+    })
+
+    it('drawing the whole chart again leaves the focus of the rest of the page alone', () => {
+      const button = document.createElement('button')
+      document.body.append(button)
+      draw(`interactive = true ${MARKERS}`)
+      tabStops()[0].focus()
+      button.focus()
+      draw(`interactive = true ${MARKERS}`)
+      expect(document.activeElement).toBe(button)
     })
 
     it('focus has a visible ring that contrasts with any fill (double stroke)', () => {

@@ -1,6 +1,6 @@
 import type { ChartDefinition, RenderOptions } from './types'
 import type { ChartOptions, FrameOptions } from '../charts/types'
-import type { MapContainer } from '../charts/types/map/a11y'
+import { keepMapFocus, type MapContainer } from '../charts/types/map/a11y'
 import { resolveScene } from './resolve-scene'
 import { applyLayoutConstraints } from './layout-constraints'
 import { snapshotIfTypeChanged, commitCrossTypeFade, clearCrossTypeMarker } from './cross-type-fade'
@@ -21,9 +21,12 @@ export function renderChart(
   definition: ChartDefinition,
   options: RenderOptions = {},
 ): void {
-  drawChart(container, definition, options)
+  const draw = (drawOptions: RenderOptions) => {
+    keepMapFocus(container, () => drawChart(container, definition, drawOptions))
+  }
+  draw(options)
   const redrawOptions = { ...options, transition: false }
-  redrawOnFooterChange(container, () => drawChart(container, definition, redrawOptions))
+  redrawOnFooterChange(container, () => draw(redrawOptions))
 }
 
 function drawChart(

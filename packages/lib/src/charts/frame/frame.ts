@@ -252,6 +252,18 @@ export function redrawOnFooterChange(container: HTMLElement, redraw: () => void)
   }
 }
 
+/** Keeps the footer from getting shorter than it is, whatever is written in it next. */
+export function keepFooterRoom(container: HTMLElement): void {
+  const footer = container.querySelector<HTMLElement>('.bc-frame-footer')
+  if (!footer) {
+    return
+  }
+  // The padding depends on the theme, which is only set after the render.
+  footer.style.boxSizing = 'content-box'
+  const { height } = getComputedStyle(footer)
+  footer.style.minHeight = height
+}
+
 /** Writes the source line of a drawn frame again, or removes it once there is nothing to credit. */
 export function updateSourceLine(container: HTMLElement, options: FrameOptions): void {
   const host = container as FrameHost
