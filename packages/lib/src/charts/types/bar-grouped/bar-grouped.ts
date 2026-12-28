@@ -25,6 +25,8 @@ import { CATEGORY_LABEL_HEIGHT, categoryLabelLineHeight, categoryLabelsNeedTheir
 import { DEFAULT_COLORS } from '../../palettes'
 import { resolveOverlays, barCue, rowIndex, cueLabelFill, overlayDomainValues, overlayTooltipFormat, mountOverlayLayer, drawOverlayLegend, planOverlayLabels, drawOverlayDirectLabelGroup, clearingGeometry, whiskerEdge, type OverlayGeometry, type ResolvedOverlay } from '../../overlays/overlays'
 
+const VALUE_LABEL_GAP = 4
+
 interface GroupedBarDatum {
   label: string
   seriesName: string
@@ -223,14 +225,17 @@ export function render(
   const flatData: GroupedBarDatum[] = []
   for (const label of sortedLabels) {
     const li = data.labels.indexOf(label)
-    for (const s of series) {
+    // A cell the parser could not read is a gap: it keeps its slot but gets no
+    // mark and no label.
+    const plotted = series.filter(s => Number.isFinite(s.values[li]))
+    for (const s of plotted) {
       const si = allSeries.findIndex(as => as.name === s.name)
       flatData.push({
         label,
         seriesName: s.name,
         slot: slotOf ? slotOf(label, s.name) : s.name,
         seriesIndex: si,
-        value: li >= 0 ? (s.values[li] ?? 0) : 0,
+        value: s.values[li],
       })
     }
   }
@@ -278,9 +283,9 @@ export function render(
       const seriesOpacity = resolveSeriesOpacity(d.seriesName, overrides)
       const base: Record<string, string | number> = {
         'data-series': d.seriesName,
-        'x': x(0),
+        'x': Math.min(x(0), x(d.value)),
         'y': (y0(d.label) ?? 0) + categoryLabelOffset + (y1(d.slot) ?? 0),
-        'width': Math.max(0, x(d.value) - x(0)),
+        'width': Math.abs(x(d.value) - x(0)),
         'height': y1.bandwidth(),
         'fill': seriesColor,
       }
@@ -388,17 +393,28 @@ export function render(
     }
 
     const seriesColor = resolveSeriesColor(datum.seriesName, datum.seriesIndex, colors, overrides)
-    const barWidth = Math.max(0, x(datum.value) - x(0))
-    const barRight = x(0) + barWidth
+    const labelText = String(datum.value)
+    const labelInk = estimateTextInk(labelText)
+    const isNegative = datum.value < 0
+    const outward = isNegative ? -1 : 1
+    const zero = x(0)
+    const markEnd = x(datum.value)
+    const barEnd = isNegative ? Math.max(0, markEnd) : markEnd
+    const barWidth = Math.max(0, (barEnd - zero) * outward)
     const cy = (y0(datum.label) ?? 0) + categoryLabelOffset + (y1(datum.slot) ?? 0) + y1.bandwidth() / 2
     const row = rowOf.get(datum.label) ?? -1
-    const edge = whiskerEdge(overlays, row, datum.seriesName, { value: x, base: () => 0 }, barRight, 1)
-
-    const isInside = valueLabelPos === ValueLabelPosition.Inside
-      || (edge === undefined && valueLabelPos === ValueLabelPosition.Auto && barWidth > 30)
+    const edge = whiskerEdge(overlays, row, datum.seriesName, { value: x, base: () => 0 }, barEnd, outward)
+    const whiskerEnd = edge === undefined ? barEnd : Math.min(width, edge)
+    const outsideFrom = isNegative ? Math.max(0, whiskerEnd) : whiskerEnd
+    // The category names sit left of the plot, so a negative value stays inside it.
+    const fitsOutside = isNegative
+      ? outsideFrom - VALUE_LABEL_GAP - labelInk >= 0
+      : edge === undefined || outsideFrom + VALUE_LABEL_GAP + labelInk <= width + margin.right
+    const prefersInside = !fitsOutside || (valueLabelPos === ValueLabelPosition.Auto && barWidth > 30)
+    const isInside = valueLabelPos === ValueLabelPosition.Inside || (edge === undefined && prefersInside)
 
     if (!shouldRenderValueLabel({
-      text: String(datum.value),
+      text: labelText,
       placement: isInside ? 'inside' : 'outside',
       orientation: 'horizontal',
       barWidth,
@@ -407,24 +423,17 @@ export function render(
       return
     }
 
-    let tx: number
-    let anchor: string
-    let fill: string
-    if (isInside) {
-      tx = barRight - 4
-      anchor = 'end'
-      fill = insideLabelFill(datum, seriesColor)
+    if (!isInside && !fitsOutside) {
+      return
     }
-    else {
-      const outsideFrom = edge === undefined ? barRight : Math.min(width, edge)
-      tx = outsideFrom + 4
-      anchor = 'start'
-      fill = 'currentColor'
-      const inkEnd = tx + estimateTextInk(String(datum.value))
-      if (edge !== undefined && inkEnd > width + margin.right) {
-        return
-      }
-      valueLabelEnds.set(`${datum.label}\0${datum.seriesName}`, inkEnd)
+
+    const direction = isInside ? -outward : outward
+    const labelFrom = isInside ? barEnd : outsideFrom
+    const tx = labelFrom + direction * VALUE_LABEL_GAP
+    const anchor = direction < 0 ? 'end' : 'start'
+    const fill = isInside ? insideLabelFill(datum, seriesColor) : 'currentColor'
+    if (!isInside && !isNegative) {
+      valueLabelEnds.set(`${datum.label}\0${datum.seriesName}`, tx + labelInk)
     }
 
     vlGroup.append('text')
@@ -436,7 +445,7 @@ export function render(
       .attr('dominant-baseline', 'central')
       .attr('font-size', '11px')
       .attr('fill', fill)
-      .text(String(datum.value))
+      .text(labelText)
   })
 
   const directRows = sortedLabels.map(label => data.labels.indexOf(label))
