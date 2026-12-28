@@ -5,6 +5,14 @@ import type { ChartData, FrameOptions } from '../types'
 
 const SOURCE_CLASS = 'bc-frame-source'
 
+/** What a container keeps from one render of its frame to the next. */
+type FrameHost = HTMLElement & {
+  /** What the footer gains once painted: scene buttons and the styles of the theme. */
+  bcFooterGrowth?: number
+  bcCheckFooter?: () => void
+  bcRedraw?: () => void
+}
+
 export interface FrameElements {
   wrapper: HTMLElement
   header: HTMLElement
@@ -235,8 +243,19 @@ function buildFooterLeftItems(options: FrameOptions): FooterItem[] {
   return items
 }
 
+/** Draws the chart again, once at most, if its painted footer does not have the height the plot left for it. */
+export function redrawOnFooterChange(container: HTMLElement, redraw: () => void): void {
+  const host = container as FrameHost
+  host.bcRedraw = () => {
+    host.bcRedraw = undefined
+    redraw()
+  }
+}
+
 /** Writes the source line of a drawn frame again, or removes it once there is nothing to credit. */
 export function updateSourceLine(container: HTMLElement, options: FrameOptions): void {
+  const host = container as FrameHost
+  host.bcCheckFooter?.()
   container.querySelector(`.${SOURCE_CLASS}`)?.remove()
   const items = buildFooterLeftItems(options)
   const item = items.find(({ className }) => className === SOURCE_CLASS)
@@ -300,14 +319,17 @@ function unclampHeader(header: HTMLElement) {
 /**
  * Clamp the header's title and description to the lines that fit in `budget`
  * pixels, ellipsizing the last visible line, so the footer and the chart body
- * always keep their room in a constrained frame (#31).
+ * always keep their room in a constrained frame (#31). The title keeps one line
+ * whatever the budget.
  */
 function clampHeader(header: HTMLElement, budget: number) {
   const items = [...header.querySelectorAll<HTMLElement>(CLAMPABLE)]
   const chrome = header.offsetHeight - items.reduce((sum, el) => sum + el.offsetHeight, 0)
   let remaining = budget - chrome
   for (const el of items) {
-    const lines = Math.floor(remaining / lineHeightOf(el))
+    const minLines = el.matches('.bc-frame-title') ? 1 : 0
+    const fittingLines = Math.floor(remaining / lineHeightOf(el))
+    const lines = Math.max(fittingLines, minLines)
     if (lines < 1) {
       el.style.display = 'none'
       continue
@@ -351,6 +373,8 @@ export function createFrame(
   const body = wrapper.querySelector('.bc-frame-body') as HTMLElement
   const note = wrapper.querySelector('.bc-frame-note') as HTMLElement
   const footer = wrapper.querySelector('.bc-frame-footer') as HTMLElement
+  const host = container as FrameHost
+  host.bcCheckFooter = undefined
 
   if (resolvedOptions.padding) {
     wrapper.style.setProperty('--bc-frame-padding', resolvedOptions.padding)
@@ -391,10 +415,14 @@ export function createFrame(
       // normal flow with the correct container width.
       let headerH = header.offsetHeight
       const footerH = footer.offsetHeight
-      const noteH = note.style.display !== 'none' ? note.offsetHeight : 0
+      const measureNote = () => note.style.display !== 'none' ? note.offsetHeight : 0
+      const ownFooterH = footerH + measureNote()
+      // Scene buttons only reach the footer after createFrame returns, so
+      // expect it to grow as much as in the previous render.
+      const reservedFooterH = ownFooterH + (host.bcFooterGrowth ?? 0)
       // A long wrapped title can eat the whole constrained frame, pushing the
       // footer onto the header text and leaving no room for the chart (#31).
-      const headerBudget = container.clientHeight - footerH - noteH - MIN_BODY_H
+      const headerBudget = container.clientHeight - reservedFooterH - MIN_BODY_H
       if (headerH > headerBudget) {
         clampHeader(header, headerBudget)
         headerH = header.offsetHeight
@@ -404,22 +432,20 @@ export function createFrame(
       // header grows and expands again when it shrinks. stableTop in
       // computeMarginDelta keeps axes from sliding during the transition.
       body.dataset.headerH = String(headerH)
-      // Footer can receive content teleported in after createFrame returns
-      // (e.g. scene-player buttons in the demo and the editor preview), so
-      // the synchronous offsetHeight may undercount the rendered footer.
-      // Use the previous render's post-paint measurement when available —
-      // it captures the true footer height including any teleported nodes.
-      // Fall back to the synchronous read on first render.
-      type Ext = HTMLElement & { __bcFooterH?: number }
-      const ext = container as Ext
-      body.dataset.footerH = String(ext.__bcFooterH ?? (footerH + noteH))
+      body.dataset.footerH = String(reservedFooterH)
       wrapper.style.setProperty('--bc-footer-h', `${footerH}px`)
-      // Refresh the cache after this render's paint so the next render
-      // starts from a settled measurement.
-      requestAnimationFrame(() => {
+      host.bcCheckFooter = () => requestAnimationFrame(() => {
+        if (!wrapper.isConnected) {
+          return
+        }
         wrapper.style.setProperty('--bc-footer-h', `${footer.offsetHeight}px`)
-        ext.__bcFooterH = footer.offsetHeight + (note.style.display !== 'none' ? note.offsetHeight : 0)
+        const paintedFooterH = footer.offsetHeight + measureNote()
+        host.bcFooterGrowth = paintedFooterH - ownFooterH
+        if (paintedFooterH !== reservedFooterH) {
+          host.bcRedraw?.()
+        }
       })
+      host.bcCheckFooter()
     }
   }
 

@@ -97,7 +97,7 @@ const { mode: panelMode } = usePanel()
 // Export step always shows preview (no DSL toggle)
 setViewMode('preview')
 const exportPanelStore = useExportPanel()
-const { exportTab } = exportPanelStore
+const { exportTab, lastNarrowExportTab } = exportPanelStore
 const { setExportTab: setExportTabAction, setLastNarrowExportTab } = exportPanelStore
 const { isNarrow } = useBreakpoint()
 const { previewContext, setPreviewContext } = exportPanelStore
@@ -117,6 +117,9 @@ watch(panelMode, (mode) => {
     setLastNarrowExportTab(exportTab.value as Exclude<ExportTab, ''>)
     setExportTabAction('' as ExportTab)
   }
+  else if (mode === 'docked' && !exportTab.value) {
+    setExportTabAction(lastNarrowExportTab.value)
+  }
 }, { immediate: true })
 
 const { layout } = useChartConfig()
@@ -128,7 +131,6 @@ const previewRef = useTemplateRef<HTMLElement>('previewRef')
 useChartPreview(previewRef)
 const { downloadSvg, downloadPng, error: downloadError } = useImageExport(previewRef, cardRef)
 
-const { lastNarrowExportTab } = exportPanelStore
 const drawerOpen = computed({
   get: () => !!exportTab.value,
   set: (open) => {

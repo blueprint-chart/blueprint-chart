@@ -29,6 +29,12 @@ describe('IconRail', () => {
     expect(wrapper.emitted('update:modelValue')![0]).toEqual(['series'])
   })
 
+  it('emits select on a click on the active item', async () => {
+    const wrapper = mount(IconRail, { props: { items, modelValue: 'type' } })
+    await wrapper.findAll('.navigation-icon-rail__button')[0].trigger('click')
+    expect(wrapper.emitted('select')).toEqual([['type']])
+  })
+
   it('renders footer slot', () => {
     const wrapper = mount(IconRail, {
       props: { items, modelValue: 'type' },
