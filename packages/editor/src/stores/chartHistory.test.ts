@@ -455,6 +455,16 @@ describe('chart history of scenes', () => {
       await nextTick()
       expect(titles()).toEqual(['One', 'Two'])
     })
+
+    it('undoes the last title change of a scene when the one before it is removed', async () => {
+      const { history, titles } = await openCode(['One', 'Two', 'Three'])
+      await writeCode('Chart', ['One', 'Two', 'Last'])
+      await writeCode('Chart', ['Two', 'Last'])
+
+      history.undo()
+      await nextTick()
+      expect(titles()).toEqual(['Two', 'Three'])
+    })
   })
 
   describe('with a scene added at the end of the code', () => {
