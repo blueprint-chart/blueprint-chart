@@ -653,7 +653,8 @@ function renderValueLabels(
     key: d => d.label,
     insert: sel => sel.append('text')
       .attr('class', 'bc-value-label')
-      .attr('font-size', '11px'),
+      .attr('font-size', '11px')
+      .text(labelText),
     attrs: (d) => {
       const a = valueLabelAttrs(d, x, y, pos, opts.bounds, opts.edge(d))
       return {
@@ -668,8 +669,8 @@ function renderValueLabels(
     },
   })
 
-  // featureJoin only manages attributes, not text content. Set text content
-  // for both enter and update bars in a second pass keyed by the same label.
+  // featureJoin only manages attributes, not text content. The labels already
+  // on screen get their new text in a second pass keyed by the same label.
   labelGroup.selectAll<SVGTextElement, BarDatum>('.bc-value-label')
     .data(visibleData, (d: BarDatum) => d.label)
     .text(labelText)

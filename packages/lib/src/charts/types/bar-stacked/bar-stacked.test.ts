@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { render } from './bar-stacked'
 import { estimateTextInk } from '../../value-label-fit'
-import { StackMode, ValueLabelPosition } from '../../../enums'
+import { SortMode, StackMode, ValueLabelPosition } from '../../../enums'
 
 describe('bar-stacked', () => {
   let container: HTMLElement
@@ -501,6 +501,18 @@ describe('bar-stacked', () => {
     expect(cLegend).toBeDefined()
     const cBars = Array.from(bars).filter(b => b.getAttribute('data-series') === cLegend.getAttribute('data-series'))
     expect(cBars).toHaveLength(2)
+  })
+
+  it.each([undefined, SortMode.WithinGroups])('writes a negative value with its sign (sort mode: %s)', (sortMode) => {
+    const data = { labels: ['Q1'], values: [], series: [
+      { name: 'Gain', values: [30] },
+      { name: 'Loss', values: [-20] },
+      { name: 'Fall', values: [-25] },
+    ] }
+    render(container, data, { valueLabels: true, sortMode })
+    const labels = Array.from(container.querySelectorAll('.bc-value-label'))
+    const values = labels.map(label => label.textContent)
+    expect(values).toEqual(['30', '-20', '-25'])
   })
 
   // ── Percent stacking with negative values (audit G3) ──
