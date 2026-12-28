@@ -27,4 +27,14 @@ describe('WizardShell', () => {
   it('keeps Visualize and Export closed when no scene draws without data', () => {
     expect(disabledStepsOf('chart map { scene "Empty" { } }')).toEqual([1, 2])
   })
+
+  it('closes Visualize and Export when the code loses its data', () => {
+    useDslSync().applyDsl('chart map { data { "France" = 5 } }')
+    expect(disabledStepsOf('chart map { }')).toEqual([1, 2])
+  })
+
+  it('keeps Visualize and Export open when only a scene has data', () => {
+    useDslSync().applyDsl('chart map { data { "France" = 5 } }')
+    expect(disabledStepsOf('chart map { scene "Own" { data { "Japan" = 7 } } }')).toEqual([])
+  })
 })

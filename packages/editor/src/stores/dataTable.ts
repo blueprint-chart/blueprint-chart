@@ -112,6 +112,18 @@ export const useDataTableStore = defineStore('dataTable', () => {
     loadedAt.value = null
   }
 
+  /** Fills the table from a `data` block, or empties it when the chart has none. */
+  function loadBpc(data: string) {
+    if (!data) {
+      reset()
+      return
+    }
+    const parsed = parseBpcData(data)
+    loadParsed(parsed)
+    state.rawInput = data
+    sourceFormat.value = 'bpc'
+  }
+
   function hydrate(snapshot: { columns: string[], rows: string[][], rawInput: string, columnTypes?: ColumnType[] }) {
     state.columns = snapshot.columns
     state.rows = snapshot.rows
@@ -129,6 +141,7 @@ export const useDataTableStore = defineStore('dataTable', () => {
     displayColumnTypes,
     hasTransforms,
     loadParsed,
+    loadBpc,
     renameColumn,
     setColumnType,
     serialize,
@@ -166,6 +179,7 @@ export function useDataTable() {
     displayColumnTypes,
     hasTransforms,
     loadParsed: store.loadParsed,
+    loadBpc: store.loadBpc,
     renameColumn: store.renameColumn,
     setColumnType: store.setColumnType,
     serialize: store.serialize,
