@@ -810,6 +810,31 @@ describe('symbols layer', () => {
       }
     })
 
+    it.each([340, 380, 424, 460])('never leaves a name without a line between two arrows (%d px wide)', async (width) => {
+      await loadBasemap('us-states')
+      const plot = { x: 0, y: 0, top: 0, left: 0, right: width, bottom: 440, width, height: 440, toJSON: () => ({}) }
+      const boundingRect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(plot)
+      const names = [
+        'California', 'Texas', 'Florida', 'Washington', 'Colorado', 'New York', 'Pennsylvania',
+        'Illinois', 'Ohio', 'Georgia', 'Michigan', 'Vermont', 'Maine',
+      ]
+      const votes = [20, 18, 16, 8, 6, 14, 12, 11, 11, 10, 10, 2, 3]
+      const data: ChartData = { labels: names, values: votes, series: [{ name: 'Votes', values: votes }] }
+      const props = { size: 'Votes', shape: 'arrow', labels: 'name', callouts: 'true' }
+      renderSymbols(props, data, { basemap: 'us-states' })
+      boundingRect.mockRestore()
+      const linked = callouts().map(line => line.getAttribute('data-label-id'))
+      const beside = labels().filter(label => !linked.includes(label.getAttribute('data-label-id')))
+      expect(beside.length).toBeGreaterThan(0)
+      for (const label of beside) {
+        const own = ownSymbol(label)
+        const others = symbols().filter(element => element !== own)
+        const otherGaps = others.map(element => gapBetween(label, element))
+        const margin = Math.min(...otherGaps) - gapBetween(label, own)
+        expect(margin, label.textContent!).toBeGreaterThan(1.5)
+      }
+    })
+
     it('leaves the room of a symbol without a size to the names of its neighbours', () => {
       const [lon, lat] = CITIES.series!
       const besideParis: ChartData = {

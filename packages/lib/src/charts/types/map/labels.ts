@@ -32,7 +32,7 @@ export interface LabelCandidate {
   extent?: SymbolExtent
   /** The mark as it is drawn. The offset then starts where the label no longer overlaps it. */
   mark?: LabelledMark
-  /** The marks to keep clear of, its own aside. Unless its position is the center, a label without a line is nearest to its own mark. */
+  /** The marks to keep clear of, its own aside. Unless its position is the center, a label without a line is clearly nearest to its own mark. */
   marks?: LabelledMark[]
   /** Boxes the label must stay clear of, unless the position is the center. */
   avoid?: LabelBox[]
@@ -114,6 +114,8 @@ const TIGHT_DISPLACEMENTS = [0, -2, 12, 24, 36, 48]
 const CALLOUT_GAP = 2
 /** Between two required labels on the same line, for them not to read as one. */
 const NEIGHBOR_GAP = 4
+/** How much nearer to its own mark than to any other a label without a line is, for nobody to confuse them. */
+const OWN_MARK_MARGIN = 3
 const NO_OBSTACLES: Obstacles = { boxes: [], rooms: [], lines: [] }
 const HALO_WIDTH = 5
 export const TEXT_FILL = 'var(--bc-text-color, #555)'
@@ -278,7 +280,7 @@ function marksInReach(candidate: LabelCandidate): LabelledMark[] {
   const { width, height } = labelSize(text, fontSize, fontWeight)
   const displacements = displacementsOf(candidate, DISPLACEMENTS)
   const farthestStart = (mark?.reach ?? 0) + offset + Math.max(...displacements)
-  const reach = farthestStart + Math.hypot(width, height) + offset
+  const reach = farthestStart + Math.hypot(width, height) + offset + OWN_MARK_MARGIN
   return marks.filter(other => other !== mark && Math.hypot(other.x - x, other.y - y) <= reach + other.reach)
 }
 
@@ -294,7 +296,7 @@ function isClearOfMarks({ candidate, label, box }: Placement): boolean {
   }
   const ownGap = mark?.gapTo(box) ?? offset
   // A line tells which mark a label belongs to once it had to move away.
-  const minGap = label.callout ? offset : ownGap
+  const minGap = label.callout ? offset : ownGap + OWN_MARK_MARGIN
   return ownGap > 0 && marks.every(other => isFartherThan(other, box, minGap))
 }
 
