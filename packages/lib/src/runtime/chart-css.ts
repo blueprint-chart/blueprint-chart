@@ -133,11 +133,19 @@ export const CHART_CSS = `
   align-items: baseline;
   flex-wrap: wrap;
   gap: 0.25rem 0.75rem;
+  /* Hides the dot of an item that starts a line: it hangs outside the left
+     edge. The 0.25rem left visible keep the focus ring of a link whole. */
+  clip-path: inset(-0.25rem -100vw -0.25rem -0.25rem);
+}
+
+.bc-frame-footer-left > :not(:first-child) {
+  position: relative;
 }
 
 .bc-frame-footer-left > :not(:first-child)::before {
   content: "\\00B7";
-  margin-right: 0.5rem;
+  position: absolute;
+  left: -0.5rem;
   color: var(--bc-text-color, #888);
 }
 
@@ -263,6 +271,13 @@ export const CHART_CSS = `
   --bc-frame-footer-padding-top: 0.625rem;
 }
 
+[data-bs-theme="dark"] .bc-theme-blueprint-framed:not([data-bs-theme="dark"] [data-bs-theme="light"] *) {
+  --bc-frame-header-border-bottom: 1px solid #333;
+
+  --bc-frame-footer-bg: #1c1c1c;
+  --bc-frame-footer-border-top: 1px solid #333;
+}
+
 [data-bs-theme="dark"] .bc-frame.bc-theme-blueprint-bold:not([data-bs-theme="dark"] [data-bs-theme="light"] *) {
   --bc-frame-bg: #000000;
   --bc-text-color: rgba(255, 255, 255, 0.95);
@@ -344,7 +359,7 @@ body {
   color: rgba(255, 255, 255, 0.9);
 }
 
-[data-bs-theme="dark"] .bc-frame {
+[data-bs-theme="dark"] .bc-frame:not([data-bs-theme="dark"] [data-bs-theme="light"] *) {
   --bc-frame-bg: #1c1c1c;
   --bc-text-color: rgba(255, 255, 255, 0.9);
   --bc-axis-color: rgba(255, 255, 255, 0.6);

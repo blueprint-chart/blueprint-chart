@@ -576,10 +576,16 @@ function appendControl(parent: SVGGElement, container: HTMLElement, { name, labe
 }
 
 /** Out of the plot, which each redraw replaces, so that a control keeps the focus. */
-function appendControls({ svg, container }: MapContext): SVGGElement {
+function appendControls({ svg, container }: MapContext): void {
   const group = d3.select(svg).append('g').attr('class', CONTROLS_CLASS).node()!
   CONTROLS.forEach((control, index) => appendControl(group, container, control, index))
-  return group
+}
+
+/** In a corner of the plot, whose origin is in the SVG. */
+export function placeControls(ctx: MapContext, [originX, originY]: Point): void {
+  const controls = ctx.svg.querySelector(`g.${CONTROLS_CLASS}`)
+  const { x, y } = controlsBox(ctx)
+  controls?.setAttribute('transform', `translate(${originX + x},${originY + y})`)
 }
 
 function drawControls(ctx: MapContext): void {
@@ -588,14 +594,12 @@ function drawControls(ctx: MapContext): void {
     return
   }
   const { svg } = ctx
-  const existing = svg.querySelector<SVGGElement>(`g.${CONTROLS_CLASS}`)
+  const existing = svg.querySelector(`g.${CONTROLS_CLASS}`)
   if (!existing) {
     listenToReader(ctx, reader)
+    appendControls(ctx)
   }
-  const controls = existing ?? appendControls(ctx)
-  const [originX, originY] = reader.drawn.origin
-  const { x, y } = controlsBox(ctx)
-  controls.setAttribute('transform', `translate(${originX + x},${originY + y})`)
+  placeControls(ctx, reader.drawn.origin)
   holdTouched(svg, reader)
 }
 

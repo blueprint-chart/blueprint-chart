@@ -51,7 +51,7 @@ describe('map attribution', () => {
   })
 
   it('the rendered source line includes the basemap credit from the first render', () => {
-    expect(renderedSource('world-countries', { source: 'WHO' })).toBe('Source: WHO · Map: Natural Earth')
+    expect(renderedSource('world-countries', { source: 'WHO' })).toBe('Source: WHO\u00A0· Map: Natural Earth')
   })
 
   it('credits nothing for a geometry uploaded with the chart', () => {
@@ -71,7 +71,7 @@ describe('map attribution', () => {
     const line = renderedSourceLine('world-countries', { source: 'WHO', sourceUrl: 'https://who.int' })
     const link = line?.querySelector('a')
     expect(link?.textContent).toBe('WHO')
-    expect(line?.textContent).toBe('Source: WHO · Map: Natural Earth')
+    expect(line?.textContent).toBe('Source: WHO\u00A0· Map: Natural Earth')
   })
 
   it('does not link the map credit to a source URL left without a source', () => {
@@ -177,10 +177,10 @@ describe('map attribution', () => {
       ['us-states', 'Map: Natural Earth, US Census Bureau'],
     ])('credits nothing for an inset that is not drawn: %s', async (basemap, pendingCredit) => {
       const drawn = draw({ layers: [inset(basemap)], frame: { source: 'WHO' } })
-      expect(source()).toBe(`Source: WHO · ${pendingCredit}`)
+      expect(source()).toBe(`Source: WHO\u00A0· ${pendingCredit}`)
       await drawn
       expect(container.querySelector('.bc-map__inset')).toBeNull()
-      expect(source()).toBe('Source: WHO · Map: Natural Earth')
+      expect(source()).toBe('Source: WHO\u00A0· Map: Natural Earth')
     })
 
     it('leaves the credit of a missing inset out of an SVG export', async () => {

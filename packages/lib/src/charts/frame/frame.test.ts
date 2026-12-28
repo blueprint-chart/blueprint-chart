@@ -64,6 +64,12 @@ describe('createFrame', () => {
     expect(span!.textContent).toBe('Source: Reuters')
   })
 
+  it('keeps the dot before the map credit on the line of the source', () => {
+    const { footer } = createFrame(container, { source: 'Reuters', mapCredit: 'Map: A' })
+    const source = footer.querySelector('.bc-frame-source')!
+    expect(source.textContent).toBe('Source: Reuters\u00A0· Map: A')
+  })
+
   it('removes the source line and writes it again in its place', () => {
     const options = { byline: 'By someone', getTheData: true, data: { labels: ['a'], values: [1] } }
     const { footer } = createFrame(container, { ...options, mapCredit: 'Map: A' })
