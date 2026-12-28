@@ -37,7 +37,7 @@ export interface LabelCandidate {
   extent?: SymbolExtent
   /** The mark as it is drawn. The offset then starts where the label no longer overlaps it. */
   mark?: LabelledMark
-  /** The marks to keep clear of, its own aside. Unless its position is the center, a label without a line is nearest to its own mark, and clearly so when it is optional. */
+  /** The marks to keep clear of, its own aside. Unless its position is the center, a label without a line is nearest to its own mark, and clearly so when it is optional. A required one gives that up rather than have its line cross something. */
   marks?: LabelledMark[]
   /** Boxes the label must stay clear of, unless the position is the center. */
   avoid?: LabelBox[]
@@ -641,7 +641,7 @@ function ownMarkMargin({ candidate, box }: Placement): number {
   return nearestGap - ownGap
 }
 
-/** Right beside its mark without a line, even when another mark is as near. An optional label is left out instead. */
+/** Right beside its mark without a line, even when another mark is as near or nearer. An optional label is left out instead. */
 function placesBeside(candidate: LabelCandidate, bounds: Bounds, obstacles: Obstacles): Placement[] {
   if (!candidate.required) {
     return []
