@@ -16,6 +16,7 @@ import { loadBasemap, peekMapBasemap, type Basemap } from './basemaps'
 import { layersOf, readMapConfig, type MapConfig, type MapView } from './config'
 import { findMapLegend, isExplorable, orderedMapLayers, type LegendContext, type MapContext } from './context'
 import { emphasizeHighlights } from './emphasis'
+import { mapInk } from './ink'
 import { labelSize, MAP_BACKGROUND, reserveBoxes } from './labels'
 import { clearLegends, floatingLegendBox, layoutLegends, raiseLegends } from './legend'
 import { MARKER_GROUPS_SELECTOR, markerBoxes } from './markers'
@@ -40,6 +41,10 @@ const NOTICE_FONT_PX = 11
 const NOTICE_LINE_PX = 15
 const NOTICE_INSET = 6
 const NOTICE_HALO_WIDTH = 3
+/** Of the height of the plot. */
+const MAX_NOTICE_SHARE = 0.25
+/** One message, and the count of the others. */
+const MIN_NOTICE_LINES = 2
 const PLANE_MARKS_SELECTOR = `${REGION_SELECTOR}, ${SHAPE_GROUPS_SELECTOR}`
 /** The relief may also be a part of the tiles, which then move it. */
 const GROUND_SELECTOR = [TILES_SELECTOR, RELIEF_SELECTOR].map(name => `.bc-map__plane > ${name}`).join()
@@ -111,6 +116,22 @@ function appendGroup(stage: MapStage, name: string): SVGGElement {
   return group.attr('class', `bc-map__${name}`).node()!
 }
 
+/** Counts the last messages when there are too many to show. The first one is always whole. */
+function fitMessages(messages: string[], lineWidth: number, maxLines: number): string[] {
+  const wrap = (message: string) => wrapToWidth(message, lineWidth, NOTICE_FONT_PX)
+  const wrapped = messages.map(wrap)
+  const lines = wrapped.flat()
+  if (messages.length === 1 || lines.length <= maxLines) {
+    return lines
+  }
+  const lineCounts = d3.cumsum(wrapped, ({ length }) => length)
+  const fittingCount = d3.bisectRight(lineCounts, maxLines - 1)
+  const shownCount = Math.max(fittingCount, 1)
+  const hiddenCount = messages.length - shownCount
+  const more = hiddenCount === 1 ? 'and 1 more message' : `and ${hiddenCount} more messages`
+  return [...wrapped.slice(0, shownCount).flat(), ...wrap(more)]
+}
+
 /** Added with the first message, so that a map with nothing to report carries no empty notice. */
 function createNotice(stage: MapStage, legend: SVGGElement): MapContext['notice'] {
   const text = d3.create('svg:text')
@@ -123,23 +144,33 @@ function createNotice(stage: MapStage, legend: SVGGElement): MapContext['notice'
     .attr('paint-order', 'stroke')
   const bottom = stage.height - NOTICE_INSET
   const lineWidth = stage.width - 2 * NOTICE_INSET
+  const roomyLines = Math.floor(stage.height * MAX_NOTICE_SHARE / NOTICE_LINE_PX)
+  const maxLines = Math.max(roomyLines, MIN_NOTICE_LINES)
   const messages = new Set<string>()
-  let lineCount = 0
   return (message) => {
-    if (messages.has(message)) {
-      return
-    }
-    legend.after(text.node()!)
-    for (const line of wrapToWidth(message, lineWidth, NOTICE_FONT_PX)) {
-      text.append('tspan')
-        .attr('x', NOTICE_INSET)
-        .attr('dy', lineCount === 0 ? 0 : NOTICE_LINE_PX)
-        .text(line)
-      lineCount++
-    }
-    text.attr('y', bottom - (lineCount - 1) * NOTICE_LINE_PX)
     messages.add(message)
+    const lines = fitMessages([...messages], lineWidth, maxLines)
+    legend.after(text.node()!)
+    text.selectAll('tspan')
+      .data(lines)
+      .join('tspan')
+      .attr('x', NOTICE_INSET)
+      .attr('dy', (_, index) => index === 0 ? 0 : NOTICE_LINE_PX)
+      .text(line => line)
+    text.attr('y', bottom - (lines.length - 1) * NOTICE_LINE_PX)
   }
+}
+
+/** Tiles keep their own colors whatever the theme of the page, but may turn out not to load. */
+function inkNotice(ctx: MapContext): void {
+  if (!ctx.plane.querySelector(TILES_SELECTOR)) {
+    return
+  }
+  const { color, halo } = mapInk(ctx)
+  d3.select(ctx.svg)
+    .select('.bc-map__notice')
+    .attr('fill', color)
+    .attr('stroke', halo)
 }
 
 function readNotice(container: HTMLElement): string[] {
@@ -656,6 +687,7 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
   reserveNotice(ctx, stage.noticeLines)
   reserveLegend(ctx)
   drawLayers(ctx)
+  inkNotice(ctx)
   raiseLegends(ctx, ctx.noticeHeight)
   stage.container.bcMapParts = mapParts(ctx)
   creditDrawn(stage, ctx)
