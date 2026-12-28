@@ -228,6 +228,39 @@ test.describe('an interactive map', () => {
     await expectParisAt(page, start.x, start.y)
   })
 
+  test('shows the tooltip of a region larger than the view on the map', async ({ page }) => {
+    const texas = '.bc-frame-body path.bc-map__region[data-region-id="48"]'
+    const tooltip = page.locator('.bc-tooltip', { hasText: 'Texas: 3' })
+    const expectTooltipOnMap = async () => {
+      await expect(tooltip).toBeVisible()
+      const map = await boxOf(page, PLOT)
+      await expect.poll(async () => (await tooltip.boundingBox())!.y).toBeGreaterThan(map.y)
+      const { x, y, width, height } = (await tooltip.boundingBox())!
+      expect(x).toBeGreaterThanOrEqual(map.x)
+      expect(x + width).toBeLessThanOrEqual(map.x + map.width)
+      expect(y + height).toBeLessThanOrEqual(map.y + map.height)
+    }
+    await gotoRender(page, 'chart map { basemap = "us-states" interactive = true legend = false data { "Texas" = 3 "Ohio" = 1 } regions { } }')
+    await page.waitForSelector(texas)
+    const start = await boxOf(page, texas)
+    await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2)
+    await page.keyboard.down('Control')
+    for (const level of [1, 2, 3]) {
+      await page.mouse.wheel(0, -500)
+      await expect.poll(async () => (await boxOf(page, texas)).width).toBeGreaterThan(start.width * 1.9 ** level)
+    }
+    await page.keyboard.up('Control')
+    await page.mouse.move(start.x + start.width / 2 + 5, start.y + start.height / 2 + 5)
+    await expectTooltipOnMap()
+
+    await page.mouse.move(0, 0)
+    await expect(tooltip).toBeHidden()
+    await page.locator(PLOT).focus()
+    await page.keyboard.press('Tab')
+    await expect(page.locator(texas)).toBeFocused()
+    await expectTooltipOnMap()
+  })
+
   test('its controls keep the focus and show it', async ({ page }) => {
     await gotoRender(page, source)
     await page.waitForSelector(PARIS)
@@ -266,6 +299,19 @@ test.describe('an interactive map', () => {
     await expectParisAt(page, x, y)
     await context.close()
   })
+})
+
+test('the tooltip of a region goes away with its map', async ({ page }) => {
+  await createMap(page, TSV)
+  const nigeria = page.locator('.bc-frame-body path.bc-map__region[data-region-id="NGA"]')
+  await nigeria.hover()
+  const tooltip = page.locator('.bc-tooltip', { hasText: 'Nigeria: 53.9' })
+  await expect(tooltip).toBeVisible()
+  await page.evaluate(() => {
+    location.hash = '#/new'
+  })
+  await expect(nigeria).toHaveCount(0)
+  await expect(tooltip).toHaveCount(0)
 })
 
 test('relief is shaded by the browser itself', async ({ page }) => {

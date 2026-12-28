@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { render } from './column-stacked'
-import { StackMode, LabelRotation, ValueLabelPosition } from '../../../enums'
+import { SortMode, StackMode, LabelRotation, ValueLabelPosition } from '../../../enums'
 import { wcagContrastRatio, adjustColorsForBackground } from '../../contrast'
 import { listPalettes, resolvePalette } from '../../palettes'
 
@@ -564,6 +564,18 @@ describe('column-stacked', () => {
       const gap = xs[1] - (xs[0] + widths[0])
       expect(gap / widths[0]).toBeCloseTo(0.5, 5)
     })
+  })
+
+  it.each([undefined, SortMode.WithinGroups])('writes a negative value with its sign (sort mode: %s)', (sortMode) => {
+    const data = { labels: ['Q1'], values: [], series: [
+      { name: 'Gain', values: [30] },
+      { name: 'Loss', values: [-20] },
+      { name: 'Fall', values: [-25] },
+    ] }
+    render(container, data, { valueLabels: true, sortMode })
+    const labels = Array.from(container.querySelectorAll('.bc-value-label'))
+    const values = labels.map(label => label.textContent)
+    expect(values).toEqual(['30', '-20', '-25'])
   })
 
   // ── Percent stacking with negative values (audit G3) ──

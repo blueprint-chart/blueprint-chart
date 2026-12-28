@@ -44,6 +44,14 @@ export function hasDimmedMarks({ svg }: Pick<MapContext, 'svg'>): boolean {
   return svg.querySelector(`.${DIMMED_CLASS}`) !== null
 }
 
+/** Ids of the regions the `highlight` statements target, known before anything is drawn. */
+export function highlightedRegionIds({ basemap, options }: Pick<MapContext, 'basemap' | 'options'>): Set<string> {
+  const features = basemap?.features ?? []
+  const regions = (options.highlights ?? []).map(({ target }) => findRegion(target, features))
+  const ids = regions.flatMap(region => region ? [region.properties.id] : [])
+  return new Set(ids)
+}
+
 /** Ids of the drawn marks the `highlight` statements target, by region name or code, or by the id of another mark. Empty when nothing is dimmed. */
 export function highlightedIds(ctx: EmphasisContext): Set<string> {
   const features = ctx.basemap?.features ?? []
