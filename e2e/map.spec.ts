@@ -328,7 +328,7 @@ test.describe('an interactive map', () => {
       await expect(page.locator(PLOT)).toHaveAttribute('data-first')
       expect((await boxOf(page, '.bc-frame')).height).toBe(height)
 
-      await page.setViewportSize({ width: width - 50, height: 900 })
+      await page.setViewportSize({ width: 320, height: 900 })
       await expect(page.locator(PLOT)).not.toHaveAttribute('data-first')
       await expect(page.locator(PLOT)).toBeFocused()
     })
