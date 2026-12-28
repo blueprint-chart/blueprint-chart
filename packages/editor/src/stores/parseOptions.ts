@@ -14,6 +14,11 @@ const defaults: ParseOptions = {
   trimWhitespace: true,
 }
 
+/** Charts saved before the separator was stored were all reopened with a period. */
+export function readDecimalSeparator(stored: unknown): ParseOptions['decimalSeparator'] {
+  return stored === ',' ? ',' : defaults.decimalSeparator
+}
+
 export const useParseOptionsStore = defineStore('parseOptions', () => {
   const state = reactive<ParseOptions>({ ...defaults })
 

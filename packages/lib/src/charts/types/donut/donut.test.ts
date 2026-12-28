@@ -150,6 +150,29 @@ describe('donut chart', () => {
     expect(container.querySelector('.bc-arc-total-value')!.textContent).toBe('50%')
   })
 
+  it('leaves the center empty when the chosen slice has no number', () => {
+    const gaps = { labels: ['France', 'Japan', 'Peru'], values: [82.5, undefined, 20] as number[] }
+    render(container, gaps, { showTotal: true, centerLabel: 'slice', centerSlice: 'Japan' })
+    expect(container.querySelector('.bc-arc-total-label')).toBeNull()
+    expect(container.querySelector('.bc-arc-total-value')).toBeNull()
+  })
+
+  it.each([
+    ['misspelled', 'Jpan', {}],
+    ['negative', 'Peru', {}],
+    ['grouped into "Others"', 'Chad', { sliceMax: 2 }],
+  ])('leaves the center empty when the chosen slice is %s', (_, centerSlice, options) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const slices = { labels: ['France', 'Japan', 'Chad', 'Peru'], values: [60, 30, 10, -5] }
+    render(container, slices, { showTotal: true, centerLabel: 'slice', centerSlice, ...options })
+    expect(container.querySelector('.bc-arc-total-label')).toBeNull()
+  })
+
+  it.each([undefined, ''])('shows the first slice in the center when none is chosen (%j)', (centerSlice) => {
+    render(container, data, { showTotal: true, centerLabel: 'slice', centerSlice })
+    expect(container.querySelector('.bc-arc-total-label')!.textContent).toBe('A')
+  })
+
   it('computes the center slice share without dropped negative slices', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     render(container, { labels: ['A', 'B', 'C'], values: [-10, 30, 70] }, { showTotal: true, centerLabel: 'slice', centerSlice: 'C' })

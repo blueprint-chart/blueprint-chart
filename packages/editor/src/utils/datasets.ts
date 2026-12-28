@@ -1,5 +1,6 @@
 import { dataEntriesToString, parse, parseBpcData, propertyMap, serialize, TRANSFORM_TYPES } from '@blueprint-chart/lib'
 import { SCHEMA_VERSION } from '@/stores/chartSession'
+import { readDecimalSeparator, type ParseOptions } from '@/stores/parseOptions'
 
 export interface StoredChart {
   id: string
@@ -9,7 +10,11 @@ export interface StoredChart {
 
 export interface DatasetStep { type: string, config: Record<string, string> }
 export interface DatasetChart { id: string, title: string, savedAt: string | null }
-export interface DatasetSource { rawInput: string, sourceLabel: string }
+export interface DatasetSource {
+  rawInput: string
+  sourceLabel: string
+  decimalSeparator: ParseOptions['decimalSeparator']
+}
 
 export interface Dataset {
   key: string
@@ -32,7 +37,11 @@ function readSource(meta: Record<string, unknown>): DatasetSource | null {
   if (sourceFormat !== 'delimited' || schema !== SCHEMA_VERSION || typeof rawInput !== 'string' || !rawInput) {
     return null
   }
-  return { rawInput, sourceLabel: typeof sourceLabel === 'string' ? sourceLabel : '' }
+  return {
+    rawInput,
+    sourceLabel: typeof sourceLabel === 'string' ? sourceLabel : '',
+    decimalSeparator: readDecimalSeparator(meta.decimalSeparator),
+  }
 }
 
 function byNewest(a: { savedAt: string | null }, b: { savedAt: string | null }): number {

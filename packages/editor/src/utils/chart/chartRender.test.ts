@@ -1,4 +1,4 @@
-import { SortDirection } from '@blueprint-chart/lib'
+import { renderChart, SortDirection } from '@blueprint-chart/lib'
 import { layoutDefaults } from '@/composables/useChartConfig'
 import { buildChartRender, snapshotFromState, type RenderSnapshot } from './chartRender'
 import { parseChartState } from './chartState'
@@ -111,6 +111,31 @@ describe('buildChartRender', () => {
     const render = buildChartRender({ ...emptySnapshot, data, selectedColumn: 'B', overlays: [{ columns: ['C'] }] })
     const names = render.kind === 'chart' ? render.definition.data.series?.map(column => column.name) : []
     expect(names).toEqual(['B', 'A', 'C'])
+  })
+
+  describe.each(['bar-vertical', 'bar-horizontal', 'line'])('%s without overlays', (chartType) => {
+    const data = 'series = "Notes","Rate"\n"France" = "high",82.5'
+
+    it.each([['', 'Notes'], ['Rate', 'Rate']])('keeps only the drawn column when "%s" is selected', (selectedColumn, drawn) => {
+      const render = buildChartRender({ ...emptySnapshot, chartType, data, selectedColumn })
+      const names = render.kind === 'chart' ? render.definition.data.series?.map(column => column.name) : []
+      expect(names).toEqual([drawn])
+    })
+
+    it('names the column without numbers on the page', () => {
+      const container = document.createElement('div')
+      const render = buildChartRender({ ...emptySnapshot, chartType, data })
+      if (render.kind === 'chart') {
+        renderChart(container, render.definition)
+      }
+      expect(container.querySelector('.bc-empty-message')?.textContent).toBe('Column "Notes" has no numbers')
+    })
+  })
+
+  it('draws the selected column of a line chart that keeps an overlay on it', () => {
+    const data = 'series = "A","B"\n"x" = 1,2'
+    const render = buildChartRender({ ...emptySnapshot, chartType: 'line', data, selectedColumn: 'B', overlays: [{ columns: ['B'] }] })
+    expect(render.kind === 'chart' && render.definition.data.values).toEqual([2])
   })
 
   it('merges the layers of each scene into the ones it inherits', () => {
