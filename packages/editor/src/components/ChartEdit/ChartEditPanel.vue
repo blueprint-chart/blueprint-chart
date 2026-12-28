@@ -55,7 +55,6 @@
       v-model:drawer-open="drawerOpen"
       :title="panelTitle"
       :container-ref="canvasRef"
-      @close="selectTab('')"
     >
       <template
         v-if="panelMode === 'drawer'"
@@ -101,7 +100,7 @@ import FloatingSceneTimeline from '@/components/Scene/FloatingSceneTimeline.vue'
 import { useScenes } from '@/composables/useScenes'
 
 const editorPanel = useEditorPanel()
-const { viewMode, activeTab, resolvedCanvasMode, showDimensions, splitRatio } = editorPanel
+const { viewMode, activeTab, lastNarrowEditTab, resolvedCanvasMode, showDimensions, splitRatio } = editorPanel
 const { resolvedTheme } = useTheme()
 const { stopPlayback } = useScenes()
 const { selectTab, setLastNarrowEditTab, setViewMode } = editorPanel
@@ -130,6 +129,9 @@ watch(panelMode, (mode) => {
   if (mode === 'drawer' && activeTab.value) {
     setLastNarrowEditTab(activeTab.value)
     selectTab('')
+  }
+  else if (mode === 'docked' && !activeTab.value) {
+    selectTab(lastNarrowEditTab.value)
   }
 }, { immediate: true })
 

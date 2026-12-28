@@ -2,7 +2,7 @@
   <NavigationIconRail
     :model-value="activeTab"
     :items="items"
-    @update:model-value="onSelect"
+    @select="onSelect"
   >
     <template #footer>
       <ButtonIcon

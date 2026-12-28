@@ -19,11 +19,15 @@
 import type { HighlightConfig } from '@blueprint-chart/lib'
 import { ChartType, parseData, resolveScatterMapping } from '@blueprint-chart/lib'
 import { useChartConfig } from '@/stores/chartConfig'
+import { useChartSession } from '@/stores/chartSession'
 import { useChartTypeOptions } from '@/stores/chartTypeOptions'
+import { useScenes } from '@/stores/scenes'
 import { FormControlCheckbox, ListSelectPanel } from '@blueprint-chart/ui'
 
 const { chartType, data, highlights } = useChartConfig()
 const { currentOptions } = useChartTypeOptions()
+const { sessionId } = useChartSession()
+const { activeIndex } = useScenes()
 
 const parsed = computed(() => parseData(data.value))
 
@@ -47,7 +51,13 @@ const targetLabels = computed(() => {
   return parsed.value.labels
 })
 
-const enabled = shallowRef(highlights.value.length > 0)
+const hasHighlights = computed(() => highlights.value.length > 0)
+const enabled = shallowRef(hasHighlights.value)
+
+// Synchronous, so that the edits made below can still set `enabled` after it.
+watch([hasHighlights, sessionId, activeIndex], () => {
+  enabled.value = hasHighlights.value
+}, { flush: 'sync' })
 
 const selectedTargets = computed<string[]>({
   get() {
@@ -55,13 +65,14 @@ const selectedTargets = computed<string[]>({
   },
   set(targets: string[]) {
     highlights.value = targets.map(t => ({ target: t }) satisfies HighlightConfig)
+    enabled.value = true
   },
 })
 
 function onToggle(val: boolean) {
-  enabled.value = val
   if (!val) {
     highlights.value = []
   }
+  enabled.value = val
 }
 </script>
