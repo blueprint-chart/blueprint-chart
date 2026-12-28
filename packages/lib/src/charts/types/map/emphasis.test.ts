@@ -71,6 +71,29 @@ describe('map emphasis', () => {
     expect(shownIds()).toEqual(['FRA'])
   })
 
+  it('outlines a highlighted region of the lightest class, and keeps the color of its data', () => {
+    const region = (id: string) => container.querySelector(`[data-region-id="${id}"]`)!
+    const outlineOf = (id: string) => [region(id).getAttribute('stroke'), region(id).getAttribute('stroke-width')]
+    renderMap()
+    const fill = region('FRA').getAttribute('fill')
+    const border = outlineOf('FRA')
+    renderMap({ highlights: [{ target: 'France' }] })
+    expect(region('FRA').getAttribute('fill')).toBe(fill)
+    expect(outlineOf('FRA')).toEqual(['var(--bc-text-color, #555)', '1.5'])
+    expect(outlineOf('DEU')).toEqual(border)
+    renderMap()
+    expect(outlineOf('FRA')).toEqual(border)
+  })
+
+  it('outlines highlighted land, and never thinner than the borders', () => {
+    const france = () => container.querySelector('[data-region-id="FRA"]')!
+    renderMap({ layers: [], highlights: [{ target: 'FRA' }] })
+    expect(france().getAttribute('stroke-width')).toBe('1.5')
+    const bordered = { ...REGIONS, props: { ...REGIONS.props, strokeWidth: '3' } }
+    renderMap({ layers: [bordered], highlights: [{ target: 'FRA' }] })
+    expect(france().getAttribute('stroke-width')).toBe('3')
+  })
+
   it('highlight accepts a name as well as a code, and several highlights add up', () => {
     renderMap({ highlights: [{ target: 'FRA' }, { target: 'Germany' }] })
     expect(shownIds()).toEqual(['DEU', 'FRA'])

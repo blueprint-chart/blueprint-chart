@@ -1,10 +1,10 @@
-import { useChartConfig, type ChartConfig, layoutDefaults } from '@/stores/chartConfig'
+import { useChartConfig, type ChartConfig, deepEqual, layoutDefaults } from '@/stores/chartConfig'
 import { useChartTypeOptions, type ChartTypeOptions } from '@/stores/chartTypeOptions'
 import { useChartSession } from '@/stores/chartSession'
 import { useDataTable } from '@/stores/dataTable'
 import { useMapLayers } from '@/stores/mapLayers'
 import { useScenes, type SceneOverride } from '@/stores/scenes'
-import { parseBpcData } from '@blueprint-chart/lib'
+import { parseBpcData, resolveChartTypeOptions } from '@blueprint-chart/lib'
 import type { LayerConfig } from '@blueprint-chart/lib'
 
 /** The transforms of a scene stay out: the data step writes them when it leaves the scene. */
@@ -25,6 +25,30 @@ interface SessionHistory {
   undoStack: string[]
   redoStack: string[]
   currentState: string
+}
+
+/** The options in effect, whether a default is written out or not. The code never holds the empty ones. */
+function effectiveOptions(type: string, options: Partial<ChartTypeOptions> = {}): Record<string, unknown> {
+  const resolved = resolveChartTypeOptions(type, options)
+  const entries = Object.entries(resolved).filter(([, value]) => String(value) !== '')
+  return Object.fromEntries(entries)
+}
+
+function isSameChart(json: string, otherJson: string): boolean {
+  if (json === otherJson) {
+    return true
+  }
+  if (!json || !otherJson) {
+    return false
+  }
+  const { typeOptions, ...chart }: StateSnapshot = JSON.parse(json)
+  const { typeOptions: otherTypeOptions, ...otherChart }: StateSnapshot = JSON.parse(otherJson)
+  const types = Object.keys({ ...typeOptions, ...otherTypeOptions })
+  return deepEqual(chart, otherChart) && types.every((type) => {
+    const options = effectiveOptions(type, typeOptions[type])
+    const otherOptions = effectiveOptions(type, otherTypeOptions[type])
+    return deepEqual(options, otherOptions)
+  })
 }
 
 export const useChartHistoryStore = defineStore('chartHistory', () => {
@@ -81,7 +105,8 @@ export const useChartHistoryStore = defineStore('chartHistory', () => {
 
   function pushState(state: string) {
     const h = getHistory(activeSessionId)
-    if (state === h.currentState) {
+    if (isSameChart(state, h.currentState)) {
+      h.currentState = state
       return
     }
     h.undoStack.push(h.currentState)
@@ -107,7 +132,7 @@ export const useChartHistoryStore = defineStore('chartHistory', () => {
 
     function followAll(stack: string[]): string[] {
       const states = stack.map(follow)
-      return states.filter((state, index) => state !== (states[index + 1] ?? h.currentState))
+      return states.filter((state, index) => !isSameChart(state, states[index + 1] ?? h.currentState))
     }
 
     h.currentState = follow(h.currentState)

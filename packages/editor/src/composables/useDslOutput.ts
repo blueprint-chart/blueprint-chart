@@ -86,25 +86,25 @@ export function useDslOutput() {
     let output = `chart ${base.chartType.value} {\n`
 
     if (base.title.value) {
-      output += `  title = "${base.title.value}"\n`
+      output += `  title = ${quoteDslString(base.title.value)}\n`
     }
     if (base.description.value) {
-      output += `  description = "${base.description.value}"\n`
+      output += `  description = ${quoteDslString(base.description.value)}\n`
     }
     if (base.altText.value) {
       output += `  altText = ${quoteDslString(base.altText.value)}\n`
     }
     if (base.byline.value) {
-      output += `  byline = "${base.byline.value}"\n`
+      output += `  byline = ${quoteDslString(base.byline.value)}\n`
     }
     if (base.note.value) {
       output += `  note = ${quoteDslString(base.note.value)}\n`
     }
     if (base.source.value) {
-      output += `  source = "${base.source.value}"\n`
+      output += `  source = ${quoteDslString(base.source.value)}\n`
     }
     if (base.sourceUrl.value) {
-      output += `  sourceUrl = "${base.sourceUrl.value}"\n`
+      output += `  sourceUrl = ${quoteDslString(base.sourceUrl.value)}\n`
     }
     if (chartTheme.value && chartTheme.value !== 'blueprint') {
       output += `  theme = "${chartTheme.value}"\n`
@@ -200,14 +200,13 @@ export function useDslOutput() {
         continue
       }
       const keyword = h.fromHighlight ? 'highlight' : 'colorize'
-      output += `\n  ${keyword} "${h.target}" {\n`
+      output += `\n  ${keyword} ${quoteDslString(h.target)} {\n`
       if (h.color) {
         output += `    color = "${
           h.color}"\n`
       }
       if (h.label) {
-        output += `    label = "${
-          h.label}"\n`
+        output += `    label = ${quoteDslString(h.label)}\n`
       }
       output += `  }\n`
     }
@@ -216,14 +215,14 @@ export function useDslOutput() {
       if (!hl.target) {
         continue
       }
-      output += `\n  highlight "${hl.target}"\n`
+      output += `\n  highlight ${quoteDslString(hl.target)}\n`
     }
 
     for (const af of base.areaFills.value) {
       if (!af.from || !af.to) {
         continue
       }
-      output += `\n  area-fill "${af.from}" "${af.to}" {\n`
+      output += `\n  area-fill ${quoteDslString(af.from)} ${quoteDslString(af.to)} {\n`
       if (af.color) {
         output += `    color = "${
           af.color}"\n`
@@ -253,11 +252,10 @@ export function useDslOutput() {
         if (!('target' in a) || !a.target) {
           continue
         }
-        output += `\n  annotation "${a.target}" {\n`
+        output += `\n  annotation ${quoteDslString(a.target)} {\n`
         output += repeatLine(a, '    ')
         if (a.text) {
-          output += `    text = "${
-            a.text}"\n`
+          output += `    text = ${quoteDslString(a.text)}\n`
         }
         if (a.textColor) {
           output += `    textColor = "${
@@ -327,14 +325,12 @@ export function useDslOutput() {
         output += repeatLine(ra, '    ')
         if (ra.start !== undefined) {
           output += `    start = ${typeof ra.start === 'string'
-            ? `"${
-              ra.start}"`
+            ? quoteDslString(ra.start)
             : ra.start}\n`
         }
         if (ra.end !== undefined) {
           output += `    end = ${typeof ra.end === 'string'
-            ? `"${
-              ra.end}"`
+            ? quoteDslString(ra.end)
             : ra.end}\n`
         }
         if (ra.orientation) {
@@ -362,8 +358,7 @@ export function useDslOutput() {
             ra.direction}\n`
         }
         if (ra.text) {
-          output += `    text = "${
-            ra.text}"\n`
+          output += `    text = ${quoteDslString(ra.text)}\n`
         }
         if (ra.textColor) {
           output += `    textColor = "${
@@ -376,8 +371,7 @@ export function useDslOutput() {
         output += `\n  note {\n`
         output += repeatLine(fa, '    ')
         if (fa.text) {
-          output += `    text = "${
-            fa.text}"\n`
+          output += `    text = ${quoteDslString(fa.text)}\n`
         }
         if (fa.x !== undefined) {
           output += `    x = ${
@@ -407,7 +401,7 @@ export function useDslOutput() {
       output += `\n  transform ${t.type} {\n`
       for (const [k, v] of Object.entries(t.config)) {
         if (v !== undefined && v !== '') {
-          output += `    ${k} = "${v}"\n`
+          output += `    ${k} = ${quoteDslString(v)}\n`
         }
       }
       output += `  }\n`
@@ -417,7 +411,7 @@ export function useDslOutput() {
       if (!s.name) {
         continue
       }
-      output += `\n  series "${s.name}" {\n`
+      output += `\n  series ${quoteDslString(s.name)} {\n`
       if (s.color) {
         output += `    color = "${
           s.color}"\n`
@@ -439,8 +433,7 @@ export function useDslOutput() {
           s.labelMode}"\n`
       }
       if (s.labelText) {
-        output += `    labelText = "${
-          s.labelText}"\n`
+        output += `    labelText = ${quoteDslString(s.labelText)}\n`
       }
       if (s.valueLabels !== undefined) {
         output += `    valueLabels = ${
@@ -483,7 +476,7 @@ export function useDslOutput() {
 
     for (const scene of toRaw(scenes.value)) {
       if (scene.name !== null) {
-        output += `\n  scene "${scene.name}" {\n`
+        output += `\n  scene ${quoteDslString(scene.name)} {\n`
       }
       else {
         output += `\n  scene {\n`
@@ -537,12 +530,12 @@ export function useDslOutput() {
             continue
           }
           const keyword = h.fromHighlight ? 'highlight' : 'colorize'
-          output += `\n    ${keyword} "${h.target}" {\n`
+          output += `\n    ${keyword} ${quoteDslString(h.target)} {\n`
           if (h.color) {
             output += `      color = "${h.color}"\n`
           }
           if (h.label) {
-            output += `      label = "${h.label}"\n`
+            output += `      label = ${quoteDslString(h.label)}\n`
           }
           output += `    }\n`
         }
@@ -552,7 +545,7 @@ export function useDslOutput() {
           if (!hl.target) {
             continue
           }
-          output += `\n    highlight "${hl.target}"\n`
+          output += `\n    highlight ${quoteDslString(hl.target)}\n`
         }
       }
       if (scene.areaFills) {
@@ -560,7 +553,7 @@ export function useDslOutput() {
           if (!af.from || !af.to) {
             continue
           }
-          output += `\n    area-fill "${af.from}" "${af.to}" {\n`
+          output += `\n    area-fill ${quoteDslString(af.from)} ${quoteDslString(af.to)} {\n`
           if (af.color) {
             output += `      color = "${af.color}"\n`
           }
@@ -579,10 +572,10 @@ export function useDslOutput() {
             if (!('target' in a) || !a.target) {
               continue
             }
-            output += `\n    annotation "${a.target}" {\n`
+            output += `\n    annotation ${quoteDslString(a.target)} {\n`
             output += repeatLine(a, '      ')
             if (a.text) {
-              output += `      text = "${a.text}"\n`
+              output += `      text = ${quoteDslString(a.text)}\n`
             }
             if (a.textColor) {
               output += `      textColor = "${a.textColor}"\n`
@@ -636,10 +629,10 @@ export function useDslOutput() {
             output += `\n    range {\n`
             output += repeatLine(ra, '      ')
             if (ra.start !== undefined) {
-              output += `      start = ${typeof ra.start === 'string' ? `"${ra.start}"` : ra.start}\n`
+              output += `      start = ${typeof ra.start === 'string' ? quoteDslString(ra.start) : ra.start}\n`
             }
             if (ra.end !== undefined) {
-              output += `      end = ${typeof ra.end === 'string' ? `"${ra.end}"` : ra.end}\n`
+              output += `      end = ${typeof ra.end === 'string' ? quoteDslString(ra.end) : ra.end}\n`
             }
             if (ra.orientation) {
               output += `      orientation = ${ra.orientation}\n`
@@ -660,7 +653,7 @@ export function useDslOutput() {
               output += `      direction = ${ra.direction}\n`
             }
             if (ra.text) {
-              output += `      text = "${ra.text}"\n`
+              output += `      text = ${quoteDslString(ra.text)}\n`
             }
             if (ra.textColor) {
               output += `      textColor = "${ra.textColor}"\n`
@@ -672,7 +665,7 @@ export function useDslOutput() {
             output += `\n    note {\n`
             output += repeatLine(fa, '      ')
             if (fa.text) {
-              output += `      text = "${fa.text}"\n`
+              output += `      text = ${quoteDslString(fa.text)}\n`
             }
             if (fa.x !== undefined) {
               output += `      x = ${serializePosition(fa.x)}\n`
@@ -698,7 +691,7 @@ export function useDslOutput() {
           if (!s.name) {
             continue
           }
-          output += `\n    series "${s.name}" {\n`
+          output += `\n    series ${quoteDslString(s.name)} {\n`
           if (s.color) {
             output += `      color = "${s.color}"\n`
           }
@@ -710,7 +703,7 @@ export function useDslOutput() {
           output += `\n    transform ${t.type} {\n`
           for (const [k, v] of Object.entries(t.config)) {
             if (v !== undefined && v !== '') {
-              output += `      ${k} = "${v}"\n`
+              output += `      ${k} = ${quoteDslString(v)}\n`
             }
           }
           output += `    }\n`

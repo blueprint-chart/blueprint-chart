@@ -28,6 +28,42 @@ describe('bar-grouped', () => {
     vi.useRealTimers()
   })
 
+  it('leaves a gap for one text cell in a column of numbers', () => {
+    const source = `chart bar-grouped {
+      sortMode = "within-groups"
+      data {
+        series = "Rate","Total"
+        "France" = 82,5
+        "Japan" = "n/a",50
+        "Nigeria" = -7,10
+      }
+    }`
+    renderBpc(container, source)
+    const bars = Array.from(container.querySelectorAll('.bc-bar-grouped'))
+    const rates = bars.filter(bar => bar.getAttribute('data-series') === 'Rate')
+    expect(bars).toHaveLength(5)
+    expect(rates).toHaveLength(2)
+    expect(container.innerHTML).not.toMatch(/NaN|undefined/)
+  })
+
+  it('leaves a gap for a cell without a number', () => {
+    const source = `chart bar-grouped {
+      data {
+        series = "Rate","Notes","Total"
+        "France" = 82,"high",0
+        "Japan" = 84,"higher",50
+      }
+    }`
+    renderBpc(container, source)
+    const bars = Array.from(container.querySelectorAll('.bc-bar-grouped'))
+    const labels = Array.from(container.querySelectorAll('.bc-value-label'))
+    const drawnSeries = new Set(bars.map(bar => bar.getAttribute('data-series')))
+    const values = labels.map(label => label.textContent).sort()
+    expect(bars).toHaveLength(4)
+    expect(drawnSeries).toEqual(new Set(['Rate', 'Total']))
+    expect(values).toEqual(['0', '50', '82', '84'])
+  })
+
   // ── Basic rendering ──────────────────────────────────────────────
 
   it('creates frame and SVG', () => {
@@ -733,6 +769,64 @@ describe('bar-grouped', () => {
       const marginLeft = Number(transform.match(/-?[\d.]+/)![0])
       const end = marginLeft + Number(valueLabel.getAttribute('x')) + estimateTextInk(valueLabel.textContent!)
       expect(end).toBeLessThanOrEqual(svgWidth)
+    })
+  })
+
+  describe('negative values', () => {
+    const swing = (values: number[]) => ({ labels: values.map(v => `Row ${v}`), values: [], series: [{ name: 'Swing', values }] })
+    const boxes = () => Array.from(container.querySelectorAll('.bc-bar-grouped'))
+      .map(bar => ({ x: Number(bar.getAttribute('x')), width: Number(bar.getAttribute('width')) }))
+    const labelOf = (text: string) => {
+      const labels = Array.from(container.querySelectorAll('.bc-value-label'))
+      return labels.find(label => label.textContent === text)!
+    }
+
+    it('draws a negative bar on the other side of zero', () => {
+      render(container, swing([20, -20]))
+      const [gain, loss] = boxes()
+      expect(loss.width).toBeGreaterThan(0)
+      expect(loss.width).toBeCloseTo(gain.width)
+      expect(loss.x + loss.width).toBeCloseTo(gain.x)
+    })
+
+    it('writes the value past the end of a short negative bar', () => {
+      render(container, swing([100, -100, -1]))
+      const short = boxes()[2]
+      const label = labelOf('-1')
+      expect(label.getAttribute('text-anchor')).toBe('end')
+      expect(Number(label.getAttribute('x'))).toBeCloseTo(short.x - 4)
+    })
+
+    it('writes the value inside a long negative bar', () => {
+      render(container, swing([20, -20]))
+      const long = boxes()[1]
+      const label = labelOf('-20')
+      expect(label.getAttribute('text-anchor')).toBe('start')
+      expect(Number(label.getAttribute('x'))).toBeCloseTo(long.x + 4)
+    })
+
+    it('keeps an outside value off the category names', () => {
+      render(container, swing([20, -20]), { valueLabelPosition: ValueLabelPosition.Outside })
+      const label = labelOf('-20')
+      expect(label.getAttribute('text-anchor')).toBe('start')
+      expect(Number(label.getAttribute('x'))).toBeGreaterThanOrEqual(0)
+    })
+
+    it('moves the value past a whisker on the negative side', () => {
+      const data = {
+        labels: ['A', 'B'],
+        values: [],
+        series: [
+          { name: 'Value', values: [-20, -100] },
+          { name: 'Low', values: [-40, -100] },
+          { name: 'High', values: [-10, -100] },
+        ],
+      }
+      render(container, data, { overlays: [{ columns: ['Low', 'High'], pattern: 'whisker' }] })
+      const bar = boxes()[0]
+      const label = labelOf('-20')
+      expect(label.getAttribute('text-anchor')).toBe('end')
+      expect(Number(label.getAttribute('x'))).toBeLessThan(bar.x - bar.width / 2)
     })
   })
 })

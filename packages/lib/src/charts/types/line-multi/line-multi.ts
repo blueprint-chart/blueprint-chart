@@ -416,18 +416,20 @@ export function render(
       return
     }
 
+    const symbolOpacity = resolved.symbolOpacity ?? symbolConfig?.opacity ?? 1
     const perSeriesSymbolConfig: LineSymbolConfig = {
       symbol: (resolved.symbolShape as LineSymbolConfig['symbol']) ?? symbolConfig?.symbol ?? SymbolShape.Circle,
       showOn: (resolved.symbolShowOn as LineSymbolConfig['showOn']) ?? symbolConfig?.showOn ?? SymbolShowOn.FirstLast,
       style: (resolved.symbolStyle as LineSymbolConfig['style']) ?? symbolConfig?.style ?? SymbolStyle.Filled,
       size: resolved.symbolSize ?? symbolConfig?.size ?? 3.5,
-      opacity: resolved.symbolOpacity ?? symbolConfig?.opacity ?? 1,
+      opacity: symbolOpacity * highlightOpacity(highlightTargets, s.name),
     }
 
+    const color = seriesColorFor(seriesData[si])
     const symbolPoints = data.labels.map((_, li) => ({
       cx: xPos(li),
       cy: y(s.values[li]) as number,
-      color: resolveSeriesColor(s.name, si, colors, overrides),
+      color,
       index: li,
     })).filter(p => Number.isFinite(p.cy))
     // Match prior symbol groups by series name so symbols stay slaved to their

@@ -5,6 +5,7 @@ import { useChartTypeOptions } from '@/stores/chartTypeOptions'
 import { useDataTable } from '@/stores/dataTable'
 import { useMapLayers } from '@/stores/mapLayers'
 import { useScenes } from '@/stores/scenes'
+import { useDslOutput } from '@/composables/useDslOutput'
 import { useDslSync } from '@/composables/useDslSync'
 import { useMapViewOptions } from '@/composables/useMapViewOptions'
 import { ChartType, TransformType } from '@blueprint-chart/lib'
@@ -453,6 +454,102 @@ describe('chart history of scenes', () => {
       history.undo()
       await nextTick()
       expect(titles()).toEqual(['One', 'Two'])
+    })
+
+    it('undoes the last title change of a scene when the one before it is removed', async () => {
+      const { history, titles } = await openCode(['One', 'Two', 'Three'])
+      await writeCode('Chart', ['One', 'Two', 'Last'])
+      await writeCode('Chart', ['Two', 'Last'])
+
+      history.undo()
+      await nextTick()
+      expect(titles()).toEqual(['Two', 'Three'])
+    })
+  })
+
+  describe('with a scene added at the end of the code', () => {
+    async function addSceneInCode(sceneCode = 'scene { title = "Added" }') {
+      const { compact, generateDsl } = useDslOutput()
+      compact.value = true
+      const code = generateDsl()
+      const end = code.lastIndexOf('}')
+      const result = useDslSync().applyDsl(`${code.slice(0, end)}${sceneCode}\n}`)
+      expect(result.success).toBe(true)
+      await nextTick()
+    }
+
+    it('undoes the last title change of a scene that was there before', async () => {
+      const { history, config, scenes, scene } = await openMapWithScene()
+      config.colorizes.value = [{ target: 'A', color: 'red' }]
+      config.title.value = 'First'
+      await nextTick()
+      config.title.value = 'Second'
+      await nextTick()
+      scenes.update(0, { transforms: [{ id: 'step', type: TransformType.Parse, config: { column: 'A' } }] })
+      await nextTick()
+      await addSceneInCode()
+
+      history.undo()
+      await nextTick()
+      expect(scene().properties).toEqual({ title: 'First' })
+      expect(scenes.scenes.value).toHaveLength(2)
+    })
+
+    it('undoes the last title change of a scene when the chart title has quotes', async () => {
+      const { history, config, scene } = await openMapWithScene()
+      config._base.title.value = 'Sales of "A"'
+      await nextTick()
+      config.title.value = 'First'
+      await nextTick()
+      config.title.value = 'Second'
+      await nextTick()
+      await addSceneInCode()
+
+      history.undo()
+      await nextTick()
+      expect(scene().properties).toEqual({ title: 'First' })
+    })
+
+    it('records no step when the code only leaves out default options', async () => {
+      const { session } = await openMapWithScene()
+      session.save()
+      const id = session.sessionId.value
+      setActivePinia(createPinia())
+      const history = useChartHistory()
+      useChartSession().load(id)
+      await nextTick()
+      expect(Object.keys(useChartTypeOptions().store.map)).not.toHaveLength(0)
+      await addSceneInCode()
+
+      expect(history.canUndo.value).toBe(false)
+    })
+
+    it('keeps the undone steps when the code only leaves out default options', async () => {
+      const { history, config, scenes } = await openMapWithScene()
+      scenes.setActive(-1)
+      useChartTypeOptions().setOption('legend', true)
+      await nextTick()
+      config.title.value = 'Chart'
+      await nextTick()
+      history.undo()
+      await nextTick()
+      await addSceneInCode()
+
+      expect(history.canRedo.value).toBe(true)
+    })
+
+    it('records a single step for a real change that also leaves out default options', async () => {
+      const { history, config, scenes } = await openMapWithScene()
+      scenes.setActive(-1)
+      useChartTypeOptions().setOption('legend', true)
+      await nextTick()
+      await addSceneInCode('title = "Chart"')
+      expect(config._base.title.value).toBe('Chart')
+
+      history.undo()
+      await nextTick()
+      expect(config._base.title.value).toBe('')
+      expect(config._base.chartType.value).toBe(ChartType.Map)
     })
   })
 
