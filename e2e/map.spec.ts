@@ -52,7 +52,7 @@ test('pasted numbers with thousands separators are drawn as numbers', async ({ p
   await expect.poll(shortestBar).toBeGreaterThan(10)
 })
 
-test('the messages of the code editor can be read in dark mode',async ({ page }) => {
+test('the messages of the code editor can be read in dark mode', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('bc-theme', JSON.stringify({ theme: 'dark' })))
   await createMap(page, TSV)
   await page.locator('.chart-edit-toolbar [aria-label="View options"]').click()
