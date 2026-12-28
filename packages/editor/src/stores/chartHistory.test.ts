@@ -464,6 +464,21 @@ describe('chart history of scenes', () => {
       expect(scenes.scenes.value).toHaveLength(2)
     })
 
+    it('undoes the last title change of a scene when the chart title has quotes', async () => {
+      const { history, config, scene } = await openMapWithScene()
+      config._base.title.value = 'Sales of "A"'
+      await nextTick()
+      config.title.value = 'First'
+      await nextTick()
+      config.title.value = 'Second'
+      await nextTick()
+      await addSceneInCode()
+
+      history.undo()
+      await nextTick()
+      expect(scene().properties).toEqual({ title: 'First' })
+    })
+
     it('records no step when the code only leaves out default options', async () => {
       const { session } = await openMapWithScene()
       session.save()
