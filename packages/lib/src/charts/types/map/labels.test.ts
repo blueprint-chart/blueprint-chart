@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { measureTextWidth } from '../../text-measure'
 import type { MapContext } from './context'
-import { drawLabels, labelSize, placeLabels, pointToBox, type LabelBox, type LabelCandidate, type LabelledMark, type Line, type PlacedLabel } from './labels'
+import { boxMark, drawLabels, labelSize, placeLabels, pointToBox, type LabelBox, type LabelCandidate, type LabelledMark, type Line, type PlacedLabel } from './labels'
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
 const BOUNDS = { width: 200, height: 100 }
@@ -117,6 +117,21 @@ describe('placeLabels', () => {
       const [label] = placeLabels([{ ...linked, positions: ['N', 'E'], marks: [own, other], alwaysCallout: true }], BOUNDS)
       expect(label.position).toBe('E')
     })
+  })
+
+  it('keeps off the marks around the farthest places too', () => {
+    const walls = [
+      { x: 40, y: 97, width: 360, height: 103 },
+      { x: 0, y: 0, width: 103, height: 200 },
+      { x: 135, y: 0, width: 265, height: 200 },
+      { x: 0, y: 0, width: 400, height: 82 },
+    ]
+    const crowded = candidate({ anchor: [50, 150], positions: ['NE'], required: true })
+    const inTheHole = boxMark({ x: 118, y: 88, width: 4, height: 4 })
+    const [free] = placeLabels([crowded], { width: 400, height: 200 }, walls)
+    const [taken] = placeLabels([{ ...crowded, marks: [inTheHole] }], { width: 400, height: 200 }, walls)
+    expect(free.x).toBeCloseTo(103.7, 0)
+    expect(taken.x).not.toBeCloseTo(free.x, 0)
   })
 
   it('comes a little nearer to its mark rather than let its callout cross a box', () => {

@@ -322,7 +322,7 @@ function* placementsOf(candidate: LabelCandidate, displacements = DISPLACEMENTS)
 function marksInReach(candidate: LabelCandidate): LabelledMark[] {
   const { anchor: [x, y], text, fontSize, fontWeight, offset = DEFAULT_OFFSET, mark, marks = [] } = candidate
   const { width, height } = labelSize(text, fontSize, fontWeight)
-  const displacements = displacementsOf(candidate, DISPLACEMENTS)
+  const displacements = displacementsOf(candidate, FAR_DISPLACEMENTS)
   const farthestStart = (mark?.reach ?? 0) + offset + Math.max(...displacements)
   const reach = farthestStart + Math.hypot(width, height) + offset
   const distanceTo = (other: LabelledMark) => Math.hypot(other.x - x, other.y - y)
