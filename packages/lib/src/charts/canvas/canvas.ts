@@ -51,9 +51,10 @@ export const DEFAULT_WIDTH = 600
 export const DEFAULT_HEIGHT = 400
 
 /**
- * Smallest share of the canvas the plot area is allowed to keep. Every margin
- * here is an estimate — a tick label column, an arc label column, a measured
- * header — and estimates that add up to more than the canvas leave a plot of
+ * Smallest share of the canvas the plot area is allowed to keep, once the header
+ * and footer of a constrained frame have their room. Every margin here is an
+ * estimate (a tick label column, an arc label column), and estimates that add
+ * up to more than the canvas leave a plot of
  * zero or less, which paints nothing at all. Scaling the pair back down keeps
  * their ratio, so the plot stays where the estimate put it, only smaller.
  */
@@ -286,17 +287,14 @@ export function createCanvas(
   // shrinks. stableTop (see below) keeps axes from sliding during the
   // transition. The header floats on top with an opaque background, and
   // the chart content always starts below it.
+  const headerH = isConstrained ? parseFloat(body.dataset.headerH || '0') : 0
+  const footerH = isConstrained ? parseFloat(body.dataset.footerH || '0') : 0
   if (isConstrained) {
-    const headerH = parseFloat(body.dataset.headerH || '0')
-    const footerH = parseFloat(body.dataset.footerH || '0')
-    const rendererTop = m.top
-    m.top = headerH + rendererTop
-    m.bottom += footerH
     // Store the renderer-only top margin (excluding headerH) so renderers
     // can compute a stable marginDelta.dy that doesn't include the variable
     // header height. This prevents axes from sliding vertically when the
     // header changes between scenes.
-    ;(m as Margin & { stableTop?: number }).stableTop = rendererTop
+    ;(m as Margin & { stableTop?: number }).stableTop = m.top
   }
 
   const inner = contentSize(body)
@@ -305,7 +303,15 @@ export function createCanvas(
   const totalHeight = inner.height > 0 ? inner.height : DEFAULT_HEIGHT
 
   ;[m.left, m.right] = fitMargins(totalWidth, m.left, m.right)
-  ;[m.top, m.bottom] = fitMargins(totalHeight, m.top, m.bottom)
+  const roomH = totalHeight - headerH - footerH
+  if (roomH > 0) {
+    const [top, bottom] = fitMargins(roomH, m.top, m.bottom)
+    m.top = headerH + top
+    m.bottom = footerH + bottom
+  }
+  else {
+    ;[m.top, m.bottom] = fitMargins(totalHeight, headerH + m.top, footerH + m.bottom)
+  }
 
   const width = totalWidth - m.left - m.right
   const height = totalHeight - m.top - m.bottom
