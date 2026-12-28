@@ -181,6 +181,7 @@ function pluginContext(ctx: MapContext, transition: boolean): AnnotationContext 
     backgroundColor: halo,
     connector: { color: 'currentColor', halo, markerPrefix },
     confined: true,
+    linked: true,
     transition,
   }
 }

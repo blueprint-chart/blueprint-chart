@@ -1,6 +1,7 @@
 import * as d3 from 'd3'
 import type { Basemap, ProjectionName, RegionFeature } from './basemaps'
 import { ZOOM_RANGE, type MapView } from './config'
+import { withoutDistantParts } from './distant-parts'
 import { findRegion } from './match'
 import type { ViewFit } from './symbol-room'
 import { groundRect } from './tilt'
@@ -108,7 +109,7 @@ export function viewTarget(basemap: Basemap, view: MapView, matchedRegionIds: st
   const { features } = basemap
   const fit = view.fit && findRegion(view.fit, features)
   if (fit) {
-    return regionCollection([fit])
+    return regionCollection([withoutDistantParts(fit)])
   }
   const areas = view.crop === 'data' ? dataAreas(features, matchedRegionIds, points) : []
   if (areas.length > 0) {
@@ -116,7 +117,7 @@ export function viewTarget(basemap: Basemap, view: MapView, matchedRegionIds: st
   }
   const clip = view.clip && findRegion(view.clip, features)
   if (clip) {
-    return regionCollection([clip])
+    return regionCollection([withoutDistantParts(clip)])
   }
   return regionCollection(features.length > 0 ? features : [inhabitedWorld()])
 }

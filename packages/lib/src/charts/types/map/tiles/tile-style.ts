@@ -7,7 +7,6 @@ export interface TileLabelStyle {
   /** Property that holds the text. */
   field: string
   size: number
-  color: string
   priority: number
 }
 
@@ -175,15 +174,15 @@ function boundaryRules({ boundary }: Palette): TileRule[] {
   ]
 }
 
-function placeRules({ label: color }: Palette): TileRule[] {
+function placeRules(): TileRule[] {
   const field = LABEL_FIELD
   return [
-    { layer: 'place', filter: hasClass('country'), label: { field, size: 13, color, priority: 6 } },
-    { layer: 'place', filter: hasClass('city'), label: { field, size: 12, color, priority: 5 } },
-    { layer: 'place', filter: hasClass('state', 'province'), minzoom: 5, label: { field, size: 11, color, priority: 4 } },
-    { layer: 'place', filter: hasClass('town'), minzoom: 8, label: { field, size: 11, color, priority: 3 } },
-    { layer: 'place', filter: hasClass('village'), minzoom: 10, label: { field, size: 10, color, priority: 2 } },
-    { layer: 'place', filter: hasClass('suburb', 'quarter', 'neighbourhood'), minzoom: 12, label: { field, size: 10, color, priority: 1 } },
+    { layer: 'place', filter: hasClass('country'), label: { field, size: 13, priority: 6 } },
+    { layer: 'place', filter: hasClass('city'), label: { field, size: 12, priority: 5 } },
+    { layer: 'place', filter: hasClass('state', 'province'), minzoom: 5, label: { field, size: 11, priority: 4 } },
+    { layer: 'place', filter: hasClass('town'), minzoom: 8, label: { field, size: 11, priority: 3 } },
+    { layer: 'place', filter: hasClass('village'), minzoom: 10, label: { field, size: 10, priority: 2 } },
+    { layer: 'place', filter: hasClass('suburb', 'quarter', 'neighbourhood'), minzoom: 12, label: { field, size: 10, priority: 1 } },
   ]
 }
 
@@ -195,7 +194,7 @@ function createStyle(name: TileStyleName, palette: Palette, isDetailed = true): 
     ...(isDetailed ? detailRules(colors) : []),
     ...mainRoadRules(colors),
     ...boundaryRules(colors),
-    ...placeRules(colors),
+    ...placeRules(),
   ]
   const { background, label, roof, wall } = colors
   return { name, background, labelColor: label, roof, wall, rules }

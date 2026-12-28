@@ -291,6 +291,7 @@ chart map {
 }
 ```
 
+- A line links the text to its place. Set `showLine = false` to remove it.
 - `note` works as on any chart. `range` is not drawn, because a map has no axis.
 - On a tile grid, only regions can be annotated.
 - On a map narrower than 480 px, annotations become numbered dots, with their texts listed below.

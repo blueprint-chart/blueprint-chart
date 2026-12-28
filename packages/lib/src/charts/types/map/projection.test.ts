@@ -215,6 +215,29 @@ describe('map projections', () => {
       expect(ratio).toBeCloseTo(1, 3)
     })
 
+    describe.each(['fit', 'clip'])('%s', (key) => {
+      it.each(MOVABLE_PROJECTIONS)('fills the plot with mainland France and Corsica (%s)', (name) => {
+        const { projection } = frame(name, { [key]: 'FRA' })
+        const dunkirk = projection([2.38, 51.03])!
+        const brest = projection([-4.49, 48.39])!
+        const strasbourg = projection([7.75, 48.58])!
+        const bonifacio = projection([9.16, 41.39])!
+        for (const [x, y] of [dunkirk, brest, strasbourg, bonifacio]) {
+          expect(x).toBeGreaterThanOrEqual(0)
+          expect(x).toBeLessThanOrEqual(600)
+          expect(y).toBeGreaterThanOrEqual(0)
+          expect(y).toBeLessThanOrEqual(400)
+        }
+        expect(bonifacio[1] - dunkirk[1]).toBeGreaterThan(400 * 0.9)
+      })
+
+      it.each(['IDN', 'JPN', 'NZL', 'FJI', 'RUS', 'USA', 'NOR', 'MYS'])('keeps the whole of %s', (id) => {
+        const region = basemap.features.find(({ properties }) => properties.id === id)
+        const { features } = viewTarget(basemap, { ...DEFAULT_VIEW, [key]: id }, [], [])
+        expect(features).toEqual([region])
+      })
+    })
+
     it.each(['JPN', 'NZL', 'ATA', 'BRA'])('turns the globe toward %s', (fit) => {
       const { projection } = frame('orthographic', { fit })
       const middle = projection.invert!([300, 200])!

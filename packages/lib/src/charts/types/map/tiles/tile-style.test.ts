@@ -47,9 +47,9 @@ describe('tile styles', () => {
   })
 
   it.each(NAMES)('%s takes every color from a CSS variable with a plain fallback', (name) => {
-    const { background, rules } = TILE_STYLES[name]
-    const colors = rules.flatMap(({ fill, stroke, label }) => [fill, stroke, label?.color])
-    const used = [background, ...colors].filter(color => color !== undefined)
+    const { background, labelColor, rules } = TILE_STYLES[name]
+    const colors = rules.flatMap(({ fill, stroke }) => [fill, stroke])
+    const used = [background, labelColor, ...colors].filter(color => color !== undefined)
     for (const color of used) {
       expect(color).toMatch(COLOR)
     }
@@ -57,13 +57,9 @@ describe('tile styles', () => {
 
   it.each(NAMES)('%s writes the places in a color that stands out', (name) => {
     const style = TILE_STYLES[name]
-    const ground = lightness(style.background)
-    const labels = labelsOf(style)
-    expect(labels.length).toBeGreaterThan(2)
-    for (const { color } of labels) {
-      const contrast = Math.abs(lightness(color) - ground)
-      expect(contrast).toBeGreaterThan(40)
-    }
+    const contrast = Math.abs(lightness(style.labelColor) - lightness(style.background))
+    expect(labelsOf(style).length).toBeGreaterThan(2)
+    expect(contrast).toBeGreaterThan(40)
   })
 
   it('draws the streets darker than the buildings they run between', () => {
