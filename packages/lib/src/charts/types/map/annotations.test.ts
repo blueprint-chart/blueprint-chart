@@ -133,6 +133,24 @@ describe('map annotations', () => {
     expectNear(positionOf(line, ['data-line-to-x', 'data-line-to-y']), [x + 2, y])
   })
 
+  it.each<[string, Partial<PointAnnotationConfig>, Point]>([
+    ['at its usual place', {}, [-42, -42]],
+    ['where the author put it', { textOffsetX: 50, textOffsetY: 30 }, [50, 30]],
+  ])('links the text to its place with a line, %s', (_, props, [offsetX, offsetY]) => {
+    draw([annotation('FRA', props)])
+    const [x, y] = annotationAnchor(lastContext, 'FRA')!
+    expectNear(positionOf(texts()[0]), [x + offsetX, y - 2 + offsetY - 4])
+    const line = q('.bc-annotation-line')
+    expectNear(positionOf(line, ['data-line-to-x', 'data-line-to-y']), [x, y - 2])
+    expect(line.hasAttribute('marker-end')).toBe(false)
+  })
+
+  it('draws no line when it is turned off', () => {
+    draw([annotation('FRA', { showLine: false })])
+    expect(texts()).toHaveLength(1)
+    expect(all('.bc-annotation-line')).toHaveLength(0)
+  })
+
   it('outlines the line, arrow and circle, which cross regions of any color', () => {
     draw([annotation('FRA', { showArrow: true, showCircle: true })])
     const halo = texts()[0].getAttribute('stroke')

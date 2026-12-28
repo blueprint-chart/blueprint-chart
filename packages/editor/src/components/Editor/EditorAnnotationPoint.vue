@@ -160,6 +160,7 @@ import IFluentElbow from '~icons/fluent/arrow-turn-right-down-20-filled'
 const props = defineProps<{
   labels: string[]
   chartWidth?: number
+  isMap?: boolean
 }>()
 
 const annotation = defineModel<PointAnnotationConfig>('annotation', { required: true })
@@ -172,10 +173,11 @@ const targetOptions = computed(() => {
   return targets.map(value => ({ value, text: value }))
 })
 
-/** An arrow needs a line, so the chart draws one unless it is turned off. */
+/** An arrow needs a line, and so does a text on a map: the chart draws one unless it is turned off. */
 const isLineShown = computed(() => {
   const { showLine, showArrow } = annotation.value
-  return showLine ?? showArrow === true
+  const isLinked = props.isMap || showArrow === true
+  return showLine ?? isLinked
 })
 
 const strokeStyleOptions = [
