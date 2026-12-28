@@ -10,7 +10,7 @@ import type { ChartDefinition, ResolvedChartState } from './types'
 import { ChartParseError } from './errors'
 import { resolveScene } from './resolve-scene'
 import { layoutFrameSvg, buildFrameSvg, resolveFrameTheme, themeColor, type FrameSvgLayout } from './frame-svg'
-import { inlineThemeColors, stabilizeIds } from './standalone-svg'
+import { inlineThemeColors, removeForbiddenCharacters, stabilizeIds } from './standalone-svg'
 import { buildChartAccessibility } from './chart-a11y'
 import { darkSchemeQuery } from '../charts/themes'
 
@@ -50,7 +50,8 @@ function exportFrame({ chartType, frame, options, layers }: ResolvedChartState):
 }
 
 function toStandalone(svg: string, theme?: string): string {
-  const themed = inlineThemeColors(svg, variable => themeColor(variable, theme))
+  const valid = removeForbiddenCharacters(svg)
+  const themed = inlineThemeColors(valid, variable => themeColor(variable, theme))
   return stabilizeIds(themed)
 }
 

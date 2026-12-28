@@ -488,6 +488,42 @@ export function annotationTextBox(text: Element): TextBox {
   }
 }
 
+/** As a share of the distance between the ends of a curve. */
+const CURVE_RADIUS = 0.8
+const CURVE_HALF_ANGLE = Math.asin(0.5 / CURVE_RADIUS)
+const CURVE_SEGMENTS = 8
+
+/** The ends of a connecting line and where it bends, or points along its curve. */
+export function annotationLinePoints(line: Element): [number, number][] {
+  const numberOf = (name: string) => Number(line.getAttribute(`data-line-${name}`))
+  const from = { x: numberOf('from-x'), y: numberOf('from-y') }
+  const to = { x: numberOf('to-x'), y: numberOf('to-y') }
+  const start: [number, number] = [from.x, from.y]
+  const end: [number, number] = [to.x, to.y]
+  const style = line.getAttribute('data-line-style')
+  switch (style) {
+    case AnnotationLineStyle.CurveLeft:
+    case AnnotationLineStyle.CurveRight: {
+      const side = style === AnnotationLineStyle.CurveRight ? 1 : -1
+      const [dx, dy] = [to.x - from.x, to.y - from.y]
+      const between = d3.range(1, CURVE_SEGMENTS).map((step): [number, number] => {
+        const angle = CURVE_HALF_ANGLE * (2 * step / CURVE_SEGMENTS - 1)
+        const along = 0.5 + CURVE_RADIUS * Math.sin(angle)
+        const rise = side * CURVE_RADIUS * (Math.cos(angle) - Math.cos(CURVE_HALF_ANGLE))
+        return [from.x + dx * along + dy * rise, from.y + dy * along - dx * rise]
+      })
+      return [start, ...between, end]
+    }
+    case AnnotationLineStyle.Elbow: {
+      const isVertical = line.getAttribute('data-line-depart-vertical') === 'true'
+      const { x, y } = computeElbowMidpoint(from, to, isVertical)
+      return [start, [x, y], end]
+    }
+    default:
+      return [start, end]
+  }
+}
+
 /** Gives a text the outline that suits what is under it, and the color too unless it has its own. */
 export function inkText(text: SVGTextElement, { inkAt }: Pick<AnnotationContext, 'inkAt'>, ownColor?: string): void {
   const { x, y, width, height } = annotationTextBox(text)
