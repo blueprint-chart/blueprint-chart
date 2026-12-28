@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from './public-render'
 import { renderBpc } from './render-bpc'
 
-const TYPES = ['pie', 'donut', 'bar-vertical', 'bar-horizontal', 'line', 'area', 'scatter']
+const TYPES = ['pie', 'donut', 'bar-vertical', 'bar-horizontal', 'vertical-bar', 'horizontal-bar', 'line', 'area', 'scatter']
 const TEXT_FIRST = `series = "Notes","Rate"
   "France" = "high",82.5
   "Japan" = "higher",84.8`

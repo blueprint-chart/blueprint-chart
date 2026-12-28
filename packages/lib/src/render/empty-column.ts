@@ -15,6 +15,8 @@ const SINGLE_COLUMN_TYPES: ReadonlySet<string> = new Set([
   ChartType.Donut,
   ChartType.BarVertical,
   ChartType.BarHorizontal,
+  ChartType.VerticalBar,
+  ChartType.HorizontalBar,
   ChartType.Line,
   ChartType.Area,
 ])
