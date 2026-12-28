@@ -647,6 +647,63 @@ describe('tiles layer', () => {
         expect(names()).not.toContain('Paris')
       })
 
+      describe('beside a symbol', () => {
+        type Row = [label: string, lon: number, lat: number]
+
+        const symbolNames = () => all('.bc-map__symbol-labels text').map(label => label.textContent)
+
+        async function drawSymbols(rows: Row[], props: LayerConfig['props'], options = CLOSE_TO_PARIS): Promise<void> {
+          const data: ChartData = {
+            labels: rows.map(([label]) => label),
+            values: rows.map(() => 1),
+            series: [
+              { name: 'Size', values: rows.map(() => 1) },
+              { name: 'Lon', values: rows.map(([, lon]) => lon) },
+              { name: 'Lat', values: rows.map(([, , lat]) => lat) },
+            ],
+          }
+          const placed = { at: 'lonlat', lon: 'Lon', lat: 'Lat', size: 'Size', maxSize: 6, ...props }
+          render(container, data, { ...options, layers: [{ kind: 'symbols', props: placed }] })
+          await settle()
+        }
+
+        it.each<[string, Row]>([
+          ['at the center of the city', ['Paris', 2.351, 48.854]],
+          ['a little away from it', ['Paris', 2.33, 48.84]],
+        ])('leaves out the name of a place that a symbol %s shows', async (_, row) => {
+          await drawSymbols([row], { labels: 'name' })
+          expect(symbolNames()).toEqual(['Paris'])
+          expect(names()).not.toContain('Paris')
+        })
+
+        it('keeps the name of a place when the symbol beside it has none', async () => {
+          await drawSymbols([['Paris', 2.33, 48.84]], {})
+          expect(names()).toContain('Paris')
+        })
+
+        it('keeps the name of another place with the same name', async () => {
+          await drawSymbols([['Paris', 0, 45]], { labels: 'name' }, EUROPE)
+          expect(symbolNames()).toEqual(['Paris'])
+          expect(names()).toContain('Paris')
+        })
+
+        it('keeps the name of a place beside the count of a cluster', async () => {
+          await drawSymbols([['Paris', 2.33, 48.84], ['Montrouge', 2.33, 48.84]], { labels: 'name', cluster: 20 })
+          expect(all('.bc-map__cluster-labels text')).toHaveLength(1)
+          expect(names()).toContain('Paris')
+        })
+
+        it('leaves out the name of a country that the symbol of its region has in another language', async () => {
+          const layers = [{ kind: 'symbols', props: { labels: 'name', maxSize: 6 } }]
+          await draw(ITALY)
+          expect(names()).toContain('Italia')
+          render(container, { labels: ['ITA'], values: [83] }, { ...ITALY, layers })
+          await settle()
+          expect(symbolNames()).toEqual(['Italy'])
+          expect(names()).not.toContain('Italia')
+        })
+      })
+
       it.each(['Paris', 'Parigi'])('leaves out the name of a place that a marker names "%s"', async (target) => {
         await draw(CLOSE_TO_PARIS)
         expect(names()).toContain('Paris')

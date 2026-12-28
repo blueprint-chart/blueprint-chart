@@ -34,7 +34,7 @@ export interface LabelCandidate {
   extent?: SymbolExtent
   /** The mark as it is drawn. The offset then starts where the label no longer overlaps it. */
   mark?: LabelledMark
-  /** The marks to keep clear of, its own aside. Unless its position is the center, a label without a line is nearest to its own mark. */
+  /** The marks to keep clear of, its own aside. Unless its position is the center, a label without a line is clearly nearest to its own mark. */
   marks?: LabelledMark[]
   /** Boxes the label must stay clear of, unless the position is the center. */
   avoid?: LabelBox[]
@@ -54,6 +54,8 @@ export interface LabelCandidate {
   /** Color of an outline that keeps the text readable over a busy ground. */
   halo?: string
   haloWidth?: number
+  /** Look of the label in the center, on its own mark. */
+  inside?: Pick<LabelCandidate, 'color' | 'halo' | 'haloWidth'>
 }
 
 export interface PlacedLabel {
@@ -114,10 +116,12 @@ const DISPLACEMENTS = [0, 12, 24, 36, 48]
 /** A label may also come a little nearer to its mark rather than let a line cross a box. */
 const TIGHT_DISPLACEMENTS = [0, -2, 12, 24, 36, 48]
 const CALLOUT_GAP = 2
+/** How much nearer to its own mark than to any other a label without a line is, for nobody to confuse them. */
+const OWN_MARK_MARGIN = 3
 /** Between two required labels on the same line, for them not to read as one. */
 const NEIGHBOR_GAP = 4
 const NO_OBSTACLES: Obstacles = { boxes: [], rooms: [], lines: [] }
-const HALO_WIDTH = 5
+export const HALO_WIDTH = 5
 export const TEXT_FILL = 'var(--bc-text-color, #555)'
 /** Color of the ground of the map, opaque even when the chart is transparent. */
 export const MAP_BACKGROUND = 'var(--bc-map-halo, #fff)'
@@ -280,7 +284,7 @@ function marksInReach(candidate: LabelCandidate): LabelledMark[] {
   const { width, height } = labelSize(text, fontSize, fontWeight)
   const displacements = displacementsOf(candidate, DISPLACEMENTS)
   const farthestStart = (mark?.reach ?? 0) + offset + Math.max(...displacements)
-  const reach = farthestStart + Math.hypot(width, height) + offset
+  const reach = farthestStart + Math.hypot(width, height) + offset + OWN_MARK_MARGIN
   return marks.filter(other => other !== mark && Math.hypot(other.x - x, other.y - y) <= reach + other.reach)
 }
 
@@ -296,7 +300,7 @@ function isClearOfMarks({ candidate, label, box }: Placement): boolean {
   }
   const ownGap = mark?.gapTo(box) ?? offset
   // A line tells which mark a label belongs to once it had to move away.
-  const minGap = label.callout ? offset : ownGap
+  const minGap = label.callout ? offset : ownGap + OWN_MARK_MARGIN
   return ownGap > 0 && marks.every(other => isFartherThan(other, box, minGap))
 }
 
@@ -561,9 +565,11 @@ export function arrangeInOverlay(ctx: MapContext, candidates: LabelCandidate[]):
 }
 
 export function drawPlacement(group: SVGGElement, { candidate, label }: Placement): void {
-  const color = candidate.color ?? TEXT_FILL
-  drawCallout(group, label, candidate, color)
-  drawText(group, label, candidate, color)
+  const inside = label.position === 'C' ? candidate.inside : undefined
+  const styled = { ...candidate, ...inside }
+  const color = styled.color ?? TEXT_FILL
+  drawCallout(group, label, styled, color)
+  drawText(group, label, styled, color)
 }
 
 /** The label in the colors that suit the place it ended up at. It keeps a color of its own. */
