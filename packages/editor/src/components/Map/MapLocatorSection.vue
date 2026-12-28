@@ -1,17 +1,21 @@
 <script setup lang="ts">
 import { FormControlCheckbox } from '@blueprint-chart/ui'
 import { ChartType, getChartOptions } from '@blueprint-chart/lib'
+import { useMapBasemap } from '@/composables/useMapBasemap'
 import { useChartTypeOptions } from '@/stores/chartTypeOptions'
 
 const TILES_REASON = 'Needs a background map style.'
 const TILES_OPTIONS = getChartOptions(ChartType.Map).find(({ key }) => key === 'tiles')?.choices ?? []
 
 const { currentOptions, setOption } = useChartTypeOptions()
+const { hasRegions } = useMapBasemap()
 
 const tiles = computed(() => currentOptions.value.tiles || 'none')
 const hasTiles = computed(() => tiles.value !== 'none')
 const tilesReason = computed(() => hasTiles.value ? undefined : TILES_REASON)
-const isReliefDisabled = computed(() => !hasTiles.value && !currentOptions.value.relief)
+/** Without a basemap, the relief shows on its own. */
+const reliefReason = computed(() => hasRegions.value ? tilesReason.value : undefined)
+const isReliefDisabled = computed(() => reliefReason.value !== undefined && !currentOptions.value.relief)
 const isBuildingsDisabled = computed(() => !hasTiles.value && !currentOptions.value.buildings)
 </script>
 
@@ -35,7 +39,7 @@ const isBuildingsDisabled = computed(() => !hasTiles.value && !currentOptions.va
     <FormControlCheckbox
       label="Relief shading"
       :disabled="isReliefDisabled"
-      :description="tilesReason"
+      :description="reliefReason"
       :model-value="currentOptions.relief ?? false"
       @update:model-value="(value) => setOption('relief', value)"
     />

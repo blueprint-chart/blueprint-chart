@@ -1,6 +1,7 @@
-import { ChartType, numericColumns, parseData } from '@blueprint-chart/lib'
-import type { LayerConfig } from '@blueprint-chart/lib'
+import { ChartType, columnValues, numericColumns, parseData } from '@blueprint-chart/lib'
+import type { ChartData, LayerConfig } from '@blueprint-chart/lib'
 import { useChartConfig } from '@/stores/chartConfig'
+import { useChartTypeOptionsStore } from '@/stores/chartTypeOptions'
 import { useScenes } from '@/stores/scenes'
 import { withProp, type LayerProps } from '@/utils/map/layers'
 import { joinOverrides, splitOverrides } from '@/utils/map/sceneLayers'
@@ -9,16 +10,30 @@ function createLayer(kind: string, target?: string, props: LayerProps = {}): Lay
   return target === undefined ? { kind, props } : { kind, target, props }
 }
 
-function defaultRegions(bpcData: string): LayerConfig {
-  const data = parseData(bpcData)
+function defaultValueColumn(data: ChartData): string | undefined {
   // An unset value reads the only column, even after new data renames it.
   const hasSeveralColumns = (data.series?.length ?? 0) > 1
   const [firstColumn] = hasSeveralColumns ? numericColumns(data) : []
-  const props: LayerProps = firstColumn ? { value: firstColumn } : {}
+  return firstColumn
+}
+
+function defaultRegions(data: ChartData): LayerConfig {
+  const column = defaultValueColumn(data)
+  const props = withProp({}, 'value', column)
   return createLayer('regions', undefined, props)
 }
 
+/** Points the regions at another column when the data no longer has theirs. */
+function replaceMissingColumn(layers: LayerConfig[], data: ChartData, column?: string): LayerConfig[] {
+  return layers.map((layer) => {
+    const isMissing = layer.kind === 'regions' && !columnValues(data, layer.props.value)
+    return isMissing ? { ...layer, props: withProp(layer.props, 'value', column) } : layer
+  })
+}
+
 interface KeptLayers {
+  /** What the layers were made for. */
+  data: string
   layers: LayerConfig[]
   /** By scene id, since the scenes can move while the chart is not a map. */
   sceneLayers: Map<string, LayerConfig[] | undefined>
@@ -31,6 +46,7 @@ export const useMapLayersStore = defineStore('mapLayers', () => {
   /** The layers of the map this chart was before it took another type. */
   let kept: KeptLayers | undefined
   const { chartType, data } = useChartConfig()._base
+  const { store: typeOptions } = useChartTypeOptionsStore()
   const { scenes, update: updateScene } = useScenes()
 
   function indexOfLayer(kind: string, target?: string): number {
@@ -117,7 +133,31 @@ export const useMapLayersStore = defineStore('mapLayers', () => {
 
   function keepLayers() {
     const entries = scenes.value.map(scene => [scene.id, scene.layers] as const)
-    kept = { layers: layers.value, sceneLayers: new Map(entries) }
+    kept = { data: data.value, layers: layers.value, sceneLayers: new Map(entries) }
+  }
+
+  function withDataLayer(list: LayerConfig[], chartData: ChartData): LayerConfig[] {
+    const hasDataLayer = list.some(({ kind }) => kind === 'regions' || kind === 'symbols')
+    const hasBasemap = typeOptions[ChartType.Map]?.basemap !== 'none'
+    return hasDataLayer || !hasBasemap ? list : [defaultRegions(chartData), ...list]
+  }
+
+  /** The chart can get other data while it is not a map. */
+  function followData(previous: KeptLayers): KeptLayers {
+    if (!data.value || data.value === previous.data) {
+      return previous
+    }
+    const chartData = parseData(data.value)
+    const column = defaultValueColumn(chartData)
+    const current = replaceMissingColumn(previous.layers, chartData, column)
+    const followed = withDataLayer(current, chartData)
+    const entries = [...previous.sceneLayers].map(([id, own]) => {
+      // Without a column of its own, a scene inherits the one of the chart.
+      const edited = own && replaceMissingColumn(own, chartData)
+      const overrides = edited && splitOverrides(followed, edited)
+      return [id, overrides && joinOverrides(overrides, followed.length)] as const
+    })
+    return { data: data.value, layers: followed, sceneLayers: new Map(entries) }
   }
 
   /** Another chart must not get the layers of this one. */
@@ -140,8 +180,9 @@ export const useMapLayersStore = defineStore('mapLayers', () => {
       keepLayers()
     }
     if (type === ChartType.Map) {
-      reset(kept?.layers ?? [defaultRegions(data.value)])
-      resetSceneLayers(kept?.sceneLayers)
+      const restored = kept && followData(kept)
+      reset(restored?.layers ?? [defaultRegions(parseData(data.value))])
+      resetSceneLayers(restored?.sceneLayers)
     }
     else {
       reset()
