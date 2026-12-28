@@ -1,7 +1,7 @@
 import * as d3 from 'd3'
 import type { Margin } from '../../types'
 import type { MapContext } from './context'
-import { currentView, isMovable, zoomOf } from './projection'
+import { currentView, isMovable, moveView, zoomOf } from './projection'
 
 type Point = [number, number]
 type Size = [number, number]
@@ -12,9 +12,20 @@ export interface Camera {
   tilt: number
 }
 
+/** What a projection without a center shows: it only scales and slides. */
+export interface FlatView {
+  /** Views of two drawings have nothing in common. */
+  drawing: string
+  scale: number
+  translate: Point
+  tilt: number
+}
+
+export type ShotView = Camera | FlatView
+
 export interface Shot {
-  /** Undefined when the projection has a single view. */
-  camera: Camera | undefined
+  /** Undefined while a map turns into another drawing. */
+  view: ShotView | undefined
   /** Room the legends and the list of annotations take around the plot. */
   inset: Margin
 }
@@ -34,6 +45,7 @@ const TILE_SIZE = 256
 /** Mercator sends the poles to infinity. */
 const MAX_LATITUDE = 85
 const SAME_VIEW_TOLERANCE = 1e-6
+const GEOGRAPHY = 'geography'
 
 const shots = new WeakMap<HTMLElement, TakenShot>()
 
@@ -85,6 +97,30 @@ export function interpolateCamera(from: Camera, to: Camera, size: Size): (t: num
   }
 }
 
+function interpolateFlatView(from: FlatView, to: FlatView): (t: number) => FlatView {
+  const scaleAt = d3.interpolateNumber(from.scale, to.scale)
+  const xAt = d3.interpolateNumber(from.translate[0], to.translate[0])
+  const yAt = d3.interpolateNumber(from.translate[1], to.translate[1])
+  const tiltAt = d3.interpolateNumber(from.tilt, to.tilt)
+  return t => ({ drawing: to.drawing, scale: scaleAt(t), translate: [xAt(t), yAt(t)], tilt: tiltAt(t) })
+}
+
+function isCamera(view: ShotView): view is Camera {
+  return 'center' in view
+}
+
+/** Undefined when nothing leads from one view to the other, such as between two drawings. */
+export function interpolateView(from: ShotView | undefined, to: ShotView | undefined, size: Size): ((t: number) => ShotView) | undefined {
+  if (!from || !to) {
+    return undefined
+  }
+  if (isCamera(from)) {
+    return isCamera(to) ? interpolateCamera(from, to, size) : undefined
+  }
+  const isSameDrawing = !isCamera(to) && from.drawing === to.drawing
+  return isSameDrawing ? interpolateFlatView(from, to) : undefined
+}
+
 /** What a container shows now, even in the middle of a move. Undefined without a map. */
 export function lastShot(container: HTMLElement): Shot | undefined {
   const shot = shots.get(container)
@@ -93,20 +129,30 @@ export function lastShot(container: HTMLElement): Shot | undefined {
 
 /** Undefined without a map whose view can move. */
 export function lastCamera(container: HTMLElement): Camera | undefined {
-  return lastShot(container)?.camera
+  const view = lastShot(container)?.view
+  return view && isCamera(view) ? view : undefined
 }
 
-/** Undefined when the projection has a single view. */
-export function cameraOf({ projection, config, width, height }: MapContext): Camera | undefined {
-  if (!isMovable(projection)) {
-    return undefined
+export function viewOf({ projection, basemap, config, width, height }: MapContext): ShotView {
+  const { tilt } = config.view
+  if (isMovable(projection)) {
+    const { center } = currentView(projection, [width, height])
+    return { center, zoom: zoomOf(projection), tilt }
   }
-  const { center } = currentView(projection, [width, height])
-  return { center, zoom: zoomOf(projection), tilt: config.view.tilt }
+  const drawing = basemap?.entry.planar ? basemap.entry.id : GEOGRAPHY
+  return { drawing, scale: projection.scale(), translate: projection.translate(), tilt }
 }
 
-export function rememberShot({ container, svg }: MapContext, { camera, inset }: Shot): void {
-  shots.set(container, { svg, camera, inset })
+export function aimProjection(projection: d3.GeoProjection, view: ShotView, size: Size): void {
+  if (isCamera(view)) {
+    moveView(projection, view, size, view.tilt)
+    return
+  }
+  projection.scale(view.scale).translate(view.translate)
+}
+
+export function rememberShot({ container, svg }: MapContext, { view, inset }: Shot): void {
+  shots.set(container, { svg, view, inset })
 }
 
 export function isSameInset(a: Margin, b: Margin): boolean {
@@ -114,8 +160,14 @@ export function isSameInset(a: Margin, b: Margin): boolean {
   return differences.every(difference => Math.abs(difference) < SAME_VIEW_TOLERANCE)
 }
 
-export function isSameCamera(a: Camera, b: Camera): boolean {
-  const differences = [a.center[0] - b.center[0], a.center[1] - b.center[1], a.zoom - b.zoom, a.tilt - b.tilt]
+function numbersOf(view: ShotView): number[] {
+  return isCamera(view) ? [...view.center, view.zoom, view.tilt] : [...view.translate, view.scale, view.tilt]
+}
+
+/** Of two views that lead to each other. */
+export function isSameView(a: ShotView, b: ShotView): boolean {
+  const end = numbersOf(b)
+  const differences = numbersOf(a).map((value, index) => value - end[index])
   return differences.every(difference => Math.abs(difference) < SAME_VIEW_TOLERANCE)
 }
 

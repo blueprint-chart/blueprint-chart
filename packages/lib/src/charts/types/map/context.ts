@@ -34,7 +34,7 @@ export interface MapContext {
   /** Only set when there is an inset to draw. */
   inset?: PlacedInset
   /**
-   * Only set while a scene change moves the camera: what to redraw on each frame.
+   * Only set while a scene change moves the view: what to redraw on each frame.
    * Labels, annotations and tiles wait for the map to be drawn again at the end.
    */
   flight?: FrameUpdate[]
