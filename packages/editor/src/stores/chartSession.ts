@@ -9,7 +9,7 @@ import { useDslOutput } from '@/composables/useDslOutput'
 import { parseDelimited } from '@/composables/useDataParser'
 import type { DatasetSource } from '@/utils/datasets'
 import { randomUUID } from '@/utils/uuid'
-import { parse, type ChartSample, toBool } from '@blueprint-chart/lib'
+import { parse, propertyMap, type ChartSample, toBool } from '@blueprint-chart/lib'
 import { CATEGORY_COLORS_KEY, CUSTOM_PALETTES_KEY } from '@/stores/storageKeys'
 
 /**
@@ -101,8 +101,27 @@ export interface DslSummary {
   allowDarkMode: boolean
 }
 
-/** Extract display metadata from a raw BPC DSL string via lightweight regex. */
+/** Extract display metadata from a raw BPC DSL string. */
 export function summarizeDsl(dsl: string): DslSummary {
+  try {
+    const { chartType, properties, scenes, data } = parse(dsl)
+    const props = propertyMap(properties)
+    return {
+      title: String(props.get('title') ?? ''),
+      description: String(props.get('description') ?? ''),
+      chartType,
+      sceneCount: scenes.length,
+      rowCount: data?.entries.length ?? 0,
+      allowDarkMode: toBool(props.get('allowDarkMode') ?? true),
+    }
+  }
+  catch {
+    return summarizeText(dsl)
+  }
+}
+
+/** A chart that cannot be parsed must still be listed under its name. */
+function summarizeText(dsl: string): DslSummary {
   const titleMatch = dsl.match(/title\s*=\s*"([^"]*)"/)
   const descMatch = dsl.match(/description\s*=\s*"([^"]*)"/)
   const typeMatch = dsl.match(/^chart\s+(\S+)/)
