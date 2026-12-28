@@ -318,6 +318,24 @@ describe('bar-split', () => {
     expect(a?.getAttribute('fill')).toBe('#ff0000')
     expect(other?.getAttribute('fill')).not.toBe('#ff0000')
   })
+  it('leaves a gap for one text cell in a column of numbers', () => {
+    const source = `chart bar-split {
+      sortMode = "within-groups"
+      data {
+        series = "Rate","Total"
+        "France" = 82,5
+        "Japan" = "n/a",50
+        "Nigeria" = -7,10
+      }
+    }`
+    renderBpc(container, source)
+    const bars = Array.from(container.querySelectorAll('.bc-bar-split'))
+    const rates = bars.filter(bar => bar.getAttribute('data-series') === 'Rate')
+    expect(bars).toHaveLength(5)
+    expect(rates).toHaveLength(2)
+    expect(container.innerHTML).not.toMatch(/NaN|undefined/)
+  })
+
   it('leaves a gap for a cell without a number', () => {
     const source = `chart bar-split {
       data {
