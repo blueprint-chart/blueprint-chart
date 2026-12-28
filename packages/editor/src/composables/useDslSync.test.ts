@@ -45,6 +45,55 @@ describe('useDslSync', () => {
     useScenes().reset()
   })
 
+  describe('scene ids when the number of scenes changes', () => {
+    function applyScenes(titles: string[]): string[] {
+      const blocks = titles.map(title => title ? `scene { title = "${title}" }` : 'scene { }')
+      const result = useDslSync().applyDsl(`chart bar-vertical { ${blocks.join(' ')} }`)
+      expect(result.success).toBe(true)
+      return useScenes().scenes.value.map(({ id }) => id)
+    }
+
+    it.each([
+      ['named apart', ['One', 'Two']],
+      ['with the same content', ['', '']],
+    ])('keeps the ids of scenes %s when one is added at the end', (_label, titles) => {
+      const before = applyScenes(titles)
+      const after = applyScenes([...titles, ''])
+
+      expect(after.slice(0, 2)).toEqual(before)
+      expect(before).not.toContain(after[2])
+    })
+
+    it('keeps the ids of the scenes around an added one', () => {
+      const [one, two] = applyScenes(['One', 'Two'])
+      const after = applyScenes(['One', 'Added', 'Two'])
+
+      expect([after[0], after[2]]).toEqual([one, two])
+      expect([one, two]).not.toContain(after[1])
+    })
+
+    it('keeps the ids of the scenes around a removed one', () => {
+      const [one, , three] = applyScenes(['One', 'Two', 'Three'])
+
+      expect(applyScenes(['One', 'Three'])).toEqual([one, three])
+    })
+
+    it('gives a new id to a scene that could be either of two', () => {
+      const before = applyScenes(['', ''])
+      const [left] = applyScenes([''])
+
+      expect(before).not.toContain(left)
+    })
+
+    it('gives a new id to a scene that changed too', () => {
+      const [one, two] = applyScenes(['One', 'Two'])
+      const after = applyScenes(['One', 'Second', 'Three'])
+
+      expect(after[0]).toBe(one)
+      expect(after).not.toContain(two)
+    })
+  })
+
   it('applies a basic DSL string to config', () => {
     const { applyDsl } = useDslSync()
     const result = applyDsl(`chart bar-horizontal {

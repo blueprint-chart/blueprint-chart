@@ -280,7 +280,7 @@ Hatches one region (`pattern "Mali" { }`), for example to flag an estimate. For 
 - `annotation "Mali" { text = "..." }` points to a region, by name or code.
 - `annotation "2.35,48.85" { text = "..." }` points to coordinates, longitude first.
 - `note` works as on any chart. `range` has no axis to follow, so it is not drawn.
-- `highlight "Mali"` fades everything else. It also takes the name of a marker, an area, a path or a symbol.
+- `highlight "Mali"` fades everything else, and outlines the region. It also takes the name of a marker, an area, a path or a symbol.
 
 On a map narrower than 480 px, annotations become numbered dots, with their texts listed below the map. See [Annotations](/reference/dsl/annotations#annotations-on-a-map).
 

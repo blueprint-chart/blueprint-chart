@@ -446,6 +446,26 @@ describe('summarizeDsl', () => {
     })
   })
 
+  it('counts scenes without a name and data rows, not the text inside values', () => {
+    const dsl = `chart map {
+      description = "Every scene \\"counts\\""
+      data { "A" = 1 "B" = 2 }
+      scene { title = "Own data" }
+      scene "Named" { data { "A" = 3 } }
+    }`
+    expect(summarizeDsl(dsl)).toMatchObject({ sceneCount: 2, rowCount: 2, description: 'Every scene "counts"' })
+  })
+
+  it('does not take the texts and options of a scene for those of the chart', () => {
+    const dsl = 'chart map { scene { title = "Own data" description = "Own text" allowDarkMode = false } }'
+    expect(summarizeDsl(dsl)).toMatchObject({ title: '', description: '', allowDarkMode: true })
+  })
+
+  it('still summarizes a chart that cannot be parsed', () => {
+    const dsl = 'chart map {\n  title = "Sales of "A""\n}'
+    expect(summarizeDsl(dsl)).toMatchObject({ title: 'Sales of ', chartType: 'map' })
+  })
+
   it('defaults sensibly for a minimal DSL', () => {
     expect(summarizeDsl('chart line')).toEqual({
       title: '',
