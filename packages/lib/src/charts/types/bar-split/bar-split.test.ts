@@ -318,6 +318,24 @@ describe('bar-split', () => {
     expect(a?.getAttribute('fill')).toBe('#ff0000')
     expect(other?.getAttribute('fill')).not.toBe('#ff0000')
   })
+  it('leaves a gap for a cell without a number', () => {
+    const source = `chart bar-split {
+      data {
+        series = "Rate","Notes","Total"
+        "France" = 82,"high",0
+        "Japan" = 84,"higher",50
+      }
+    }`
+    renderBpc(container, source)
+    const bars = Array.from(container.querySelectorAll('.bc-bar-split'))
+    const labels = Array.from(container.querySelectorAll('.bc-value-label'))
+    const drawnSeries = new Set(bars.map(bar => bar.getAttribute('data-series')))
+    const values = labels.map(label => label.textContent).sort()
+    expect(bars).toHaveLength(4)
+    expect(drawnSeries).toEqual(new Set(['Rate', 'Total']))
+    expect(values).toEqual(['0', '50', '82', '84'])
+  })
+
   it('grows signed bars from the zero baseline of their panel', () => {
     render(container, { labels: ['Gain', 'Loss'], values: [], series: [{ name: 'Swing', values: [10, -10] }] })
     const [gain, loss] = Array.from(container.querySelectorAll('.bc-bar-split'))
