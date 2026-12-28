@@ -3,7 +3,7 @@ import { CompassDirection, AnnotationLineStyle } from '../../types'
 import type { AnnotationConfig, StrokeStyle } from '../../types'
 import { DIRECTION_VECTORS, computeDirectionOffset } from './direction-helpers'
 import { resolveMaxWidth, DEFAULT_MAX_WIDTH_RATIO } from './position-helpers'
-import type { AnnotationContext, Ink } from './context'
+import type { AnnotationContext } from './context'
 import {
   computeAnchorPoint,
   pointAnchor,
@@ -108,7 +108,6 @@ export function renderPointAnnotation(
   const clampedX = Math.max(4, Math.min(tx, ctx.width - 4))
   const clampedY = Math.max(4, Math.min(ty, ctx.height - 4))
 
-  let ink: Ink | undefined
   if (ann.text) {
     const textAnchor = inferTextAnchorFromOffset(tx - anchor.x)
     renderAnnotationText(annG, ann.text, clampedX, clampedY - 4, {
@@ -122,14 +121,34 @@ export function renderPointAnnotation(
     if (ctx.confined) {
       confineText(textEl, ctx)
     }
-    ink = inkText(textEl, ctx, ann.textColor)
+    inkText(textEl, ctx, ann.textColor)
   }
-  else {
-    ink = ctx.inkAt?.([anchor.x, anchor.y])
+
+  const isLegacy = legacyAnn.dx != null || legacyAnn.dy != null
+  // An arrowhead needs a connector to orient it, so an unset showLine follows
+  // showArrow for modern annotations (legacy dx/dy already defaults showLine on).
+  const isTextLinked = ctx.linked === true && Boolean(ann.text)
+  const isLinked = isLegacy || isTextLinked || lineConfig.showArrow === true
+  const showLine = lineConfig.showLine ?? isLinked
+
+  let lineStart = { x: clampedX, y: clampedY }
+  let departVertical = false
+  const textNode = annG.select('.bc-annotation-text').node() as SVGTextElement | null
+  if (showLine && textNode) {
+    try {
+      const tBBox = textNode.getBBox()
+      if (tBBox.width > 0 && tBBox.height > 0) {
+        lineStart = bboxEdgeToward(tBBox, anchor.x, anchor.y)
+        const bboxCx = tBBox.x + tBBox.width / 2
+        departVertical = Math.abs(lineStart.x - bboxCx) < 1
+      }
+    }
+    catch { /* getBBox can throw if not in DOM */ }
   }
 
   const ownLineColor = legacyAnn.circleColor as string | undefined
-  const lineInk = ownLineColor ? undefined : ink
+  const inkedPoint = showLine ? lineStart : anchor
+  const lineInk = ownLineColor ? undefined : ctx.inkAt?.([inkedPoint.x, inkedPoint.y])
   const connector = ctx.connector && { ...ctx.connector, ...lineInk }
   const lineColor = ownLineColor ?? connector?.color ?? '#666'
 
@@ -143,28 +162,7 @@ export function renderPointAnnotation(
     annG.select('.bc-annotation-circle').lower()
   }
 
-  const isLegacy = legacyAnn.dx != null || legacyAnn.dy != null
-  // An arrowhead needs a connector to orient it, so an unset showLine follows
-  // showArrow for modern annotations (legacy dx/dy already defaults showLine on).
-  const isTextLinked = ctx.linked === true && Boolean(ann.text)
-  const isLinked = isLegacy || isTextLinked || lineConfig.showArrow === true
-  const showLine = lineConfig.showLine ?? isLinked
   if (showLine) {
-    let lineStart = { x: clampedX, y: clampedY }
-    let departVertical = false
-    const textNode = annG.select('.bc-annotation-text').node() as SVGTextElement | null
-    if (textNode) {
-      try {
-        const tBBox = textNode.getBBox()
-        if (tBBox.width > 0 && tBBox.height > 0) {
-          lineStart = bboxEdgeToward(tBBox, anchor.x, anchor.y)
-          const bboxCx = tBBox.x + tBBox.width / 2
-          departVertical = Math.abs(lineStart.x - bboxCx) < 1
-        }
-      }
-      catch { /* getBBox can throw if not in DOM */ }
-    }
-
     const ltd = lineConfig.showCircle
       ? resolveCircleRadius(lineConfig.circleSize) + (lineConfig.lineTargetDistance ?? 5)
       : (lineConfig.lineTargetDistance ?? 0)

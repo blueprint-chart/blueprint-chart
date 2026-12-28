@@ -248,16 +248,47 @@ describe('map annotations', () => {
     })
 
     it('goes by the place of the text, not of the target', () => {
-      drawSahel({ ...ON_TARGET, textOffsetY: 150 })
+      const overTheSea = { textOffsetX: -50, textOffsetY: 185 }
+      drawSahel({ ...ON_TARGET, ...overTheSea })
       expect(['text', 'line-halo'].map(strokeOf)).toEqual([PAGE_HALO, PAGE_HALO])
       expect(strokeOf('line')).toBe('currentColor')
     })
 
-    it('keeps the outline of what has a color of its own', () => {
-      drawSahel({ ...ON_TARGET, textColor: '#fff', circleColor: '#c00' })
-      expect(texts()[0].getAttribute('fill')).toBe('#fff')
+    it('outlines a text with a color of its own with the color of the region under it', () => {
+      drawSahel({ ...ON_TARGET, textColor: '#7b1fa2' })
+      expect(texts()[0].getAttribute('fill')).toBe('#7b1fa2')
+      expect(strokeOf('text')).toBe(fillOf('NER'))
+    })
+
+    it('adds no outline to a text that has none', () => {
+      drawSahel({ ...ON_TARGET, textColor: '#7b1fa2', textOutline: false })
+      expect(strokeOf('text')).toBeNull()
+    })
+
+    it('keeps the outline of a line with a color of its own', () => {
+      drawSahel({ ...ON_TARGET, circleColor: '#c00' })
       expect(strokeOf('line')).toBe('#c00')
-      expect(['text', 'line-halo', 'circle-halo'].map(strokeOf)).toEqual([PAGE_HALO, PAGE_HALO, PAGE_HALO])
+      expect(['line-halo', 'circle-halo'].map(strokeOf)).toEqual([PAGE_HALO, PAGE_HALO])
+    })
+
+    it('outlines the text and the line with the color of a region without data, which follows the theme', () => {
+      drawSahel(ON_TARGET, 'NGA')
+      const fill = fillOf('NGA')
+      const color = 'var(--bc-map-tile-label, #333)'
+      expect(fill).toContain('--bc-map-no-data')
+      expect(texts()[0].getAttribute('fill')).toBe(color)
+      expect(['text', 'line-halo', 'circle-halo'].map(strokeOf)).toEqual([fill, fill, fill])
+      expect(['line', 'circle'].map(strokeOf)).toEqual([color, color])
+      expect(q(`${arrowOf('line-halo')} path`).getAttribute('stroke')).toBe(fill)
+    })
+
+    it('matches a line to the region under its own start when the text spills over another', () => {
+      const text = 'A long text that starts on Niger and spills over Chad'
+      drawSahel({ ...ON_TARGET, text, maxWidth: 400, textOffsetX: 20 })
+      const fill = fillOf('NER')
+      expect(strokeOf('text')).toBe(fillOf('TCD'))
+      expect(['line-halo', 'circle-halo'].map(strokeOf)).toEqual([fill, fill])
+      expect(strokeOf('line')).toBe(contrastTextColor(fill))
     })
 
     it('ignores the color of a region faded by a highlight', () => {
