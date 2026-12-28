@@ -13,7 +13,7 @@ import { loadBasemap } from './basemaps'
 import { registerMapLayer, type MapContext } from './context'
 import { setReaderView } from './interaction'
 import { render } from './map'
-import { controlClock } from './test-helpers'
+import { controlClock, settleMap, stubTileServer } from './test-helpers'
 import { TILE_STYLES } from './tiles/tile-style'
 
 type Point = [number, number]
@@ -288,12 +288,13 @@ describe('map annotations', () => {
       expect(strokeOf('text')).toBe(fillOf('NER'))
     })
 
-    it('takes the colors of the tiles', () => {
-      vi.stubGlobal('fetch', () => new Promise(() => {}))
+    it('takes the colors of the tiles', async () => {
+      stubTileServer()
       onTestFinished(() => {
         vi.unstubAllGlobals()
       })
       draw([annotation('FRA', ON_TARGET)], { ...FRANCE_VIEW, tiles: 'dark' })
+      await settleMap(container)
       const { labelColor, background } = TILE_STYLES.dark
       expect(texts()[0].getAttribute('fill')).toBe(labelColor)
       expect(['text', 'line', 'line-halo'].map(strokeOf)).toEqual([background, labelColor, background])

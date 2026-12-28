@@ -827,6 +827,16 @@ describe('interactive map', () => {
       expect(restored[1]).toBeCloseTo(start[1])
     })
 
+    it.each(FLAT.slice(0, 2))('the label of a marker takes the ink of the region under it as the map zooms in on %s', async (_, options) => {
+      const layers = [{ kind: 'regions', props: {} }, MARKER]
+      draw({ ...options, layers }, { labels: ['Texas', 'Ohio'], values: [1, 9] })
+      setReaderView(container, { center: AUSTIN, zoom: authoredZoom() + 3 })
+      await nextFrame()
+      const label = container.querySelector('.bc-map__marker-label text')!
+      const texas = container.querySelector('path[data-region-id="48"]')!
+      expect(label.getAttribute('stroke')).toBe(texas.getAttribute('fill'))
+    })
+
     it('two fingers zoom around the place between them', async () => {
       vi.stubGlobal('navigator', { ...navigator, maxTouchPoints: 5 })
       const start = draw({ ...FLAT[0][1], layers: [MARKER] }).project(AUSTIN)!
