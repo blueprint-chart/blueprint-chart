@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { measureTextWidth } from '../../text-measure'
 import type { MapContext } from './context'
-import { drawLabels, labelSize, placeLabels, type LabelBox, type LabelCandidate, type PlacedLabel } from './labels'
+import { drawLabels, labelSize, placeLabels, pointToBox, type LabelBox, type LabelCandidate, type PlacedLabel } from './labels'
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
 const BOUNDS = { width: 200, height: 100 }
@@ -40,6 +40,17 @@ describe('placeLabels', () => {
     const [centred] = placeLabels([candidate({ positions: ['C', 'W'], marks })], BOUNDS)
     expect(beside.position).toBe('W')
     expect(centred.position).toBe('C')
+  })
+
+  it('links a label about as close to another mark as to its own, or leaves it out', () => {
+    const { width } = labelSize('Alpha')
+    const markAt = (x: number) => ({ x, y: 50, reach: 0, gapTo: (box: LabelBox) => pointToBox([x, 50], box), slideOff: () => 0 })
+    const own = markAt(100)
+    const other = markAt(100 + 3 + width + 3.5)
+    const between = candidate({ positions: ['E'], offset: 3, mark: own, marks: [own, other] })
+    const [linked] = placeLabels([between], BOUNDS)
+    expect(linked.callout).toBeDefined()
+    expect(placeLabels([{ ...between, callout: false }], BOUNDS)).toEqual([])
   })
 
   it('never places a label outside the bounds', () => {
