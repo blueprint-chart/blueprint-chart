@@ -87,6 +87,11 @@ describe('regions layer', () => {
     expect(notice()).toBe(String.raw`2 rows not matched: "The \"Big\", Apple", Bb`)
   })
 
+  it('quotes a name that holds quotes but no comma', () => {
+    renderMap({}, {}, { labels: ['FRA', '"A', 'B"'], values: [1, 2, 3] })
+    expect(notice()).toBe(String.raw`2 rows not matched: "\"A", "B\""`)
+  })
+
   it('shows a notice when the value column does not exist', () => {
     renderMap({ value: 'Nope' })
     expect(notice()).toBe('Column "Nope" not found')
