@@ -255,6 +255,34 @@ describe('markers layer', () => {
       expect(crossings(6)).toEqual([])
     })
 
+    describe('of three dots in a row', () => {
+      function renderRow(gap: number, props: Props = {}): void {
+        const names = ['Saint-Denis', 'Montreuil-sous-Bois', 'Vincennes']
+        renderMarkers([])
+        const row = names.map((name, index) => marker(name, { at: lonLatBeside([2, 48], index * gap), ...props }))
+        renderMarkers(row)
+      }
+
+      it.each([14, 20, 30, 40])('writes the middle one right above or below its dot, without a line (%i px apart)', (gap) => {
+        renderRow(gap)
+        const [dotX, dotY] = positionOf(markerNamed('Montreuil-sous-Bois'))
+        const middle = label('Montreuil-sous-Bois')
+        const distance = Math.abs(Number(middle.getAttribute('y')) - dotY)
+        const linked = callouts().map(line => line.getAttribute('data-label-id'))
+        expect(labels()).toHaveLength(3)
+        expect(linked).not.toContain('Montreuil-sous-Bois')
+        expect(Number(middle.getAttribute('x'))).toBeCloseTo(dotX, 3)
+        expect(distance).toBeLessThan(20)
+      })
+
+      it('keeps the lines off the labels when they are pinned to the north', () => {
+        renderRow(20, { labelPosition: 'N' })
+        expect(labels()).toHaveLength(3)
+        expect(callouts()).toEqual([])
+        expect(crossings(6)).toEqual([])
+      })
+    })
+
     describe('of two rows of icons 47 px apart, pinned to the south', () => {
       function gapToMarker(text: Element, name: string): number {
         const label = labelBox(text)

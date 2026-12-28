@@ -124,6 +124,8 @@ const CALLOUT_GAP = 2
 const MAX_UNLINKED_GAP = 16
 /** Between two required labels on the same line, for them not to read as one. */
 const NEIGHBOR_GAP = 4
+/** Between two distances that are the same but for their last decimals. */
+const ROUNDING = 1e-6
 const NO_OBSTACLES: Obstacles = { boxes: [], rooms: [], lines: [] }
 const HALO_WIDTH = 5
 export const TEXT_FILL = 'var(--bc-text-color, #555)'
@@ -336,6 +338,13 @@ function isFartherThan({ x, y, reach, gapTo }: LabelledMark, box: LabelBox, gap:
   return pointToBox([x, y], box) - reach > gap || gapTo(box) > gap
 }
 
+/** Right above, below or beside the mark. */
+function isAlignedWith({ x, y }: LabelledMark, box: LabelBox): boolean {
+  const across = Math.abs(box.x + box.width / 2 - x)
+  const down = Math.abs(box.y + box.height / 2 - y)
+  return Math.min(across, down) < ROUNDING
+}
+
 function isClearOfMarks({ candidate, label, box }: Placement): boolean {
   const { offset = DEFAULT_OFFSET, mark, marks = [] } = candidate
   if (label.position === 'C') {
@@ -344,7 +353,13 @@ function isClearOfMarks({ candidate, label, box }: Placement): boolean {
   const ownGap = mark?.gapTo(box) ?? offset
   // A line tells which mark a label belongs to once it had to move away.
   const minGap = label.callout ? offset : ownGap
-  return ownGap > 0 && marks.every(other => isFartherThan(other, box, minGap))
+  const canTie = !label.callout && mark !== undefined && isAlignedWith(mark, box)
+  const isClearOf = (other: LabelledMark) => {
+    // A wide label is as close to the marks beside its own.
+    const isTieWon = canTie && !isAlignedWith(other, box)
+    return isFartherThan(other, box, isTieWon ? minGap - ROUNDING : minGap)
+  }
+  return ownGap > 0 && marks.every(isClearOf)
 }
 
 function roomsToAvoid({ candidate, label }: Placement, { rooms }: Obstacles): LabelBox[] {
