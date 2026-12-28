@@ -4,6 +4,15 @@ import { describe, it, expect } from 'vitest'
 import { CHART_CSS } from './chart-css'
 
 const CHART_SCSS = readFileSync(join(import.meta.dirname, '../charts/chart.scss'), 'utf8')
+const FRAMED_SCSS = readFileSync(join(import.meta.dirname, '../charts/themes/blueprint-framed.scss'), 'utf8')
+const OUTSIDE_LIGHT_SECTION = ':not([data-bs-theme="dark"] [data-bs-theme="light"] *)'
+
+function declarationsOf(css: string, selector: string): string[] {
+  const [, block = ''] = css.split(`\n${selector} {`)
+  const [body] = block.split('}')
+  const lines = body.split('\n').map(line => line.trim())
+  return lines.filter(Boolean)
+}
 
 describe('CHART_CSS blueprint-bold theme', () => {
   it('is light/dark responsive: adds no canvas override in light mode', () => {
@@ -81,5 +90,17 @@ describe.each([['CHART_CSS', CHART_CSS], ['chart.scss', CHART_SCSS]])('%s space 
 describe('CHART_CSS blueprint-framed theme', () => {
   it('does not add a margin to the gap of the header', () => {
     expect(CHART_CSS).not.toMatch(/--bc-frame-header-margin-bottom:/)
+  })
+
+  it('has the dark footer and borders of the editor styles', () => {
+    const selector = `[data-bs-theme="dark"] .bc-theme-blueprint-framed${OUTSIDE_LIGHT_SECTION}`
+    const declarations = declarationsOf(CHART_CSS, selector)
+    expect(declarations).toContain('--bc-frame-footer-bg: #1c1c1c;')
+    expect(declarations).toEqual(declarationsOf(FRAMED_SCSS, selector))
+  })
+
+  it('keeps the dark text and background out of a light section of a dark page', () => {
+    const declarations = declarationsOf(CHART_CSS, `[data-bs-theme="dark"] .bc-frame${OUTSIDE_LIGHT_SECTION}`)
+    expect(declarations).toContain('--bc-text-color: rgba(255, 255, 255, 0.9);')
   })
 })

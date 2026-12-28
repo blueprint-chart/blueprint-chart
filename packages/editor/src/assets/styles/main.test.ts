@@ -11,19 +11,20 @@ const workspaceSources: Record<string, string> = {
   '@blueprint-chart/lib/charts.scss': '../../../../lib/src/charts/chart.scss',
 }
 
-const workspaceImporter: sass.FileImporter<'sync'> = {
+const workspaceImporter: sass.FileImporter<'async'> = {
   findFileUrl(url) {
     const prefix = Object.keys(workspaceSources).find(key => url.startsWith(key))
     return prefix ? new URL(workspaceSources[prefix] + url.slice(prefix.length), import.meta.url) : null
   },
 }
 
-const css = sass.compile(here('./main.scss'), {
+// The sync API garbles long messages from the compiler on Node 24.
+const { css } = await sass.compileAsync(here('./main.scss'), {
   importers: [workspaceImporter, new sass.NodePackageImporter()],
   loadPaths: [here('../../../node_modules')],
   quietDeps: true,
   silenceDeprecations: ['import'],
-}).css
+})
 
 describe('button recipe', () => {
   it('does not scale buttons on press', () => {

@@ -566,6 +566,129 @@ describe('camera between scenes', () => {
       expect(mapLonLatAt(container, 400, 250)).toBeDefined()
     })
 
+    describe.each(['us-states', 'us-states-hex'])('on %s, whose view cannot move', (basemap) => {
+      const CALIFORNIA = '06'
+      const STATES = `basemap = "${basemap}" data { series = "A" "CA" = 30 "TX" = 10 }`
+      const LEGEND_LEAVES = `${STATES} symbols { size = "A" } scene "Next" { ${HIDDEN} } scene "Back" { symbols { visible = true } }`
+      const codes = () => container.querySelectorAll('.bc-map__tile-label')
+
+      function regionCenter(id: string): number[] {
+        const region = container.querySelector(`path.bc-map__region[data-region-id="${id}"]`)!
+        const numbers = numbersIn(region.getAttribute('d')!)
+        const middleOf = (values: number[]) => (Math.min(...values) + Math.max(...values)) / 2
+        const x = middleOf(numbers.filter((_, index) => index % 2 === 0))
+        const y = middleOf(numbers.filter((_, index) => index % 2 === 1))
+        return screenPoint(region, [x, y])
+      }
+
+      function symbolOffset(id: string): number[] {
+        const [symbolX, symbolY] = screenPoint(symbol(id), pointOf(symbol(id)))
+        const [x, y] = regionCenter(id)
+        return [symbolX - x, symbolY - y]
+      }
+
+      beforeEach(async () => {
+        await loadBasemap(basemap)
+      })
+
+      it('keeps symbols on their state while they shrink or grow', async () => {
+        const goToScene = play(LEGEND_LEAVES)
+        const offset = symbolOffset(CALIFORNIA)
+        const start = regionCenter(CALIFORNIA)
+        goToScene(0)
+        await advance(DURATION - 10)
+        expect(distance(regionCenter(CALIFORNIA), start)).toBeGreaterThan(5)
+        expect(distance(symbolOffset(CALIFORNIA), offset)).toBeLessThan(2)
+        await advance(DURATION)
+        goToScene(1)
+        await advance(10)
+        expect(distance(symbolOffset(CALIFORNIA), offset)).toBeLessThan(2)
+        await advance(DURATION)
+        expect(distance(symbolOffset(CALIFORNIA), offset)).toBeLessThan(2)
+      })
+
+      it('goes on from the middle of an interrupted move', async () => {
+        const goToScene = play(LEGEND_LEAVES)
+        goToScene(0)
+        await advance(DURATION / 2)
+        const midway = [regionCenter(CALIFORNIA), regionCenter('48')]
+        goToScene(1)
+        await advance(1)
+        expectSamePlaces([regionCenter(CALIFORNIA), regionCenter('48')], midway)
+      })
+
+      it('moves to another part of the map without a legend', async () => {
+        const goToScene = play(`${STATES} symbols { size = "A" sizeLegend = false labels = "name" } scene "Next" { fit = "Texas" }`)
+        const start = regionCenter(CALIFORNIA)
+        const codeCount = codes().length
+        expect(labels().length).toBeGreaterThan(0)
+        goToScene()
+        await advance(DURATION / 2)
+        expect(labels()).toHaveLength(0)
+        expect(codes()).toHaveLength(0)
+        expect(distance(regionCenter(CALIFORNIA), start)).toBeGreaterThan(5)
+        await advance(DURATION)
+        expect(labels().length).toBeGreaterThan(0)
+        expect(codes()).toHaveLength(codeCount)
+      })
+    })
+
+    it('hides the codes of the tiles until the end of the move', async () => {
+      await loadBasemap('us-states-hex')
+      const goToScene = play(`basemap = "us-states-hex" data { series = "A" "CA" = 30 } symbols { size = "A" }
+        scene "Next" { ${HIDDEN} } scene "Back" { symbols { visible = true } }`)
+      const codes = () => container.querySelectorAll('.bc-map__tile-label')
+      for (const sceneIndex of [0, 1]) {
+        goToScene(sceneIndex)
+        expect(codes()).toHaveLength(0)
+        await advance(DURATION / 2)
+        expect(codes()).toHaveLength(0)
+        await advance(DURATION)
+        expect(codes()).toHaveLength(51)
+      }
+    })
+
+    it('hides the label of a marker until the end of the move on a map whose view cannot move', async () => {
+      await loadBasemap('us-states')
+      const goToScene = play(`basemap = "us-states" data { series = "A" "CA" = 30 } symbols { size = "A" }
+        marker "Denver" { at = "-104.99,39.74" } scene "Next" { ${HIDDEN} } scene "Back" { symbols { visible = true } }`)
+      const markerLabels = () => container.querySelectorAll('.bc-map__marker-label')
+      for (const sceneIndex of [0, 1]) {
+        goToScene(sceneIndex)
+        await advance(DURATION / 2)
+        expect(markerLabels()).toHaveLength(0)
+        await advance(DURATION)
+        expect(markerLabels()).toHaveLength(1)
+      }
+    })
+
+    it.each([
+      ['a legend leaves', `interactive = true ${SYMBOLS} scene "Next" { ${VIEW} ${HIDDEN} }`],
+      ['a legend arrives', `interactive = true ${NO_LEGEND} scene "Next" { ${VIEW} symbols { sizeLegend = true } }`],
+      ['a legend leaves a map whose view cannot move', `interactive = true projection = "albers-usa" data { series = "A" "USA" = 10 }
+        symbols { size = "A" } scene "Next" { ${HIDDEN} }`],
+    ])('moves the zoom buttons with the map when %s', async (_, body) => {
+      const goToScene = play(body)
+      const place = () => numbersIn(container.querySelector('.bc-map__controls')!.getAttribute('transform')!)
+      const placeInPlot = () => {
+        const [x, y] = place()
+        const [plotX, plotY] = screenPoint(container.querySelector('.bc-map__overlay')!.firstElementChild!, [0, 0])
+        return [x - plotX, y - plotY]
+      }
+      const start = place()
+      const startInPlot = placeInPlot()
+      goToScene()
+      expect(distance(place(), start)).toBeLessThan(1)
+      await advance(DURATION / 2)
+      const midway = place()
+      expect(distance(placeInPlot(), startInPlot)).toBeLessThan(1)
+      await advance(DURATION)
+      const end = place()
+      expect(distance(start, end)).toBeGreaterThan(5)
+      expect(distance(start, midway)).toBeGreaterThan(1)
+      expect(distance(midway, end)).toBeGreaterThan(1)
+    })
+
     it('reduced motion jumps to the end state', () => {
       vi.stubGlobal('matchMedia', () => ({ matches: true }))
       const body = `${SYMBOLS}scene "Next" { ${VIEW} ${HIDDEN} }`
