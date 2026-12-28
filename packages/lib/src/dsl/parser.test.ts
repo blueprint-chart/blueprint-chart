@@ -966,6 +966,14 @@ describe('inline trailing comments are discarded', () => {
   })
 })
 
+describe('property lines', () => {
+  it('keeps the line of a property, out of sight of comparisons and copies', () => {
+    const [title] = parse('chart map {\n  // note\n\n  title = "A"\n}').properties
+    expect(title.line).toBe(4)
+    expect(Object.keys(title)).not.toContain('line')
+  })
+})
+
 describe('parse error location', () => {
   it('attaches the structured Peggy location to the thrown SyntaxError', () => {
     let caught: unknown
