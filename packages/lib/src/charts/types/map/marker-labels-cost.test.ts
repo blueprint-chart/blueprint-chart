@@ -55,5 +55,5 @@ it('searches a place only a few times for each label of a crowd', () => {
   measured.count = 0
   const container = renderMarkers(dots)
   expect(container.querySelectorAll('.bc-map__marker-label text')).toHaveLength(COUNT)
-  expect(measured.count / COUNT).toBeLessThan(8)
+  expect(measured.count / COUNT).toBeLessThan(11)
 })

@@ -735,18 +735,16 @@ function settleLabels(placements: Placement[], bounds: Bounds, obstacles: Obstac
   return settled
 }
 
-function arrangeLabels(candidates: LabelCandidate[], bounds: Bounds, obstacles: Obstacles): Placement[] {
+/** Places each label in turn, then moves those whose line crosses a box. */
+function arrangeInTurn(candidates: LabelCandidate[], bounds: Bounds, obstacles: Obstacles): Placement[] {
   const placements: Placement[] = []
   const tangled: Placement[] = []
   const taken = withPlacements(obstacles, [])
-  const byPriority = d3.sort(candidates, candidate => -candidate.priority)
-  for (const candidate of byPriority) {
-    const shortened = candidate.required ? shorten(candidate, bounds.width) : candidate
-    const fitted = { ...shortened, marks: marksInReach(shortened) }
-    const { clear, crossing } = findPlacement(fitted, bounds, taken)
-    const [beside] = crossing ? placesBeside(fitted, bounds, taken) : []
+  for (const candidate of candidates) {
+    const { clear, crossing } = findPlacement(candidate, bounds, taken)
+    const [beside] = crossing ? placesBeside(candidate, bounds, taken) : []
     const found = clear ?? beside ?? crossing
-    const placement = !found && candidate.required ? findRequiredPlacement(fitted, bounds, taken) : found
+    const placement = !found && candidate.required ? findRequiredPlacement(candidate, bounds, taken) : found
     if (crossing && !beside) {
       tangled.push(crossing)
     }
@@ -757,12 +755,48 @@ function arrangeLabels(candidates: LabelCandidate[], bounds: Bounds, obstacles: 
       taken.lines.push(...calloutsOf([placement]))
     }
   }
-  const untangled = tangled.reduce((arranged, placement) => {
+  return tangled.reduce((arranged, placement) => {
     // An earlier turn may have moved it already.
     return arranged.includes(placement) ? untangle(placement, arranged, bounds, obstacles) : arranged
   }, placements)
-  const settled = settleLabels(untangled, bounds, obstacles)
-  return restoreSides(settled, bounds, obstacles)
+}
+
+/** The same, even where a label is nearer to the mark of another. */
+function arrangeAnywhere(candidates: LabelCandidate[], bounds: Bounds, obstacles: Obstacles): Placement[] {
+  const originals = new Map(candidates.map(candidate => [{ ...candidate, mark: undefined, marks: [] }, candidate]))
+  const placements = arrangeInTurn([...originals.keys()], bounds, obstacles)
+  return placements.map(placement => ({ ...placement, candidate: originals.get(placement.candidate)! }))
+}
+
+/** How many boxes and middles of marks the lines run over. */
+function countCrossings(placements: Placement[], obstacles: Obstacles): number {
+  const { boxes } = withPlacements(obstacles, placements)
+  return d3.sum(placements, ({ candidate: { mark, marks = [] }, label: { callout }, box }) => {
+    if (!callout) {
+      return 0
+    }
+    const crossedBoxes = boxes.filter(other => other !== box && runsInto(callout, other))
+    const crossedMarks = marks.filter(other => other !== mark && runsThroughMiddle(callout, other))
+    return crossedBoxes.length + crossedMarks.length
+  })
+}
+
+function arrangeLabels(candidates: LabelCandidate[], bounds: Bounds, obstacles: Obstacles): Placement[] {
+  const byPriority = d3.sort(candidates, candidate => -candidate.priority)
+  const fitted = byPriority.map((candidate) => {
+    const shortened = candidate.required ? shorten(candidate, bounds.width) : candidate
+    return { ...shortened, marks: marksInReach(shortened) }
+  })
+  const inTurn = arrangeInTurn(fitted, bounds, obstacles)
+  const settled = settleLabels(inTurn, bounds, obstacles)
+  const arranged = restoreSides(settled, bounds, obstacles)
+  const crossingCount = countCrossings(arranged, obstacles)
+  // An optional label is left out rather than written nearer to the mark of another.
+  if (crossingCount === 0 || !fitted.every(({ required }) => required)) {
+    return arranged
+  }
+  const anywhere = arrangeAnywhere(fitted, bounds, obstacles)
+  return countCrossings(anywhere, obstacles) < crossingCount ? anywhere : arranged
 }
 
 /** Greedy placement, highest priority first. A label that fits nowhere is dropped. `obstacles` are boxes labels must avoid. */

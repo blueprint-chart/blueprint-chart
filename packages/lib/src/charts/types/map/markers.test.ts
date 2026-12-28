@@ -22,6 +22,15 @@ type Point = [number, number]
 const NO_DATA: ChartData = { labels: [], values: [] }
 const LABEL_FONT_PX = 12
 const LABEL_HEIGHT = LABEL_FONT_PX * 1.2
+/** How far a marker goes from its middle, and how far its middle is above its point. */
+const ROOM: Record<string, [reach: number, rise: number]> = { dot: [6, 0], pin: [8, 11], icon: [13, 0] }
+const TOWNS = [
+  'Arcueil', 'Suresnes', 'Montreuil', 'Vincennes', 'Pantin',
+  'Bagnolet', 'Clichy', 'Gentilly', 'Ivry', 'Nanterre',
+  'Puteaux', 'Colombes', 'Bobigny', 'Drancy', 'Romainville',
+  'Sceaux', 'Meudon', 'Issy', 'Vanves', 'Malakoff',
+  'Montrouge', 'Cachan', 'Villejuif', 'Alfortville', 'Charenton',
+]
 
 let lastContext: MapContext
 
@@ -397,14 +406,6 @@ describe('markers layer', () => {
     })
 
     describe('of a grid of towns', () => {
-      const TOWNS = [
-        'Arcueil', 'Suresnes', 'Montreuil', 'Vincennes', 'Pantin',
-        'Bagnolet', 'Clichy', 'Gentilly', 'Ivry', 'Nanterre',
-        'Puteaux', 'Colombes', 'Bobigny', 'Drancy', 'Romainville',
-        'Sceaux', 'Meudon', 'Issy', 'Vanves', 'Malakoff',
-        'Montrouge', 'Cachan', 'Villejuif', 'Alfortville', 'Charenton',
-      ]
-
       function renderTownGrid(style: string, side: number, gap: number, first: string): void {
         renderMarkers([])
         const start = TOWNS.indexOf(first)
@@ -421,13 +422,48 @@ describe('markers layer', () => {
         ['dot', 4, 36, 'Arcueil', 3],
         ['dot', 5, 44, 'Vanves', 8],
         ['pin', 4, 44, 'Arcueil', 3],
+        ['dot', 3, 28, 'Arcueil', 0],
+        ['pin', 4, 38, 'Arcueil', 0],
+        ['icon', 4, 42, 'Arcueil', 0],
       ])('draws few lines, and none over another marker or label (%s, %i by row, %i px apart, from %s)', (style, side, gap, first, mostLines) => {
-        const [reach, rise] = style === 'pin' ? [8, 11] : [6, 0]
         renderTownGrid(style, side, gap, first)
         expect(labels()).toHaveLength(side * side)
-        expect(crossings(reach, rise)).toEqual([])
+        expect(crossings(...ROOM[style])).toEqual([])
         expect(callouts().length).toBeLessThanOrEqual(mostLines)
       })
+
+      // How many crossings each map had before the labels kept off the other markers.
+      it.each([
+        ['dot', 4, 'Arcueil', [5, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]],
+        ['dot', 4, 'Vanves', [5, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]],
+        ['dot', 5, 'Arcueil', [16, 13, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0]],
+        ['dot', 5, 'Vanves', [18, 18, 1, 5, 2, 2, 2, 2, 1, 0, 0, 0, 0]],
+        ['pin', 4, 'Arcueil', [5, 5, 5, 6, 6, 5, 5, 0, 0, 0, 0, 0, 0]],
+        ['pin', 4, 'Vanves', [5, 5, 5, 6, 6, 5, 5, 0, 0, 0, 0, 0, 0]],
+        ['pin', 5, 'Arcueil', [17, 18, 15, 14, 14, 15, 11, 1, 1, 1, 1, 0, 0]],
+        ['pin', 5, 'Vanves', [15, 20, 20, 15, 15, 11, 12, 1, 2, 2, 2, 0, 0]],
+        ['icon', 4, 'Arcueil', [9, 5, 4, 6, 6, 5, 5, 5, 4, 0, 0, 0, 0]],
+        ['icon', 4, 'Vanves', [10, 5, 5, 6, 6, 5, 5, 5, 5, 0, 0, 0, 0]],
+        ['icon', 5, 'Arcueil', [37, 17, 15, 17, 11, 12, 12, 10, 9, 2, 1, 0, 0]],
+        ['icon', 5, 'Vanves', [38, 17, 17, 15, 14, 15, 11, 10, 12, 2, 2, 0, 0]],
+      ])('never has more crossings than it had, from 24 to 48 px apart (%s, %i by row, from %s)', { timeout: 20000 }, (style, side, first, before) => {
+        const worse = before.flatMap((count, index) => {
+          const gap = 24 + index * 2
+          renderTownGrid(style, side, gap, first)
+          const { length } = crossings(...ROOM[style])
+          return length > count ? [`${gap} px apart: ${length} instead of ${count}`] : []
+        })
+        expect(worse).toEqual([])
+      })
+    })
+
+    // How many crossings each row had before the labels kept off the other markers.
+    it.each([[3, 8], [4, 8], [5, 1], [6, 1], [8, 2]])('never has more crossings than it had on a row of ten dots (%i px apart)', (gap, before) => {
+      renderMarkers([])
+      const row = TOWNS.slice(0, 10).map((name, index) => marker(name, { at: lonLatBeside([2, 48], index * gap) }))
+      renderMarkers(row)
+      expect(labels()).toHaveLength(10)
+      expect(crossings(...ROOM.dot).length).toBeLessThanOrEqual(before)
     })
 
     describe('of a grid of 25 icons', () => {
