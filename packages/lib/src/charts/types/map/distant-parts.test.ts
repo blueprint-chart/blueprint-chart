@@ -1,6 +1,19 @@
-import { describe, expect, it } from 'vitest'
+import * as d3 from 'd3'
+import { describe, expect, it, vi } from 'vitest'
 import type { RegionFeature } from './basemaps'
 import { withoutDistantParts } from './distant-parts'
+
+/** A spy would run out of memory, as it keeps the arguments of every call. */
+const measured = vi.hoisted(() => ({ count: 0 }))
+
+vi.mock('d3', async (importOriginal) => {
+  const original = await importOriginal<typeof d3>()
+  const geoDistance: typeof d3.geoDistance = (from, to) => {
+    measured.count += 1
+    return original.geoDistance(from, to)
+  }
+  return { ...original, geoDistance }
+})
 
 /** A square around a place, in degrees. */
 function square(lon: number, lat: number, size: number): GeoJSON.Position[][] {
@@ -38,6 +51,17 @@ describe('withoutDistantParts', () => {
   it('keeps what is close across the antimeridian', () => {
     const feature = region([square(177, 0, 4), square(-178, 0, 1)])
     expect(withoutDistantParts(feature)).toBe(feature)
+  })
+
+  it('measures few distances in a detailed archipelago', () => {
+    const islands = d3.range(100).map((index) => {
+      const circle = d3.geoCircle().center([index, 0]).radius(0.1).precision(8)
+      return circle().coordinates
+    })
+    const feature = region(islands)
+    measured.count = 0
+    expect(withoutDistantParts(feature)).toBe(feature)
+    expect(measured.count).toBeLessThan(20_000)
   })
 
   it('keeps a region without any shape', () => {

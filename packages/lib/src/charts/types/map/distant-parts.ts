@@ -7,6 +7,9 @@ interface Part {
   area: number
   /** A few points of the outline, which are enough to tell hundreds of kilometers. */
   outline: [number, number][]
+  center: [number, number]
+  /** From the center to the furthest point of the outline, in radians. */
+  radius: number
 }
 
 const EARTH_RADIUS_KM = 6371
@@ -26,10 +29,17 @@ function toPart(coordinates: GeoJSON.Position[][]): Part {
   const step = Math.ceil(ring.length / MAX_OUTLINE_POINTS)
   const outline = ring.filter((_, index) => index % step === 0) as [number, number][]
   const area = d3.geoArea({ type: 'Polygon', coordinates })
-  return { coordinates, area, outline }
+  const center = d3.geoCentroid({ type: 'MultiPoint', coordinates: outline })
+  const radius = d3.max(outline, point => d3.geoDistance(center, point)) ?? 0
+  return { coordinates, area, outline, center, radius }
 }
 
 function isWithin(reach: number, part: Part, other: Part): boolean {
+  // Comparing every point of the hundreds of islands of a detailed basemap would freeze the page.
+  const gap = d3.geoDistance(part.center, other.center) - part.radius - other.radius
+  if (gap > reach) {
+    return false
+  }
   return part.outline.some(point => other.outline.some(otherPoint => d3.geoDistance(point, otherPoint) <= reach))
 }
 
