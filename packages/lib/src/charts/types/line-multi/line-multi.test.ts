@@ -947,6 +947,28 @@ describe('line-multi chart', () => {
     expect(lines[1].getAttribute('opacity')).toBe('0.35')
   })
 
+  it('gives the symbols of each line its highlight color and its fade', () => {
+    render(container, data, {
+      lineSymbols: { showOn: 'firstLast' },
+      highlights: [{ target: 'Series A' }],
+      colorizes: [{ target: 'Series A', color: '#00aa00' }],
+    })
+    const stylesOf = (name: string) => {
+      const symbols = [...container.querySelectorAll(`.bc-symbols[data-series="${name}"] .bc-symbol`)]
+      return symbols.map(symbol => [symbol.getAttribute('fill'), symbol.getAttribute('opacity')])
+    }
+    const lineB = container.querySelector('.bc-line[data-series="Series B"]')!
+    const colorB = lineB.getAttribute('stroke')
+    expect(stylesOf('Series A')).toEqual([['#00aa00', '1'], ['#00aa00', '1']])
+    expect(stylesOf('Series B')).toEqual([[colorB, '0.35'], [colorB, '0.35']])
+  })
+
+  it('fades symbols from their own opacity', () => {
+    render(container, data, { lineSymbols: { opacity: 0.2 }, highlights: [{ target: 'Series A' }] })
+    const faded = container.querySelector('.bc-symbols[data-series="Series B"] .bc-symbol')!
+    expect(Number(faded.getAttribute('opacity'))).toBeCloseTo(0.07)
+  })
+
   // ── Colorize ────────────────────────────────────────────────────
 
   it('applies colorize to the targeted series line', () => {
