@@ -16,7 +16,7 @@ vi.mock('./EditorAnnotationPoint.vue', () => ({
   default: {
     name: 'EditorAnnotationPoint',
     template: '<div class="stub-point" />',
-    props: ['annotation', 'labels', 'chartWidth'],
+    props: ['annotation', 'labels', 'chartWidth', 'isMap'],
     emits: ['update:annotation'],
   },
 }))
@@ -46,6 +46,16 @@ function mountWith(annotations: AnnotationConfig[], showRepeat: boolean) {
 }
 
 describe('EditorAnnotations', () => {
+  it.each([
+    ['map', true],
+    ['line', false],
+  ])('tells the point form whether the chart is a map (%s)', async (chartType, isMap) => {
+    const w = mountWith([{ kind: AnnotationKind.Point, target: 'a', text: 't' }], false)
+    await w.setProps({ chartType })
+    await w.find('.stub-annotation-header').trigger('click')
+    expect(w.findComponent({ name: 'EditorAnnotationPoint' }).props('isMap')).toBe(isMap)
+  })
+
   describe('Repeat control visibility', () => {
     it('hides the Repeat control when showRepeat is false', () => {
       const w = mountWith([{ kind: AnnotationKind.Point, target: 'a', text: 't' }], false)
