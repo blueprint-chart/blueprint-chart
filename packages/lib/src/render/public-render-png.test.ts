@@ -85,6 +85,12 @@ describe('toPng() output (Node env)', () => {
     expect(ihdr(png)).toEqual({ width: 800, height: 500 })
   })
 
+  it('rasterises a title with a character that XML forbids', async () => {
+    const chart = await render(FRAMED_BPC.replace('Headline here', 'Headline\\u001f here'))
+    const png = await chart.toPng()
+    expect(signature(png)).toBe(PNG_SIGNATURE)
+  })
+
   it('a dark render is not byte-identical to a light one (#65)', async () => {
     const light = await (await render(FRAMED_BPC)).toPng({ width: 800, height: 500 })
     const dark = await (await render(FRAMED_BPC, { theme: 'dark' })).toPng({ width: 800, height: 500 })
