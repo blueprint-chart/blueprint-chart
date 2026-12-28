@@ -10,7 +10,7 @@ const THEMED_LABEL_FILL = 'var(--bc-map-tile-label, #333)'
 /** Font size relative to the side of a square with the area of the tile. */
 const FONT_SHARE = 0.42
 /** The codes are capitals: they are not as tall as a line of text. Relative to the font size. */
-const CAPITAL_HEIGHT = 0.75
+export const CAPITAL_HEIGHT = 0.75
 
 /** A color that reads over a region. */
 export function labelFill(regionFill: string): string {

@@ -4,6 +4,7 @@ import { parse } from '../../../dsl/parser'
 import { astToDefinition } from '../../../render/ast-to-definition'
 import { loadGeoAsset } from '../../../render/backends/geo-loader'
 import { renderChart } from '../../../render/render-chart'
+import { contrastTextColor } from '../../contrast'
 import { measureTextWidth } from '../../text-measure'
 import type { ChartData, ChartOptions, LayerConfig } from '../../types'
 import { clearAssets, setAssetLoader } from './asset-store'
@@ -47,9 +48,9 @@ describe('markers layer', () => {
   const all = (selector: string) => [...container.querySelectorAll(selector)]
   const markers = () => all('.bc-map__overlay g.bc-map__marker')
   const markerNamed = (name: string) => q(`g.bc-map__marker[data-marker-id="${name}"]`)
-  const labels = () => all('.bc-map__marker-labels text')
-  const label = (name: string) => q(`.bc-map__marker-labels text[data-label-id="${name}"]`)
-  const callouts = () => all('.bc-map__marker-labels line.bc-map__callout')
+  const labels = () => all('.bc-map__marker-label text')
+  const label = (name: string) => q(`.bc-map__marker-label text[data-label-id="${name}"]`)
+  const callouts = () => all('.bc-map__marker-label line.bc-map__callout')
   const notice = () => container.querySelector('.bc-map__notice')?.textContent ?? ''
 
   function positionOf(element: Element): Point {
@@ -344,6 +345,49 @@ describe('markers layer', () => {
       expect((top + bottom) / 2).toBeCloseTo(middle, 1)
     })
 
+    describe('centered on its marker', () => {
+      const PAGE_COLORS = ['var(--bc-text-color, #555)', 'var(--bc-map-halo, #fff)']
+      const colorsOf = (name: string) => ['fill', 'stroke'].map(attribute => label(name).getAttribute(attribute))
+      const isAbove = (upper: Element, lower: Element) => Boolean(lower.compareDocumentPosition(upper) & Node.DOCUMENT_POSITION_FOLLOWING)
+
+      it.each<Props>([
+        { style: 'dot' },
+        { style: 'dot', size: 40 },
+        { style: 'icon' },
+        { style: 'pin' },
+      ])('is drawn above the marker %o', (props) => {
+        renderMarkers([marker('Paris', { at: '0,0', labelPosition: 'C', ...props })])
+        expect(isAbove(label('Paris'), markerNamed('Paris'))).toBe(true)
+      })
+
+      it.each(['#123456', '#f5d76e'])('reads on a marker of color %s', (color) => {
+        renderMarkers([marker('Paris', { at: '0,0', labelPosition: 'C', size: 40, color })])
+        expect(colorsOf('Paris')).toEqual([contrastTextColor(color), color])
+      })
+
+      it.each<[string, Props]>([
+        ['when the marker is too small to hold it', {}],
+        ['over the drawing of an icon', { style: 'icon', size: 40 }],
+        ['over the hole of a pin', { style: 'pin', size: 40 }],
+      ])('keeps the colors of the page %s', (_, props) => {
+        renderMarkers([marker('Paris', { at: '0,0', labelPosition: 'C', color: '#123456', ...props })])
+        expect(colorsOf('Paris')).toEqual(PAGE_COLORS)
+      })
+
+      it('keeps the look of a label beside its marker when it had to move there', () => {
+        renderMarkers(['A', 'B'].map(name => marker(name, { at: '0,0', labelPosition: 'C', size: 40 })))
+        expect(colorsOf('B')).toEqual(PAGE_COLORS)
+        expect(isAbove(markerNamed('A'), label('B'))).toBe(true)
+      })
+
+      it('unlike a label beside its marker, whose line stays below', () => {
+        renderMarkers([marker('Paris', { at: '0,0', size: 40, callout: 'true' })])
+        expect(callouts()).toHaveLength(1)
+        expect(isAbove(markerNamed('Paris'), label('Paris'))).toBe(true)
+        expect(colorsOf('Paris')).toEqual(PAGE_COLORS)
+      })
+    })
+
     it('keeps two labels centered on the same place apart', () => {
       renderMarkers(['A', 'B'].map(name => marker(name, { at: '0,0', labelPosition: 'C' })))
       const [first, second] = labels()
@@ -509,6 +553,13 @@ describe('markers layer', () => {
       expect(label('A')).not.toBeNull()
       await settleTween()
       expect(label('A')).toBeNull()
+    })
+
+    it.each([['E', 'C'], ['C', 'E']])('a label that goes from %s to %s leaves no copy behind', async (from, to) => {
+      goToScene(`marker "A" { at = "0,0" size = 40 labelPosition = "${from}" }`, `marker "A" { labelPosition = "${to}" }`)
+      await settleTween()
+      expect(labels()).toHaveLength(1)
+      expect(labelOpacity('A')).toBe(1)
     })
 
     it('a fading label can be dimmed by a highlight', async () => {
