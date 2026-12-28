@@ -7,7 +7,7 @@ import type { LayerConfig } from '../../types'
 import { peekInlineBasemap, type Basemap, type RegionFeature } from './basemaps'
 import { layersOf, parseInRange } from './config'
 import { raiseLayerGroup, registerMapLayer, type MapContext } from './context'
-import { mapInk } from './ink'
+import { labelInk } from './ink'
 import { AUTHORED_LABEL, drawLabels, isCovered, LABEL_LINE_HEIGHT, placeLabels, POSITIONS_AROUND, type LabelBox, type LabelCandidate, type LabelPosition } from './labels'
 import { findRegion } from './match'
 import { clippedRegion, coverRegions, regionCentre, type RegionCover } from './region-labels'
@@ -275,7 +275,7 @@ function shapeLabel(ctx: MapContext, shape: Shape): LabelCandidate | undefined {
   if (!text || !anchor || !isVisible(ctx, anchor)) {
     return undefined
   }
-  const candidate = { ...AUTHORED_LABEL, ...mapInk(ctx), id, text, anchor, priority: 0 }
+  const candidate = { ...AUTHORED_LABEL, id, text, anchor, priority: 0 }
   if (isArea && ctx.basemap?.entry.planar) {
     return besideCodes(ctx, candidate, shape, ctx.basemap)
   }
@@ -300,7 +300,8 @@ function labelShapes(ctx: MapContext, shapes: Shape[]): void {
   const candidates = shown.map(shape => shapeLabel(ctx, shape))
   const labels = candidates.filter(candidate => candidate !== undefined)
   if (labels.length > 0) {
-    drawLabels(ctx, 'bc-map__shape-labels', labels)
+    const inkAt = labelInk(ctx)
+    drawLabels(ctx, 'bc-map__shape-labels', labels, inkAt)
   }
 }
 

@@ -2,13 +2,12 @@ import * as d3 from 'd3'
 import { featureJoin, getSceneTransition } from '../../../transitions'
 import { DEFAULT_COLORS } from '../../palettes'
 import { numberRepeatedLabels } from '../../parse-data'
-import type { Ink } from '../../plugins/annotations'
 import type { LayerConfig } from '../../types'
 import { layersOf, MARKER_STYLES, parseInRange, parseLonLat } from './config'
 import { raiseLayerGroup, registerMapLayer, type MapContext } from './context'
 import { isPointCovered } from './cover'
-import { mapInk } from './ink'
-import { arrangeInOverlay, AUTHORED_LABEL, drawPlacement, labelSize, MAP_BACKGROUND, POSITIONS_AROUND, reserveBoxes, type LabelBox, type LabelCandidate, type LabelPosition, type Placement } from './labels'
+import { labelInk } from './ink'
+import { arrangeInOverlay, AUTHORED_LABEL, drawPlacement, labelSize, MAP_BACKGROUND, POSITIONS_AROUND, reserveBoxes, withInk, type LabelBox, type LabelCandidate, type LabelPosition, type Placement } from './labels'
 import { MARKER_ICONS } from './marker-icons'
 import { addTooltips, afterJoin, textProp } from './regions'
 import { isInView, isOutsideProjection } from './symbols'
@@ -176,7 +175,7 @@ function labelPositions({ style, layer }: MarkerDatum): LabelPosition[] {
   return style === 'text' ? known : POSITIONS_AROUND
 }
 
-function labelCandidate(marker: MarkerDatum, ink: Ink, markBox?: LabelBox): LabelCandidate {
+function labelCandidate(marker: MarkerDatum, markBox?: LabelBox): LabelCandidate {
   const { key, id, label, lonLat, x, y, style, layer, layerIndex } = marker
   const { rise, halfWidth, halfHeight } = roomOf(marker)
   const positions = labelPositions(marker)
@@ -198,8 +197,7 @@ function labelCandidate(marker: MarkerDatum, ink: Ink, markBox?: LabelBox): Labe
     callout: callout !== 'false',
     alwaysCallout: callout === 'true' && canMoveAway,
     place: { type: 'Feature', geometry: { type: 'Point', coordinates: lonLat }, properties: { name: label } },
-    color: ownColor ?? ink.color,
-    halo: ink.halo,
+    color: ownColor,
   }
 }
 
@@ -265,9 +263,10 @@ function drawMarkerLabels(ctx: MapContext): void {
   const boxes = new Map(shaped.map(marker => [marker, markerBox(marker)]))
   reserveBoxes(ctx, [...boxes.values()])
   const named = shown.filter(({ label }) => label !== '')
-  const ink = mapInk(ctx)
-  const candidates = named.map(marker => labelCandidate(marker, ink, boxes.get(marker)))
-  const placements = arrangeInOverlay(ctx, candidates)
+  const candidates = named.map(marker => labelCandidate(marker, boxes.get(marker)))
+  const arranged = arrangeInOverlay(ctx, candidates)
+  const inkAt = labelInk(ctx)
+  const placements = arranged.map(placement => withInk(placement, inkAt))
   const centered = placements.filter(isOnMarker)
   const others = placements.filter(placement => !isOnMarker(placement))
   const colored = centered.map(placement => withMarkerInk(placement, named))

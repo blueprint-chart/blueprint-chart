@@ -13,7 +13,7 @@ import { loadBasemap } from './basemaps'
 import { registerMapLayer, type MapContext } from './context'
 import { setReaderView } from './interaction'
 import { render } from './map'
-import { controlClock } from './test-helpers'
+import { controlClock, settleMap, stubTileServer } from './test-helpers'
 import { TILE_STYLES } from './tiles/tile-style'
 
 type Point = [number, number]
@@ -131,6 +131,30 @@ describe('map annotations', () => {
     expect(line.getAttribute('data-line-style')).toBe(AnnotationLineStyle.CurveLeft)
     expect(line.getAttribute('marker-end')).toMatch(/^url/)
     expectNear(positionOf(line, ['data-line-to-x', 'data-line-to-y']), [x + 2, y])
+  })
+
+  it.each<[string, Partial<PointAnnotationConfig>, Point]>([
+    ['at its usual place', {}, [-42, -42]],
+    ['where the author put it', { textOffsetX: 50, textOffsetY: 30 }, [50, 30]],
+  ])('links the text to its place with a line, %s', (_, props, [offsetX, offsetY]) => {
+    draw([annotation('FRA', props)])
+    const [x, y] = annotationAnchor(lastContext, 'FRA')!
+    expectNear(positionOf(texts()[0]), [x + offsetX, y - 2 + offsetY - 4])
+    const line = q('.bc-annotation-line')
+    expectNear(positionOf(line, ['data-line-to-x', 'data-line-to-y']), [x, y - 2])
+    expect(line.hasAttribute('marker-end')).toBe(false)
+  })
+
+  it('draws no line when it is turned off', () => {
+    draw([annotation('FRA', { showLine: false })])
+    expect(texts()).toHaveLength(1)
+    expect(all('.bc-annotation-line')).toHaveLength(0)
+  })
+
+  it('draws no line from an annotation without a text', () => {
+    draw([annotation('FRA', { text: '', showCircle: true })])
+    expect(all('.bc-annotation-circle')).toHaveLength(1)
+    expect(all('.bc-annotation-line')).toHaveLength(0)
   })
 
   it('outlines the line, arrow and circle, which cross regions of any color', () => {
@@ -288,12 +312,13 @@ describe('map annotations', () => {
       expect(strokeOf('text')).toBe(fillOf('NER'))
     })
 
-    it('takes the colors of the tiles', () => {
-      vi.stubGlobal('fetch', () => new Promise(() => {}))
+    it('takes the colors of the tiles', async () => {
+      stubTileServer()
       onTestFinished(() => {
         vi.unstubAllGlobals()
       })
       draw([annotation('FRA', ON_TARGET)], { ...FRANCE_VIEW, tiles: 'dark' })
+      await settleMap(container)
       const { labelColor, background } = TILE_STYLES.dark
       expect(texts()[0].getAttribute('fill')).toBe(labelColor)
       expect(['text', 'line', 'line-halo'].map(strokeOf)).toEqual([background, labelColor, background])
