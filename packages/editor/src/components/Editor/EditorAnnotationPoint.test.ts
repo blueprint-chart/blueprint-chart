@@ -67,6 +67,8 @@ describe('EditorAnnotationPoint', () => {
   it.each<[boolean, Partial<PointAnnotationConfig>]>([
     [true, {}],
     [false, { showLine: false }],
+    [false, { text: '' }],
+    [true, { text: '', showLine: true }],
   ])('"Show line" is %s on a map, as drawn, with %j', async (isDrawn, props) => {
     const card = mountWith(props)
     await card.setProps({ isMap: true })

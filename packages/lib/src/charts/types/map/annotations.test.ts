@@ -151,6 +151,12 @@ describe('map annotations', () => {
     expect(all('.bc-annotation-line')).toHaveLength(0)
   })
 
+  it('draws no line from an annotation without a text', () => {
+    draw([annotation('FRA', { text: '', showCircle: true })])
+    expect(all('.bc-annotation-circle')).toHaveLength(1)
+    expect(all('.bc-annotation-line')).toHaveLength(0)
+  })
+
   it('outlines the line, arrow and circle, which cross regions of any color', () => {
     draw([annotation('FRA', { showArrow: true, showCircle: true })])
     const halo = texts()[0].getAttribute('stroke')
