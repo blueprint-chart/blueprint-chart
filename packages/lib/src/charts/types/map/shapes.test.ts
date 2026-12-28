@@ -3,6 +3,7 @@ import { parse } from '../../../dsl/parser'
 import { astToDefinition } from '../../../render/ast-to-definition'
 import { loadGeoAsset } from '../../../render/backends/geo-loader'
 import { renderChart } from '../../../render/render-chart'
+import { contrastTextColor } from '../../contrast'
 import { measureTextWidth } from '../../text-measure'
 import type { ChartData, ChartOptions, LayerConfig } from '../../types'
 import { clearAssets, setAssetLoader } from './asset-store'
@@ -10,6 +11,7 @@ import { loadBasemap } from './basemaps'
 import { registerMapLayer, type MapContext } from './context'
 import type { LabelBox } from './labels'
 import { render } from './map'
+import { goOffline, settleMap, stubTileServer } from './test-helpers'
 import { TILE_STYLES } from './tiles/tile-style'
 import { importGeometry } from './upload'
 
@@ -110,14 +112,37 @@ describe('areas and paths', () => {
     expect(notice()).toBe('Region "Atlantis" not found')
   })
 
-  it('the label of an area takes the colors of the tiles', () => {
-    vi.stubGlobal('fetch', () => new Promise(() => {}))
-    onTestFinished(() => {
-      vi.unstubAllGlobals()
+  describe('the label of an area over tiles', () => {
+    const FRANCE_VIEW: ChartOptions = { center: '2.5,46.5', zoom: '5', tiles: 'dark' }
+    const colorsOf = (text: string) => ['fill', 'stroke'].map(attribute => label(text).getAttribute(attribute))
+
+    beforeEach(() => {
+      stubTileServer()
+      onTestFinished(() => {
+        vi.unstubAllGlobals()
+      })
     })
-    renderLayers([area({ label: 'Here' }, 'FRA')], { center: '2.5,46.5', zoom: '5', tiles: 'dark' })
-    expect(label('Here').getAttribute('fill')).toBe(TILE_STYLES.dark.labelColor)
-    expect(label('Here').getAttribute('stroke')).toBe(TILE_STYLES.dark.background)
+
+    it('takes the colors of the tiles', async () => {
+      renderLayers([area({ label: 'Here' }, 'FRA')], FRANCE_VIEW)
+      await settleMap(container)
+      expect(colorsOf('Here')).toEqual([TILE_STYLES.dark.labelColor, TILE_STYLES.dark.background])
+    })
+
+    it('takes the colors of the page when the tile server is out of reach', async () => {
+      goOffline()
+      renderLayers([area({ label: 'Here' }, 'FRA')], FRANCE_VIEW)
+      await settleMap(container)
+      expect(colorsOf('Here')).toEqual(['var(--bc-text-color, #555)', 'var(--bc-map-halo, #fff)'])
+    })
+
+    it('takes the ink of the colored region under it', async () => {
+      const data = { labels: ['FRA', 'DEU'], values: [1, 9] }
+      renderLayers([{ kind: 'regions', props: {} }, area({ label: 'Here' }, 'FRA')], FRANCE_VIEW, data)
+      await settleMap(container)
+      const fill = region('FRA').getAttribute('fill')!
+      expect(colorsOf('Here')).toEqual([contrastTextColor(fill), fill])
+    })
   })
 
   it('finds the region of an area by name', () => {

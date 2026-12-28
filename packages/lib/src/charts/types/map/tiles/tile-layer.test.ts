@@ -9,6 +9,7 @@ import { loadGeoAsset } from '../../../../render/backends/geo-loader'
 import { render as renderSource } from '../../../../render/public-render'
 import { renderChart } from '../../../../render/render-chart'
 import { getSceneTransition } from '../../../../transitions'
+import { contrastTextColor } from '../../../contrast'
 import { measureTextWidth } from '../../../text-measure'
 import type { ChartData, ChartOptions, LayerConfig } from '../../../types'
 import { clearAssets, configureMapSources, mapSources, setAssetLoader } from '../asset-store'
@@ -426,6 +427,27 @@ describe('tiles layer', () => {
       expect(places().length).toBeGreaterThan(2)
       expect(places()[0].getAttribute('stroke')).toBe(TILE_STYLES.dark.background)
       expect(all('g.bc-map__place [data-emphasis-id]')).toHaveLength(0)
+    })
+
+    it('writes the places over colored regions in the ink of each region, and the others in the colors of the style', async () => {
+      stubServer(answerNothing)
+      const cities: Record<string, [number, number]> = { Agadez: [7.99, 16.97], Abeche: [20.8, 13.8], Tamanrasset: [5.5, 22.8], Buoy: [2, 3] }
+      for (const [name, coordinates] of Object.entries(cities)) {
+        addedPlaces.push({ type: 'Feature', geometry: { type: 'Point', coordinates }, properties: { class: 'city', name } })
+      }
+      const data = { labels: ['NER', 'TCD'], values: [1, 9] }
+      const layers = [{ kind: 'regions', props: {} }]
+      render(container, data, { basemap: 'world-countries', tiles: 'light', center: '9,14', zoom: '4', layers })
+      await settle()
+      const colorsOf = (name: string) => {
+        const place = places().find(({ textContent }) => textContent === name)!
+        return ['fill', 'stroke'].map(attribute => place.getAttribute(attribute))
+      }
+      const [niger, chad, algeria] = ['NER', 'TCD', 'DZA'].map(id => region(id).getAttribute('fill')!)
+      expect(colorsOf('Agadez')).toEqual([contrastTextColor(niger), niger])
+      expect(colorsOf('Abeche')).toEqual([contrastTextColor(chad), chad])
+      expect(colorsOf('Tamanrasset')).toEqual(['var(--bc-map-tile-label, #333)', algeria])
+      expect(colorsOf('Buoy')).toEqual([TILE_STYLES.light.labelColor, TILE_STYLES.light.background])
     })
 
     it('place labels never overlap marker labels', async () => {
