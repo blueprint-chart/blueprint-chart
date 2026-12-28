@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import * as d3 from 'd3'
-import { renderAnnotationText, renderTargetCircle } from './shared'
+import { AnnotationLineStyle } from '../../../enums'
+import { annotationLinePoints, renderAnnotationText, renderConnectingLine, renderTargetCircle } from './shared'
 import { measureTextWidth } from '../../text-measure'
 
 const ANNOTATION_FONT_PX = 12
@@ -83,5 +84,22 @@ describe('renderTargetCircle radius (#121)', () => {
     const sel = d3.select(g) as unknown as d3.Selection<SVGGElement, unknown, null, undefined>
     renderTargetCircle(sel, 10, 10, { size: 6 })
     expect(radius()).toBe('6')
+  })
+})
+
+describe('annotationLinePoints', () => {
+  it.each<[AnnotationLineStyle, number[][]]>([
+    [AnnotationLineStyle.Direct, []],
+    [AnnotationLineStyle.CurveRight, [[50, -17.55]]],
+    [AnnotationLineStyle.CurveLeft, [[50, 17.55]]],
+    [AnnotationLineStyle.Elbow, [[52.33, 0]]],
+  ])('goes through the bend of a line: %s', (style, bends) => {
+    const isElbow = style === AnnotationLineStyle.Elbow
+    const end = { x: 100, y: isElbow ? 40 : 0 }
+    const g = d3.create<SVGGElement>('svg:g') as unknown as d3.Selection<SVGGElement, unknown, null, undefined>
+    renderConnectingLine(g, { x: 0, y: 0 }, end, style)
+    const points = annotationLinePoints(g.select<SVGPathElement>('path').node()!)
+    const rounded = points.map(point => point.map(value => Math.round(value * 100) / 100))
+    expect(rounded).toEqual([[0, 0], ...bends, [100, end.y]])
   })
 })

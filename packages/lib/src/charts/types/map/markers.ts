@@ -6,8 +6,8 @@ import type { Ink } from '../../plugins/annotations'
 import type { LayerConfig } from '../../types'
 import { layersOf, MARKER_STYLES, parseInRange, parseLonLat } from './config'
 import { raiseLayerGroup, registerMapLayer, type MapContext } from './context'
+import { isPointCovered } from './cover'
 import { mapInk } from './ink'
-import { isOverInset } from './inset'
 import { arrangeInOverlay, AUTHORED_LABEL, drawPlacement, labelSize, MAP_BACKGROUND, POSITIONS_AROUND, reserveBoxes, type LabelBox, type LabelCandidate, type LabelPosition, type Placement } from './labels'
 import { MARKER_ICONS } from './marker-icons'
 import { addTooltips, afterJoin, textProp } from './regions'
@@ -144,14 +144,14 @@ function markerBox(marker: MarkerDatum): LabelBox {
 
 export function markerBoxes(ctx: MapContext): LabelBox[] {
   const { markers } = markerData(ctx)
-  const shown = markers.filter(marker => isInView(ctx, marker))
+  const shown = markers.filter(marker => isInView(ctx, marker) && !isMarkerCovered(ctx, marker))
   return shown.map(markerBox)
 }
 
-/** Whether the inset hides the middle of the marker. */
+/** Whether the inset or the legend hides the middle of the marker. */
 export function isMarkerCovered(ctx: MapContext, marker: MarkerDatum): boolean {
   const { rise } = roomOf(marker)
-  return isOverInset(ctx, [marker.x, marker.y - rise])
+  return isPointCovered(ctx, [marker.x, marker.y - rise])
 }
 
 /** A box around the marker, or around the text that stands for it, from its position. */
@@ -365,6 +365,15 @@ function joinMarkers(ctx: MapContext, group: SVGGElement, markers: MarkerDatum[]
   })
 }
 
+/** Hidden rather than removed: the editor moves a marker from where its element is. */
+function hideCovered(ctx: MapContext, group: SVGGElement, markers: MarkerDatum[]): void {
+  const isHidden = (marker: MarkerDatum) => !ctx.flight && isMarkerCovered(ctx, marker)
+  d3.select(group)
+    .selectAll<SVGGElement, MarkerDatum>(MARKER_SELECTOR)
+    .filter(marker => markers.includes(marker))
+    .attr('visibility', marker => isHidden(marker) ? 'hidden' : null)
+}
+
 function drawMarkers(ctx: MapContext): void {
   const { markers, skipped, outside } = markerData(ctx)
   skipped.forEach(id => ctx.notice(`Marker "${id}" has no valid position`))
@@ -376,6 +385,7 @@ function drawMarkers(ctx: MapContext): void {
   }
   raiseLayerGroup(ctx.overlay, CENTERED_LABELS_CLASS, true)
   joinMarkers(ctx, group, markers)
+  afterJoin(ctx, () => hideCovered(ctx, group, markers))
   if (ctx.options.tooltips) {
     afterJoin(ctx, () => addTooltips(ctx, group, markers, datum => markerName(datum as MarkerDatum)))
   }

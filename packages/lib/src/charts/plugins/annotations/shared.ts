@@ -488,6 +488,35 @@ export function annotationTextBox(text: Element): TextBox {
   }
 }
 
+/** Of a curve, as a share of the distance between its ends. Its radius is 0.8 times that distance. */
+const CURVE_RISE = 0.8 - Math.sqrt(0.8 ** 2 - 0.5 ** 2)
+
+/** The ends of a connecting line and where it bends, or the top of its curve. */
+export function annotationLinePoints(line: Element): [number, number][] {
+  const numberOf = (name: string) => Number(line.getAttribute(`data-line-${name}`))
+  const from = { x: numberOf('from-x'), y: numberOf('from-y') }
+  const to = { x: numberOf('to-x'), y: numberOf('to-y') }
+  const start: [number, number] = [from.x, from.y]
+  const end: [number, number] = [to.x, to.y]
+  const style = line.getAttribute('data-line-style')
+  switch (style) {
+    case AnnotationLineStyle.CurveLeft:
+    case AnnotationLineStyle.CurveRight: {
+      const rise = style === AnnotationLineStyle.CurveRight ? CURVE_RISE : -CURVE_RISE
+      const topX = (from.x + to.x) / 2 + (to.y - from.y) * rise
+      const topY = (from.y + to.y) / 2 - (to.x - from.x) * rise
+      return [start, [topX, topY], end]
+    }
+    case AnnotationLineStyle.Elbow: {
+      const isVertical = line.getAttribute('data-line-depart-vertical') === 'true'
+      const { x, y } = computeElbowMidpoint(from, to, isVertical)
+      return [start, [x, y], end]
+    }
+    default:
+      return [start, end]
+  }
+}
+
 /** Gives a text without a color of its own the one that suits what is under it. */
 export function inkText(text: SVGTextElement, { inkAt }: Pick<AnnotationContext, 'inkAt'>, ownColor?: string): Ink | undefined {
   const { x, y, width, height } = annotationTextBox(text)

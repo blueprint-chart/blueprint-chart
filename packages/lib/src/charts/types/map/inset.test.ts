@@ -1,5 +1,5 @@
 import * as d3 from 'd3'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { AnnotationKind } from '../../../enums'
 import { settleAssets } from '../../../render/assets'
 import { loadGeoAsset } from '../../../render/backends/geo-loader'
@@ -167,6 +167,30 @@ describe('inset map', () => {
     expect(brazilY).toBeGreaterThan(bottom)
   })
 
+  it.each(['0', '40'])('the extent follows the reader on a map that cannot be turned (tilt %s)', async (tilt) => {
+    vi.stubGlobal('requestAnimationFrame', (draw: () => void) => draw())
+    onTestFinished(() => {
+      vi.unstubAllGlobals()
+    })
+    await loadBasemap('us-states')
+    const view: ChartOptions = { basemap: 'us-states', projection: 'albers-usa', interactive: true, tilt }
+    renderInset({ fit: 'USA', projection: 'mercator' }, view)
+    const whole = pathBox(extent())
+    const zoom = zoomOf(lastContext.projection)
+    setReaderView(container, { center: [-82, 28], zoom: zoom + 2 })
+    const close = pathBox(extent())
+    expect(widthOf(close)).toBeLessThan(widthOf(whole) / 3)
+    expect(widthOf(close)).toBeGreaterThan(widthOf(whole) / 6)
+    const middleX = (close.left + close.right) / 2
+    const middleY = (close.top + close.bottom) / 2
+    expect(middleX).toBeGreaterThan((whole.left + whole.right) / 2)
+    expect(middleY).toBeGreaterThan((whole.top + whole.bottom) / 2)
+    setReaderView(container, { center: [-82, 28], zoom: zoom + 10 })
+    const tiny = pathBox(extent())
+    expect(widthOf(tiny)).toBeCloseTo(6)
+    expect(Math.abs((tiny.left + tiny.right) / 2 - middleX)).toBeLessThan(3)
+  })
+
   it('a very small extent is drawn as a 6 px marker so it stays visible', () => {
     for (const zoom of ['10', '20']) {
       renderInset({}, { ...CLOSE_VIEW, zoom })
@@ -268,7 +292,10 @@ describe('inset map', () => {
 
     const numbersOf = (transform: string | null) => transform?.match(/-?[\d.]+/g)?.map(Number) ?? []
     const markerLabel = (name: string) => container.querySelector(`.bc-map__marker-labels text[data-label-id="${name}"]`)
-    const markerPlace = (name: string) => q(`.bc-map__marker[data-marker-id="${name}"]`).getAttribute('transform')
+    const marker = (name: string) => q(`.bc-map__marker[data-marker-id="${name}"]`)
+    const markerPlace = (name: string) => marker(name).getAttribute('transform')
+    const isHidden = (name: string) => marker(name).getAttribute('visibility') === 'hidden'
+    const lonLatAt = (point: Point) => lastContext.projection.invert!(point)!.join(',')
     const annotationTexts = () => [...container.querySelectorAll('.bc-annotation-text')].map(text => text.textContent)
 
     function reachableMarkers(): (string | null)[] {
@@ -351,6 +378,81 @@ describe('inset map', () => {
         expect(cornerOf(frameBox())).not.toBe('bottom-right')
         expect(annotationTexts()).toHaveLength(1)
       }
+    })
+
+    it('goes to another corner rather than over the line of an annotation', () => {
+      renderInset({}, CLOSE_VIEW)
+      const { left, top } = frameBox()
+      const crossing = annotate(lonLatAt([left + 110, top - 50]), { text: 'A', showArrow: true, textOffsetX: -150, textOffsetY: 130 })
+      renderInset({}, { ...CLOSE_VIEW, annotations: [crossing] })
+      expect(cornerOf(frameBox())).not.toBe('bottom-right')
+      expect(annotationTexts()).toEqual(['A'])
+    })
+
+    it('stays in its corner when a line only passes by', () => {
+      renderInset({}, CLOSE_VIEW)
+      const { left, top } = frameBox()
+      const target = lonLatAt([left + 110, top - 80])
+      const passing = annotate(target, { text: 'A', showArrow: true, textOffsetX: -160, textOffsetY: 90 })
+      renderInset({}, { ...CLOSE_VIEW, annotations: [passing] })
+      expect(cornerOf(frameBox())).toBe('bottom-right')
+    })
+
+    it('goes over a line rather than over a marker', () => {
+      const [place] = placesUnderInsets()
+      const { right, top } = frameBox()
+      const line = { text: 'A', showArrow: true }
+      const annotations = [
+        annotate(lonLatAt([right + 28, 500 - top - 27]), { ...line, textOffsetX: -90, textOffsetY: 50 }),
+        annotate(lonLatAt([800 - right - 28, 500 - top - 27]), { ...line, textOffsetX: 90, textOffsetY: 50 }),
+        annotate(lonLatAt([right + 28, top + 27]), { ...line, textOffsetX: -90, textOffsetY: -50 }),
+      ]
+      renderInset({}, { ...CLOSE_VIEW, annotations }, [mark('M', place)])
+      expect(cornerOf(frameBox())).not.toBe('bottom-right')
+      expect(annotationTexts()).toHaveLength(3)
+      expect(markerLabel('M')).not.toBeNull()
+    })
+
+    it('hides a marker with its name, and shows both once its middle is clear', () => {
+      const [, ...others] = placesUnderInsets()
+      renderInset({}, CLOSE_VIEW)
+      const { left, top } = frameBox()
+      const taken = others.map((at, index) => mark(`M${index}`, at))
+      const edge = (x: number): LayerConfig => ({ kind: 'marker', target: 'Edge', props: { at: lonLatAt([x, top + 50]), style: 'pin' } })
+      const [mostlyCovered, mostlyClear] = [edge(left + 2), edge(left - 2)]
+      renderInset({}, CLOSE_VIEW, [...taken, mostlyCovered])
+      expect(cornerOf(frameBox())).toBe('bottom-right')
+      expect(isHidden('Edge')).toBe(true)
+      expect(markerLabel('Edge')).toBeNull()
+      renderInset({}, CLOSE_VIEW, [...taken, mostlyClear])
+      expect(cornerOf(frameBox())).toBe('bottom-right')
+      expect(isHidden('Edge')).toBe(false)
+      expect(markerLabel('Edge')).not.toBeNull()
+    })
+
+    it.each(CORNERS)('a legend hides a marker with its name too: %s', (position) => {
+      renderWithLegend(position, [], CLOSE_VIEW)
+      const { left, right, top, bottom } = legendBox()
+      const under = mark('Under', lonLatAt([(left + right) / 2, (top + bottom) / 2]))
+      const clear = mark('Clear', lonLatAt([400, 250]))
+      renderWithLegend(position, [under, clear], { ...CLOSE_VIEW, frame: {} })
+      expect([isHidden('Under'), isHidden('Clear')]).toEqual([true, false])
+      expect(markerLabel('Under')).toBeNull()
+      expect(markerLabel('Clear')).not.toBeNull()
+      expect(reachableMarkers()).toEqual(['Clear'])
+    })
+
+    it('a legend leaves out an annotation whose text or place is under it', () => {
+      renderWithLegend('bottom-right', [], CLOSE_VIEW)
+      const { left, top } = legendBox()
+      const [under, away, middle] = [[left + 20, top + 20], [left - 80, top - 80], [400, 250]].map(point => lonLatAt(point as Point))
+      const annotations = [
+        annotate(under, { text: 'Place', textOffsetX: -100, textOffsetY: -100 }),
+        annotate(away, { text: 'Text', showArrow: true, textOffsetX: 100, textOffsetY: 110 }),
+        annotate(middle, { text: 'Clear' }),
+      ]
+      renderWithLegend('bottom-right', [], { ...CLOSE_VIEW, annotations })
+      expect(annotationTexts()).toEqual(['Clear'])
     })
 
     it('stays in its corner when every other one is taken too, and leaves out what it covers', () => {

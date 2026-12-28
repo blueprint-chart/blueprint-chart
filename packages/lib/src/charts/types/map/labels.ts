@@ -8,7 +8,7 @@ import type { SymbolExtent } from './symbol-shapes'
 export type LabelPosition = 'C' | 'N' | 'NE' | 'E' | 'SE' | 'S' | 'SW' | 'W' | 'NW'
 
 type Point = [number, number]
-type Line = [Point, Point]
+export type Line = [Point, Point]
 type LabelSize = Pick<LabelBox, 'width' | 'height'>
 type Bounds = Pick<MapContext, 'width' | 'height'>
 
@@ -172,7 +172,7 @@ function ratiosBetween(start: number, end: number, low: number, high: number): [
   return first < second ? [first, second] : [second, first]
 }
 
-function crosses([[x1, y1], [x2, y2]]: Line, { x, y, width, height }: LabelBox): boolean {
+export function crosses([[x1, y1], [x2, y2]]: Line, { x, y, width, height }: LabelBox): boolean {
   const [left, right] = ratiosBetween(x1, x2, x, x + width)
   const [top, bottom] = ratiosBetween(y1, y2, y, y + height)
   return Math.max(left, top, 0) < Math.min(right, bottom, 1)
