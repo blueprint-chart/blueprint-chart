@@ -117,7 +117,12 @@ function buildFlatData(
     const scale = panel.xScale.copy().clamp(true)
     for (const label of sortedLabels) {
       const li = originalLabels.indexOf(label)
-      const value = li >= 0 ? (s.values[li] ?? 0) : 0
+      const value = s.values[li]
+      // A cell the parser could not read is a gap: it keeps its slot but gets no
+      // mark and no label.
+      if (!Number.isFinite(value)) {
+        continue
+      }
       const [x0, x1] = [scale(0), scale(value)]
       result.push({
         label,
