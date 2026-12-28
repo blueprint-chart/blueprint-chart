@@ -114,10 +114,10 @@ const DISPLACEMENTS = [0, 12, 24, 36, 48]
 /** A label may also come a little nearer to its mark rather than let a line cross a box. */
 const TIGHT_DISPLACEMENTS = [0, -2, 12, 24, 36, 48]
 const CALLOUT_GAP = 2
-/** Between two required labels on the same line, for them not to read as one. */
-const NEIGHBOR_GAP = 4
 /** How much nearer to its own mark than to any other a label without a line is, for nobody to confuse them. */
 const OWN_MARK_MARGIN = 3
+/** Between two required labels on the same line, for them not to read as one. */
+const NEIGHBOR_GAP = 4
 const NO_OBSTACLES: Obstacles = { boxes: [], rooms: [], lines: [] }
 export const HALO_WIDTH = 5
 export const TEXT_FILL = 'var(--bc-text-color, #555)'
