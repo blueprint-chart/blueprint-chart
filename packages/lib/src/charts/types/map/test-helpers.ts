@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { vi } from 'vitest'
+import { settleAssets } from '../../../render/assets'
 
 export const MAP_SAMPLE_IDS = [
   'world-life-expectancy',
@@ -24,6 +25,15 @@ export function goOffline(): void {
   vi.stubGlobal('fetch', async () => {
     throw new Error('offline')
   })
+}
+
+/** Waits for the map to be drawn with everything it asked for. */
+export async function settleMap(container: HTMLElement): Promise<void> {
+  let wasPending = true
+  while (wasPending) {
+    wasPending = await settleAssets(container)
+    await Promise.resolve()
+  }
 }
 
 /**

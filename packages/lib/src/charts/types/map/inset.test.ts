@@ -147,7 +147,7 @@ describe('inset map', () => {
   })
 
   it('the extent rectangle covers the main view', () => {
-    renderInset({}, CLOSE_VIEW)
+    renderInset({}, { ...CLOSE_VIEW, zoom: '7' })
     const closeBox = pathBox(extent())
     renderInset({}, { fit: 'FRA' })
     const { left, right, top, bottom } = pathBox(extent())
@@ -158,7 +158,7 @@ describe('inset map', () => {
     const world = lastContext.basemap!.features
     const collection = { type: 'FeatureCollection' as const, features: world }
     overview.fitExtent([[landLeft, landTop], [landRight, landBottom]], collection)
-    const [parisX, parisY] = overview(d3.geoCentroid(world.find(({ properties }) => properties.id === 'FRA')!))!
+    const [parisX, parisY] = overview(PARIS)!
     const [, brazilY] = overview(d3.geoCentroid(world.find(({ properties }) => properties.id === 'BRA')!))!
     expect(parisX).toBeGreaterThan(left)
     expect(parisX).toBeLessThan(right)
