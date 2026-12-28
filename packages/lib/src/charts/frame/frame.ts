@@ -224,7 +224,7 @@ function buildFooterLeftItems(options: FrameOptions): FooterItem[] {
       className: SOURCE_CLASS,
       text: options.source,
       prefix: 'Source: ',
-      suffix: options.mapCredit ? ` · ${options.mapCredit}` : undefined,
+      suffix: options.mapCredit ? `\u00A0· ${options.mapCredit}` : undefined,
       href: options.sourceUrl || undefined,
     })
   }
