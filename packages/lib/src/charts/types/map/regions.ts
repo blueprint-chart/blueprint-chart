@@ -11,6 +11,8 @@ import { buildColorScale, colorScaleSpec, type ColorScale } from './color-scale'
 import { columnValues } from './columns'
 import { layersOf, REGION_LABELS } from './config'
 import { registerMapLayer, registerMapLegend, type LegendContext, type MapContext } from './context'
+import { highlightedRegionIds } from './emphasis'
+import { TEXT_FILL } from './labels'
 import { drawColorLegend, NO_DATA_FILL, NO_DATA_KEY, NO_DATA_LABEL, type ColorLegendOptions } from './legend'
 import { MATCH_KEYS, matchRegions, type MatchResult } from './match'
 import { clippedRegion, drawRegionLabels, type RegionLabel } from './region-labels'
@@ -23,6 +25,8 @@ export const REGION_SELECTOR = 'path.bc-map__region'
 export const LAND_FILL = 'var(--bc-map-land, #e9e9e6)'
 export const BORDER_STROKE = 'var(--bc-map-border, #fff)'
 export const BORDER_WIDTH = 0.5
+const HIGHLIGHT_STROKE = TEXT_FILL
+const HIGHLIGHT_WIDTH = 1.5
 const REGIONS_ORDER = 10
 const MAX_LISTED_ROWS = 3
 const CONTINUOUS_KEY = 'continuous'
@@ -160,6 +164,15 @@ function outlineOf(ctx: MapContext, feature: RegionFeature): string {
   return ctx.path(feature) ?? ''
 }
 
+/** A pale region would look like the faded ones around it without an outline. */
+function borderStyle(ctx: MapContext, stroke: string, strokeWidth: string | number): (region: { id: string }) => AttrMap {
+  const highlighted = highlightedRegionIds(ctx)
+  const outlineWidth = Math.max(HIGHLIGHT_WIDTH, Number(strokeWidth) || 0)
+  const border = { stroke, 'stroke-width': strokeWidth }
+  const outline = { 'stroke': HIGHLIGHT_STROKE, 'stroke-width': outlineWidth }
+  return ({ id }) => highlighted.has(id) ? outline : border
+}
+
 function drawLand(ctx: MapContext): void {
   const features = ctx.basemap?.features ?? []
   const shapes = features.map(feature => ({ id: feature.properties.id, feature }))
@@ -171,11 +184,12 @@ function drawLand(ctx: MapContext): void {
   if (landRelief) {
     ctx.plane.append(landRelief)
   }
-  const landStyle = () => ({
-    'class': 'bc-map__region',
-    'fill': hasTiles ? 'none' : LAND_FILL,
-    'stroke': hasTiles ? 'none' : BORDER_STROKE,
-    'stroke-width': BORDER_WIDTH,
+  const borderOf = borderStyle(ctx, BORDER_STROKE, BORDER_WIDTH)
+  const landStyle = (shape: RegionShape) => ({
+    class: 'bc-map__region',
+    fill: hasTiles ? 'none' : LAND_FILL,
+    ...borderOf(shape),
+    ...(hasTiles ? { stroke: 'none' } : {}),
   })
   joinRegions(ctx, shapes, landStyle, landRelief ? RELIEF_SELECTOR : undefined)
   drawTileLabels(ctx, features.map(() => LAND_FILL))
@@ -232,12 +246,12 @@ function drawColoredRegions(ctx: MapContext, layer: LayerConfig, regions: Region
   const noDataFill = noDataFillOf(layer)
   const stroke = textProp(layer, 'stroke') ?? BORDER_STROKE
   const strokeWidth = textProp(layer, 'strokeWidth') ?? BORDER_WIDTH
-  joinRegions(ctx, marks, ({ color, legendKey }) => ({
+  const borderOf = borderStyle(ctx, stroke, strokeWidth)
+  joinRegions(ctx, marks, ({ id, color, legendKey }) => ({
     'class': color === undefined ? 'bc-map__region bc-map__region--no-data' : 'bc-map__region',
     'data-legend-key': legendKey,
     'fill': color ?? noDataFill,
-    stroke,
-    'stroke-width': strokeWidth,
+    ...borderOf({ id }),
   }))
   const fills = regions.map(({ color }) => color ?? noDataFill)
   const content = REGION_LABELS.find(name => name === layer.props.labels)

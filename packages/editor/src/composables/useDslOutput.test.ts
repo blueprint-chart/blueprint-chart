@@ -1,4 +1,4 @@
-import { AnnotationKind, ChartType, CompassDirection, Orientation } from '@blueprint-chart/lib'
+import { AnnotationKind, ChartType, CompassDirection, Orientation, quoteDslString } from '@blueprint-chart/lib'
 import { useChartConfig } from './useChartConfig'
 import { useDslOutput } from './useDslOutput'
 import { useChartTypeOptions } from './useChartTypeOptions'
@@ -23,6 +23,45 @@ describe('useDslOutput', () => {
     useChartConfig().reset()
     expect(useDslSync().applyDsl(dsl).success).toBe(true)
     expect(note.value).toBe('Relative to "magnitude 6.5"')
+  })
+
+  describe('texts with quotes and backslashes', () => {
+    const TEXT = quoteDslString('Say "hi"\\d')
+    const CHART_TEXTS = [
+      ['title', `title = ${TEXT}`],
+      ['description', `description = ${TEXT}`],
+      ['byline', `byline = ${TEXT}`],
+      ['source', `source = ${TEXT}`],
+      ['source link', `sourceUrl = ${TEXT}`],
+      ['series label', `series "A" { labelText = ${TEXT} }`],
+      ['scene name', `scene ${TEXT} { title = "A" }`],
+    ]
+    const SHARED_TEXTS = [
+      ['colorize', `colorize ${TEXT} { color = "red" label = ${TEXT} }`],
+      ['highlight', `highlight ${TEXT}`],
+      ['area fill', `area-fill ${TEXT} ${TEXT} { color = "red" }`],
+      ['annotation', `annotation ${TEXT} { text = ${TEXT} }`],
+      ['range', `range { start = ${TEXT} end = ${TEXT} text = ${TEXT} }`],
+      ['note', `note { text = ${TEXT} x = 1 y = 1 }`],
+      ['series', `series ${TEXT} { color = "red" }`],
+      ['transform', `transform parse { column = ${TEXT} pattern = ${TEXT} }`],
+    ]
+    const SCENE_TEXTS = SHARED_TEXTS.map(([name, code]) => [`${name} of a scene`, `scene { ${code} }`])
+
+    function countTexts(dsl: string): number {
+      return dsl.split(TEXT).length - 1
+    }
+
+    it.each([...CHART_TEXTS, ...SHARED_TEXTS, ...SCENE_TEXTS])('writes the %s so that it can be read back', (_name, code) => {
+      const { applyDsl } = useDslSync()
+      expect(applyDsl(`chart line { ${code} }`).success).toBe(true)
+
+      const { generateDsl } = useDslOutput()
+      const written = generateDsl()
+      expect(countTexts(written)).toBe(countTexts(code))
+      expect(applyDsl(written).success).toBe(true)
+      expect(generateDsl()).toBe(written)
+    })
   })
 
   describe('map layers', () => {
