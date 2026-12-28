@@ -72,6 +72,23 @@ function withSingleCell(row: SeriesRow): SeriesRow {
   return row.legacy ? { ...row, cells: [`"${content}"`] } : row
 }
 
+function isNumberOrEmpty(cell: string): boolean {
+  return cell.trim() === '' || parseNumericCell(cell) !== undefined
+}
+
+function isGroupedNumber(row: SeriesRow): boolean {
+  const content = row.cells.join(',')
+  return /^-?[1-9]\d{0,2}(,\d{3})+$/.test(content)
+}
+
+function areShortNumberLists(rows: SeriesRow[], columnCount: number): boolean {
+  const hasSeveralCells = rows.some(row => row.cells.length > 1)
+  if (!hasSeveralCells || rows.every(isGroupedNumber)) {
+    return false
+  }
+  return rows.every(row => row.legacy && row.cells.length < columnCount && row.cells.every(isNumberOrEmpty))
+}
+
 export function splitDataLines(raw: string): string[] {
   return raw.split('\n').map(l => l.trim()).filter(Boolean)
 }
@@ -85,15 +102,17 @@ export function readSeriesTable(lines: string[]): { names: string[], rows: Serie
   const rows = readSeriesRows(lines)
   // New format: series = "A","B","C", individually quoted names.
   // Legacy format: series = "A,B,C", one quoted string listing the columns,
-  // spelled exactly like a single name containing a comma. Only a legacy
-  // value row with as many cells tells the two apart, so require one before
-  // splitting: `series = "Paris, France"` on its own stays one series.
+  // spelled exactly like a single name containing a comma. Only the legacy
+  // value rows tell the two apart, so require one with as many cells, or
+  // nothing but short lists of numbers, before splitting:
+  // `series = "Paris, France"` on its own stays one series.
   const names = segments.map(unquoteDslString)
   if (names.length > 1) {
     return { names, rows }
   }
   const listed = names[0].split(',').map(name => name.trim())
-  const isList = listed.length > 1 && rows.some(row => row.legacy && row.cells.length === listed.length)
+  const hasFullRow = rows.some(row => row.legacy && row.cells.length === listed.length)
+  const isList = listed.length > 1 && (hasFullRow || areShortNumberLists(rows, listed.length))
   return isList ? { names: listed, rows } : { names, rows: rows.map(withSingleCell) }
 }
 

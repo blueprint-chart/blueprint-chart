@@ -120,6 +120,7 @@
 import { useId } from 'vue'
 import { ButtonIcon } from '@blueprint-chart/ui'
 import { useDataTable } from '@/stores/dataTable'
+import { useParseOptions } from '@/stores/parseOptions'
 import { useScenes } from '@/stores/scenes'
 import { resolveScene } from '@/utils/scenes'
 import { usePlatformShortcut } from '@/composables/usePlatformShortcut'
@@ -140,6 +141,7 @@ defineEmits<{
 
 const { rawInput, sourceFormat, columns, rows, displayColumns, displayRows } = useDataTable()
 const { activeIndex, scenes } = useScenes()
+const { decimalSeparator } = useParseOptions()
 
 function hasSceneData(): boolean {
   if (activeIndex.value < 0) {
@@ -151,13 +153,24 @@ function hasSceneData(): boolean {
 
 const showSamples = computed(() => columns.value.length === 0 && activeIndex.value < 0)
 
+function withDecimalSeparator(cell: string): string {
+  const isDecimal = /^-?\d+\.\d+%?$/.test(cell)
+  return isDecimal ? cell.replace('.', decimalSeparator.value) : cell
+}
+
+/** Loading the text reads it with the chosen separator, so it is written with that one. */
+function toPasteInput(names: string[], cells: string[][]): string {
+  const written = cells.map(row => row.map(withDecimalSeparator))
+  return serializeDelimited(names, written)
+}
+
 function getInitialPasteInput(): string {
   // When a scene provides custom data, show that data as TSV
   if (hasSceneData()) {
-    return serializeDelimited(displayColumns.value, displayRows.value)
+    return toPasteInput(displayColumns.value, displayRows.value)
   }
   if (sourceFormat?.value === 'bpc' && columns.value.length > 0) {
-    return serializeDelimited(columns.value, rows.value)
+    return toPasteInput(columns.value, rows.value)
   }
   return rawInput.value
 }

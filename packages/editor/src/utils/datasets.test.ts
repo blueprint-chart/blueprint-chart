@@ -127,8 +127,13 @@ describe('collectDatasets', () => {
     const base = { schema: 2, rawInput: 'a\tb\n1\t2', sourceLabel: 'file.csv' }
     const delimited = collectDatasets([stored('a', bpc(), { ...base, sourceFormat: 'delimited' })])
     const other = collectDatasets([stored('a', bpc(), { ...base, sourceFormat: 'json' })])
-    expect(delimited[0].source).toEqual({ rawInput: 'a\tb\n1\t2', sourceLabel: 'file.csv' })
+    expect(delimited[0].source).toEqual({ rawInput: 'a\tb\n1\t2', sourceLabel: 'file.csv', decimalSeparator: '.' })
     expect(other[0].source).toBeNull()
+  })
+
+  it('keeps the decimal separator of the pasted source', () => {
+    const meta = { schema: 2, sourceFormat: 'delimited', rawInput: 'a\tb\n1\t2,5', decimalSeparator: ',' }
+    expect(collectDatasets([stored('a', bpc(), meta)])[0].source?.decimalSeparator).toBe(',')
   })
 
   it('returns no source for pre-v2 charts', () => {
