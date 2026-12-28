@@ -1,4 +1,4 @@
-import { buildFrameSvg, inlineThemeColors } from '@blueprint-chart/lib'
+import { buildFrameSvg, inlineThemeColors, removeForbiddenCharacters } from '@blueprint-chart/lib'
 import type { ChartAccessibility, FrameSvgLayout, FrameSvgTextBlock } from '@blueprint-chart/lib'
 
 export function triggerDownload(blob: Blob, filename: string) {
@@ -10,15 +10,20 @@ export function triggerDownload(blob: Blob, filename: string) {
   URL.revokeObjectURL(url)
 }
 
+function createSvgBlob(svgString: string): Blob {
+  const valid = removeForbiddenCharacters(svgString)
+  return new Blob([valid], { type: 'image/svg+xml;charset=utf-8' })
+}
+
 export function exportSvg(svgElement: SVGElement, filename = 'chart.svg') {
   const serializer = new XMLSerializer()
   const svgString = serializer.serializeToString(svgElement)
-  const blob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' })
+  const blob = createSvgBlob(svgString)
   triggerDownload(blob, filename)
 }
 
 function rasterize(svgString: string, width: number, height: number, filename: string): Promise<void> {
-  const svgBlob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' })
+  const svgBlob = createSvgBlob(svgString)
   const url = URL.createObjectURL(svgBlob)
 
   return new Promise((resolve, reject) => {
@@ -259,7 +264,8 @@ export function exportFrameSvg(rootElement: HTMLElement, filename = 'chart.svg')
   if (!built) {
     return
   }
-  triggerDownload(new Blob([built.markup], { type: 'image/svg+xml;charset=utf-8' }), filename)
+  const blob = createSvgBlob(built.markup)
+  triggerDownload(blob, filename)
 }
 
 export function exportFramePng(

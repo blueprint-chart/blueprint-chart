@@ -18,6 +18,7 @@ export type { LineGeometry, AnnotationSnapshot } from './snapshots'
 export { snapshotAnnotations } from './snapshots'
 export { computeDirectionOffset, rotateDirectionForHorizontal } from './direction-helpers'
 export {
+  annotationLinePoints,
   annotationTextBox,
   computeAnchorPoint,
   bboxEdgeToward,

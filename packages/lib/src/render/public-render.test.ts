@@ -368,6 +368,41 @@ describe('render() color scheme', () => {
   })
 })
 
+describe('characters that XML forbids', () => {
+  const TITLED = `chart bar-vertical {
+  title = "No\\u001f overlay 🎉"
+  data { "a" = 1 "b" = 2 }
+}`
+  const OVERLAID = `chart bar-vertical {
+  overlay "Lo\\u001fw" { color = "#e15759" }
+  data {
+    series = "V","Lo\\u001fw"
+    "a" = 10,8
+    "b" = 20,18
+  }
+}`
+
+  function parseSvg(svg: string): Document {
+    return new DOMParser().parseFromString(svg, 'image/svg+xml')
+  }
+
+  it('are left out of a title, which keeps its emoji', async () => {
+    const chart = await render(TITLED)
+    const svg = await chart.toSvg()
+    const picture = parseSvg(svg)
+    expect(picture.querySelector('parsererror')).toBeNull()
+    expect(picture.querySelector('title')!.textContent).toBe('No overlay 🎉')
+  })
+
+  it.each([true, false])('are left out of the name of a column (frame: %s)', async (frame) => {
+    const chart = await render(OVERLAID, { frame })
+    const svg = await chart.toSvg()
+    const picture = parseSvg(svg)
+    expect(picture.querySelector('parsererror')).toBeNull()
+    expect(picture.documentElement.textContent).toContain('Low')
+  })
+})
+
 describe('render() text alternative with overlays', () => {
   it('toSvg describes overlays in the desc', async () => {
     const source = `chart bar-vertical {

@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import * as d3 from 'd3'
-import { renderAnnotationText, renderTargetCircle } from './shared'
+import { AnnotationLineStyle } from '../../../enums'
+import { annotationLinePoints, renderAnnotationText, renderConnectingLine, renderTargetCircle } from './shared'
 import { measureTextWidth } from '../../text-measure'
 
 const ANNOTATION_FONT_PX = 12
@@ -83,5 +84,39 @@ describe('renderTargetCircle radius (#121)', () => {
     const sel = d3.select(g) as unknown as d3.Selection<SVGGElement, unknown, null, undefined>
     renderTargetCircle(sel, 10, 10, { size: 6 })
     expect(radius()).toBe('6')
+  })
+})
+
+describe('annotationLinePoints', () => {
+  it.each<[AnnotationLineStyle, number[][]]>([
+    [AnnotationLineStyle.Direct, []],
+    [AnnotationLineStyle.Elbow, [[52.33, 0]]],
+  ])('goes through the bend of a line: %s', (style, bends) => {
+    const isElbow = style === AnnotationLineStyle.Elbow
+    const end = { x: 100, y: isElbow ? 40 : 0 }
+    const g = d3.create<SVGGElement>('svg:g') as unknown as d3.Selection<SVGGElement, unknown, null, undefined>
+    renderConnectingLine(g, { x: 0, y: 0 }, end, style)
+    const points = annotationLinePoints(g.select<SVGPathElement>('path').node()!)
+    const rounded = points.map(point => point.map(value => Math.round(value * 100) / 100))
+    expect(rounded).toEqual([[0, 0], ...bends, [100, end.y]])
+  })
+
+  it.each([
+    [AnnotationLineStyle.CurveRight, 1],
+    [AnnotationLineStyle.CurveLeft, -1],
+  ])('stays within a pixel of a curve: %s', (style, side) => {
+    const g = d3.create<SVGGElement>('svg:g') as unknown as d3.Selection<SVGGElement, unknown, null, undefined>
+    renderConnectingLine(g, { x: 0, y: 0 }, { x: 250, y: 0 }, style)
+    const points = annotationLinePoints(g.select<SVGPathElement>('path').node()!)
+    const radius = 200
+    const centerY = side * Math.sqrt(radius ** 2 - 125 ** 2)
+    const distanceToCurve = (x: number, y: number) => Math.abs(Math.hypot(x - 125, y - centerY) - radius)
+    expect(points[0]).toEqual([0, 0])
+    expect(points.at(-1)).toEqual([250, 0])
+    for (const [[x1, y1], [x2, y2]] of d3.pairs(points)) {
+      const [middleX, middleY] = [(x1 + x2) / 2, (y1 + y2) / 2]
+      expect(distanceToCurve(x1, y1)).toBeLessThan(0.01)
+      expect(distanceToCurve(middleX, middleY)).toBeLessThan(1)
+    }
   })
 })

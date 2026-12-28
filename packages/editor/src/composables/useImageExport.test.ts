@@ -1,5 +1,5 @@
 import { getReaderView, renderBpc, setReaderView } from '@blueprint-chart/lib'
-import { exportSvg, buildFrameSvgFromDom } from '@/utils/export/image'
+import { exportFramePng, exportFrameSvg, exportPng, exportSvg, buildFrameSvgFromDom } from '@/utils/export/image'
 import { useImageExport } from './useImageExport'
 
 afterEach(() => {
@@ -102,6 +102,58 @@ describe('exportSvg', () => {
     expect(blob.type).toBe('image/svg+xml;charset=utf-8')
     expect(clickSpy).toHaveBeenCalledOnce()
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:mock-url')
+  })
+})
+
+describe('characters that XML forbids', () => {
+  const CHART = `chart bar-vertical {
+  title = "No\\u001f overlay 🎉"
+  overlay "Lo\\u001fw" { color = "#e15759" }
+  data {
+    series = "V","Lo\\u001fw"
+    "a" = 10,8
+    "b" = 20,18
+  }
+}`
+
+  let container: HTMLElement
+  let createObjectURL: ReturnType<typeof vi.fn<(blob: Blob) => string>>
+
+  beforeEach(() => {
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    renderBpc(container, CHART)
+    createObjectURL = vi.fn((_: Blob) => 'blob:mock-url')
+    vi.stubGlobal('URL', { createObjectURL, revokeObjectURL: vi.fn() })
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    container.remove()
+  })
+
+  async function readPicture(): Promise<Document> {
+    const [blob] = createObjectURL.mock.calls[0]
+    const reader = new FileReader()
+    reader.readAsText(blob)
+    await new Promise(resolve => reader.addEventListener('load', resolve))
+    return new DOMParser().parseFromString(String(reader.result), 'image/svg+xml')
+  }
+
+  const copies = {
+    'an SVG of the frame': () => exportFrameSvg(container),
+    'an SVG of the plot': () => exportSvg(container.querySelector('svg')!),
+    'a PNG of the frame': () => void exportFramePng(container),
+    'a PNG of the plot': () => void exportPng(container.querySelector('svg')!, 100, 100),
+  }
+
+  it.each(Object.entries(copies))('are left out of %s', async (_, copyChart) => {
+    copyChart()
+    const picture = await readPicture()
+    expect(picture.querySelector('parsererror')).toBeNull()
+    expect(picture.querySelector('title')!.textContent).toBe('No overlay 🎉')
+    expect(picture.documentElement.textContent).toContain('Low')
   })
 })
 
