@@ -127,9 +127,9 @@ export function renderPointAnnotation(
   const isLegacy = legacyAnn.dx != null || legacyAnn.dy != null
   // An arrowhead needs a connector to orient it, so an unset showLine follows
   // showArrow for modern annotations (legacy dx/dy already defaults showLine on).
-  const showLine = isLegacy
-    ? (lineConfig.showLine !== false)
-    : (lineConfig.showLine ?? lineConfig.showArrow === true)
+  const isTextLinked = ctx.linked === true && Boolean(ann.text)
+  const isLinked = isLegacy || isTextLinked || lineConfig.showArrow === true
+  const showLine = lineConfig.showLine ?? isLinked
 
   let lineStart = { x: clampedX, y: clampedY }
   let departVertical = false

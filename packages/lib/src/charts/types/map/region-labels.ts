@@ -167,7 +167,7 @@ function projectCovers(ctx: MapContext): ProjectedCover[] {
   })
 }
 
-function alphaOf(color: string): number {
+export function alphaOf(color: string): number {
   if (color === 'none') {
     return 0
   }

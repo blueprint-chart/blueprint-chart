@@ -3,6 +3,7 @@ import { needAsset } from '../../../../render/assets'
 import { loadBinaryAsset, mapSources, peekAsset, peekBinaryAsset } from '../asset-store'
 import { MAP_TILES } from '../config'
 import { registerMapLayer, type MapContext } from '../context'
+import { labelInk } from '../ink'
 import { authoredZoom } from '../interaction'
 import { drawLabels, namedPlaces, type LabelCandidate } from '../labels'
 import { placeMatcher } from '../named-places'
@@ -228,7 +229,7 @@ function drawTiles(ctx: MapContext): void {
   }
 }
 
-function placeCandidate(ctx: MapContext, place: GeoJSON.Feature, label: TileLabelStyle, halo: string): LabelCandidate | undefined {
+function placeCandidate(ctx: MapContext, place: GeoJSON.Feature, label: TileLabelStyle): LabelCandidate | undefined {
   const properties = place.properties ?? {}
   const text = String(properties[label.field] ?? properties[FALLBACK_FIELD] ?? '')
   const { coordinates } = place.geometry as GeoJSON.Point
@@ -238,7 +239,7 @@ function placeCandidate(ctx: MapContext, place: GeoJSON.Feature, label: TileLabe
   }
   const rank = Number(properties.rank ?? 0)
   const priority = label.priority * PRIORITY_STEP - rank
-  return { id: text, text, anchor, priority, fontSize: label.size, color: label.color, halo, haloWidth: HALO_WIDTH }
+  return { id: text, text, anchor, priority, fontSize: label.size, haloWidth: HALO_WIDTH }
 }
 
 function drawPlaces(ctx: MapContext): void {
@@ -258,9 +259,11 @@ function drawPlaces(ctx: MapContext): void {
   const candidates = style.rules.flatMap((rule) => {
     const { label } = rule
     const places = label ? featuresOf(rule, drawn).filter(isShown) : []
-    return places.map(place => placeCandidate(ctx, place, label!, style.background))
+    return places.map(place => placeCandidate(ctx, place, label!))
   })
-  drawLabels(ctx, PLACES_CLASS, candidates.filter(candidate => candidate !== undefined))
+  const named = candidates.filter(candidate => candidate !== undefined)
+  const inkAt = labelInk(ctx)
+  drawLabels(ctx, PLACES_CLASS, named, inkAt)
   const group = d3.select(ctx.overlay).select(`g.${PLACES_CLASS}`)
   group.lower()
   d3.select(ctx.overlay).select(`g.${BUILDINGS_CLASS}`).lower()
