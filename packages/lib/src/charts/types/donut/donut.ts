@@ -310,8 +310,9 @@ export function renderArc(
   // Suppressed when displayAsPercentage is on: the center would always read "Total 100%",
   // which is trivially true for a donut and adds no information.
   const centerMode = options.centerLabel ?? 'total'
-  if (options.showTotal && innerRadiusRatio > 0 && !(centerMode === 'total' && options.displayAsPercentage)) {
-    const sliceIndex = Math.max(0, labels.indexOf(options.centerSlice ?? ''))
+  const sliceIndex = options.centerSlice ? labels.indexOf(options.centerSlice) : 0
+  const hasCenter = plotted.length > 0 && (centerMode !== 'slice' || sliceIndex >= 0)
+  if (options.showTotal && innerRadiusRatio > 0 && hasCenter && !(centerMode === 'total' && options.displayAsPercentage)) {
     const slicePercentage = percentages[sliceIndex] ?? 0
     const [caption, valueText] = centerMode === 'slice'
       ? [labels[sliceIndex], formatValueLabel(slicePercentage / 100, '.0%')]

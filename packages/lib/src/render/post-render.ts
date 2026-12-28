@@ -7,7 +7,7 @@ interface PostRenderArgs {
 }
 
 /** The frame footer carries a credit logo SVG, so scope the lookup to the body. */
-function plotSvg(container: HTMLElement): SVGSVGElement | null {
+export function plotSvg(container: HTMLElement): SVGSVGElement | null {
   const body = container.querySelector('.bc-frame-body')
   return (body ?? container).querySelector('svg')
 }
