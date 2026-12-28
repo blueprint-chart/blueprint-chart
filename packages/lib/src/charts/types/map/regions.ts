@@ -204,7 +204,7 @@ function labelText(region: RegionDatum, content: LabelContent, numberFormat?: st
   return lines.join('\n')
 }
 
-function noDataFillOf(layer: LayerConfig): string {
+export function noDataFillOf(layer: LayerConfig): string {
   return textProp(layer, 'noDataColor') ?? NO_DATA_FILL
 }
 

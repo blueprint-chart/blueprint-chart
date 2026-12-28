@@ -6,7 +6,7 @@ import { highlightedIds } from './emphasis'
 import { MAP_BACKGROUND, TEXT_FILL } from './labels'
 import { isMovable, reachesZoom } from './projection'
 import { clippedRegion, contains, projectedRings } from './region-labels'
-import { regionData, textProp } from './regions'
+import { noDataFillOf, regionData } from './regions'
 import { labelFill } from './tile-labels'
 import { groundPoint } from './tilt'
 import { MIN_ZOOM, tileStyle } from './tiles/tile-layer'
@@ -15,8 +15,7 @@ type Point = [number, number]
 
 interface Ground {
   rings: Point[][]
-  /** Undefined when it follows the theme of the page. */
-  fill: string | undefined
+  fill: string
 }
 
 const PAGE_INK: Ink = { color: TEXT_FILL, halo: MAP_BACKGROUND }
@@ -44,12 +43,12 @@ function coloredGrounds(ctx: MapContext): Ground[] {
   const features = ctx.basemap?.features ?? []
   const clipRegion = clippedRegion(ctx)
   const highlighted = highlightedIds(ctx)
-  const noDataColor = textProp(layer, 'noDataColor')
+  const noDataFill = noDataFillOf(layer)
   return features.flatMap((feature, index) => {
     const { id, color } = regions[index]
     const isShown = !clipRegion || feature === clipRegion
     const isFaded = highlighted.size > 0 && !highlighted.has(id)
-    const fill = color ?? noDataColor
+    const fill = color ?? noDataFill
     return isShown && !isFaded ? [{ rings: projectedRings(ctx, feature.geometry), fill }] : []
   })
 }
@@ -66,6 +65,6 @@ export function groundInk(ctx: MapContext): (point: Point) => Ink | undefined {
       return defaultInk
     }
     const { fill } = ground
-    return fill ? { color: labelFill(fill), halo: fill } : undefined
+    return { color: labelFill(fill), halo: fill }
   }
 }
