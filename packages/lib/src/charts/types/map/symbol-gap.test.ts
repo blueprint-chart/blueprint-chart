@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { placeLabels, POSITIONS_AROUND, type LabelBox } from './labels'
-import { outlineReach, symbolGap, symbolSlide, type PlacedSymbol } from './symbol-gap'
+import { placeLabels, POSITIONS_AROUND, type LabelBox, type Line } from './labels'
+import { outlineReach, symbolCrossing, symbolGap, symbolSlide, type PlacedSymbol } from './symbol-gap'
 
 const BOUNDS = { width: 400, height: 400 }
 
@@ -34,6 +34,16 @@ describe('symbolGap', () => {
   })
 })
 
+describe('symbolCrossing', () => {
+  it.each(['circle', 'square', 'arrow'] as const)('tells a line over a %s from one beside it or out of it', (shape) => {
+    const isCrossedBy = symbolCrossing(symbolOf({ shape }))
+    const over: Line = [[150, 200], [250, 200]]
+    const beside: Line = [[150, 240], [250, 240]]
+    const outOf: Line = [[200, 200], [250, 200]]
+    expect([over, beside, outOf].map(isCrossedBy)).toEqual([true, false, false])
+  })
+})
+
 describe('label of a symbol', () => {
   it.each([
     symbolOf({ shape: 'circle' }),
@@ -49,7 +59,7 @@ describe('label of a symbol', () => {
         gaps.push(gap)
         return gap
       }
-      const mark = { x: 200, y: 200, reach: outlineReach(symbol), gapTo, slideOff: symbolSlide(symbol) }
+      const mark = { x: 200, y: 200, reach: outlineReach(symbol), gapTo, slideOff: symbolSlide(symbol), isCrossedBy: symbolCrossing(symbol) }
       const [label] = placeLabels([{ id: 'a', text: 'Alpha', anchor: [200, 200], priority: 1, positions: [position], offset: 3, mark }], BOUNDS)
       const lastGap = gaps.at(-1)
       expect(label.position).toBe(position)

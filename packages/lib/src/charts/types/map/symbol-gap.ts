@@ -1,5 +1,5 @@
 import * as d3 from 'd3'
-import { pointToBox, type GapTo, type LabelBox, type SlideOff } from './labels'
+import { pointToBox, type GapTo, type LabelBox, type LabelledMark, type SlideOff } from './labels'
 import { symbolCorners, type SymbolShapeName } from './symbol-shapes'
 
 type Point = [number, number]
@@ -118,4 +118,22 @@ export function symbolGap(symbol: PlacedSymbol): GapTo {
   }
   const { polygon, edges } = outlineOf({ ...symbol, shape })
   return box => polygonToBox(polygon, edges, box)
+}
+
+/** Whether a line that starts out of a symbol runs over its drawn outline. */
+export function symbolCrossing(symbol: PlacedSymbol): LabelledMark['isCrossedBy'] {
+  const { x, y, r, shape } = symbol
+  if (shape === 'circle') {
+    return (line) => {
+      const [[startX, startY]] = line
+      const isOutside = Math.hypot(startX - x, startY - y) >= r
+      return isOutside && pointToSegment([x, y], line) < r
+    }
+  }
+  const { polygon, edges } = outlineOf({ ...symbol, shape })
+  const reach = outlineReach(symbol)
+  return (line) => {
+    const isNear = pointToSegment([x, y], line) < reach
+    return isNear && !d3.polygonContains(polygon, line[0]) && edges.some(edge => crosses(line, edge))
+  }
 }

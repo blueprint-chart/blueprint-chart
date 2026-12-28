@@ -106,9 +106,9 @@ describe('markers layer', () => {
   }
 
   /** Coordinates of a point a few pixels away from another. */
-  function lonLatBeside(lonLat: Point, dx: number): string {
+  function lonLatBeside(lonLat: Point, dx: number, dy = 0): string {
     const [x, y] = lastContext.projection(lonLat)!
-    return lastContext.projection.invert!([x + dx, y])!.join(',')
+    return lastContext.projection.invert!([x + dx, y + dy])!.join(',')
   }
 
   beforeEach(async () => {
@@ -243,6 +243,44 @@ describe('markers layer', () => {
       expect(texts).toHaveLength(5)
       expect(overlapping).toEqual([])
       expect(crossings(6)).toEqual([])
+    })
+
+    it('keeps the lines of three labels pinned to the same side off each other', () => {
+      renderMarkers([])
+      const names = ['Alpha', 'Beta', 'Gamma']
+      const row = names.map((name, index) => marker(name, { at: lonLatBeside([2, 48], index), labelPosition: 'S' }))
+      renderMarkers(row)
+      expect(labels()).toHaveLength(3)
+      expect(crossings(6)).toEqual([])
+    })
+
+    describe('of two rows of icons 47 px apart, pinned to the south', () => {
+      function gapToMarker(text: Element, name: string): number {
+        const label = labelBox(text)
+        const icon = markerBox(markerNamed(name), 13)
+        const across = Math.max(label.left - icon.right, 0, icon.left - label.right)
+        const down = Math.max(label.top - icon.bottom, 0, icon.top - label.bottom)
+        return Math.hypot(across, down)
+      }
+
+      it.each([30, 40, 47])('ties each one to its icon, with no line over another (rows %i px apart)', (rowHeight) => {
+        const names = ['house', 'buildings', 'hospital', 'factory', 'tree', 'airplane', 'train', 'car']
+        renderMarkers([])
+        const icons = names.map((icon, index) => {
+          const at = lonLatBeside([-20, 20], index % 4 * 47, Math.floor(index / 4) * rowHeight)
+          return marker(icon, { at, style: 'icon', icon, labelPosition: 'S' })
+        })
+        renderMarkers(icons)
+        const linked = callouts().map(line => line.getAttribute('data-label-id'))
+        const unlinked = labels().filter(text => !linked.includes(text.textContent))
+        const astray = unlinked.filter((text) => {
+          const nearest = d3.least(names, name => gapToMarker(text, name))
+          return nearest !== text.textContent
+        })
+        expect(labels()).toHaveLength(8)
+        expect(crossings(13)).toEqual([])
+        expect(astray.map(text => text.textContent)).toEqual([])
+      })
     })
 
     describe('of a grid of 25 icons', () => {

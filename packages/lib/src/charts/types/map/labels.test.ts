@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { measureTextWidth } from '../../text-measure'
 import type { MapContext } from './context'
-import { drawLabels, labelSize, placeLabels, type LabelBox, type LabelCandidate, type PlacedLabel } from './labels'
+import { drawLabels, labelSize, placeLabels, pointToBox, type LabelBox, type LabelCandidate, type LabelledMark, type Line, type PlacedLabel } from './labels'
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
 const BOUNDS = { width: 200, height: 100 }
@@ -35,7 +35,7 @@ describe('placeLabels', () => {
 
   it('keeps a label off the other marks, unless it is in the center', () => {
     const gapTo = ({ x, width }: LabelBox) => Math.max(110 - x - width, 0)
-    const marks = [{ x: 110, y: 50, reach: 0, gapTo, slideOff: () => 0 }]
+    const marks = [{ x: 110, y: 50, reach: 0, gapTo, slideOff: () => 0, isCrossedBy: () => false }]
     const [beside] = placeLabels([candidate({ positions: ['E', 'W'], offset: 12, marks })], BOUNDS)
     const [centred] = placeLabels([candidate({ positions: ['C', 'W'], marks })], BOUNDS)
     expect(beside.position).toBe('W')
@@ -87,6 +87,38 @@ describe('placeLabels', () => {
     expect(label.callout).toBeDefined()
   })
 
+  describe('with a line that has to cross something', () => {
+    const above = { x: 0, y: 37, width: 200, height: 8 }
+    const markAt = (y: number): LabelledMark => ({ x: 100, y, reach: 0, gapTo: box => pointToBox([100, y], box), slideOff: () => 0, isCrossedBy: () => false })
+    const own = markAt(50)
+    const linked = candidate({ positions: ['N'], mark: own })
+
+    it('leaves the line out when the label is nearest to its own mark', () => {
+      const [label] = placeLabels([{ ...linked, marks: [own] }], BOUNDS, [above])
+      expect(label.position).toBe('N')
+      expect(label.callout).toBeUndefined()
+    })
+
+    it('keeps the line when another mark is nearer, or when it is always asked for', () => {
+      const [astray] = placeLabels([{ ...linked, marks: [own, markAt(13)] }], BOUNDS, [above])
+      const [asked] = placeLabels([{ ...linked, marks: [own], alwaysCallout: true }], BOUNDS, [above])
+      expect(astray.callout).toBeDefined()
+      expect(asked.callout).toBeDefined()
+    })
+
+    it('keeps the line when the label is far from its mark', () => {
+      const thick = { ...above, y: 25, height: 20 }
+      const [label] = placeLabels([{ ...linked, marks: [own] }], BOUNDS, [thick])
+      expect(label.callout).toBeDefined()
+    })
+
+    it('goes to a side where the line crosses no other mark', () => {
+      const other = { ...markAt(90), isCrossedBy: ([, [, y]]: Line) => y < 50 }
+      const [label] = placeLabels([{ ...linked, positions: ['N', 'E'], marks: [own, other], alwaysCallout: true }], BOUNDS)
+      expect(label.position).toBe('E')
+    })
+  })
+
   it('comes a little nearer to its mark rather than let its callout cross a box', () => {
     const above = { x: 0, y: 30, width: 200, height: 3.5 }
     const [label] = placeLabels([candidate({ positions: ['N'] })], BOUNDS, [above])
@@ -94,13 +126,15 @@ describe('placeLabels', () => {
     expect(label.y).toBeLessThan(50)
   })
 
-  it('makes way for a callout, unless the label in the way has a higher priority', () => {
+  it('makes way for a callout, but one of a higher priority only as a last resort', () => {
     const inTheWay = candidate({ id: 'way', anchor: [88, 40], positions: ['C', 'W'] })
     const linked = candidate({ positions: ['N'] })
     const [equal] = placeLabels([inTheWay, linked], BOUNDS)
-    const [higher] = placeLabels([{ ...inTheWay, priority: 2 }, linked], BOUNDS)
+    const [higher] = placeLabels([{ ...inTheWay, priority: 2 }, { ...linked, positions: ['N', 'S'] }], BOUNDS)
+    const [lastResort] = placeLabels([{ ...inTheWay, priority: 2 }, linked], BOUNDS)
     expect(equal.position).toBe('W')
     expect(higher.position).toBe('C')
+    expect(lastResort.position).toBe('W')
   })
 
   it('keeps later labels off a callout, but not off the room beside a diagonal one', () => {
