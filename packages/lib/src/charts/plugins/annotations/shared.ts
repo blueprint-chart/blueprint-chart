@@ -2,7 +2,7 @@ import * as d3 from 'd3'
 import { RangeAnchor } from '../../types'
 import type { CompassDirection } from '../../types'
 import { StrokeStyle, AnnotationLineStyle } from '../../../enums'
-import type { AnnotationContext, ConnectorStyle, Ink } from './context'
+import type { AnnotationContext, ConnectorStyle } from './context'
 import { DIRECTION_VECTORS, RECT_ANCHOR } from './direction-helpers'
 import { measureMaxTextWidth, wrapToWidth } from '../../text-measure'
 
@@ -517,17 +517,19 @@ export function annotationLinePoints(line: Element): [number, number][] {
   }
 }
 
-/** Gives a text without a color of its own the one that suits what is under it. */
-export function inkText(text: SVGTextElement, { inkAt }: Pick<AnnotationContext, 'inkAt'>, ownColor?: string): Ink | undefined {
+/** Gives a text the outline that suits what is under it, and the color too unless it has its own. */
+export function inkText(text: SVGTextElement, { inkAt }: Pick<AnnotationContext, 'inkAt'>, ownColor?: string): void {
   const { x, y, width, height } = annotationTextBox(text)
   const ink = inkAt?.([x + width / 2, y + height / 2])
-  if (ink && !ownColor) {
-    text.setAttribute('fill', ink.color)
-    if (text.hasAttribute('stroke')) {
-      text.setAttribute('stroke', ink.halo)
-    }
+  if (!ink) {
+    return
   }
-  return ink
+  if (!ownColor) {
+    text.setAttribute('fill', ink.color)
+  }
+  if (text.hasAttribute('stroke')) {
+    text.setAttribute('stroke', ink.halo)
+  }
 }
 
 /** What is larger than the plot keeps its start in sight. */
