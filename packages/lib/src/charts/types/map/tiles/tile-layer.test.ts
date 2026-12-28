@@ -288,6 +288,7 @@ describe('tiles layer', () => {
     expect(places()).toHaveLength(0)
     expect(requested).toEqual([])
     expect(notice()).toBe(COMPOSITE_NOTICE)
+    expect(source()).not.toContain(CREDIT)
     expect(region('06').getAttribute('fill')).toContain('--bc-map-land')
   })
 
@@ -310,6 +311,26 @@ describe('tiles layer', () => {
     await draw(PARIS)
     configureMapSources(defaults)
     expect(source()).toBe('Map: City of Paris')
+  })
+
+  it.each([
+    ['world-countries', 'Map: Natural Earth', `Map: Natural Earth, ${CREDIT}`],
+    ['none', '', `Map: ${CREDIT}`],
+  ])('credits the tiles only while the zoom of the reader shows them (%s)', async (basemap, farCredit, closeCredit) => {
+    const zoomTo = async (zoom: number) => {
+      setReaderView(container, { center: MIDDLE, zoom })
+      await new Promise(resolve => requestAnimationFrame(resolve))
+      await settle()
+    }
+    await draw({ basemap, tiles: 'light', interactive: true })
+    expect(notice()).toBe(AUTOMATIC_FAR_NOTICE)
+    expect(source()).toBe(farCredit)
+    await zoomTo(5)
+    expect(tiles()).not.toBeNull()
+    expect(source()).toBe(closeCredit)
+    await zoomTo(2)
+    expect(tiles()).toBeNull()
+    expect(source()).toBe(farCredit)
   })
 
   it('draws an inset over the tiles and credits both', async () => {
@@ -398,6 +419,23 @@ describe('tiles layer', () => {
     expect(all('g.bc-map__tiles')).toHaveLength(1)
     expect(tiles()).not.toBe(held)
     expect(tiles()!.hasAttribute('transform')).toBe(false)
+    vi.restoreAllMocks()
+  })
+
+  it('credits the tiles until they leave with the camera', async () => {
+    const chart = `chart map { basemap = "none" tiles = "light" center = "${CENTER}" zoom = 14 scene "Far" { zoom = 2 } }`
+    const definition = astToDefinition(parse(chart))
+    renderChart(container, definition)
+    await settle()
+    const advance = controlClock()
+    renderChart(container, definition, { sceneIndex: 0, transition: true })
+    await advance(250)
+    expect(tiles()).not.toBeNull()
+    expect(source()).toContain(CREDIT)
+    await advance(1000)
+    await settle()
+    expect(tiles()).toBeNull()
+    expect(source()).toBe('')
     vi.restoreAllMocks()
   })
 

@@ -116,6 +116,7 @@ function visibleTiles(ctx: MapContext): TileId[] {
     ctx.notice(message)
     return []
   }
+  ctx.hasTiles = true
   const bounds = visibleBounds(ctx)
   if (!bounds) {
     return []
