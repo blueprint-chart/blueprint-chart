@@ -83,6 +83,12 @@ export function computeStack100(data: ChartData): d3.Series<Record<string, numbe
   return stack(rows)
 }
 
+/** The value a segment stands for: the stack always spans it upwards, so its sign is lost. */
+export function segmentValue([start, end]: d3.SeriesPoint<Record<string, number>>): number {
+  const size = end - start
+  return start < 0 ? -size : size
+}
+
 export function restackWithinGroups<T extends { label: string, y0: number, y1: number }>(segments: readonly T[]): T[] {
   const cursors = new Map<string, { up: number, down: number }>()
   const bySize = [...segments].sort((a, b) => (b.y1 - b.y0) - (a.y1 - a.y0))

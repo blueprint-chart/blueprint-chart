@@ -14,7 +14,7 @@ import { expandColorsToSeries, seriesOrImplicit, resolveSeriesColor, isSeriesHid
 import { sortCategories } from '../../sort-helpers'
 import { setRenderTransition, fadeIn, snapshotForFadeOut, commitFadeOut } from '../../motion'
 import { setCachedChart, getCachedChart } from '../../transition-cache'
-import { computeStack, computeStack100, restackWithinGroups } from '../../stack-helpers'
+import { computeStack, computeStack100, restackWithinGroups, segmentValue } from '../../stack-helpers'
 import { computeLinearDomain, resolveBarGapPadding } from '../../scale-helpers'
 import { highlightTargetSet, highlightOpacity, CUE_FADE_OPACITY } from '../../plugins/highlight'
 import { buildColorOverrides } from '../../plugins/colorize'
@@ -56,7 +56,7 @@ function flattenStack(
         seriesIndex,
         y0: point[0],
         y1: point[1],
-        value: point[1] - point[0],
+        value: segmentValue(point),
       })
     }
   }
@@ -346,7 +346,7 @@ export function render(
     const cx = (x(datum.label) ?? 0) + x.bandwidth() / 2
     const segmentHeight = Math.abs(y(datum.y0) - y(datum.y1))
     const labelText = isPercent
-      ? `${Math.round(datum.y0 < 0 ? -datum.value : datum.value)}%`
+      ? `${Math.round(datum.value)}%`
       : options.valueLabels === 'percent'
         ? percentValueLabel(datum.value, columnTotals.get(datum.label) ?? 0)
         : formatNumber(datum.value)
