@@ -255,6 +255,37 @@ describe('markers layer', () => {
       expect(crossings(6)).toEqual([])
     })
 
+    describe('of markers on the same place', () => {
+      const names = ['Alpha', 'Beta', 'Gamma']
+
+      it.each([
+        ['dot', 2, 0], ['dot', 3, 0], ['dot', 3, 0.5], ['dot', 2, 2],
+        ['pin', 2, 0], ['pin', 3, 0], ['pin', 2, 2],
+        ['icon', 2, 0], ['icon', 3, 0], ['icon', 2, 2],
+      ])('writes them right beside it, without a line (%s, %i markers, %d px apart)', (style, count, gap) => {
+        renderMarkers([])
+        const [x] = lastContext.projection([2, 48])!
+        const crowd = names.slice(0, count).map((name, index) => marker(name, { at: lonLatBeside([2, 48], index * gap), style }))
+        renderMarkers(crowd)
+        const distances = labels().map(text => Math.abs(Number(text.getAttribute('x')) - x))
+        expect(labels()).toHaveLength(count)
+        expect(callouts()).toEqual([])
+        expect(Math.max(...distances)).toBeLessThan(20)
+      })
+    })
+
+    it('gives a label its side back once the label that took it has moved', () => {
+      renderMarkers([])
+      const pair = ['Alpha', 'Beta'].map((name, index) => marker(name, { at: lonLatBeside([2, 48], index * 20), labelPosition: 'E' }))
+      renderMarkers(pair)
+      const [betaX, betaY] = positionOf(markerNamed('Beta'))
+      expect(callouts()).toEqual([])
+      expect(label('Alpha').getAttribute('text-anchor')).toBe('end')
+      expect(label('Beta').getAttribute('text-anchor')).toBe('start')
+      expect(Number(label('Beta').getAttribute('x'))).toBeGreaterThan(betaX)
+      expect(Number(label('Beta').getAttribute('y'))).toBeCloseTo(betaY, 3)
+    })
+
     describe('of three dots in a row', () => {
       function renderRow(gap: number, props: Props = {}): void {
         const names = ['Saint-Denis', 'Montreuil-sous-Bois', 'Vincennes']

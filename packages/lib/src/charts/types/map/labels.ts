@@ -126,6 +126,8 @@ const CALLOUT_GAP = 2
 const MAX_UNLINKED_GAP = 16
 /** How much nearer to its own mark than to any other an optional label without a line is, for nobody to confuse them. */
 const OWN_MARK_MARGIN = 3
+/** Two marks nearer than this look like one. */
+const SAME_PLACE_DISTANCE = 1
 /** Between two required labels on the same line, for them not to read as one. */
 const NEIGHBOR_GAP = 4
 /** How many of the labels under a line are asked to make way for it, each in turn. */
@@ -359,6 +361,11 @@ function unlinkedGap({ candidate, box }: Placement, other: LabelledMark, ownGap:
   }
   if (!mark) {
     return ownGap
+  }
+  const distance = Math.hypot(other.x - mark.x, other.y - mark.y)
+  // A line could not tell them apart either.
+  if (distance < SAME_PLACE_DISTANCE) {
+    return 0
   }
   // A wide label is as close to the marks beside its own.
   const isTieWon = isAlignedWith(mark, box) && !isAlignedWith(other, box)
@@ -612,6 +619,24 @@ function settle(placement: Placement, others: Placement[], bounds: Bounds, obsta
   return new Map()
 }
 
+/** Brings the labels that lost the side their author chose back to it, right beside their mark, where it is free by now. */
+function restoreSides(placements: Placement[], bounds: Bounds, obstacles: Obstacles): Placement[] {
+  let restored = placements
+  for (const placement of placements) {
+    const { candidate, label } = placement
+    const { required, positions = ['C'] } = candidate
+    if (!required || positions.includes(label.position)) {
+      continue
+    }
+    const others = restored.filter(other => other !== placement)
+    const taken = withPlacements(obstacles, others)
+    const { clear } = findPlacement(candidate, bounds, taken, [0])
+    if (clear) {
+      restored = restored.map(other => other === placement ? clear : other)
+    }
+  }
+  return restored
+}
 
 /** Gives another place to each label that covers something, or whose line does. */
 function settleLabels(placements: Placement[], bounds: Bounds, obstacles: Obstacles): Placement[] {
@@ -659,7 +684,8 @@ function arrangeLabels(candidates: LabelCandidate[], bounds: Bounds, obstacles: 
     // An earlier turn may have moved it already.
     return arranged.includes(placement) ? untangle(placement, arranged, bounds, obstacles) : arranged
   }, placements)
-  return settleLabels(untangled, bounds, obstacles)
+  const settled = settleLabels(untangled, bounds, obstacles)
+  return restoreSides(settled, bounds, obstacles)
 }
 
 /** Greedy placement, highest priority first. A label that fits nowhere is dropped. `obstacles` are boxes labels must avoid. */
