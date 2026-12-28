@@ -4,6 +4,8 @@ import { useScenesStore } from '@/stores/scenes'
 
 const mockOpenDataPanel = vi.fn()
 const mockCloseDataPanel = vi.fn()
+const panelModeRef = ref('docked')
+const dataPanelTabRef = ref('column')
 
 vi.mock('@/stores/dataTable', () => ({
   useDataTable: () => ({
@@ -18,7 +20,7 @@ vi.mock('@/stores/editorPanel', () => ({
   useEditorPanel: () => ({
     selectedColumnIndex: ref(-1),
     selectColumn: vi.fn(),
-    dataPanelTab: ref('column'),
+    dataPanelTab: dataPanelTabRef,
     dataPanelOpen: ref(true),
     openDataPanel: mockOpenDataPanel,
     closeDataPanel: mockCloseDataPanel,
@@ -29,7 +31,7 @@ vi.mock('@/stores/editorPanel', () => ({
 
 vi.mock('@/stores/panel', () => ({
   usePanel: () => ({
-    mode: ref('docked'),
+    mode: panelModeRef,
     close: vi.fn(),
   }),
   usePanelStore: () => ({
@@ -155,6 +157,17 @@ describe('DataStructurePanel', () => {
       const buttons = w.findAll('.btn-icon-stub')
       expect(buttons.length).toBeGreaterThanOrEqual(1)
     })
+  })
+
+  it('opens the column settings when the closed drawer becomes a docked panel', async () => {
+    panelModeRef.value = 'drawer'
+    dataPanelTabRef.value = ''
+    mountPanel()
+    expect(mockOpenDataPanel).not.toHaveBeenCalled()
+    panelModeRef.value = 'docked'
+    await nextTick()
+    expect(mockOpenDataPanel).toHaveBeenCalledWith('column')
+    dataPanelTabRef.value = 'column'
   })
 
   it('renders the floating timeline as the last child of the main canvas', () => {

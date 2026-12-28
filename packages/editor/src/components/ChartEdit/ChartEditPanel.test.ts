@@ -11,6 +11,7 @@ const editorPanelState = {
   resolvedCanvasMode: ref<'light' | 'dark'>('light'),
   showDimensions: ref(false),
   splitRatio: ref(0.5),
+  lastNarrowEditTab: ref('type'),
   selectTab: vi.fn(),
   setLastNarrowEditTab: vi.fn(),
   setSplitRatio: vi.fn(),
@@ -25,10 +26,11 @@ vi.mock('@/stores/theme', () => ({
   useTheme: () => ({ resolvedTheme: ref('light') }),
 }))
 
+const panelModeRef = ref('docked')
 const panelStoreMock = vi.hoisted(() => ({ dock: vi.fn(), close: vi.fn() }))
 
 vi.mock('@/stores/panel', () => ({
-  usePanel: () => ({ mode: ref('docked') }),
+  usePanel: () => ({ mode: panelModeRef }),
   usePanelStore: () => ({ mode: ref('docked'), dockedWidth: ref(0.22), ...panelStoreMock }),
   MIN_CANVAS_WIDTH: 220,
   PANEL_MIN_WIDTH: 260,
@@ -134,6 +136,33 @@ describe('ChartEditPanel sections', () => {
     sections.value = [{ key: 'type', label: 'Type' }]
     mountPanel()
     expect(editorPanelState.selectTab).toHaveBeenCalledWith('type')
+  })
+})
+
+describe('ChartEditPanel open section', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    editorPanelState.selectTab.mockClear()
+    editorPanelState.lastNarrowEditTab.value = 'text'
+  })
+
+  afterEach(() => {
+    panelModeRef.value = 'docked'
+    editorPanelState.lastNarrowEditTab.value = 'type'
+  })
+
+  it('opens the last section when the drawer becomes a docked panel', async () => {
+    panelModeRef.value = 'drawer'
+    mountPanel()
+    expect(editorPanelState.selectTab).not.toHaveBeenCalled()
+    panelModeRef.value = 'docked'
+    await nextTick()
+    expect(editorPanelState.selectTab).toHaveBeenCalledWith('text')
+  })
+
+  it('opens the last section when another page left the panel docked', () => {
+    mountPanel()
+    expect(editorPanelState.selectTab).toHaveBeenCalledWith('text')
   })
 })
 

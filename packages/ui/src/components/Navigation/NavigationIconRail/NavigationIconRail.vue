@@ -14,7 +14,7 @@
       class="navigation-icon-rail__button"
       :class="buttonClassList(item.value)"
       :aria-pressed="model === item.value"
-      @click="model = item.value"
+      @click="onClick(item.value)"
     />
     <div class="navigation-icon-rail__spacer" />
     <div
@@ -37,10 +37,19 @@ const props = withDefaults(defineProps<{
   items: () => [],
 })
 
+const emit = defineEmits<{
+  select: [value: string]
+}>()
+
 const { entries } = useChildEntriesProvider(IconRailEntriesKey)
 const resolvedItems = computed(() =>
   entries.value.length > 0 ? entries.value : props.items,
 )
+
+function onClick(value: string) {
+  model.value = value
+  emit('select', value)
+}
 
 function buttonClassList(value: string) {
   return { 'navigation-icon-rail__button--active': model.value === value }
