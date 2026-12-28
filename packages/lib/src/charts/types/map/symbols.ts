@@ -13,8 +13,9 @@ import { CLUSTER_RANGE, isPlacedByName, layersOf, parseInRange, parseLonLat, typ
 import { registerMapLayer, registerMapLegend, type LegendContext, type MapContext } from './context'
 import { emphasisMembers } from './emphasis'
 import { loadGazetteer, peekGazetteer } from './gazetteer'
-import { drawLabels, labelSize, MAP_BACKGROUND, POSITIONS_AROUND, reserveBoxes, type LabelBox, type LabelCandidate, type LabelledMark } from './labels'
+import { drawLabels, HALO_WIDTH, labelSize, MAP_BACKGROUND, POSITIONS_AROUND, reserveBoxes, type LabelBox, type LabelCandidate, type LabelledMark } from './labels'
 import { drawColorLegend, drawSizeLegend, NO_DATA_FILL } from './legend'
+import type { NamedPlace } from './named-places'
 import { clippedRegion, keepRegionLabelsOff, regionCentre } from './region-labels'
 import { addTooltips, afterJoin, formatCell, legendKeyOf, matchRows, noticeRows, textProp, type RegionSource } from './regions'
 import { buildSizeScale, sizeLegendValues, type SizeScale } from './size-scale'
@@ -569,15 +570,30 @@ function countCandidate(mark: SymbolMark, marks: SymbolMark[], callout: boolean)
   const { symbol } = mark
   const { memberIds } = symbol
   const text = String(memberIds.length)
-  const beside = { ...labelCandidate(mark, marks, callout), text, memberIds }
+  const beside = { ...labelCandidate(mark, marks, callout), ...LABEL_HALO, text, memberIds }
   if (!holdsText(symbol, text)) {
-    return { ...beside, ...LABEL_HALO }
+    return beside
   }
   const { color } = symbol
-  return { ...beside, positions: ['C', ...POSITIONS_AROUND], color: labelFill(color), halo: color }
+  const inside = { color: labelFill(color), halo: color, haloWidth: HALO_WIDTH }
+  return { ...beside, positions: ['C', ...POSITIONS_AROUND], inside }
 }
 
-function drawSymbolLabels(ctx: MapContext, { props }: LayerConfig, symbols: SymbolDatum[]): void {
+/** Undefined for a symbol whose region is not in the basemap. */
+function namedPlace({ basemap }: MapContext, layer: LayerConfig, { id, label, lonLat }: SymbolDatum): NamedPlace | undefined {
+  if (!isPlacedByCoordinates(layer)) {
+    return basemap?.features.find(({ properties }) => properties.id === id)
+  }
+  return { type: 'Feature', geometry: { type: 'Point', coordinates: lonLat }, properties: { name: label } }
+}
+
+function nameCandidate(ctx: MapContext, layer: LayerConfig, mark: SymbolMark, marks: SymbolMark[], callout: boolean): LabelCandidate {
+  const place = namedPlace(ctx, layer, mark.symbol)
+  return { ...labelCandidate(mark, marks, callout), ...LABEL_HALO, place }
+}
+
+function drawSymbolLabels(ctx: MapContext, layer: LayerConfig, symbols: SymbolDatum[]): void {
+  const { props } = layer
   const hasCallouts = String(props.callouts) === 'true'
   const marks = symbols.map(markOf)
   const shown = marks.filter(({ symbol }) => isInView(ctx, symbol))
@@ -588,7 +604,7 @@ function drawSymbolLabels(ctx: MapContext, { props }: LayerConfig, symbols: Symb
     drawLabels(ctx, 'bc-map__cluster-labels', counts)
   }
   if (props.labels === 'name') {
-    const names = singles.map((mark): LabelCandidate => ({ ...labelCandidate(mark, marks, hasCallouts), ...LABEL_HALO }))
+    const names = singles.map(mark => nameCandidate(ctx, layer, mark, marks, hasCallouts))
     drawLabels(ctx, 'bc-map__symbol-labels', names)
   }
 }
