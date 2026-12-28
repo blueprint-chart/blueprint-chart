@@ -538,9 +538,10 @@ function drawLayers(ctx: MapContext): void {
 
 /** The frame is drawn before anyone knows what the map can show. */
 function creditDrawn({ container, options }: MapStage, ctx: MapContext): void {
-  const { config, basemap, hasRelief: relief = false } = ctx
+  const { config, basemap, hasTiles, hasRelief: relief = false } = ctx
+  const tiles = hasTiles ? config.tiles : 'none'
   const layers = isInsetShown(ctx) ? config.layers : config.layers.filter(({ kind }) => kind !== 'inset')
-  const mapCredit = mapCreditOf({ ...config, relief, layers }, basemap)
+  const mapCredit = mapCreditOf({ ...config, tiles, relief, layers }, basemap)
   if (mapCredit === container.bcMapCredit) {
     return
   }
