@@ -136,7 +136,7 @@ const CENTER_CLEARANCE = 3
 const VISIBLE_DIFFERENCE = 1
 /** Between two required labels on the same line, for them not to read as one. */
 const NEIGHBOR_GAP = 4
-/** How many of the labels under a line are asked to make way for it, each in turn. */
+/** How many of the labels in the way of another are asked to make way for it, each in turn. */
 const MAX_BLOCKERS = 2
 /** Between two distances that are the same but for their last decimals. */
 const ROUNDING = 1e-6
@@ -549,6 +549,11 @@ function withPlacements({ boxes, rooms, lines }: Obstacles, placements: Placemen
   }
 }
 
+function isInTheWay(other: Placement, moved: Placement): boolean {
+  const obstacle = withPlacements(NO_OBSTACLES, [other])
+  return !isClearOfRooms(moved, obstacle) || isUnderLine(moved, obstacle) || isLineOverBox(moved, obstacle)
+}
+
 /** Moves a label whose line crosses a box to a clear place, and the one label in the way, if any, to another. A label of a higher priority stays. */
 function untangle(tangled: Placement, placements: Placement[], bounds: Bounds, obstacles: Obstacles): Placement[] {
   const others = placements.filter(placement => placement !== tangled)
@@ -556,11 +561,7 @@ function untangle(tangled: Placement, placements: Placement[], bounds: Bounds, o
     if (!isClear(moved, bounds, obstacles)) {
       continue
     }
-    const isInTheWay = (other: Placement) => {
-      const obstacle = withPlacements(NO_OBSTACLES, [other])
-      return !isClearOfRooms(moved, obstacle) || isUnderLine(moved, obstacle) || isLineOverBox(moved, obstacle)
-    }
-    const blockers = others.filter(isInTheWay)
+    const blockers = others.filter(other => isInTheWay(other, moved))
     const isOutranked = blockers.some(({ candidate }) => candidate.priority > tangled.candidate.priority)
     if (blockers.length > 1 || isOutranked) {
       continue
@@ -631,7 +632,50 @@ function findFartherPlacement(candidate: LabelCandidate, bounds: Bounds, obstacl
   return unlinked.find(placement => isClearOfLines(placement, nearby))
 }
 
-/** Moves a label to a clear place, or else the one label its line runs over. Both stay where they are when there is none. */
+/** How much nearer to its own mark than to any other the label is. */
+function ownMarkMargin({ candidate, box }: Placement): number {
+  const { offset = DEFAULT_OFFSET, mark, marks = [] } = candidate
+  const others = marks.filter(other => other !== mark)
+  const nearestGap = d3.min(others, other => other.gapTo(box)) ?? Infinity
+  const ownGap = mark?.gapTo(box) ?? offset
+  return nearestGap - ownGap
+}
+
+/** Right beside its mark without a line, even when another mark is as near. An optional label is left out instead. */
+function placesBeside(candidate: LabelCandidate, bounds: Bounds, obstacles: Obstacles): Placement[] {
+  if (!candidate.required) {
+    return []
+  }
+  const isOpen = (placement: Placement) => {
+    const isInside = isWithin(placement.box, bounds)
+    return isInside && isClearOfRooms(placement, obstacles) && !isUnderLine(placement, obstacles)
+  }
+  const open = [...placementsOf(candidate, [0])].filter(isOpen)
+  return d3.sort(open, placement => -ownMarkMargin(placement))
+}
+
+/** Writes a label beside its mark, and moves the one label in the way, if any. */
+function bringBeside(placement: Placement, others: Placement[], bounds: Bounds, obstacles: Obstacles): Map<Placement, Placement> {
+  const places = placesBeside(placement.candidate, bounds, obstacles)
+  const crowded = places.map(beside => ({ beside, blockers: others.filter(other => isInTheWay(other, beside)) }))
+  const free = crowded.find(({ blockers }) => blockers.length === 0)
+  if (free) {
+    return new Map([[placement, free.beside]])
+  }
+  const nearlyFree = crowded.filter(({ blockers }) => blockers.length === 1)
+  for (const { beside, blockers: [blocker] } of nearlyFree.slice(0, MAX_BLOCKERS)) {
+    const settled = others.filter(other => other !== blocker)
+    const taken = withPlacements(obstacles, [...settled, beside])
+    const farther = findFartherPlacement(blocker.candidate, bounds, taken)
+    const turned = farther ?? placesBeside(blocker.candidate, bounds, taken).at(0)
+    if (turned) {
+      return new Map([[placement, beside], [blocker, turned]])
+    }
+  }
+  return new Map()
+}
+
+/** Moves a label to a clear place, or else the one label its line runs over, or else writes it beside its mark. They stay where they are when there is no room. */
 function settle(placement: Placement, others: Placement[], bounds: Bounds, obstacles: Obstacles): Map<Placement, Placement> {
   const moved = findFartherPlacement(placement.candidate, bounds, withPlacements(obstacles, others))
   if (moved) {
@@ -647,7 +691,8 @@ function settle(placement: Placement, others: Placement[], bounds: Bounds, obsta
       return new Map([[placement, freed], [blocker, turned]])
     }
   }
-  return new Map()
+  const isTangled = !isLineClear(placement, withPlacements(obstacles, others))
+  return isTangled ? bringBeside(placement, others, bounds, obstacles) : new Map()
 }
 
 /** Brings the labels that lost the side their author chose back to it, right beside their mark, where it is free by now. */
@@ -699,9 +744,10 @@ function arrangeLabels(candidates: LabelCandidate[], bounds: Bounds, obstacles: 
     const shortened = candidate.required ? shorten(candidate, bounds.width) : candidate
     const fitted = { ...shortened, marks: marksInReach(shortened) }
     const { clear, crossing } = findPlacement(fitted, bounds, taken)
-    const found = clear ?? crossing
+    const [beside] = crossing ? placesBeside(fitted, bounds, taken) : []
+    const found = clear ?? beside ?? crossing
     const placement = !found && candidate.required ? findRequiredPlacement(fitted, bounds, taken) : found
-    if (crossing) {
+    if (crossing && !beside) {
       tangled.push(crossing)
     }
     if (placement) {

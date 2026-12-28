@@ -72,9 +72,10 @@ describe('markers layer', () => {
     return boxA.left < boxB.right && boxB.left < boxA.right && boxA.top < boxB.bottom && boxB.top < boxA.bottom
   }
 
-  function markerBox(element: Element, reach: number) {
+  function markerBox(element: Element, reach: number, rise = 0) {
     const [x, y] = positionOf(element)
-    return { left: x - reach, right: x + reach, top: y - reach, bottom: y + reach }
+    const middle = y - rise
+    return { left: x - reach, right: x + reach, top: middle - reach, bottom: middle + reach }
   }
 
   function covers({ left, right, top, bottom }: ReturnType<typeof markerBox>, [x, y]: Point): boolean {
@@ -90,9 +91,9 @@ describe('markers layer', () => {
   }
 
   /** The labels and the markers each line runs over, those already around its start aside. */
-  function crossings(markerReach: number): string[] {
+  function crossings(markerReach: number, rise = 0): string[] {
     const texts = labels().map(text => ({ name: text.textContent, box: labelBox(text) }))
-    const marks = markers().map(mark => ({ name: `marker ${mark.getAttribute('data-marker-id')}`, box: markerBox(mark, markerReach) }))
+    const marks = markers().map(mark => ({ name: `marker ${mark.getAttribute('data-marker-id')}`, box: markerBox(mark, markerReach, rise) }))
     return callouts().flatMap((line) => {
       const points = pointsAlong(line)
       const crossedTexts = texts.filter(({ box }) => points.some(point => covers(box, point)))
@@ -392,6 +393,40 @@ describe('markers layer', () => {
         expect(labels()).toHaveLength(8)
         expect(crossings(13)).toEqual([])
         expect(astray.map(text => text.textContent)).toEqual([])
+      })
+    })
+
+    describe('of a grid of towns', () => {
+      const TOWNS = [
+        'Arcueil', 'Suresnes', 'Montreuil', 'Vincennes', 'Pantin',
+        'Bagnolet', 'Clichy', 'Gentilly', 'Ivry', 'Nanterre',
+        'Puteaux', 'Colombes', 'Bobigny', 'Drancy', 'Romainville',
+        'Sceaux', 'Meudon', 'Issy', 'Vanves', 'Malakoff',
+        'Montrouge', 'Cachan', 'Villejuif', 'Alfortville', 'Charenton',
+      ]
+
+      function renderTownGrid(style: string, side: number, gap: number, first: string): void {
+        renderMarkers([])
+        const start = TOWNS.indexOf(first)
+        const names = [...TOWNS.slice(start), ...TOWNS.slice(0, start)]
+        const towns = names.slice(0, side * side).map((name, index) => {
+          const at = lonLatBeside([2, 48], index % side * gap, Math.floor(index / side) * gap)
+          return marker(name, { at, style })
+        })
+        renderMarkers(towns)
+      }
+
+      it.each([
+        ['dot', 5, 36, 'Arcueil', 3],
+        ['dot', 4, 36, 'Arcueil', 3],
+        ['dot', 5, 44, 'Vanves', 8],
+        ['pin', 4, 44, 'Arcueil', 3],
+      ])('draws few lines, and none over another marker or label (%s, %i by row, %i px apart, from %s)', (style, side, gap, first, mostLines) => {
+        const [reach, rise] = style === 'pin' ? [8, 11] : [6, 0]
+        renderTownGrid(style, side, gap, first)
+        expect(labels()).toHaveLength(side * side)
+        expect(crossings(reach, rise)).toEqual([])
+        expect(callouts().length).toBeLessThanOrEqual(mostLines)
       })
     })
 
