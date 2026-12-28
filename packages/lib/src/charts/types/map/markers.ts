@@ -54,7 +54,9 @@ interface MarkerRoom {
 
 const GROUP_CLASS = 'bc-map__markers'
 const LABELS_CLASS = 'bc-map__marker-labels'
-export const MARKER_GROUPS_SELECTOR = `g.${GROUP_CLASS}, g.${LABELS_CLASS}`
+/** Above the markers, unlike the other labels, whose lines start under their marker. */
+const CENTERED_LABELS_CLASS = 'bc-map__centered-marker-labels'
+export const MARKER_GROUPS_SELECTOR = `g.${GROUP_CLASS}, g.${LABELS_CLASS}, g.${CENTERED_LABELS_CLASS}`
 const LABEL_SELECTOR = 'g.bc-map__marker-label'
 export const MARKER_SELECTOR = 'g.bc-map__marker'
 const BODY_SELECTOR = 'g.bc-map__marker__body'
@@ -201,14 +203,40 @@ function labelCandidate(marker: MarkerDatum, ink: Ink, markBox?: LabelBox): Labe
   }
 }
 
-function joinLabels(ctx: MapContext, group: SVGGElement, placements: Placement[]): void {
+/** An icon and the hole of a pin leave no plain color to write on. */
+function holdsLabel(marker: MarkerDatum): boolean {
+  const { halfWidth, halfHeight } = roomOf(marker)
+  const { width, height } = labelSize(marker.label, AUTHORED_LABEL.fontSize, AUTHORED_LABEL.fontWeight)
+  return marker.style === 'dot' && width <= halfWidth * 2 && height <= halfHeight * 2
+}
+
+function isOnMarker({ candidate, label }: Placement): boolean {
+  return candidate.markBox !== undefined && label.position === 'C'
+}
+
+function withMarkerInk(placement: Placement, markers: MarkerDatum[]): Placement {
+  const marker = markers.find(({ key }) => key === placement.candidate.key)
+  if (!marker || !holdsLabel(marker)) {
+    return placement
+  }
+  const { color } = marker
+  const candidate = { ...placement.candidate, color: labelFill(color), halo: color }
+  return { ...placement, candidate }
+}
+
+function joinLabels(ctx: MapContext, className: string, placements: Placement[]): void {
+  const group = raiseLayerGroup(ctx.overlay, className, placements.length === 0)
+  if (!group) {
+    return
+  }
   const scene = getSceneTransition(ctx.container)
   featureJoin<Placement>(scene, {
     role: 'value-label',
     parent: group,
     selector: LABEL_SELECTOR,
     data: placements,
-    key: ({ candidate }) => `marker-label-${candidate.key}`,
+    // A label that changes groups must not match its old copy: the match would stop the copy from leaving.
+    key: ({ candidate }) => `${className}-${candidate.key}`,
     insert: enter => enter.append('g').attr('class', 'bc-map__marker-label'),
     attrs: ({ candidate }) => ({ 'opacity': 1, 'data-layer-index': candidate.layerIndex! }),
     enterFrom: () => ({ opacity: 0 }),
@@ -227,7 +255,8 @@ function joinLabels(ctx: MapContext, group: SVGGElement, placements: Placement[]
 
 function drawMarkerLabels(ctx: MapContext): void {
   if (ctx.flight) {
-    ctx.overlay.querySelector(`g.${LABELS_CLASS}`)?.remove()
+    const groups = ctx.overlay.querySelectorAll(`g.${LABELS_CLASS}, g.${CENTERED_LABELS_CLASS}`)
+    groups.forEach(group => group.remove())
     return
   }
   const { markers } = markerData(ctx)
@@ -239,10 +268,11 @@ function drawMarkerLabels(ctx: MapContext): void {
   const ink = mapInk(ctx)
   const candidates = named.map(marker => labelCandidate(marker, ink, boxes.get(marker)))
   const placements = arrangeInOverlay(ctx, candidates)
-  const group = raiseLayerGroup(ctx.overlay, LABELS_CLASS, placements.length === 0)
-  if (group) {
-    joinLabels(ctx, group, placements)
-  }
+  const centered = placements.filter(isOnMarker)
+  const others = placements.filter(placement => !isOnMarker(placement))
+  const colored = centered.map(placement => withMarkerInk(placement, named))
+  joinLabels(ctx, LABELS_CLASS, others)
+  joinLabels(ctx, CENTERED_LABELS_CLASS, colored)
 }
 
 function drawDisc(body: SVGGElement, color: string, radius: number): void {
@@ -344,6 +374,7 @@ function drawMarkers(ctx: MapContext): void {
   if (!group) {
     return
   }
+  raiseLayerGroup(ctx.overlay, CENTERED_LABELS_CLASS, true)
   joinMarkers(ctx, group, markers)
   if (ctx.options.tooltips) {
     afterJoin(ctx, () => addTooltips(ctx, group, markers, datum => markerName(datum as MarkerDatum)))
