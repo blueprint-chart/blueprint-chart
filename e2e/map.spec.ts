@@ -52,6 +52,25 @@ test('pasted numbers with thousands separators are drawn as numbers', async ({ p
   await expect.poll(shortestBar).toBeGreaterThan(10)
 })
 
+test('numbers pasted with a decimal comma stay the same when loaded again after a reload', async ({ page }) => {
+  await page.goto('/#/new')
+  await page.locator('textarea').fill('Country\tRate\nFrance\t1,234\nJapan\t7,500\nNigeria\t3,100')
+  await page.getByRole('button', { name: 'Load data' }).click()
+  await page.locator('[aria-label="Parsing"]').click()
+  await page.locator('.data-parse-settings__field', { hasText: 'Decimal Separator' }).getByRole('button').first().click()
+  await page.getByText('Comma (,)', { exact: true }).last().click()
+  const firstRow = page.locator('.data-check-table tbody tr').first()
+  await expect(firstRow).toContainText('1.234')
+  await page.locator('.navigation-stepper-tabs__step', { hasText: 'Visualize' }).click()
+  await page.waitForURL(/visualize$/)
+
+  await page.reload()
+  await page.getByRole('tab', { name: 'Data' }).click()
+  await page.getByRole('button', { name: 'Replace data' }).click()
+  await page.getByRole('button', { name: 'Load data' }).click()
+  await expect(firstRow).toContainText('1.234')
+})
+
 test('the messages of the code editor can be read in dark mode', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('bc-theme', JSON.stringify({ theme: 'dark' })))
   await createMap(page, TSV)

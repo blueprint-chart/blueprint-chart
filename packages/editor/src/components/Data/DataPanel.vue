@@ -30,7 +30,7 @@ const { setDataView } = editorPanel
 const dataTable = useDataTable()
 const config = useChartConfig()
 const { applyDsl } = useDslSync()
-const { loadSample } = useChartSession()
+const { loadSample, sessionId } = useChartSession()
 const { next } = useWizard()
 const parseOptions = useParseOptions()
 const { activeScene, activeIndex, update: updateScene } = useScenes()
@@ -98,15 +98,18 @@ function onSampleLoaded(sample: ChartSample) {
   next()
 }
 
+// Opening another chart restores its options along with its saved table, which must stay as it is.
 watch(
   [
+    sessionId,
     () => parseOptions.firstRowIsHeader.value,
     () => parseOptions.delimiter.value,
     () => parseOptions.decimalSeparator.value,
     () => parseOptions.trimWhitespace.value,
   ],
-  () => {
-    if (dataTable.rawInput.value && dataView.value === 'structure') {
+  ([id], [previousId]) => {
+    const isSameChart = id === previousId
+    if (isSameChart && dataTable.rawInput.value && dataView.value === 'structure') {
       reparseData()
     }
   },

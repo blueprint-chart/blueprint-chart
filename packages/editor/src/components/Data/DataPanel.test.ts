@@ -11,6 +11,8 @@ const mockUpdateScene = vi.fn()
 const mockArmAutoplay = vi.fn()
 const dataViewRef = ref('upload')
 const rawInputRef = ref('')
+const decimalSeparatorRef = ref('.')
+const sessionIdRef = ref('first')
 const activeSceneRef = ref<{ id: string, name: string | null } | null>(null)
 const activeIndexRef = ref(-1)
 
@@ -76,7 +78,7 @@ vi.mock('@/stores/parseOptions', () => ({
   useParseOptions: () => ({
     firstRowIsHeader: ref(true),
     delimiter: ref('auto'),
-    decimalSeparator: ref('.'),
+    decimalSeparator: decimalSeparatorRef,
     treatEmptyAsNull: ref(true),
     trimWhitespace: ref(true),
     setOption: vi.fn(),
@@ -95,12 +97,15 @@ vi.mock('@blueprint-chart/lib', async (importOriginal) => {
 vi.mock('@/stores/chartSession', () => ({
   useChartSession: () => ({
     loadSample: vi.fn(),
+    sessionId: sessionIdRef,
   }),
 }))
 
 function mountPanel() {
   dataViewRef.value = 'upload'
   rawInputRef.value = ''
+  decimalSeparatorRef.value = '.'
+  sessionIdRef.value = 'first'
   columnsRef.value = []
   activeSceneRef.value = null
   activeIndexRef.value = -1
@@ -119,6 +124,27 @@ function mountPanel() {
 }
 
 describe('DataPanel', () => {
+  it('reads the pasted text again when the decimal separator changes', async () => {
+    const w = mountPanel()
+    dataViewRef.value = 'structure'
+    rawInputRef.value = 'Country\tRate\nFrance\t1,234'
+    decimalSeparatorRef.value = ','
+    await w.vm.$nextTick()
+    expect(mockLoadParsed).toHaveBeenCalledOnce()
+    w.unmount()
+  })
+
+  it('keeps the saved table when another chart opens with its own decimal separator', async () => {
+    const w = mountPanel()
+    dataViewRef.value = 'structure'
+    rawInputRef.value = 'Country\tRate\nFrance\t1,234'
+    sessionIdRef.value = 'second'
+    decimalSeparatorRef.value = ','
+    await w.vm.$nextTick()
+    expect(mockLoadParsed).not.toHaveBeenCalled()
+    w.unmount()
+  })
+
   it('shows upload card when dataView is upload', () => {
     const w = mountPanel()
     expect(w.find('.upload-card').exists()).toBe(true)

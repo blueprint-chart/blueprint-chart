@@ -3,6 +3,7 @@ import { useDataTable } from '@/stores/dataTable'
 import { useDataTransforms } from '@/stores/dataTransforms'
 import { useChartTypeOptions } from '@/stores/chartTypeOptions'
 import { useMapLayers } from '@/stores/mapLayers'
+import { readDecimalSeparator, useParseOptions } from '@/stores/parseOptions'
 import { useScenes } from '@/stores/scenes'
 import { useDslSync } from '@/composables/useDslSync'
 import { useDslOutput } from '@/composables/useDslOutput'
@@ -28,6 +29,7 @@ interface SessionMeta {
   rawInput?: string
   sourceLabel?: string
   sourceFormat?: string
+  decimalSeparator?: string
   sheetNumber?: string | null
   sheetId?: string
   // Legacy fields (ignored on load, not written on save)
@@ -168,6 +170,11 @@ export const useChartSessionStore = defineStore('chartSession', () => {
   const chartTypeOptions = useChartTypeOptions()
   const mapLayers = useMapLayers()
   const scenesComposable = useScenes()
+  const parseOptions = useParseOptions()
+
+  function restoreDecimalSeparator(stored?: unknown) {
+    parseOptions.setOption('decimalSeparator', readDecimalSeparator(stored))
+  }
 
   function save() {
     if (!sessionId.value) {
@@ -194,6 +201,7 @@ export const useChartSessionStore = defineStore('chartSession', () => {
       meta.rawInput = dataTable.rawInput.value
       meta.sourceLabel = dataTable.sourceLabel.value
       meta.sourceFormat = 'delimited'
+      meta.decimalSeparator = parseOptions.decimalSeparator.value
     }
     localStorage.setItem(metaKey(sessionId.value), JSON.stringify(meta))
     lastSavedAt.value = now
@@ -228,6 +236,7 @@ export const useChartSessionStore = defineStore('chartSession', () => {
       // chart itself is intact, and dropping it over one bad optional byte
       // makes it unopenable.
       const loadedMeta = readLocalMeta(id) as SessionMeta
+      restoreDecimalSeparator(loadedMeta.decimalSeparator)
 
       if (loadedMeta.sourceFormat === 'delimited' && loadedMeta.rawInput) {
         dataTable.rawInput.value = loadedMeta.rawInput
@@ -267,6 +276,7 @@ export const useChartSessionStore = defineStore('chartSession', () => {
       if (payload.dataTable) {
         dataTable.hydrate(payload.dataTable)
       }
+      restoreDecimalSeparator()
       sessionId.value = id
       sheetNumber.value = null
       sheetId.value = randomUUID()
@@ -284,6 +294,7 @@ export const useChartSessionStore = defineStore('chartSession', () => {
     mapLayers.reset()
     mapLayers.forgetKeptLayers()
     dataTable.reset()
+    restoreDecimalSeparator()
     transforms.reset()
     chartTypeOptions.reset()
     scenesComposable.reset()
@@ -380,6 +391,7 @@ export const useChartSessionStore = defineStore('chartSession', () => {
       dataTable.rawInput.value = source.rawInput
       dataTable.sourceFormat.value = 'delimited'
       dataTable.sourceLabel.value = source.sourceLabel
+      restoreDecimalSeparator(source.decimalSeparator)
     }
 
     sessionId.value = generateId()
