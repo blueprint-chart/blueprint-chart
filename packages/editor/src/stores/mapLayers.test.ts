@@ -5,6 +5,7 @@ import { useDslSync } from '@/composables/useDslSync'
 import { useChartConfig } from './chartConfig'
 import { useChartHistory } from './chartHistory'
 import { useChartSession } from './chartSession'
+import { useChartTypeOptions } from './chartTypeOptions'
 import { useMapLayers } from './mapLayers'
 import { useScenes } from './scenes'
 
@@ -256,6 +257,87 @@ describe('mapLayers', () => {
       const { generateDsl } = useDslOutput()
       const dsl = generateDsl()
       expect(dsl).not.toMatch(/marker|regions/)
+    })
+
+    describe('over new data', () => {
+      const OLD_DATA = 'series = "2022","2023"\n"France" = 1,2\n"Spain" = 3,4'
+      const NEW_DATA = 'series = "2024","2025"\n"France" = 5,6\n"Spain" = 7,8'
+
+      function returnToMap(before: LayerConfig[], newData: string, own?: LayerConfig[]) {
+        const { chartType, data } = useChartConfig()
+        const { layers, reset } = useMapLayers()
+        const { add, update, scenes } = useScenes()
+        data.value = OLD_DATA
+        chartType.value = ChartType.Map
+        reset(before)
+        if (own) {
+          add()
+          update(0, { layers: own })
+        }
+        chartType.value = ChartType.BarVertical
+        data.value = newData
+        chartType.value = ChartType.Map
+        return { layers, sceneLayers: scenes.value[0]?.layers }
+      }
+
+      function regions(props: LayerConfig['props']): LayerConfig {
+        return { kind: 'regions', props }
+      }
+
+      it('points a missing value column at the first number column', () => {
+        const stale = regions({ value: '2023', steps: 'quantile' })
+        const { layers } = returnToMap([stale, PARIS], NEW_DATA)
+        expect(layers.value).toEqual([regions({ value: '2024', steps: 'quantile' }), PARIS])
+      })
+
+      it('points a missing value column at no column when the data has a single one', () => {
+        const { layers } = returnToMap([regions({ value: '2023' })], 'series = "2024"\n"France" = 5')
+        expect(layers.value).toEqual([regions({})])
+      })
+
+      it.each([
+        ['number', 'series = "2022","2023"\n"France" = 5,6'],
+        ['text', 'series = "2022","2023"\n"France" = 5,"High"'],
+      ])('keeps a value column that is still there as a %s column', (_, data) => {
+        const before = [regions({ value: '2023', steps: 'quantile' })]
+        const { layers } = returnToMap(before, data)
+        expect(layers.value).toEqual(before)
+      })
+
+      it('lets a scene inherit the value column when its own is missing', () => {
+        const own = [regions({ value: '2022', steps: 'quantile' })]
+        const { sceneLayers } = returnToMap([regions({ value: '2023' })], NEW_DATA, own)
+        expect(sceneLayers).toEqual([regions({ steps: 'quantile' })])
+      })
+
+      it('leaves no empty layer in a scene that only changed the value column', () => {
+        const own = [regions({ value: '2022' }), HIDDEN]
+        const { sceneLayers } = returnToMap([regions({ value: '2023' }), PARIS], NEW_DATA, own)
+        expect(sceneLayers).toEqual([HIDDEN])
+      })
+
+      it('adds the regions to a map that has no layer for the data', () => {
+        const { layers } = returnToMap([PARIS], NEW_DATA)
+        expect(layers.value).toEqual([regions({ value: '2024' }), PARIS])
+      })
+
+      it('adds no regions when symbols show the data', () => {
+        const symbols: LayerConfig = { kind: 'symbols', props: {} }
+        const { layers } = returnToMap([symbols], NEW_DATA)
+        expect(layers.value).toEqual([symbols])
+      })
+
+      it('adds no regions when the data stays the same or goes away', () => {
+        expect(returnToMap([PARIS], OLD_DATA).layers.value).toEqual([PARIS])
+        expect(returnToMap([PARIS], '').layers.value).toEqual([PARIS])
+      })
+
+      it('adds no regions to a map without a basemap', () => {
+        const { store } = useChartTypeOptions()
+        store[ChartType.Map] = { basemap: 'none' }
+        const { layers } = returnToMap([PARIS], NEW_DATA)
+        expect(layers.value).toEqual([PARIS])
+      })
     })
 
     it('brings them back after an undo and a redo', async () => {

@@ -40,4 +40,18 @@ describe('MapLocatorSection', () => {
     expect(currentOptions.value[key]).toBe(false)
     expect(findCheckbox(wrapper, name).element.matches(':disabled')).toBe(true)
   })
+
+  it('relief can be turned on without a style when there is no basemap, but buildings cannot', async () => {
+    const { currentOptions, setOption } = openMap().options
+    setOption('basemap', 'none')
+    const wrapper = mount(MapLocatorSection)
+    const relief = findCheckbox(wrapper, 'Relief shading')
+    for (const isOn of [true, false, true]) {
+      expect(relief.element.matches(':disabled')).toBe(false)
+      await relief.setValue(isOn)
+      expect(currentOptions.value.relief).toBe(isOn)
+    }
+    expect(findCheckbox(wrapper, 'Buildings').element.matches(':disabled')).toBe(true)
+    expect(wrapper.text().split(REASON)).toHaveLength(2)
+  })
 })
