@@ -14,7 +14,7 @@ import { expandColorsToSeries, seriesOrImplicit, resolveSeriesColor, isSeriesHid
 import { sortCategories } from '../../sort-helpers'
 import { setRenderTransition, fadeIn, snapshotForFadeOut, commitFadeOut } from '../../motion'
 import { setCachedChart, getCachedChart } from '../../transition-cache'
-import { computeStack, computeStack100, restackWithinGroups } from '../../stack-helpers'
+import { computeStack, computeStack100, restackWithinGroups, segmentValue } from '../../stack-helpers'
 import { computeLinearDomain, resolveBarGapPadding } from '../../scale-helpers'
 import { ensureClipPath } from '../../clip-path-helper'
 import { featureJoin, getSceneTransition, tweenPlotFrame, type PlotRect } from '../../../transitions'
@@ -53,7 +53,7 @@ function flattenStack(
         seriesIndex,
         y0: point[0],
         y1: point[1],
-        value: point[1] - point[0],
+        value: segmentValue(point),
       })
     }
   }
@@ -390,7 +390,7 @@ export function render(
     }
 
     const labelText = isPercent
-      ? `${Math.round(datum.y0 < 0 ? -datum.value : datum.value)}%`
+      ? `${Math.round(datum.value)}%`
       : options.valueLabels === 'percent'
         ? percentValueLabel(datum.value, columnTotals.get(datum.label) ?? 0)
         : String(Math.round(datum.value * 100) / 100)

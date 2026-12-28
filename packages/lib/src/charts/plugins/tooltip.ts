@@ -1,5 +1,5 @@
 import * as d3 from 'd3'
-import { computePosition, flip, offset, shift } from '@floating-ui/dom'
+import { computePosition, flip, offset, shift, type ReferenceElement } from '@floating-ui/dom'
 import type { D3Blueprint, Plugin } from 'd3-blueprint'
 import { buildNumberFormatter } from '../format-helpers'
 
@@ -70,13 +70,46 @@ export function makeDefaultFormat(numberFormat?: string): (d: unknown) => string
   }
 }
 
+/** A mark cut by the edge of the chart, such as a region of a zoomed map, is pointed at in the middle of what is left in view. */
+function anchorOf(mark: SVGElement): ReferenceElement {
+  const view = mark.ownerSVGElement!.getBoundingClientRect()
+  const box = mark.getBoundingClientRect()
+  const left = Math.max(box.left, view.left)
+  const right = Math.min(box.right, view.right)
+  const top = Math.max(box.top, view.top)
+  const bottom = Math.min(box.bottom, view.bottom)
+  const isWhole = left === box.left && right === box.right && top === box.top && bottom === box.bottom
+  if (isWhole) {
+    return mark
+  }
+  const middle = new DOMRect((left + right) / 2, (top + bottom) / 2)
+  return { getBoundingClientRect: () => middle, contextElement: mark }
+}
+
 export function createTooltipPlugin<TData = unknown>(options?: {
   format?: (datum: unknown) => string
   numberFormat?: string
 }): Plugin<TData> {
   const fmt = options?.format ?? makeDefaultFormat(options?.numberFormat)
   let tooltipEl: HTMLDivElement | null = null
+  let removalObserver: MutationObserver | null = null
   const cleanups: (() => void)[] = []
+
+  function hide(): void {
+    removalObserver?.disconnect()
+    tooltipEl?.remove()
+  }
+
+  /** A mark taken off the page never gets a mouseleave. */
+  function hideWithMark(mark: SVGElement): void {
+    removalObserver?.disconnect()
+    removalObserver = new MutationObserver(() => {
+      if (!mark.isConnected) {
+        hide()
+      }
+    })
+    removalObserver.observe(document, { childList: true, subtree: true })
+  }
 
   return {
     name: 'tooltip',
@@ -105,8 +138,11 @@ export function createTooltipPlugin<TData = unknown>(options?: {
           const datum = d3.select(el).datum() as any
           tooltipEl.textContent = fmt(datum)
           tooltipEl.style.display = 'block'
+          document.body.appendChild(tooltipEl)
+          hideWithMark(el)
 
-          computePosition(el, tooltipEl, {
+          const anchor = anchorOf(el)
+          computePosition(anchor, tooltipEl, {
             placement: 'top',
             middleware: [offset(8), flip(), shift()],
           }).then(({ x, y }) => {
@@ -118,17 +154,11 @@ export function createTooltipPlugin<TData = unknown>(options?: {
           })
         }
 
-        const onLeave = () => {
-          if (tooltipEl) {
-            tooltipEl.style.display = 'none'
-          }
-        }
-
         el.addEventListener('mouseenter', onEnter)
-        el.addEventListener('mouseleave', onLeave)
+        el.addEventListener('mouseleave', hide)
         cleanups.push(() => {
           el.removeEventListener('mouseenter', onEnter)
-          el.removeEventListener('mouseleave', onLeave)
+          el.removeEventListener('mouseleave', hide)
         })
       })
     },
@@ -138,10 +168,8 @@ export function createTooltipPlugin<TData = unknown>(options?: {
         cleanup()
       }
       cleanups.length = 0
-      if (tooltipEl) {
-        tooltipEl.remove()
-        tooltipEl = null
-      }
+      hide()
+      tooltipEl = null
     },
   }
 }
