@@ -117,6 +117,7 @@ describe('parseData legacy rows shorter than the column list', () => {
     ['text and number cells', '"x" = "Paris, France"\n"y" = "1,2"'],
     ['one number per cell', '"x" = "1"\n"y" = "4"'],
     ['a cell without quotes', '"x" = "1,234"\n"y" = 7'],
+    ['thousands separators', '"x" = "1,234"\n"y" = "67,500"'],
     ['more cells than names', '"x" = "1,2,3,4"\n"y" = "4,5"'],
   ])('keeps a lone name containing commas with %s', (_, rows) => {
     const data = parseData(`series = "City, region, country"\n${rows}`)

@@ -76,9 +76,17 @@ function isNumberOrEmpty(cell: string): boolean {
   return cell.trim() === '' || parseNumericCell(cell) !== undefined
 }
 
+function isGroupedNumber(row: SeriesRow): boolean {
+  const content = row.cells.join(',')
+  return /^-?[1-9]\d{0,2}(,\d{3})+$/.test(content)
+}
+
 function areShortNumberLists(rows: SeriesRow[], columnCount: number): boolean {
   const hasSeveralCells = rows.some(row => row.cells.length > 1)
-  return hasSeveralCells && rows.every(row => row.legacy && row.cells.length < columnCount && row.cells.every(isNumberOrEmpty))
+  if (!hasSeveralCells || rows.every(isGroupedNumber)) {
+    return false
+  }
+  return rows.every(row => row.legacy && row.cells.length < columnCount && row.cells.every(isNumberOrEmpty))
 }
 
 export function splitDataLines(raw: string): string[] {
