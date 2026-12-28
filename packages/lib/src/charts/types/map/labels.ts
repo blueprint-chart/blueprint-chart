@@ -35,7 +35,7 @@ export interface LabelCandidate {
   extent?: SymbolExtent
   /** The mark as it is drawn. The offset then starts where the label no longer overlaps it. */
   mark?: LabelledMark
-  /** The marks to keep clear of, its own aside. Unless its position is the center, a label without a line is nearest to its own mark. */
+  /** The marks to keep clear of, its own aside. Unless its position is the center, a label without a line is nearest to its own mark, and clearly so when it is optional. */
   marks?: LabelledMark[]
   /** Boxes the label must stay clear of, unless the position is the center. */
   avoid?: LabelBox[]
@@ -55,6 +55,8 @@ export interface LabelCandidate {
   /** Color of an outline that keeps the text readable over a busy ground. */
   halo?: string
   haloWidth?: number
+  /** Look of the label in the center, on its own mark. */
+  inside?: Pick<LabelCandidate, 'color' | 'halo' | 'haloWidth'>
 }
 
 export interface PlacedLabel {
@@ -122,6 +124,8 @@ const FAR_DISPLACEMENTS = [0, -2, 12, 24, 36, 48, 60, 72]
 const CALLOUT_GAP = 2
 /** How far from its mark a label may be without a line. */
 const MAX_UNLINKED_GAP = 16
+/** How much nearer to its own mark than to any other an optional label without a line is, for nobody to confuse them. */
+const OWN_MARK_MARGIN = 3
 /** Between two required labels on the same line, for them not to read as one. */
 const NEIGHBOR_GAP = 4
 /** How many of the labels under a line are asked to make way for it, each in turn. */
@@ -129,7 +133,7 @@ const MAX_BLOCKERS = 2
 /** Between two distances that are the same but for their last decimals. */
 const ROUNDING = 1e-6
 const NO_OBSTACLES: Obstacles = { boxes: [], rooms: [], lines: [] }
-const HALO_WIDTH = 5
+export const HALO_WIDTH = 5
 export const TEXT_FILL = 'var(--bc-text-color, #555)'
 /** Color of the ground of the map, opaque even when the chart is transparent. */
 export const MAP_BACKGROUND = 'var(--bc-map-halo, #fff)'
@@ -307,8 +311,8 @@ function displacementsOf({ callout, alwaysCallout }: LabelCandidate, displacemen
   return callout === false ? [0] : displacements
 }
 
-function* placementsOf(candidate: LabelCandidate, displacements = DISPLACEMENTS): Generator<Placement> {
-  const { text, fontSize, fontWeight, positions = ['C'] } = candidate
+function* placementsOf(candidate: LabelCandidate, displacements = DISPLACEMENTS, positions = candidate.positions ?? ['C']): Generator<Placement> {
+  const { text, fontSize, fontWeight } = candidate
   const size = labelSize(text, fontSize, fontWeight)
   const nearestPoints = new Map<AnyPosition, Point>()
   for (const displacement of displacementsOf(candidate, displacements)) {
@@ -328,7 +332,7 @@ function marksInReach(candidate: LabelCandidate): LabelledMark[] {
   const { width, height } = labelSize(text, fontSize, fontWeight)
   const displacements = displacementsOf(candidate, FAR_DISPLACEMENTS)
   const farthestStart = (mark?.reach ?? 0) + offset + Math.max(...displacements)
-  const reach = farthestStart + Math.hypot(width, height) + offset
+  const reach = farthestStart + Math.hypot(width, height) + offset + OWN_MARK_MARGIN
   const distanceTo = (other: LabelledMark) => Math.hypot(other.x - x, other.y - y)
   const inReach = marks.filter(other => other !== mark && distanceTo(other) <= reach + other.reach)
   // The nearest ones are the most likely to be in the way.
@@ -347,19 +351,31 @@ function isAlignedWith({ x, y }: LabelledMark, box: LabelBox): boolean {
   return Math.min(across, down) < ROUNDING
 }
 
-function isClearOfMarks({ candidate, label, box }: Placement): boolean {
+/** How far a label without a line has to be from another mark, given the gap to its own. */
+function unlinkedGap({ candidate, box }: Placement, other: LabelledMark, ownGap: number): number {
+  const { mark, required } = candidate
+  if (!required) {
+    return ownGap + OWN_MARK_MARGIN
+  }
+  if (!mark) {
+    return ownGap
+  }
+  // A wide label is as close to the marks beside its own.
+  const isTieWon = isAlignedWith(mark, box) && !isAlignedWith(other, box)
+  return isTieWon ? ownGap - ROUNDING : ownGap
+}
+
+function isClearOfMarks(placement: Placement): boolean {
+  const { candidate, label, box } = placement
   const { offset = DEFAULT_OFFSET, mark, marks = [] } = candidate
   if (label.position === 'C') {
     return true
   }
   const ownGap = mark?.gapTo(box) ?? offset
-  // A line tells which mark a label belongs to once it had to move away.
-  const minGap = label.callout ? offset : ownGap
-  const canTie = !label.callout && mark !== undefined && isAlignedWith(mark, box)
   const isClearOf = (other: LabelledMark) => {
-    // A wide label is as close to the marks beside its own.
-    const isTieWon = canTie && !isAlignedWith(other, box)
-    return isFartherThan(other, box, isTieWon ? minGap - ROUNDING : minGap)
+    // A line tells which mark a label belongs to once it had to move away.
+    const minGap = label.callout ? offset : unlinkedGap(placement, other, ownGap)
+    return isFartherThan(other, box, minGap)
   }
   return ownGap > 0 && marks.every(isClearOf)
 }
@@ -455,7 +471,7 @@ function overlapArea(a: LabelBox, b: LabelBox): number {
 /** The position of the author first, then any other. Covers as little as possible when there is no room left. */
 function findRequiredPlacement(candidate: LabelCandidate, bounds: Bounds, obstacles: Obstacles): Placement | undefined {
   const preferred = [...placementsOf(candidate)]
-  const others = [...placementsOf({ ...candidate, positions: POSITIONS_AROUND })]
+  const others = [...placementsOf(candidate, DISPLACEMENTS, POSITIONS_AROUND)]
   const slide = (placement: Placement) => slideInside(placement, bounds)
   const slidPreferred = preferred.map(slide)
   const slidOthers = others.map(slide)
@@ -561,7 +577,7 @@ function findFartherPlacement(candidate: LabelCandidate, bounds: Bounds, obstacl
   const usual = required ? POSITIONS_AROUND : positions
   // An optional label held to one side stays there.
   const allPositions = usual.length > 1 ? [...usual, ...HALFWAY_POSITIONS] : usual
-  const placed = [...placementsOf({ ...candidate, positions: allPositions }, FAR_DISPLACEMENTS)]
+  const placed = [...placementsOf(candidate, FAR_DISPLACEMENTS, allPositions)]
   const inside = placed.map(placement => slideInside(placement, bounds))
   // Spares each of the many places a check against the whole map.
   const area = areaOf(candidate.anchor, inside)
@@ -595,6 +611,7 @@ function settle(placement: Placement, others: Placement[], bounds: Bounds, obsta
   }
   return new Map()
 }
+
 
 /** Gives another place to each label that covers something, or whose line does. */
 function settleLabels(placements: Placement[], bounds: Bounds, obstacles: Obstacles): Placement[] {
@@ -733,9 +750,11 @@ export function arrangeInOverlay(ctx: MapContext, candidates: LabelCandidate[]):
 }
 
 export function drawPlacement(group: SVGGElement, { candidate, label }: Placement): void {
-  const color = candidate.color ?? TEXT_FILL
-  drawCallout(group, label, candidate, color)
-  drawText(group, label, candidate, color)
+  const inside = label.position === 'C' ? candidate.inside : undefined
+  const styled = { ...candidate, ...inside }
+  const color = styled.color ?? TEXT_FILL
+  drawCallout(group, label, styled, color)
+  drawText(group, label, styled, color)
 }
 
 export function drawLabels(ctx: MapContext, layerClass: string, candidates: LabelCandidate[]): PlacedLabel[] {

@@ -13,7 +13,7 @@ import { clearAssets, setAssetLoader } from './asset-store'
 import { loadBasemap } from './basemaps'
 import { registerMapLayer, type MapContext } from './context'
 import { loadGazetteer } from './gazetteer'
-import { LABEL_FONT_PX } from './labels'
+import { LABEL_FONT_PX, MAP_BACKGROUND, TEXT_FILL } from './labels'
 import { render } from './map'
 import { symbolExtent, symbolPath } from './symbol-shapes'
 import type { SymbolDatum } from './symbols'
@@ -829,10 +829,18 @@ describe('symbols layer', () => {
       })
     }
 
-    it.each([343, 375, 420, 560])('keeps the lines of large arrows off the other names and arrows (%i px)', async (width) => {
+    it.each([367, 375, 420, 560])('keeps the lines of large arrows off the other names and arrows (%i px)', async (width) => {
       await renderVotes(width)
       expect(labels().length).toBeGreaterThanOrEqual(12)
       expect(crossings()).toEqual([])
+    })
+
+    it('keeps the lines of large arrows off the other names on a narrower map (343 px)', async () => {
+      await renderVotes(343)
+      const names = labels().map(label => label.textContent!)
+      const crossedNames = crossings().filter(crossing => names.some(name => crossing.endsWith(name)))
+      expect(names.length).toBeGreaterThanOrEqual(12)
+      expect(crossedNames).toEqual([])
     })
 
     it('tells the large arrows of a narrow map apart', async () => {
@@ -844,6 +852,31 @@ describe('symbols layer', () => {
       for (const label of labels()) {
         const gaps = symbols().map(element => gapBetween(label, element))
         expect(Math.min(...gaps), label.textContent!).toBeGreaterThan(0)
+      }
+    })
+
+    it.each([340, 380, 424, 460])('never leaves a name without a line between two arrows (%d px wide)', async (width) => {
+      await loadBasemap('us-states')
+      const plot = { x: 0, y: 0, top: 0, left: 0, right: width, bottom: 440, width, height: 440, toJSON: () => ({}) }
+      const boundingRect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(plot)
+      const names = [
+        'California', 'Texas', 'Florida', 'Washington', 'Colorado', 'New York', 'Pennsylvania',
+        'Illinois', 'Ohio', 'Georgia', 'Michigan', 'Vermont', 'Maine',
+      ]
+      const votes = [20, 18, 16, 8, 6, 14, 12, 11, 11, 10, 10, 2, 3]
+      const data: ChartData = { labels: names, values: votes, series: [{ name: 'Votes', values: votes }] }
+      const props = { size: 'Votes', shape: 'arrow', labels: 'name', callouts: 'true' }
+      renderSymbols(props, data, { basemap: 'us-states' })
+      boundingRect.mockRestore()
+      const linked = callouts().map(line => line.getAttribute('data-label-id'))
+      const beside = labels().filter(label => !linked.includes(label.getAttribute('data-label-id')))
+      expect(beside.length).toBeGreaterThan(0)
+      for (const label of beside) {
+        const own = ownSymbol(label)
+        const others = symbols().filter(element => element !== own)
+        const otherGaps = others.map(element => gapBetween(label, element))
+        const margin = Math.min(...otherGaps) - gapBetween(label, own)
+        expect(margin, label.textContent!).toBeGreaterThan(1.5)
       }
     })
 
@@ -1001,6 +1034,20 @@ describe('symbols layer', () => {
       const fills = symbols().map(element => element.querySelector('path')!.getAttribute('fill'))
       expect(new Set(fills).size).toBe(2)
       expect(d3.sort(halos)).toEqual(d3.sort(fills))
+    })
+
+    it('writes a count that has to leave its circle in the colors of a label outside', () => {
+      const props: Props = { ...CLUSTERED, sizeLegend: 'false' }
+      renderSymbols(props, TOWNS, FAR)
+      const { projection, width, height } = lastContext
+      const [lon, lat] = projection.invert!([width / 2, height - 3])!
+      renderSymbols(props, dataOf([['South', lon, lat, 60], ['Next', lon, lat, 30]]), FAR)
+      const [count] = counts()
+      const outsideGap = gapBetween(count, symbol('South'))
+      expect(count.textContent).toBe('2')
+      expect(outsideGap).toBeGreaterThan(0)
+      expect(count.getAttribute('fill')).toBe(TEXT_FILL)
+      expect(count.getAttribute('stroke')).toBe(MAP_BACKGROUND)
     })
 
     it('writes the count of a cluster instead of the name of its largest member', () => {

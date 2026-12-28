@@ -42,6 +42,17 @@ describe('placeLabels', () => {
     expect(centred.position).toBe('C')
   })
 
+  it('links a label about as close to another mark as to its own, or leaves it out', () => {
+    const { width } = labelSize('Alpha')
+    const markAt = (x: number) => ({ x, y: 50, reach: 0, gapTo: (box: LabelBox) => pointToBox([x, 50], box), slideOff: () => 0, isCrossedBy: () => false })
+    const own = markAt(100)
+    const other = markAt(100 + 3 + width + 3.5)
+    const between = candidate({ positions: ['E'], offset: 3, mark: own, marks: [own, other] })
+    const [linked] = placeLabels([between], BOUNDS)
+    expect(linked.callout).toBeDefined()
+    expect(placeLabels([{ ...between, callout: false }], BOUNDS)).toEqual([])
+  })
+
   it('never places a label outside the bounds', () => {
     const corners: [number, number][] = [[1, 1], [199, 1], [1, 99], [199, 99]]
     const centred = corners.map((anchor, index) => candidate({ id: String(index), anchor }))
