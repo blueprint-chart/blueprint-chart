@@ -121,10 +121,9 @@ export function buildChartRender(s: RenderSnapshot): ChartRender {
   }
   if (data.series && data.series.length > 0 && SINGLE_SERIES_TYPES.includes(chartType) && !keepsColumns) {
     const match = data.series.find(series => series.name === s.selectedColumn)
-    if (match) {
-      data.values = match.values
-    }
-    delete data.series
+    const drawn = match ?? data.series[0]
+    data.values = drawn.values
+    data.series = [drawn]
   }
 
   if (data.labels.length === 0 && !drawsWithoutData(frame)) {
