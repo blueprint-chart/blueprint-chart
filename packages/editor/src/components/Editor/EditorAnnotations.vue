@@ -26,6 +26,7 @@
               :annotation="ann"
               :labels="labels"
               :chart-width="chartWidth"
+              :is-map="isMap"
               @update:annotation="(v) => update(index, v)"
             />
             <BFormGroup
@@ -192,6 +193,8 @@ const model = defineModel<AnnotationConfig[]>({ required: true })
 const annotations = computed(() => model.value)
 
 const isPieOrDonut = computed(() => props.chartType === ChartType.Pie || props.chartType === ChartType.Donut)
+
+const isMap = computed(() => props.chartType === ChartType.Map)
 
 const openIndex = ref<number | null>(null)
 

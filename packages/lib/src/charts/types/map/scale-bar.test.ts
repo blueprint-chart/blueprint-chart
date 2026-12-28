@@ -1,11 +1,11 @@
 import * as d3 from 'd3'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { settleAssets } from '../../../render/assets'
 import { loadGeoAsset } from '../../../render/backends/geo-loader'
 import type { ChartData, ChartOptions, LayerConfig } from '../../types'
 import { clearAssets, setAssetLoader } from './asset-store'
 import { render } from './map'
 import { scaleBarSpec } from './scale-bar'
+import { goOffline, settleMap, stubTileServer } from './test-helpers'
 import { TILE_STYLES } from './tiles/tile-style'
 
 const SIZE: [number, number] = [640, 400]
@@ -62,11 +62,7 @@ describe('scale bar', () => {
 
   async function draw(options: ChartOptions, layers: LayerConfig[] = [], data = NO_DATA): Promise<void> {
     render(container, data, { ...options, layers })
-    let wasPending = true
-    while (wasPending) {
-      wasPending = await settleAssets(container)
-      await Promise.resolve()
-    }
+    await settleMap(container)
   }
 
   beforeEach(() => {
@@ -94,12 +90,21 @@ describe('scale bar', () => {
   })
 
   it('takes the colors of the tiles it stands on', async () => {
-    vi.stubGlobal('fetch', async () => new Response('', { status: 500 }))
+    stubTileServer()
     await draw({ ...PARIS, tiles: 'dark' })
     vi.unstubAllGlobals()
     const label = bar()!.querySelector('text')!
     expect(label.getAttribute('stroke')).toBe(TILE_STYLES.dark.background)
     expect(label.getAttribute('fill')).toBe(TILE_STYLES.dark.labelColor)
+  })
+
+  it('takes the colors of the page when no tile is drawn', async () => {
+    goOffline()
+    await draw({ ...PARIS, tiles: 'dark' })
+    vi.unstubAllGlobals()
+    const label = bar()!.querySelector('text')!
+    expect(label.getAttribute('stroke')).toContain('--bc-map-halo')
+    expect(label.getAttribute('fill')).toContain('--bc-text-color')
   })
 
   it('is off by default', async () => {

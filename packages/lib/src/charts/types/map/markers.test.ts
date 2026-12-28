@@ -13,6 +13,7 @@ import { registerMapLayer, type MapContext } from './context'
 import { render } from './map'
 import { listMarkerIcons, MARKER_ICONS } from './marker-icons'
 import { markerData } from './markers'
+import { goOffline, settleMap, stubTileServer } from './test-helpers'
 import { TILE_STYLES } from './tiles/tile-style'
 
 type Props = LayerConfig['props']
@@ -392,29 +393,77 @@ describe('markers layer', () => {
       const colorsOf = (name: string) => ['fill', 'stroke'].map(attribute => label(name).getAttribute(attribute))
 
       beforeEach(() => {
-        vi.stubGlobal('fetch', () => new Promise(() => {}))
+        stubTileServer()
         onTestFinished(() => {
           vi.unstubAllGlobals()
         })
       })
 
-      it.each(['light', 'dark'] as const)('takes the colors of the %s tiles', (tiles) => {
+      it.each(['light', 'dark'] as const)('takes the colors of the %s tiles', async (tiles) => {
         renderMarkers([marker('Bern', { at: '7.45,46.95' })], { ...CLOSE_VIEW, tiles })
+        await settleMap(container)
         const { labelColor, background } = TILE_STYLES[tiles]
         expect(colorsOf('Bern')).toEqual([labelColor, background])
       })
 
-      it('keeps the color of a text marker', () => {
+      it('keeps the color of a text marker', async () => {
         renderMarkers([marker('Bern', { at: '7.45,46.95', style: 'text', color: '#c00' })], { ...CLOSE_VIEW, tiles: 'dark' })
+        await settleMap(container)
         expect(colorsOf('Bern')).toEqual(['#c00', TILE_STYLES.dark.background])
       })
 
       it.each<[string, ChartOptions]>([
         ['without tiles', CLOSE_VIEW],
         ['too far away for the tiles to be drawn', { tiles: 'dark' }],
-      ])('keeps the colors of the page %s', (_, options) => {
+      ])('keeps the colors of the page %s', async (_, options) => {
         renderMarkers([marker('Bern', { at: '7.45,46.95' })], options)
+        await settleMap(container)
         expect(colorsOf('Bern')).toEqual(PAGE_COLORS)
+      })
+
+      it('keeps the colors of the page when the tile server is out of reach', async () => {
+        goOffline()
+        renderMarkers([marker('Bern', { at: '7.45,46.95' })], { ...CLOSE_VIEW, tiles: 'dark' })
+        await settleMap(container)
+        expect(notice()).toBe('Detailed basemap unavailable')
+        expect(colorsOf('Bern')).toEqual(PAGE_COLORS)
+      })
+
+      describe('and colored regions', () => {
+        const SAHEL: ChartData = { labels: ['NER', 'TCD'], values: [1, 9] }
+        const SAHEL_VIEW: ChartOptions = { center: '9,14', zoom: '4', tiles: 'dark' }
+        const fillOf = (id: string) => q(`path.bc-map__region[data-region-id="${id}"]`).getAttribute('fill')!
+
+        async function renderOnSahel(layer: LayerConfig, regionProps: Props = {}): Promise<void> {
+          renderMarkers([{ kind: 'regions', props: regionProps }, layer], SAHEL_VIEW, SAHEL)
+          await settleMap(container)
+        }
+
+        it.each([['NER', '7.99,16.97'], ['TCD', '17,15']])('takes the ink of the region under it (%s)', async (id, at) => {
+          await renderOnSahel(marker('A', { at }))
+          const fill = fillOf(id)
+          expect(colorsOf('A')).toEqual([contrastTextColor(fill), fill])
+        })
+
+        it('goes by the place of the label, not of the marker', async () => {
+          await renderOnSahel(marker('A long name', { at: '14.5,17', labelPosition: 'E' }))
+          const fill = fillOf('TCD')
+          expect(colorsOf('A long name')).toEqual([contrastTextColor(fill), fill])
+        })
+
+        it('takes the ink of a region without data', async () => {
+          await renderOnSahel(marker('A', { at: '3,22' }))
+          expect(colorsOf('A')).toEqual(['var(--bc-map-tile-label, #333)', fillOf('DZA')])
+        })
+
+        it.each<[string, string, Props]>([
+          ['off the regions', '-2,3', {}],
+          ['through a region without a fill', '3,22', { noDataColor: 'none' }],
+        ])('keeps the colors of the tiles %s', async (_, at, regionProps) => {
+          const { labelColor, background } = TILE_STYLES.dark
+          await renderOnSahel(marker('A', { at }), regionProps)
+          expect(colorsOf('A')).toEqual([labelColor, background])
+        })
       })
     })
 

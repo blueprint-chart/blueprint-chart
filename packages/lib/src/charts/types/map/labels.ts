@@ -1,4 +1,5 @@
 import * as d3 from 'd3'
+import type { Ink } from '../../plugins/annotations'
 import { measureMaxTextWidth, truncateToWidth } from '../../text-measure'
 import type { MapContext } from './context'
 import { emphasisMembers } from './emphasis'
@@ -14,6 +15,7 @@ type AnyPosition = LabelPosition | HalfwayPosition
 export type Line = [Point, Point]
 type LabelSize = Pick<LabelBox, 'width' | 'height'>
 type Bounds = Pick<MapContext, 'width' | 'height'>
+type InkAt = (point: Point) => Ink
 
 export interface LabelCandidate {
   id: string
@@ -783,11 +785,20 @@ export function drawPlacement(group: SVGGElement, { candidate, label }: Placemen
   drawText(group, label, styled, color)
 }
 
-export function drawLabels(ctx: MapContext, layerClass: string, candidates: LabelCandidate[]): PlacedLabel[] {
+/** The label in the colors that suit the place it ended up at. It keeps a color of its own. */
+export function withInk(placement: Placement, inkAt: InkAt): Placement {
+  const { candidate, box } = placement
+  const middle: Point = [box.x + box.width / 2, box.y + box.height / 2]
+  const { color, halo } = inkAt(middle)
+  return { ...placement, candidate: { ...candidate, color: candidate.color ?? color, halo } }
+}
+
+export function drawLabels(ctx: MapContext, layerClass: string, candidates: LabelCandidate[], inkAt?: InkAt): PlacedLabel[] {
   if (ctx.flight) {
     return []
   }
-  const placements = arrangeInOverlay(ctx, candidates)
+  const arranged = arrangeInOverlay(ctx, candidates)
+  const placements = inkAt ? arranged.map(placement => withInk(placement, inkAt)) : arranged
   const group = d3.select(ctx.overlay)
     .append('g')
     .attr('class', layerClass)
