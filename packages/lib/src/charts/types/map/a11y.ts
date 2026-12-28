@@ -75,6 +75,9 @@ function describeRange(count: number, min: NamedValue, max: NamedValue): string 
   if (count === 1) {
     return `: ${describeValue(min)}`
   }
+  if (min.value === max.value) {
+    return `, all ${formatValueLabel(min.value, ',')}`
+  }
   return `, from ${describeValue(min)} to ${describeValue(max)}`
 }
 

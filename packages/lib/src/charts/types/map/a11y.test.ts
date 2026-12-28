@@ -36,6 +36,12 @@ describe('describeMap', () => {
     expect(describeMap({ basemapLabel: 'Europe', regions: named })).toBe('Map of Europe. 1 region colored by Rate: 1 (France).')
   })
 
+  it('says a value shared by every region once', () => {
+    const france = { name: 'France', value: 1 }
+    const regions = { column: 'Rate', count: 2, min: france, max: france }
+    expect(describeMap({ basemapLabel: 'Europe', regions })).toBe('Map of Europe. 2 regions colored by Rate, all 1.')
+  })
+
   it('counts the categories of a categorical map', () => {
     const regions = { column: 'Bloc', count: 1, categories: 2 }
     expect(describeMap({ basemapLabel: 'Continents', regions })).toBe('Map of Continents. 1 region colored by Bloc, in 2 categories.')
