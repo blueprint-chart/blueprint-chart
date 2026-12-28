@@ -53,6 +53,8 @@ const MAX_LISTED_MARKERS = 5
 const ROW_HEIGHT = 40
 const MARK_ATTRIBUTES = ['role', 'aria-label', 'tabindex']
 const MARK_SELECTOR = `${REGION_SELECTOR}, ${SYMBOL_SELECTOR}, ${MARKER_SELECTOR}`
+const MAP_SELECTOR = 'svg.bc-map'
+const CONTROL_SELECTOR = '.bc-map__controls [role="button"]'
 const RING_CLASS = 'bc-map__focus-ring'
 const RING_STROKES = [
   { color: '#fff', width: 6 },
@@ -61,7 +63,7 @@ const RING_STROKES = [
 const STEPS = new Map([['ArrowRight', 1], ['ArrowDown', 1], ['ArrowLeft', -1], ['ArrowUp', -1]])
 const TOOLTIP_KEYS = ['Enter', ' ']
 
-const currentMarks = new WeakMap<SVGSVGElement, CurrentMark>()
+const currentMarks = new WeakMap<HTMLElement, CurrentMark>()
 
 function countOf(count: number, noun: string): string {
   return count === 1 ? `1 ${noun}` : `${count} ${noun}s`
@@ -278,10 +280,10 @@ function drawRing(ctx: MapContext, { element, ring }: MapMark): void {
     .attr('vector-effect', 'non-scaling-stroke')
 }
 
-function setCurrent({ svg }: MapContext, { key, element }: MapMark): void {
-  currentMarks.get(svg)?.element.setAttribute('tabindex', '-1')
+function setCurrent({ container }: MapContext, { key, element }: MapMark): void {
+  currentMarks.get(container)?.element.setAttribute('tabindex', '-1')
   element.setAttribute('tabindex', '0')
-  currentMarks.set(svg, { key, element })
+  currentMarks.set(container, { key, element })
 }
 
 /** Only focusable from here, or a click on the map would focus it too. */
@@ -350,7 +352,7 @@ export function enableKeyboardNavigation(ctx: MapContext): void {
   clearMarks(ctx)
   const marks = readingOrder([...regionMarks(ctx), ...symbolMarks(ctx), ...markerMarks(ctx)])
   if (marks.length === 0) {
-    currentMarks.delete(ctx.svg)
+    currentMarks.delete(ctx.container)
     return
   }
   const hasHighlights = hasDimmedMarks(ctx)
@@ -360,25 +362,34 @@ export function enableKeyboardNavigation(ctx: MapContext): void {
     element.setAttribute('aria-label', isHighlighted ? `${label}, highlighted` : label)
     element.setAttribute('tabindex', '-1')
   }
-  const previousKey = currentMarks.get(ctx.svg)?.key
+  const previousKey = currentMarks.get(ctx.container)?.key
+  currentMarks.delete(ctx.container)
   const current = marks.find(({ key }) => key === previousKey) ?? marks[0]
   setCurrent(ctx, current)
   listenToMarks(ctx, marks)
 }
 
-/** Draws the map again without losing the focus of a mark, which goes to the map once the mark is out of sight. */
-export function keepMarkFocus(svg: SVGSVGElement, redraw: () => void): void {
-  const { activeElement } = svg.getRootNode() as Document | ShadowRoot
-  const before = currentMarks.get(svg)
-  const hadFocus = before !== undefined && before.element === activeElement
+/** Draws the map again without losing the focus, even when all of it is replaced. The map takes over the focus of what is gone. */
+export function keepMapFocus(container: HTMLElement, redraw: () => void): void {
+  const root = container.getRootNode() as Document | ShadowRoot
+  const { activeElement } = root
+  const hadFocus = activeElement !== null && container.querySelector(MAP_SELECTOR)?.contains(activeElement)
+  const before = currentMarks.get(container)
   redraw()
-  if (!hadFocus) {
+  const map = container.querySelector<SVGSVGElement>(MAP_SELECTOR)
+  if (!hadFocus || !map || root.activeElement === activeElement) {
     return
   }
-  const after = currentMarks.get(svg)
-  if (after?.key === before.key) {
+  const control = activeElement.closest(CONTROL_SELECTOR)
+  const after = currentMarks.get(container)
+  if (control) {
+    const label = control.getAttribute('aria-label')
+    map.querySelector<SVGElement>(`${CONTROL_SELECTOR}[aria-label="${label}"]`)?.focus({ preventScroll: true })
+  }
+  else if (before?.element === activeElement && before.key === after?.key) {
     after.element.focus({ preventScroll: true })
-    return
   }
-  focusRoot(svg)
+  if (!map.contains(root.activeElement)) {
+    focusRoot(map)
+  }
 }

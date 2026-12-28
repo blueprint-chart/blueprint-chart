@@ -421,6 +421,23 @@ describe('tiles layer', () => {
     vi.restoreAllMocks()
   })
 
+  it('credits the tiles until they leave with the camera', async () => {
+    const chart = `chart map { basemap = "none" tiles = "light" center = "${CENTER}" zoom = 14 scene "Far" { zoom = 2 } }`
+    const definition = astToDefinition(parse(chart))
+    renderChart(container, definition)
+    await settle()
+    const advance = controlClock()
+    renderChart(container, definition, { sceneIndex: 0, transition: true })
+    await advance(250)
+    expect(tiles()).not.toBeNull()
+    expect(source()).toContain(CREDIT)
+    await advance(1000)
+    await settle()
+    expect(tiles()).toBeNull()
+    expect(source()).toBe('')
+    vi.restoreAllMocks()
+  })
+
   it('renders headlessly through render().toSvg()', async () => {
     const chart = `chart map { basemap = "none" tiles = "dark" center = "${CENTER}" zoom = 15 }`
     const handle = await renderSource(chart)

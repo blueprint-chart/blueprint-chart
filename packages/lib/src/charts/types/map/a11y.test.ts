@@ -255,6 +255,31 @@ describe('map accessibility', () => {
       expect(document.activeElement).toBe(svg())
     })
 
+    it.each([
+      ['the map', 'svg.bc-map'],
+      ['a control', '.bc-map__controls__zoom-in'],
+      ['a region', '.bc-map__region[data-region-id="JPN"]'],
+    ])('drawing the whole chart again keeps the focus on %s', (_, selector) => {
+      const find = () => container.querySelector<SVGElement>(selector)!
+      const body = `interactive = true ${DATA} ${REGIONS}`
+      draw(body)
+      const before = find()
+      before.focus()
+      draw(body)
+      expect(find()).not.toBe(before)
+      expect(document.activeElement).toBe(find())
+    })
+
+    it('drawing the whole chart again leaves the focus of the rest of the page alone', () => {
+      const button = document.createElement('button')
+      document.body.append(button)
+      draw(`interactive = true ${MARKERS}`)
+      tabStops()[0].focus()
+      button.focus()
+      draw(`interactive = true ${MARKERS}`)
+      expect(document.activeElement).toBe(button)
+    })
+
     it('focus has a visible ring that contrasts with any fill (double stroke)', () => {
       draw(`${DATA} ${REGIONS} symbols { size = "Rate" } marker "Text" { at = "0,-40" style = "text" }`)
       const rings = () => [...container.querySelectorAll('.bc-map__focus-ring path')]

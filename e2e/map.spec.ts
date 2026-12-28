@@ -309,6 +309,46 @@ test.describe('an interactive map', () => {
     await expect(zoomIn.locator('rect')).toHaveCSS('stroke-width', '3px')
   })
 
+  for (const width of [1000, 375]) {
+    test(`keeps its height and the focus when the tiles and their credit appear, at ${width} px`, async ({ page }) => {
+      const credit = page.locator('.bc-frame-source')
+      await page.route('https://tiles.openfreemap.org/**', route => route.abort())
+      await page.setViewportSize({ width, height: 900 })
+      await gotoRender(page, 'chart map { title = "Keys" tiles = "light" center = "2,46" zoom = 1 interactive = true }')
+      await expect(credit).toHaveText('Map: Natural Earth')
+      const { height } = await boxOf(page, '.bc-frame')
+      await page.locator(PLOT).evaluate(map => map.setAttribute('data-first', ''))
+      await page.locator(PLOT).focus()
+      for (let press = 0; press < 3; press += 1) {
+        await page.keyboard.press('+')
+        await page.waitForTimeout(300)
+      }
+      await expect(credit).toContainText('OpenFreeMap')
+      await expect(page.locator(PLOT)).toBeFocused()
+      await expect(page.locator(PLOT)).toHaveAttribute('data-first')
+      expect((await boxOf(page, '.bc-frame')).height).toBe(height)
+
+      await page.setViewportSize({ width: width - 50, height: 900 })
+      await expect(page.locator(PLOT)).not.toHaveAttribute('data-first')
+      await expect(page.locator(PLOT)).toBeFocused()
+    })
+  }
+
+  test('keeps the focus in the editor when the tiles and their credit appear', async ({ page }) => {
+    const payload = urlSafeB64Encode('chart map { title = "Keys" tiles = "light" center = "2,46" zoom = 1 }')
+    await page.route('https://tiles.openfreemap.org/**', route => route.abort())
+    await page.goto(`/#/copy?bpc64=${payload}`)
+    await expect(page).toHaveURL(/\/visualize$/)
+    const zoomIn = page.getByRole('button', { name: 'Zoom in' })
+    await zoomIn.focus()
+    for (let press = 0; press < 4; press += 1) {
+      await page.keyboard.press('Enter')
+      await page.waitForTimeout(300)
+    }
+    await expect(page.locator('.bc-frame-source')).toContainText('OpenFreeMap')
+    await expect(zoomIn).toBeFocused()
+  })
+
   test('follows two fingers', async ({ browser, baseURL }) => {
     const context = await browser.newContext({ hasTouch: true, baseURL })
     const page = await context.newPage()

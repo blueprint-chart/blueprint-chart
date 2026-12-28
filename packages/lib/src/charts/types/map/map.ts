@@ -5,11 +5,11 @@ import { applyChartAccessibility, buildChartAccessibility } from '../../../rende
 import { getSceneTransition } from '../../../transitions'
 import { createCanvas, MIN_PLOT_SHARE } from '../../canvas/canvas'
 import { ensureClipPath } from '../../clip-path-helper'
-import { createFrame, updateSourceLine } from '../../frame/frame'
+import { createFrame, keepFooterRoom, updateSourceLine } from '../../frame/frame'
 import { setRenderTransition } from '../../motion'
 import { wrapToWidth } from '../../text-measure'
 import { getCachedChart, setCachedChart } from '../../transition-cache'
-import { enableKeyboardNavigation, keepMarkFocus, mapParts, type MapContainer } from './a11y'
+import { enableKeyboardNavigation, keepMapFocus, mapParts, type MapContainer } from './a11y'
 import { addAnnotationList, ANNOTATION_GROUPS_SELECTOR, annotationBoxes, clearAnnotationList, fitAnnotationList, fullListHeight, limitAnnotationList } from './annotations'
 import { creditFrame, mapCreditOf } from './attribution'
 import { loadBasemap, peekMapBasemap, type Basemap } from './basemaps'
@@ -22,7 +22,7 @@ import { clearLegends, floatingLegendBox, layoutLegends, raiseLegends } from './
 import { MARKER_GROUPS_SELECTOR, markerBoxes } from './markers'
 import { findRegion } from './match'
 import { toPlanarConfig } from './planar'
-import { applyView, canDraw, createProjection, hasFixedView, moveView, shrinkView, viewTarget, zoomOf } from './projection'
+import { applyView, canDraw, createProjection, hasFixedView, isMovable, moveView, shrinkView, viewTarget, zoomOf } from './projection'
 import { applyReaderView, forgetReader, getReaderView, readerTransform, trackReader } from './interaction'
 import { afterJoin, matchRows, REGION_SELECTOR } from './regions'
 import { SHAPE_GROUPS_SELECTOR } from './shapes'
@@ -444,9 +444,7 @@ function makeRoomForList(stage: MapStage, basemap: Basemap): MapStage {
   }
   const { container, options } = stage
   limitAnnotationList(container)
-  const isAuthoring = container.dataset.bcAuthoring !== undefined
-  const canReaderMove = isInteractive(stage) && !isAuthoring
-  if (canReaderMove) {
+  if (canReaderMove(stage)) {
     const listHeight = fullListHeight({ ...stage, basemap })
     return shortenStage(stage, listHeight)
   }
@@ -537,8 +535,11 @@ function drawLayers(ctx: MapContext): void {
 }
 
 /** The frame is drawn before anyone knows what the map can show. */
-function creditDrawn({ container, options }: MapStage, ctx: MapContext): void {
-  const { config, basemap, hasTiles, hasRelief: relief = false } = ctx
+function creditDrawn(stage: MapStage, ctx: MapContext): void {
+  const { container, options } = stage
+  const { config, basemap, plane, projection, hasRelief: relief = false } = ctx
+  // Those of the previous scene stay while the camera moves.
+  const hasTiles = ctx.hasTiles || plane.querySelector(TILES_SELECTOR) !== null
   const tiles = hasTiles ? config.tiles : 'none'
   const layers = isInsetShown(ctx) ? config.layers : config.layers.filter(({ kind }) => kind !== 'inset')
   const mapCredit = mapCreditOf({ ...config, tiles, relief, layers }, basemap)
@@ -547,6 +548,9 @@ function creditDrawn({ container, options }: MapStage, ctx: MapContext): void {
   }
   container.bcMapCredit = mapCredit
   if (options.frame !== null) {
+    if (canReaderMove(stage) && isMovable(projection)) {
+      keepFooterRoom(container)
+    }
     updateSourceLine(container, { ...options.frame, mapCredit })
   }
 }
@@ -760,7 +764,7 @@ function redraw(stage: MapStage, prior = NO_PRIOR_MARKS): void {
     return
   }
   try {
-    keepMarkFocus(stage.svg, () => drawMap(stage, false, prior))
+    keepMapFocus(stage.container, () => drawMap(stage, false, prior))
     describeStage(stage)
   }
   catch (error) {
@@ -805,6 +809,12 @@ function findMarks(container: HTMLElement): PriorMarks {
 function isInteractive({ container, config }: MapStage): boolean {
   const isPicture = container.dataset.bcStatic !== undefined
   return config.interactive && !isPicture
+}
+
+/** Not when only the author can, in the editor. */
+function canReaderMove(stage: MapStage): boolean {
+  const isAuthoring = stage.container.dataset.bcAuthoring !== undefined
+  return isInteractive(stage) && !isAuthoring
 }
 
 /** A transition leads to another scene, which starts from its own view. */
