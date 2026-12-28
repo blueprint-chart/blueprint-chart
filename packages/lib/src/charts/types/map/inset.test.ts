@@ -1,6 +1,6 @@
 import * as d3 from 'd3'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { AnnotationKind } from '../../../enums'
+import { AnnotationKind, AnnotationLineStyle } from '../../../enums'
 import { settleAssets } from '../../../render/assets'
 import { loadGeoAsset } from '../../../render/backends/geo-loader'
 import { render as renderSource } from '../../../render/public-render'
@@ -385,6 +385,17 @@ describe('inset map', () => {
       const { left, top } = frameBox()
       const crossing = annotate(lonLatAt([left + 110, top - 50]), { text: 'A', showArrow: true, textOffsetX: -150, textOffsetY: 130 })
       renderInset({}, { ...CLOSE_VIEW, annotations: [crossing] })
+      expect(cornerOf(frameBox())).not.toBe('bottom-right')
+      expect(annotationTexts()).toEqual(['A'])
+    })
+
+    it('goes to another corner rather than over the edge of a curved line', () => {
+      renderInset({}, CLOSE_VIEW)
+      const { left, top } = frameBox()
+      const target = lonLatAt([left + 130, top - 176])
+      const curve = { showArrow: true, lineStyle: AnnotationLineStyle.CurveLeft }
+      const curved = annotate(target, { ...curve, text: 'A', textOffsetX: -200, textOffsetY: 200 })
+      renderInset({}, { ...CLOSE_VIEW, annotations: [curved] })
       expect(cornerOf(frameBox())).not.toBe('bottom-right')
       expect(annotationTexts()).toEqual(['A'])
     })

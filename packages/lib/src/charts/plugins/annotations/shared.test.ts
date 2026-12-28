@@ -90,8 +90,6 @@ describe('renderTargetCircle radius (#121)', () => {
 describe('annotationLinePoints', () => {
   it.each<[AnnotationLineStyle, number[][]]>([
     [AnnotationLineStyle.Direct, []],
-    [AnnotationLineStyle.CurveRight, [[50, -17.55]]],
-    [AnnotationLineStyle.CurveLeft, [[50, 17.55]]],
     [AnnotationLineStyle.Elbow, [[52.33, 0]]],
   ])('goes through the bend of a line: %s', (style, bends) => {
     const isElbow = style === AnnotationLineStyle.Elbow
@@ -101,5 +99,24 @@ describe('annotationLinePoints', () => {
     const points = annotationLinePoints(g.select<SVGPathElement>('path').node()!)
     const rounded = points.map(point => point.map(value => Math.round(value * 100) / 100))
     expect(rounded).toEqual([[0, 0], ...bends, [100, end.y]])
+  })
+
+  it.each([
+    [AnnotationLineStyle.CurveRight, 1],
+    [AnnotationLineStyle.CurveLeft, -1],
+  ])('stays within a pixel of a curve: %s', (style, side) => {
+    const g = d3.create<SVGGElement>('svg:g') as unknown as d3.Selection<SVGGElement, unknown, null, undefined>
+    renderConnectingLine(g, { x: 0, y: 0 }, { x: 250, y: 0 }, style)
+    const points = annotationLinePoints(g.select<SVGPathElement>('path').node()!)
+    const radius = 200
+    const centerY = side * Math.sqrt(radius ** 2 - 125 ** 2)
+    const distanceToCurve = (x: number, y: number) => Math.abs(Math.hypot(x - 125, y - centerY) - radius)
+    expect(points[0]).toEqual([0, 0])
+    expect(points.at(-1)).toEqual([250, 0])
+    for (const [[x1, y1], [x2, y2]] of d3.pairs(points)) {
+      const [middleX, middleY] = [(x1 + x2) / 2, (y1 + y2) / 2]
+      expect(distanceToCurve(x1, y1)).toBeLessThan(0.01)
+      expect(distanceToCurve(middleX, middleY)).toBeLessThan(1)
+    }
   })
 })

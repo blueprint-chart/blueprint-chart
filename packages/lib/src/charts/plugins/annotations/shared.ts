@@ -488,10 +488,12 @@ export function annotationTextBox(text: Element): TextBox {
   }
 }
 
-/** Of a curve, as a share of the distance between its ends. Its radius is 0.8 times that distance. */
-const CURVE_RISE = 0.8 - Math.sqrt(0.8 ** 2 - 0.5 ** 2)
+/** As a share of the distance between the ends of a curve. */
+const CURVE_RADIUS = 0.8
+const CURVE_HALF_ANGLE = Math.asin(0.5 / CURVE_RADIUS)
+const CURVE_SEGMENTS = 8
 
-/** The ends of a connecting line and where it bends, or the top of its curve. */
+/** The ends of a connecting line and where it bends, or points along its curve. */
 export function annotationLinePoints(line: Element): [number, number][] {
   const numberOf = (name: string) => Number(line.getAttribute(`data-line-${name}`))
   const from = { x: numberOf('from-x'), y: numberOf('from-y') }
@@ -502,10 +504,15 @@ export function annotationLinePoints(line: Element): [number, number][] {
   switch (style) {
     case AnnotationLineStyle.CurveLeft:
     case AnnotationLineStyle.CurveRight: {
-      const rise = style === AnnotationLineStyle.CurveRight ? CURVE_RISE : -CURVE_RISE
-      const topX = (from.x + to.x) / 2 + (to.y - from.y) * rise
-      const topY = (from.y + to.y) / 2 - (to.x - from.x) * rise
-      return [start, [topX, topY], end]
+      const side = style === AnnotationLineStyle.CurveRight ? 1 : -1
+      const [dx, dy] = [to.x - from.x, to.y - from.y]
+      const between = d3.range(1, CURVE_SEGMENTS).map((step): [number, number] => {
+        const angle = CURVE_HALF_ANGLE * (2 * step / CURVE_SEGMENTS - 1)
+        const along = 0.5 + CURVE_RADIUS * Math.sin(angle)
+        const rise = side * CURVE_RADIUS * (Math.cos(angle) - Math.cos(CURVE_HALF_ANGLE))
+        return [from.x + dx * along + dy * rise, from.y + dy * along - dx * rise]
+      })
+      return [start, ...between, end]
     }
     case AnnotationLineStyle.Elbow: {
       const isVertical = line.getAttribute('data-line-depart-vertical') === 'true'
