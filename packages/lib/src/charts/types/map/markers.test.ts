@@ -332,7 +332,7 @@ describe('markers layer', () => {
         size.mockRestore()
       }
 
-      it.each([424, 410])('keeps their lines off the other markers and labels (%i px)', (width) => {
+      it.each([424, 410, 400, 390, 375])('keeps their lines off the other markers and labels (%i px)', (width) => {
         renderIconGrid(width)
         expect(labels()).toHaveLength(25)
         expect(crossings(13)).toEqual([])

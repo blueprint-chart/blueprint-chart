@@ -372,19 +372,25 @@ function roomsToAvoid({ candidate, label }: Placement, { rooms }: Obstacles): La
   return [...rooms, ...avoid]
 }
 
-function isLineClear({ candidate, label }: Placement, { boxes }: Obstacles): boolean {
-  const { mark, marks = [] } = candidate
-  const { callout } = label
+function isLineOverBox({ label: { callout } }: Placement, { boxes }: Obstacles): boolean {
+  return callout !== undefined && boxes.some(box => runsInto(callout, box))
+}
+
+function isUnderLine({ box }: Placement, { lines }: Obstacles): boolean {
+  return lines.some(line => crosses(line, box))
+}
+
+function isLineClear(placement: Placement, obstacles: Obstacles): boolean {
+  const { mark, marks = [] } = placement.candidate
+  const { callout } = placement.label
   if (!callout) {
     return true
   }
-  const isOverBox = boxes.some(box => runsInto(callout, box))
-  return !isOverBox && !marks.some(other => other !== mark && other.isCrossedBy(callout))
+  return !isLineOverBox(placement, obstacles) && !marks.some(other => other !== mark && other.isCrossedBy(callout))
 }
 
 function isClearOfLines(placement: Placement, obstacles: Obstacles): boolean {
-  const isUnderLine = obstacles.lines.some(line => crosses(line, placement.box))
-  return !isUnderLine && isLineClear(placement, obstacles)
+  return !isUnderLine(placement, obstacles) && isLineClear(placement, obstacles)
 }
 
 function isClearOfRooms(placement: Placement, obstacles: Obstacles): boolean {
@@ -498,7 +504,7 @@ function untangle(tangled: Placement, placements: Placement[], bounds: Bounds, o
     }
     const isInTheWay = (other: Placement) => {
       const obstacle = withPlacements(NO_OBSTACLES, [other])
-      return !isClearOfRooms(moved, obstacle) || !isClearOfLines(moved, obstacle)
+      return !isClearOfRooms(moved, obstacle) || isUnderLine(moved, obstacle) || isLineOverBox(moved, obstacle)
     }
     const blockers = others.filter(isInTheWay)
     const isOutranked = blockers.some(({ candidate }) => candidate.priority > tangled.candidate.priority)
@@ -531,6 +537,24 @@ function unlink({ candidate, label, box }: Placement): Placement | undefined {
   return isClearOfMarks(unlinked) ? unlinked : undefined
 }
 
+/** Holds the anchor, every place and the line to each. */
+function areaOf([x, y]: Point, placements: Placement[]): LabelBox {
+  const boxes = placements.map(({ box }) => box)
+  const left = d3.min(boxes, box => box.x) ?? x
+  const top = d3.min(boxes, box => box.y) ?? y
+  const right = d3.max(boxes, box => box.x + box.width) ?? x
+  const bottom = d3.max(boxes, box => box.y + box.height) ?? y
+  const start: Point = [Math.min(left, x) - CALLOUT_GAP, Math.min(top, y) - CALLOUT_GAP]
+  const end: Point = [Math.max(right, x) + CALLOUT_GAP, Math.max(bottom, y) + CALLOUT_GAP]
+  return { x: start[0], y: start[1], width: end[0] - start[0], height: end[1] - start[1] }
+}
+
+function obstaclesWithin(area: LabelBox, { boxes, rooms, lines }: Obstacles): Obstacles {
+  const isInside = (box: LabelBox) => overlaps(box, area)
+  const isAcross = (line: Line) => crosses(line, area)
+  return { boxes: boxes.filter(isInside), rooms: rooms.filter(isInside), lines: lines.filter(isAcross) }
+}
+
 /** Looks further for a clear place, then for one without a line. */
 function findFartherPlacement(candidate: LabelCandidate, bounds: Bounds, obstacles: Obstacles): Placement | undefined {
   const { required, positions = ['C'] } = candidate
@@ -539,15 +563,18 @@ function findFartherPlacement(candidate: LabelCandidate, bounds: Bounds, obstacl
   const allPositions = usual.length > 1 ? [...usual, ...HALFWAY_POSITIONS] : usual
   const placed = [...placementsOf({ ...candidate, positions: allPositions }, FAR_DISPLACEMENTS)]
   const inside = placed.map(placement => slideInside(placement, bounds))
-  const roomy = inside.filter(placement => isClearOfRooms(placement, obstacles))
-  const clear = roomy.find(placement => isClearOfLines(placement, obstacles) && isClearOfMarks(placement))
+  // Spares each of the many places a check against the whole map.
+  const area = areaOf(candidate.anchor, inside)
+  const nearby = obstaclesWithin(area, obstacles)
+  const roomy = inside.filter(placement => isClearOfRooms(placement, nearby))
+  const clear = roomy.find(placement => isClearOfLines(placement, nearby) && isClearOfMarks(placement))
   if (clear) {
     return clear
   }
   const isPreferred = ({ label }: Placement) => positions.includes(label.position)
   const byPreference = d3.sort(roomy, placement => isPreferred(placement) ? 0 : 1)
   const unlinked = byPreference.map(unlink).filter(placement => placement !== undefined)
-  return unlinked.find(placement => isClearOfLines(placement, obstacles))
+  return unlinked.find(placement => isClearOfLines(placement, nearby))
 }
 
 /** Moves a label to a clear place, or else the one label its line runs over. Both stay where they are when there is none. */
