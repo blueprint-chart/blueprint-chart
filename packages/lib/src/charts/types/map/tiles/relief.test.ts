@@ -7,6 +7,7 @@ import { settleAssets } from '../../../../render/assets'
 import { astToDefinition } from '../../../../render/ast-to-definition'
 import { loadGeoAsset } from '../../../../render/backends/geo-loader'
 import { nodeImageCodec } from '../../../../render/backends/node-image-codec'
+import { rasterizeToPng } from '../../../../render/backends/rasterize'
 import { renderChart } from '../../../../render/render-chart'
 import type { ChartData, ChartOptions, LayerConfig } from '../../../types'
 import { clearAssets, configureMapSources, mapSources, setAssetLoader } from '../asset-store'
@@ -15,6 +16,7 @@ import { render } from '../map'
 import { controlClock } from '../test-helpers'
 import { setImageCodec, type Pixels } from './image-codec'
 import { hillshade } from './relief'
+import { tileBounds } from './tile-math'
 
 const FIXTURE_PATH = join(import.meta.dirname, '__fixtures__/14-8299-5634.pbf')
 const VECTOR_TILE = new Uint8Array(readFileSync(FIXTURE_PATH))
@@ -47,6 +49,13 @@ function rowOf(...colors: [number, number, number][]): Pixels {
 
 function alphas({ data }: Pixels): number[] {
   return [...data].filter((_, index) => index % 4 === 3)
+}
+
+/** From 0 for black to 255 for white, over a gray background. */
+function brightnessAt({ width, data }: Pixels, x: number, y: number): number {
+  const start = (y * width + x) * 4
+  const opacity = data[start + 3] / 255
+  return data[start] * opacity + 128 * (1 - opacity)
 }
 
 async function toBytes(pixels: Pixels): Promise<ArrayBuffer> {
@@ -98,6 +107,20 @@ describe('hillshade', () => {
       expect(along.map(y => right[y * SIDE])).toEqual(along.map(y => wholeAt(SIDE, y)))
     })
 
+    it('has a border that goes on into all the tiles around', () => {
+      const [northWest, north, northEast] = d3.range(3).map(column => tileAt(column, 0))
+      const [west, middle, east] = d3.range(3).map(column => tileAt(column, 1))
+      const [southWest, south, southEast] = d3.range(3).map(column => tileAt(column, 2))
+      const around = { northWest, north, northEast, west, east, southWest, south, southEast }
+      const all = alphas(hillshade(terrain(bumpy, 3 * SIDE), () => 30, 'light'))
+      const bordered = hillshade(middle, () => 30, 'light', around, 2)
+      const reach = d3.range(SIDE - 2, 2 * SIDE + 2)
+      const expected = reach.flatMap(y => reach.map(x => all[y * 3 * SIDE + x]))
+      expect(bordered.width).toBe(SIDE + 4)
+      expect(bordered.height).toBe(SIDE + 4)
+      expect(alphas(bordered)).toEqual(expected)
+    })
+
     it('goes on across the edge between north and south', () => {
       const north = tileAt(0, 0)
       const south = tileAt(0, 1)
@@ -138,6 +161,11 @@ describe('relief layer', () => {
   const all = (selector: string) => [...container.querySelectorAll(selector)]
   const relief = () => container.querySelector('g.bc-map__relief')
   const images = () => all('g.bc-map__relief image')
+  /** The part of each image that is shown. */
+  const frames = () => images().map((image) => {
+    const id = image.getAttribute('clip-path')!.slice('url(#'.length, -1)
+    return container.querySelector(`clipPath[id="${id}"] rect`)!
+  })
   const notice = () => container.querySelector('.bc-map__notice')?.textContent ?? ''
   const source = () => container.querySelector('.bc-frame-source')?.textContent ?? ''
   const answerRelief = () => new Response(reliefTile.slice(0))
@@ -198,6 +226,7 @@ describe('relief layer', () => {
     expect(requested.length).toBeGreaterThan(1)
     expect(images()).toHaveLength(requested.length)
     for (const [index, image] of images().entries()) {
+      const frame = frames()[index]
       const path = requested[index].slice(RELIEF_HOST.length, -'.png'.length)
       const [z, x, y] = path.split('/').map(Number)
       const lon = x / 2 ** z * 360 - 180
@@ -207,20 +236,68 @@ describe('relief layer', () => {
       const side = lastContext.projection.scale() * 2 * Math.PI / 2 ** z
       expect(image.getAttribute('href')).toMatch(/^data:image\/png;base64,/)
       // Drawn on whole pixels.
-      expect(Math.abs(numberOf(image, 'x') - left)).toBeLessThan(0.51)
-      expect(Math.abs(numberOf(image, 'y') - top)).toBeLessThan(0.51)
-      expect(Math.abs(numberOf(image, 'width') - side)).toBeLessThan(1.01)
-      expect(Math.abs(numberOf(image, 'height') - side)).toBeLessThan(1.01)
+      expect(Math.abs(numberOf(frame, 'x') - left)).toBeLessThan(0.51)
+      expect(Math.abs(numberOf(frame, 'y') - top)).toBeLessThan(0.51)
+      expect(Math.abs(numberOf(frame, 'width') - side)).toBeLessThan(1.01)
+      expect(Math.abs(numberOf(frame, 'height') - side)).toBeLessThan(1.01)
     }
   })
 
   it('leaves no gap between two tiles', async () => {
     await draw({ ...ALPS, zoom: '11.3' })
-    const lefts = images().map(image => numberOf(image, 'x'))
-    const rights = images().map(image => numberOf(image, 'x') + numberOf(image, 'width'))
+    const lefts = frames().map(frame => numberOf(frame, 'x'))
+    const rights = frames().map(frame => numberOf(frame, 'x') + numberOf(frame, 'width'))
     const innerRights = rights.filter(right => right < Math.max(...rights))
     expect(innerRights.length).toBeGreaterThan(0)
     expect(lefts).toEqual(expect.arrayContaining(innerRights))
+  })
+
+  describe('where four tiles meet', () => {
+    const TILE_SIDE = 32
+    const FIRST_COLUMN = 1063
+    const FIRST_ROW = 735
+    const ridges: ElevationAt = (x, y) => Math.round(1500 + 500 * Math.sin(x * 0.9 + y * 0.4) + 400 * Math.cos(y * 0.8 - x * 0.3))
+
+    async function ridgeTile(url: string): Promise<Response> {
+      const path = url.slice(RELIEF_HOST.length, -'.png'.length)
+      const [, column, row] = path.split('/').map(Number)
+      const left = (column - FIRST_COLUMN) * TILE_SIDE
+      const top = (row - FIRST_ROW) * TILE_SIDE
+      const tile = terrain((x, y) => ridges(x + left, y + top), TILE_SIDE)
+      return new Response(await toBytes(tile))
+    }
+
+    async function drawnPixels(): Promise<Pixels> {
+      const svg = container.querySelector('svg')!
+      const markup = new XMLSerializer().serializeToString(svg)
+      const png = await rasterizeToPng(markup)
+      return nodeImageCodec.decode(new Uint8Array(png).buffer)
+    }
+
+    /** The mean change of brightness from the pixels before a line to those on it. */
+    function stepAt(pixels: Pixels, line: number, middle: number, isVertical: boolean): number {
+      const along = d3.range(middle - 100, middle + 100)
+      const steps = along.map((place) => {
+        const before = isVertical ? brightnessAt(pixels, line - 1, place) : brightnessAt(pixels, place, line - 1)
+        const after = isVertical ? brightnessAt(pixels, line, place) : brightnessAt(pixels, place, line)
+        return Math.abs(after - before)
+      })
+      return d3.mean(steps)!
+    }
+
+    it.each([['vertical', true], ['horizontal', false]])('changes across a %s edge as much as just inside', async (_, isVertical) => {
+      vi.stubGlobal('fetch', ridgeTile)
+      await draw(ALPS)
+      expect(images()).toHaveLength(4)
+      const pixels = await drawnPixels()
+      const [[, south], [east]] = tileBounds({ z: 11, x: FIRST_COLUMN, y: FIRST_ROW })
+      const corner = lastContext.projection([east, south])!
+      const [x, y] = corner.map(Math.round)
+      const [edge, middle] = isVertical ? [x, y] : [y, x]
+      const inside = [-3, -2, 2, 3].map(offset => stepAt(pixels, edge + offset, middle, isVertical))
+      const across = stepAt(pixels, edge, middle, isVertical)
+      expect(across / d3.mean(inside)!).toBeLessThan(1.3)
+    })
   })
 
   it('stands above the fills of the tiles and below their lines', async () => {
@@ -256,6 +333,7 @@ describe('relief layer', () => {
     await advance(250)
     expect(relief()).toBe(held)
     expect(relief()!.getAttribute('transform')).toMatch(/scale\(1\.\d+\)/)
+    expect(frames()).not.toContain(null)
     expect(requested).toHaveLength(requestCount)
     await advance(500)
     await settle()
