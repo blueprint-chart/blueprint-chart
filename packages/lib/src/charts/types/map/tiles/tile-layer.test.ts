@@ -169,8 +169,13 @@ describe('tiles layer', () => {
     expect(first).toBeGreaterThan(0)
     expect(others).toBe(whole - first)
     expect(notice()).toBe(FAILURE_NOTICE)
-    // Readable over dark tiles.
-    expect(container.querySelector('.bc-map__notice')!.getAttribute('stroke')).toContain('--bc-map-halo')
+  })
+
+  it.each(['light', 'dark'] as const)('writes the notice in the ink of the %s tiles', async (style) => {
+    await draw({ ...PARIS, tiles: style }, [{ kind: 'marker', target: 'Stray', props: { at: 'nowhere' } }])
+    const text = container.querySelector('.bc-map__notice')!
+    expect(text.getAttribute('fill')).toBe(TILE_STYLES[style].labelColor)
+    expect(text.getAttribute('stroke')).toBe(TILE_STYLES[style].background)
   })
 
   it('a tile that cannot be read counts as one that failed to load', async () => {
@@ -190,6 +195,7 @@ describe('tiles layer', () => {
     const marker = { kind: 'marker', target: 'Paris', props: { at: CENTER } }
     await draw(PARIS_ON_WORLD, [marker])
     expect(notice()).toBe('Detailed basemap unavailable')
+    expect(container.querySelector('.bc-map__notice')!.getAttribute('stroke')).toContain('--bc-map-halo')
     expect(tiles()).toBeNull()
     expect(all('.bc-map__marker')).toHaveLength(1)
     expect(region('FRA').getAttribute('fill')).toContain('--bc-map-land')

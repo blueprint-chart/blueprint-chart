@@ -243,8 +243,7 @@ describe('areas and paths', () => {
     expect(areas()).toHaveLength(1)
     expect(areas()[0].getAttribute('d')).toBe(region('06').getAttribute('d'))
     expect(paths()).toHaveLength(0)
-    expect(notice()).toContain('Areas with a geometry need a geographic basemap')
-    expect(notice()).toContain('Paths need a geographic basemap')
+    expect(notice()).toBe('Areas with a geometry and paths need a geographic basemap')
   })
 
   describe.each([600, 375])('on a tile grid in a chart %i px wide', (width) => {
