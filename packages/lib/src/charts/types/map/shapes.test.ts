@@ -76,8 +76,8 @@ describe('areas and paths', () => {
     return { x: left, y: top, width: width * k, height: height * k }
   }
 
-  function codesUnder(text: Element): (string | null)[] {
-    const placed = textBox(text, LINE_HEIGHT)
+  function codesUnder(text: Element, lineHeight = LINE_HEIGHT): (string | null)[] {
+    const placed = textBox(text, lineHeight)
     const covered = all('text.bc-map__tile-label').filter(code => intersect(placed, codeBox(code)))
     return covered.map(code => code.textContent)
   }
@@ -184,6 +184,22 @@ describe('areas and paths', () => {
     expect(covered).toEqual([])
   })
 
+  it('links the label of a path to a point that the label of an area does not cover', () => {
+    const square: GeoJSON.Polygon = { type: 'Polygon', coordinates: [[[10, -3], [10, 3], [16, 3], [16, -3], [10, -3]]] }
+    const france = area({ geometry: 'square', label: 'France' })
+    const paris = { kind: 'marker', target: 'Paris', props: { at: '19,0', labelPosition: 'E' } }
+    const route = path({ geometry: 'route', label: 'Route' })
+    renderLayers([geometry('square', square), route, france, paris], { center: '20,0', zoom: '3' })
+    const { x: left, width } = textBox(label('France'), LINE_HEIGHT)
+    const [covered] = lastContext.project([16, 0])!
+    expect(covered).toBeGreaterThan(left)
+    expect(covered).toBeLessThan(left + width)
+    const { x, width: routeWidth } = textBox(label('Route'), LINE_HEIGHT)
+    const [line] = all('.bc-map__shape-labels line')
+    const start = line ? Number(line.getAttribute('x1')) : x + routeWidth / 2
+    expect(start < left || start > left + width).toBe(true)
+  })
+
   it('lets the pointer through to the regions', () => {
     renderLayers([area({}, 'FRA'), path({ geometry: 'route' })])
     expect(areas()[0].closest('[pointer-events="none"]')).not.toBeNull()
@@ -229,6 +245,14 @@ describe('areas and paths', () => {
       const values = all('.bc-map__region-labels text').map(text => text.textContent)
       expect(values.sort()).toEqual(['1', '2'])
     })
+  })
+
+  it.each([343, 265])('the label of a state between others touches no code on a map %i px wide', async (width) => {
+    setSize(width, 400)
+    await loadBasemap('us-states-hex')
+    renderLayers([area({ label: 'Kansas' }, 'KS')], { basemap: 'us-states-hex' })
+    expect(all('text.bc-map__tile-label').length).toBeGreaterThan(0)
+    expect(codesUnder(label('Kansas'), CAPITAL_HEIGHT)).toEqual([])
   })
 
   it('the label of an area stays off the codes of a tile grid the reader zooms', async () => {
