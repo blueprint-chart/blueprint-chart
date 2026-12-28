@@ -142,7 +142,7 @@ Colors each region by a value. This is a choropleth.
 | `noDataColor` | color | Light grey | Any CSS color | `noDataColor = "#eeeeee"` |
 | `stroke` | color | White | Color of the borders | `stroke = "#333333"` |
 | `strokeWidth` | number | `0.5` | Pixels | `strokeWidth = 1` |
-| `labels` | text | (none) | `name`, `value`, `both` | `labels = "name"` |
+| `labels` | text | `none` | `none`, `name`, `value`, `both` | `labels = "name"` |
 | `pattern` | column | (none) | Hatches the regions where this column says yes | `pattern = "Estimate"` |
 | `legendTitle` | text | (none) | Any text | `legendTitle = "Cases per 100,000"` |
 | `numberFormat` | text | `,` | A [d3-format](https://d3js.org/d3-format) pattern | `numberFormat = ".1f"` |
@@ -178,7 +178,7 @@ Draws a shape on each place, sized by a value.
 | `angle` | column | (none) | Direction of arrows, in degrees. 0 is up, 90 is right | `angle = "Wind direction"` |
 | `opacity` | number | `0.75` | 0 (invisible) to 1 (solid) | `opacity = 0.5` |
 | `cluster` | number | `0` | Merges symbols closer than this many pixels | `cluster = 24` |
-| `labels` | text | (none) | `name` | `labels = "name"` |
+| `labels` | text | `none` | `none`, `name` | `labels = "name"` |
 | `callouts` | boolean | `false` | Lets a crowded label move away, linked by a line | `callouts = true` |
 | `legendTitle` | text | Name of the `size` column | Any text | `legendTitle = "Inhabitants"` |
 | `sizeLegend` | boolean | `true` | Shows the size legend | `sizeLegend = false` |
@@ -302,8 +302,8 @@ See [Scenes and transforms](/reference/dsl/scenes-and-transforms#scenes-on-a-map
 | `layer-needs-target` | error | A `marker`, `geometry` or `pattern` has no name |
 | `layer-not-supported` | error | A map layer on another chart type |
 | `invalid-lonlat` | error | Not a longitude and a latitude |
-| `invalid-zoom`, `invalid-tilt`, `invalid-cluster`, `invalid-inset-size` | error | Not a number, or out of range |
-| `invalid-choice` | error | Not one of the listed values, such as the `position` or `projection` of an inset |
+| `invalid-zoom`, `invalid-tilt`, `invalid-cluster`, `invalid-max-size`, `invalid-inset-size` | error | Not a number, or out of range |
+| `invalid-choice` | error | Not one of the listed values, such as the `position` of an inset or the `shape` of symbols |
 | `unknown-marker-style` | error | Not one of the four marker styles |
 | `unknown-geometry` | error | `geometry:name` has no matching block |
 | `map-raw-counts` | warning | Regions seem colored by totals. See [Maps handbook](/handbook/maps#normalize-before-you-color) |

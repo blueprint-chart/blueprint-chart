@@ -9,7 +9,7 @@ import type { LayerConfig } from '../../types'
 import type { RegionFeature } from './basemaps'
 import { buildColorScale, colorScaleSpec, type ColorScale } from './color-scale'
 import { columnValues } from './columns'
-import { layersOf } from './config'
+import { layersOf, REGION_LABELS } from './config'
 import { registerMapLayer, registerMapLegend, type LegendContext, type MapContext } from './context'
 import { drawColorLegend, NO_DATA_FILL, NO_DATA_KEY, NO_DATA_LABEL, type ColorLegendOptions } from './legend'
 import { MATCH_KEYS, matchRegions, type MatchResult } from './match'
@@ -26,9 +26,8 @@ export const BORDER_WIDTH = 0.5
 const REGIONS_ORDER = 10
 const MAX_LISTED_ROWS = 3
 const CONTINUOUS_KEY = 'continuous'
-const LABEL_CONTENTS = ['name', 'value', 'both'] as const
 
-type LabelContent = typeof LABEL_CONTENTS[number]
+type LabelContent = typeof REGION_LABELS[number]
 
 export interface RegionDatum {
   id: string
@@ -241,7 +240,7 @@ function drawColoredRegions(ctx: MapContext, layer: LayerConfig, regions: Region
     'stroke-width': strokeWidth,
   }))
   const fills = regions.map(({ color }) => color ?? noDataFill)
-  const content = LABEL_CONTENTS.find(name => name === layer.props.labels)
+  const content = REGION_LABELS.find(name => name === layer.props.labels)
   if (!content) {
     drawTileLabels(ctx, fills)
     return
