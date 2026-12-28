@@ -6,6 +6,7 @@ import { applyLayoutConstraints } from './layout-constraints'
 import { snapshotIfTypeChanged, commitCrossTypeFade, clearCrossTypeMarker } from './cross-type-fade'
 import { applyPostRender } from './post-render'
 import { buildChartAccessibility } from './chart-a11y'
+import { redrawOnFooterChange } from '../charts/frame/frame'
 import { getChart } from '../charts/registry'
 import { resetAxesOnChartTypeChange } from '../charts/axis/axis-service'
 import { buildChartOptions, contrastOverlayColors } from '../charts/chart-helpers'
@@ -18,6 +19,16 @@ export function renderChart(
   container: HTMLElement,
   definition: ChartDefinition,
   options: RenderOptions = {},
+): void {
+  drawChart(container, definition, options)
+  const redrawOptions = { ...options, transition: false }
+  redrawOnFooterChange(container, () => drawChart(container, definition, redrawOptions))
+}
+
+function drawChart(
+  container: HTMLElement,
+  definition: ChartDefinition,
+  options: RenderOptions,
 ): void {
   // A plain re-render landing mid-tween (a resize, say) retargets the tween
   // from where the marks are instead of snapping them to the end state.
