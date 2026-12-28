@@ -111,7 +111,7 @@ interface Obstacles {
 }
 
 export const LABEL_FONT_PX = 11
-const LINE_HEIGHT = 1.2
+export const LABEL_LINE_HEIGHT = 1.2
 const DEFAULT_OFFSET = 4
 /** Extra distances to try, nearest first, once every position beside the anchor is taken. */
 const DISPLACEMENTS = [0, 12, 24, 36, 48]
@@ -166,7 +166,7 @@ function obstaclesOf({ overlay }: Pick<MapContext, 'overlay'>): Obstacles {
 export function labelSize(text: string, fontSize = LABEL_FONT_PX, fontWeight?: number): LabelSize {
   const lines = text.split('\n')
   const width = measureMaxTextWidth(lines, fontSize, fontWeight)
-  const height = lines.length * fontSize * LINE_HEIGHT
+  const height = lines.length * fontSize * LABEL_LINE_HEIGHT
   return { width, height }
 }
 
@@ -627,7 +627,7 @@ function drawCallout(group: SVGGElement, { id, callout }: PlacedLabel, { memberI
 
 function drawText(group: SVGGElement, { id, text, x, y, textAnchor }: PlacedLabel, { fontSize, fontWeight, halo, haloWidth, memberIds }: LabelCandidate, color: string): void {
   const lines = text.split('\n')
-  const firstLineShift = 0.35 - (lines.length - 1) / 2 * LINE_HEIGHT
+  const firstLineShift = 0.35 - (lines.length - 1) / 2 * LABEL_LINE_HEIGHT
   const element = d3.select(group)
     .append('text')
     .attr('class', 'bc-map__label')
@@ -651,7 +651,7 @@ function drawText(group: SVGGElement, { id, text, x, y, textAnchor }: PlacedLabe
     .data(lines)
     .join('tspan')
     .attr('x', x)
-    .attr('dy', (_, index) => `${index === 0 ? firstLineShift : LINE_HEIGHT}em`)
+    .attr('dy', (_, index) => `${index === 0 ? firstLineShift : LABEL_LINE_HEIGHT}em`)
     .text(line => line)
 }
 
