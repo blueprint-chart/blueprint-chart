@@ -40,7 +40,19 @@ test('new map from pasted data', async ({ page }) => {
   await expect(page.locator('.cm-content')).toContainText('regions {')
 })
 
-test('the messages of the code editor can be read in dark mode', async ({ page }) => {
+test('pasted numbers with thousands separators are drawn as numbers', async ({ page }) => {
+  await createMap(page, 'Country\tRate\nFrance\t1,234\nJapan\t7,500\nNigeria\t3,100')
+  await expect(page.locator('.bc-frame-body').getByRole('img', { name: /^Japan: 7,?500$/ })).toHaveCount(1)
+
+  await page.locator('[aria-label="Chart Type"]').click()
+  await page.locator('.editor-chart-type-picker button[value="bar-vertical"]').click()
+  const bars = page.locator('.bc-frame-body .bc-bar')
+  await expect(bars).toHaveCount(3)
+  const shortestBar = () => bars.evaluateAll(marks => Math.min(...marks.map(mark => mark.getBoundingClientRect().height)))
+  await expect.poll(shortestBar).toBeGreaterThan(10)
+})
+
+test('the messages of the code editor can be read in dark mode',async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('bc-theme', JSON.stringify({ theme: 'dark' })))
   await createMap(page, TSV)
   await page.locator('.chart-edit-toolbar [aria-label="View options"]').click()
