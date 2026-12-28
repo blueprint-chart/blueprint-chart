@@ -278,6 +278,7 @@
     "useDeviceOrientation": true,
     "useDevicePixelRatio": true,
     "useDevicesList": true,
+    "useDisabledSteps": true,
     "useDisplayMedia": true,
     "useDocumentVisibility": true,
     "useDraggable": true,

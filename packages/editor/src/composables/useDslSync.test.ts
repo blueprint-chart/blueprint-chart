@@ -4,9 +4,38 @@ import { TransformType } from '@/enums'
 import { useChartConfig } from './useChartConfig'
 import { useDslSync } from './useDslSync'
 import { useChartTypeOptions } from './useChartTypeOptions'
+import { useDataTable } from './useDataTable'
 import { useDslOutput } from './useDslOutput'
 import { useScenes } from './useScenes'
 import { resolveScene, resolveSortFromTransforms } from './useChartPreview'
+
+describe('useDslSync data table', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    useDslSync().applyDsl('chart map { data { "France" = 5 } }')
+  })
+
+  it('empties the table when the code has no data', () => {
+    useDslSync().applyDsl('chart map { }')
+    const { columns, rows, rawInput } = useDataTable()
+    expect(columns.value).toEqual([])
+    expect(rows.value).toEqual([])
+    expect(rawInput.value).toBe('')
+  })
+
+  it('keeps the data of a scene when the chart has none', () => {
+    useDslSync().applyDsl('chart map { scene "Own" { data { "Japan" = 7 } } }')
+    expect(useDataTable().rows.value).toEqual([])
+    expect(useScenes().scenes.value[0].data).toBe('"Japan" = 7')
+  })
+
+  it('keeps the table when the code has a syntax error', () => {
+    const { success } = useDslSync().applyDsl('chart map { data { "France" = ')
+    expect(success).toBe(false)
+    expect(useDataTable().rows.value).toEqual([['France', '5']])
+    expect(useChartConfig().data.value).toBe('"France" = 5')
+  })
+})
 
 describe('useDslSync', () => {
   beforeEach(() => {

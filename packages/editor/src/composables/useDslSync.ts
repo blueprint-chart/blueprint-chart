@@ -7,7 +7,6 @@ import { useDataTransforms } from '@/stores/dataTransforms'
 import { useMapLayers } from '@/stores/mapLayers'
 import { generateSceneId } from '@/stores/scenes'
 import { useDataTable } from './useDataTable'
-import { parseBpcData } from './useDataParser'
 import { useScenes } from './useScenes'
 
 export function useDslSync() {
@@ -40,13 +39,7 @@ export function useDslSync() {
       config.data.value = state.data
 
       // Populate data table with parsed BPC data so scene transforms can reference columns
-      if (state.data) {
-        const dataTable = useDataTable()
-        const parsed = parseBpcData(state.data)
-        dataTable.loadParsed(parsed)
-        dataTable.rawInput.value = state.data
-        dataTable.sourceFormat.value = 'bpc'
-      }
+      useDataTable().loadBpc(state.data)
 
       store[state.chartType] = state.optionOverrides
       // Populate any defaults not present in the DSL so that baseOptions/currentOptions
