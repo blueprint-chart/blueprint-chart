@@ -193,6 +193,24 @@ test('PNG download of a chart with overlays is not blank', async ({ page }) => {
   expect(await countColors(page, png)).toBeGreaterThan(3)
 })
 
+test('PNG download leaves out the characters that a picture cannot hold', async ({ page }) => {
+  const dsl = `chart bar-vertical {
+  title = "No\\u001f title"
+  overlay "Lo\\u001fw" { color = "#e15759" }
+  data {
+    series = "V","Lo\\u001fw"
+    "a" = 10,8
+    "b" = 20,18
+  }
+}`
+  await page.goto(`/#/copy?bpc64=${urlSafeB64Encode(dsl)}`)
+  await expect(page.locator('.bc-frame-body .bc-bar').first()).toBeVisible()
+  await page.locator('.navigation-stepper-tabs__step', { hasText: 'Export' }).click()
+  await expect(page).toHaveURL(/\/export$/)
+  const png = await download(page, 'PNG')
+  expect(await countColors(page, png)).toBeGreaterThan(3)
+})
+
 test('the embed code renders the map and its scenes in an iframe', async ({ page, baseURL }) => {
   await openExport(page, 'sahel-story')
   await page.locator('[title="Embed"], [aria-label="Embed"]').first().click()
