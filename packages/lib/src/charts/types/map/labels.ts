@@ -52,6 +52,8 @@ export interface LabelCandidate {
   /** Color of an outline that keeps the text readable over a busy ground. */
   halo?: string
   haloWidth?: number
+  /** Look of the label in the center, on its own mark. */
+  inside?: Pick<LabelCandidate, 'color' | 'halo' | 'haloWidth'>
 }
 
 export interface PlacedLabel {
@@ -117,7 +119,7 @@ const NEIGHBOR_GAP = 4
 /** How much nearer to its own mark than to any other a label without a line is, for nobody to confuse them. */
 const OWN_MARK_MARGIN = 3
 const NO_OBSTACLES: Obstacles = { boxes: [], rooms: [], lines: [] }
-const HALO_WIDTH = 5
+export const HALO_WIDTH = 5
 export const TEXT_FILL = 'var(--bc-text-color, #555)'
 /** Color of the ground of the map, opaque even when the chart is transparent. */
 export const MAP_BACKGROUND = 'var(--bc-map-halo, #fff)'
@@ -561,9 +563,11 @@ export function arrangeInOverlay(ctx: MapContext, candidates: LabelCandidate[]):
 }
 
 export function drawPlacement(group: SVGGElement, { candidate, label }: Placement): void {
-  const color = candidate.color ?? TEXT_FILL
-  drawCallout(group, label, candidate, color)
-  drawText(group, label, candidate, color)
+  const inside = label.position === 'C' ? candidate.inside : undefined
+  const styled = { ...candidate, ...inside }
+  const color = styled.color ?? TEXT_FILL
+  drawCallout(group, label, styled, color)
+  drawText(group, label, styled, color)
 }
 
 export function drawLabels(ctx: MapContext, layerClass: string, candidates: LabelCandidate[]): PlacedLabel[] {

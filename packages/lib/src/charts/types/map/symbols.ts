@@ -13,7 +13,7 @@ import { CLUSTER_RANGE, isPlacedByName, layersOf, parseInRange, parseLonLat, typ
 import { registerMapLayer, registerMapLegend, type LegendContext, type MapContext } from './context'
 import { emphasisMembers } from './emphasis'
 import { loadGazetteer, peekGazetteer } from './gazetteer'
-import { drawLabels, labelSize, MAP_BACKGROUND, POSITIONS_AROUND, reserveBoxes, type LabelBox, type LabelCandidate, type LabelledMark } from './labels'
+import { drawLabels, HALO_WIDTH, labelSize, MAP_BACKGROUND, POSITIONS_AROUND, reserveBoxes, type LabelBox, type LabelCandidate, type LabelledMark } from './labels'
 import { drawColorLegend, drawSizeLegend, NO_DATA_FILL } from './legend'
 import { clippedRegion, keepRegionLabelsOff, regionCentre } from './region-labels'
 import { addTooltips, afterJoin, formatCell, legendKeyOf, matchRows, noticeRows, textProp, type RegionSource } from './regions'
@@ -569,12 +569,13 @@ function countCandidate(mark: SymbolMark, marks: SymbolMark[], callout: boolean)
   const { symbol } = mark
   const { memberIds } = symbol
   const text = String(memberIds.length)
-  const beside = { ...labelCandidate(mark, marks, callout), text, memberIds }
+  const beside = { ...labelCandidate(mark, marks, callout), ...LABEL_HALO, text, memberIds }
   if (!holdsText(symbol, text)) {
-    return { ...beside, ...LABEL_HALO }
+    return beside
   }
   const { color } = symbol
-  return { ...beside, positions: ['C', ...POSITIONS_AROUND], color: labelFill(color), halo: color }
+  const inside = { color: labelFill(color), halo: color, haloWidth: HALO_WIDTH }
+  return { ...beside, positions: ['C', ...POSITIONS_AROUND], inside }
 }
 
 function drawSymbolLabels(ctx: MapContext, { props }: LayerConfig, symbols: SymbolDatum[]): void {

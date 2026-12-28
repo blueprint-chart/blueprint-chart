@@ -13,7 +13,7 @@ import { clearAssets, setAssetLoader } from './asset-store'
 import { loadBasemap } from './basemaps'
 import { registerMapLayer, type MapContext } from './context'
 import { loadGazetteer } from './gazetteer'
-import { LABEL_FONT_PX } from './labels'
+import { LABEL_FONT_PX, MAP_BACKGROUND, TEXT_FILL } from './labels'
 import { render } from './map'
 import { symbolExtent, symbolPath } from './symbol-shapes'
 import type { SymbolDatum } from './symbols'
@@ -989,6 +989,20 @@ describe('symbols layer', () => {
       const fills = symbols().map(element => element.querySelector('path')!.getAttribute('fill'))
       expect(new Set(fills).size).toBe(2)
       expect(d3.sort(halos)).toEqual(d3.sort(fills))
+    })
+
+    it('writes a count that has to leave its circle in the colors of a label outside', () => {
+      const props: Props = { ...CLUSTERED, sizeLegend: 'false' }
+      renderSymbols(props, TOWNS, FAR)
+      const { projection, width, height } = lastContext
+      const [lon, lat] = projection.invert!([width / 2, height - 3])!
+      renderSymbols(props, dataOf([['South', lon, lat, 60], ['Next', lon, lat, 30]]), FAR)
+      const [count] = counts()
+      const outsideGap = gapBetween(count, symbol('South'))
+      expect(count.textContent).toBe('2')
+      expect(outsideGap).toBeGreaterThan(0)
+      expect(count.getAttribute('fill')).toBe(TEXT_FILL)
+      expect(count.getAttribute('stroke')).toBe(MAP_BACKGROUND)
     })
 
     it('writes the count of a cluster instead of the name of its largest member', () => {
