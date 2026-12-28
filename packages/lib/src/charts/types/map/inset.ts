@@ -5,11 +5,11 @@ import { DEFAULT_COLORS } from '../../palettes'
 import { loadBasemap, peekMapBasemap, type Basemap } from './basemaps'
 import { DEFAULT_INSET_PROJECTION, INSET_CORNERS, INSET_SIZE_RANGE, layersOf, parseInRange, readInsetConfig, type MapConfig, type MapView } from './config'
 import { registerMapLayer, type MapContext } from './context'
-import { MAP_BACKGROUND, overlaps, reserveBoxes, type LabelBox } from './labels'
+import { crosses, MAP_BACKGROUND, overlaps, reserveBoxes, type LabelBox, type Line } from './labels'
 import { findRegion } from './match'
 import { applyView, canDraw, createProjection, currentView, isHemisphere, isMovable, viewTarget } from './projection'
 import { BORDER_STROKE, BORDER_WIDTH, LAND_FILL } from './regions'
-import { groundRect } from './tilt'
+import { groundPoint, groundRect, tiltPoint } from './tilt'
 
 type Point = [number, number]
 type Size = [number, number]
@@ -194,8 +194,8 @@ function planInset(ctx: MapContext): InsetPlan | undefined {
   return { box: cornerBox(ctx, corner, size), projection, basemap }
 }
 
-/** Prefers the requested corner, then one where the inset hides no mark. Hiding a mark is better than hiding the legend. */
-export function placeInset(ctx: MapContext, legend: LabelBox | undefined, marks: LabelBox[]): PlacedInset | undefined {
+/** Prefers the requested corner, then one where the inset hides nothing. Hiding a line is better than hiding a mark, and a mark better than the legend. */
+export function placeInset(ctx: MapContext, legend: LabelBox | undefined, marks: LabelBox[], lines: Line[]): PlacedInset | undefined {
   const plan = planInset(ctx)
   if (!plan) {
     return undefined
@@ -205,8 +205,9 @@ export function placeInset(ctx: MapContext, legend: LabelBox | undefined, marks:
   const corners = [requested, ...INSET_CORNERS.filter(corner => corner !== requested)]
   const places = corners.map(corner => ({ corner, box: cornerBox(ctx, corner, size) }))
   const besideLegend = places.filter(({ box }) => !legend || !overlaps(box, legend))
-  const clear = besideLegend.find(({ box }) => !marks.some(mark => overlaps(box, mark)))
-  return clear ?? besideLegend[0] ?? places[0]
+  const besideMarks = besideLegend.filter(({ box }) => !marks.some(mark => overlaps(box, mark)))
+  const clear = besideMarks.find(({ box }) => !lines.some(line => crosses(line, box)))
+  return clear ?? besideMarks[0] ?? besideLegend[0] ?? places[0]
 }
 
 /** Also true while its basemap loads, or its credit would come and go. */
@@ -226,10 +227,6 @@ export function isOverInset(ctx: MapContext, [x, y]: Point): boolean {
   const isInWidth = x >= box.x && x <= box.x + box.width
   const isInHeight = y >= box.y && y <= box.y + box.height
   return isInWidth && isInHeight
-}
-
-export function touchesInset({ inset }: MapContext, boxes: LabelBox[]): boolean {
-  return inset !== undefined && boxes.some(box => overlaps(box, inset.box))
 }
 
 /** Says what is missing, and asks for a basemap that is not loaded yet. */
@@ -268,12 +265,28 @@ function isTiny(extent: GeoJSON.Polygon, center: Point, projection: d3.GeoProjec
   return 2 * reach * projection.scale() < MIN_EXTENT_SIZE
 }
 
+/** The projection of the map as the reader sees it, even one that cannot be moved, whose plane is scaled instead. */
+function visibleProjection({ projection, readerTransform, config, width, height }: MapContext): d3.GeoProjection {
+  if (readerTransform === d3.zoomIdentity) {
+    return projection
+  }
+  const { tilt } = config.view
+  const size: Size = [width, height]
+  const visible = continuousProjection(projection)
+  const scale = visible.scale() * readerTransform.k
+  const origin = tiltPoint(visible.translate(), tilt, size)
+  const movedOrigin = readerTransform.apply(origin)
+  const translate = groundPoint(movedOrigin, tilt, size)
+  return visible.scale(scale).translate(translate)
+}
+
 /** Empty when the inset does not show the place of the main map. */
 function extentOutline(ctx: MapContext, projection: d3.GeoProjection): string {
   const size: Size = [ctx.width, ctx.height]
   const path = d3.geoPath(projection)
-  const extent = viewExtent(ctx.projection, size, ctx.config.view.tilt)
-  const { center } = currentView(ctx.projection, size)
+  const visible = visibleProjection(ctx)
+  const extent = viewExtent(visible, size, ctx.config.view.tilt)
+  const { center } = currentView(visible, size)
   if (!isTiny(extent, center, projection)) {
     return path(extent) ?? ''
   }

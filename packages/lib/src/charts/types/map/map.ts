@@ -10,7 +10,7 @@ import { setRenderTransition } from '../../motion'
 import { wrapToWidth } from '../../text-measure'
 import { getCachedChart, setCachedChart } from '../../transition-cache'
 import { enableKeyboardNavigation, keepMarkFocus, mapParts, type MapContainer } from './a11y'
-import { addAnnotationList, ANNOTATION_GROUPS_SELECTOR, annotationBoxes, clearAnnotationList, fitAnnotationList, fullListHeight, limitAnnotationList } from './annotations'
+import { addAnnotationList, ANNOTATION_GROUPS_SELECTOR, annotationRoom, clearAnnotationList, fitAnnotationList, fullListHeight, limitAnnotationList } from './annotations'
 import { creditFrame, mapCreditOf } from './attribution'
 import { loadBasemap, peekMapBasemap, type Basemap } from './basemaps'
 import { layersOf, readMapConfig, type MapConfig, type MapView } from './config'
@@ -341,8 +341,9 @@ function findInsetPlace(ctx: MapContext): PlacedInset | undefined {
     return undefined
   }
   const legend = floatingLegendBox(ctx, ctx.noticeHeight)
-  const marks = [...markerBoxes(ctx), ...annotationBoxes(ctx)]
-  return placeInset(ctx, legend, marks)
+  const { boxes, lines } = annotationRoom(ctx)
+  const marks = [...markerBoxes(ctx), ...boxes]
+  return placeInset(ctx, legend, marks, lines)
 }
 
 /** The map on its authored view, wherever the reader moved it. */
