@@ -101,6 +101,29 @@ describe('parseData legacy series header', () => {
   })
 })
 
+describe('parseData legacy rows shorter than the column list', () => {
+  it('keeps every listed column, the missing ones empty', () => {
+    const data = parseData('series = "A,B,C"\n"x" = "1,2"\n"y" = "4,5"')
+    expect(data.series).toEqual([
+      { name: 'A', values: [1, 4] },
+      { name: 'B', values: [2, 5] },
+      { name: 'C', values: [undefined, undefined] },
+    ])
+    expect(data.textColumns).toBeUndefined()
+  })
+
+  it.each([
+    ['text cells', '"x" = "Paris, France"\n"y" = "Lyon, France"'],
+    ['text and number cells', '"x" = "Paris, France"\n"y" = "1,2"'],
+    ['one number per cell', '"x" = "1"\n"y" = "4"'],
+    ['a cell without quotes', '"x" = "1,234"\n"y" = 7'],
+    ['more cells than names', '"x" = "1,2,3,4"\n"y" = "4,5"'],
+  ])('keeps a lone name containing commas with %s', (_, rows) => {
+    const data = parseData(`series = "City, region, country"\n${rows}`)
+    expect(data.series!.map(s => s.name)).toEqual(['City, region, country'])
+  })
+})
+
 describe('parseData repeated labels', () => {
   it('keeps a row whose label repeats an earlier one', () => {
     const data = parseData('"Alpha" = 42\n"Alpha" = 17\n"Beta" = 63\n"Alpha" = 8')
