@@ -249,6 +249,15 @@ describe('map chart', () => {
       expectInsidePlot()
     })
 
+    it('hides no message when its count would take as much room', async () => {
+      await loadBasemap('world-countries')
+      const longMessage = d3.range(5).map(() => LONG_NAME.slice(0, 26)).join(' ')
+      registerMapLayer('test-notices', ctx => [longMessage, 'Short'].forEach(ctx.notice), 40)
+      render(container, NO_DATA, { ...WORLD, layers: [{ kind: 'test-notices', props: {} }] })
+      expect(lineTexts()).toHaveLength(6)
+      expect(lineTexts().at(-1)).toBe('Short')
+    })
+
     it('never cuts the only message', () => {
       const names = d3.range(40).map(index => `name-${index}`)
       const basemap = names.join(' ')

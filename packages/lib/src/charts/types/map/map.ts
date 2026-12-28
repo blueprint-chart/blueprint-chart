@@ -121,7 +121,7 @@ function fitMessages(messages: string[], lineWidth: number, maxLines: number): s
   const wrap = (message: string) => wrapToWidth(message, lineWidth, NOTICE_FONT_PX)
   const wrapped = messages.map(wrap)
   const lines = wrapped.flat()
-  if (messages.length === 1 || lines.length <= maxLines) {
+  if (lines.length <= maxLines) {
     return lines
   }
   const lineCounts = d3.cumsum(wrapped, ({ length }) => length)
@@ -129,7 +129,8 @@ function fitMessages(messages: string[], lineWidth: number, maxLines: number): s
   const shownCount = Math.max(fittingCount, 1)
   const hiddenCount = messages.length - shownCount
   const more = hiddenCount === 1 ? 'and 1 more message' : `and ${hiddenCount} more messages`
-  return [...wrapped.slice(0, shownCount).flat(), ...wrap(more)]
+  const shortened = [...wrapped.slice(0, shownCount).flat(), ...wrap(more)]
+  return shortened.length < lines.length ? shortened : lines
 }
 
 /** Added with the first message, so that a map with nothing to report carries no empty notice. */
