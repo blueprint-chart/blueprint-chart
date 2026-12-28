@@ -8,7 +8,7 @@ import { peekInlineBasemap, type Basemap, type RegionFeature } from './basemaps'
 import { layersOf, parseInRange } from './config'
 import { raiseLayerGroup, registerMapLayer, type MapContext } from './context'
 import { mapInk } from './ink'
-import { AUTHORED_LABEL, drawLabels, isCovered, labelSize, POSITIONS_AROUND, type LabelBox, type LabelCandidate, type LabelPosition } from './labels'
+import { AUTHORED_LABEL, drawLabels, isCovered, LABEL_LINE_HEIGHT, placeLabels, POSITIONS_AROUND, type LabelBox, type LabelCandidate, type LabelPosition } from './labels'
 import { findRegion } from './match'
 import { clippedRegion, coverRegions, regionCentre, type RegionCover } from './region-labels'
 import { textProp } from './regions'
@@ -236,37 +236,35 @@ function pathAnchor(ctx: MapContext, shape: Shape): Point | null | undefined {
   return uncovered ?? middle
 }
 
-/** How far the blank above and below the letters of a label goes over the codes, for it to fit between two rows of a small grid. */
-function rowSqueeze(code: LabelBox, codes: LabelBox[], text: string): number {
-  const gaps = codes.map(({ y }) => Math.abs(y - code.y) - code.height)
-  const rowGap = d3.min(gaps.filter(gap => gap > 0)) ?? Infinity
-  const { fontSize, fontWeight } = AUTHORED_LABEL
-  const { height } = labelSize(text, fontSize, fontWeight)
-  const lineHeight = labelSize('', fontSize).height
-  const blank = (lineHeight - fontSize * CAPITAL_HEIGHT) / 2
-  const missing = height + CODE_GAP * 2 - rowGap
-  const mostSqueeze = Math.min(blank, code.height / 2)
-  return Math.min(Math.max(missing / 2, 0), mostSqueeze)
-}
-
-function squeezeBox({ x, y, width, height }: LabelBox, squeeze: number): LabelBox {
-  return { x, y: y + squeeze, width, height: height - squeeze * 2 }
+function trimBox({ x, y, width, height }: LabelBox, trim: number): LabelBox {
+  return { x, y: y + trim, width, height: height - trim * 2 }
 }
 
 /** On a tile grid, the center of an area is taken by its code. */
-function roomBesideCodes(ctx: MapContext, { features: [tile] }: Shape, basemap: Basemap, text: string): Partial<LabelCandidate> {
+function besideCodes(ctx: MapContext, candidate: LabelCandidate, { features: [tile] }: Shape, basemap: Basemap): LabelCandidate {
   const code = tileCodeBox(ctx, tile)
   const codes = basemap.features.map(feature => tileCodeBox(ctx, feature))
-  const squeeze = rowSqueeze(code, codes, text)
-  const reach = code.height / 2 - squeeze
-  return {
-    positions: BESIDE_POSITIONS,
-    offset: CODE_GAP,
-    extent: { top: reach, bottom: reach, halfWidth: code.width / 2 },
-    avoid: codes.map(box => squeezeBox(box, squeeze)),
-    // The line would strike through the code.
-    callout: false,
+  const withTrim = (trim: number): LabelCandidate => {
+    const reach = code.height / 2 - trim
+    return {
+      ...candidate,
+      positions: BESIDE_POSITIONS,
+      offset: CODE_GAP,
+      extent: { top: reach, bottom: reach, halfWidth: code.width / 2 },
+      avoid: codes.map(box => trimBox(box, trim)),
+      // The line would strike through the code.
+      callout: false,
+    }
   }
+  const roomy = withTrim(0)
+  const [free] = placeLabels([{ ...roomy, required: false }], ctx)
+  if (free) {
+    return roomy
+  }
+  // Between two rows of a small grid, only the letters fit: the blank above and below them goes over the codes.
+  const blank = (LABEL_LINE_HEIGHT - CAPITAL_HEIGHT) / 2 * AUTHORED_LABEL.fontSize
+  const trim = Math.min(blank, code.height / 2)
+  return withTrim(trim)
 }
 
 function shapeLabel(ctx: MapContext, shape: Shape): LabelCandidate | undefined {
@@ -279,7 +277,7 @@ function shapeLabel(ctx: MapContext, shape: Shape): LabelCandidate | undefined {
   }
   const candidate = { ...AUTHORED_LABEL, ...mapInk(ctx), id, text, anchor, priority: 0 }
   if (isArea && ctx.basemap?.entry.planar) {
-    return { ...candidate, ...roomBesideCodes(ctx, shape, ctx.basemap, text) }
+    return besideCodes(ctx, candidate, shape, ctx.basemap)
   }
   const positions = isArea ? AREA_LABEL_POSITIONS : BESIDE_POSITIONS
   return { ...candidate, positions }

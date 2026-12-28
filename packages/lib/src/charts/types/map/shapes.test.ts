@@ -255,6 +255,13 @@ describe('areas and paths', () => {
     expect(codesUnder(label('Kansas'), CAPITAL_HEIGHT)).toEqual([])
   })
 
+  it('the label of a state goes to the free side of its tile rather than between two rows', async () => {
+    setSize(265, 400)
+    await loadBasemap('us-states-hex')
+    renderLayers([area({ label: 'Texas area' }, 'TX')], { basemap: 'us-states-hex' })
+    expect(codesUnder(label('Texas area'))).toEqual([])
+  })
+
   it('the label of an area stays off the codes of a tile grid the reader zooms', async () => {
     await loadBasemap('eu-countries-tiles')
     renderLayers([area({ label: 'France area' }, 'FRA')], { basemap: 'eu-countries-tiles', interactive: true })
