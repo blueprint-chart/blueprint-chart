@@ -162,7 +162,8 @@ export function useChartPreview(containerRef: Ref<HTMLElement | null>, { interac
     prevActiveScene = rawScene
   }
 
-  const throttledRender = useThrottleFn(render, RESIZE_THROTTLE_MS)
+  const renderLastResize = true
+  const throttledRender = useThrottleFn(render, RESIZE_THROTTLE_MS, renderLastResize)
   useResizeObserver(containerRef, throttledRender)
 
   // Use a shallow comparison for most refs. Deep watch is needed for

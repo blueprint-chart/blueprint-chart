@@ -15,6 +15,7 @@ const PLACEMENT_OPTIONS = [
 ]
 /** What an uploaded geometry can be matched by. */
 const GEOMETRY_KEYS: MatchKey[] = ['name']
+const MATCH_KEYS = Object.keys(MATCH_KEY_LABELS) as MatchKey[]
 const LONGITUDE_NAME = /^(lon|lng|longitude)$/i
 const LATITUDE_NAME = /^(lat|latitude)$/i
 
@@ -27,7 +28,10 @@ const coordinateOptions = computed(() => columnOptions('Choose a column'))
 const placeOptions = computed(() => columnOptions('Row labels'))
 const keyOptions = computed(() => {
   const keys = findBasemapEntry(basemap.value)?.keys ?? GEOMETRY_KEYS
-  const options = keys.map(key => ({ value: key, text: MATCH_KEY_LABELS[key] }))
+  const chosenKey = MATCH_KEYS.find(key => key === textProp('key'))
+  // The map still matches by a key set for another basemap.
+  const shownKeys = new Set(chosenKey ? [...keys, chosenKey] : keys)
+  const options = [...shownKeys].map(key => ({ value: key, text: MATCH_KEY_LABELS[key] }))
   return [{ value: '', text: 'Automatic' }, ...options]
 })
 
