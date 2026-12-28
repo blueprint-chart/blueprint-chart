@@ -224,7 +224,10 @@ BlockProperty
 
 Property
   = key:PropertyKey _ "=" _ value:PropertyValue
-  { return { type: 'property', key, value: value.value, isPercentage: value.isPercentage }; }
+  {
+    const property = { type: 'property', key, value: value.value, isPercentage: value.isPercentage };
+    return Object.defineProperty(property, 'line', { value: location().start.line });
+  }
 
 PropertyKey
   = String / Identifier

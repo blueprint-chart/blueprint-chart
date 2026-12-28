@@ -915,7 +915,7 @@ describe('layer validation', () => {
 
     it('flags a geometry without a block', () => {
       expect(geometryErrors('basemap = "geometry:x"')).toEqual([
-        { code: 'unknown-geometry', path: 'chart.basemap', message: 'Geometry "x" is not defined in this chart.' },
+        { code: 'unknown-geometry', path: 'chart.basemap', line: 2, message: 'Geometry "x" is not defined in this chart.' },
       ])
     })
 
@@ -1066,6 +1066,12 @@ describe('map layer value validation', () => {
     ['inset', 'position = "middle"', 'invalid-choice'],
     ['inset', 'size = 400', 'invalid-inset-size'],
     ['inset', 'projection = "flat"', 'invalid-choice'],
+    ['regions', 'labels = "everything"', 'invalid-choice'],
+    ['symbols', 'labels = "value"', 'invalid-choice'],
+    ['symbols', 'shape = "blob"', 'invalid-choice'],
+    ['symbols', 'callouts = "maybe"', 'invalid-choice'],
+    ['symbols', 'maxSize = "abc"', 'invalid-max-size'],
+    ['symbols', 'maxSize = -5', 'invalid-max-size'],
   ])('flags %s { %s } on the chart and on a scene', (kind, property, code) => {
     const [key] = property.split(' ')
     const layer = `${kind} { ${property} }`
@@ -1081,21 +1087,62 @@ describe('map layer value validation', () => {
     'inset { position = "top-left" size = 1 projection = "mercator" }',
     'inset { position = "" size = "" projection = "" }',
     'inset { position = " " size = " " projection = " " }',
+    ...['name', 'value', 'both', 'none', '""'].map(labels => `regions { labels = ${labels} }`),
+    ...['name', 'none', '""'].map(labels => `symbols { labels = ${labels} }`),
+    ...['circle', 'square', 'triangle', 'diamond', 'spike', 'arrow', '""'].map(shape => `symbols { shape = ${shape} }`),
+    ...['true', 'false', '""'].map(callouts => `symbols { callouts = ${callouts} }`),
+    ...['20', '"20"', '0', '""'].map(maxSize => `symbols { maxSize = ${maxSize} }`),
   ])('accepts %s', (layer) => {
     expect(issuesOf(`chart map { ${layer} }`)).toEqual([])
   })
 
   it.each([
-    ['position = "top-lft"', 'top-left'],
-    ['projection = "mercatr"', 'mercator'],
-  ])('suggests the closest value for %s', (property, suggestion) => {
-    const [issue] = issuesOf(`chart map { inset { ${property} } }`)
+    ['inset { position = "top-lft" }', 'top-left'],
+    ['inset { projection = "mercatr" }', 'mercator'],
+    ['regions { labels = "nme" }', 'name'],
+    ['symbols { shape = "sqare" }', 'square'],
+    ['symbols { callouts = "ture" }', 'true'],
+  ])('suggests the closest value for %s', (layer, suggestion) => {
+    const [issue] = issuesOf(`chart map { ${layer} }`)
     expect(issue?.suggestion).toBe(suggestion)
   })
 
   it('suggests the name that starts with what was typed when two are as close', () => {
     const [issue] = issuesOf('chart map { tile = "light" }')
     expect(issue.suggestion).toBe('tiles')
+  })
+})
+
+describe('line of an issue', () => {
+  function linesOf(source: string) {
+    const { errors, warnings } = validateChart(parse(source))
+    return [...errors, ...warnings].map(({ line }) => line)
+  }
+
+  it.each([
+    ['an unknown chart property', 'chart bar-vertical {\n  // note\n  nope = 1\n  data { a = 1 }\n}'],
+    ['a frame choice', 'chart map {\n  title = "A"\n  theme = "nope"\n}'],
+    ['an option choice', 'chart map {\n  title = "A"\n  tiles = "nope"\n}'],
+    ['a boolean', 'chart map {\n  title = "A"\n  relief = "maybe"\n}'],
+    ['a negative length', 'chart map {\n  title = "A"\n  fixedHeight = -4\n}'],
+    ['a scene duration', 'chart map {\n  title = "A"\n  sceneDuration = 99\n}'],
+    ['an annotation key', 'chart map {\n  annotation "FRA" {\n    nope = 1\n  }\n}'],
+    ['an annotation repeat', 'chart map {\n  annotation "FRA" {\n    repeat = 0\n  }\n}'],
+    ['a series key', 'chart line {\n  series "a" {\n    nope = 1\n  }\n  data { a = 1 }\n}'],
+    ['a series choice', 'chart line {\n  series "a" {\n    symbolShape = "blob"\n  }\n  data { a = 1 }\n}'],
+    ['a layer key', 'chart map {\n  inset {\n    nope = 1\n  }\n}'],
+    ['a marker position', 'chart map {\n  marker "A" {\n    at = "x"\n  }\n}'],
+    ['a marker style', 'chart map {\n  marker "A" {\n    style = "x"\n  }\n}'],
+    ['a scene type', 'chart map {\n  scene {\n    type = "nope"\n  }\n}'],
+    ['a chart-only key in a scene', 'chart map {\n  scene {\n    loop = true\n  }\n}'],
+    ['the bad value of a repeated key', 'chart map {\n  inset {\n    size = 400\n    size = 20\n  }\n}'],
+    ['a scatter column', 'chart scatter {\n  title = "A"\n  x = "Nope"\n  data {\n    series = X, Y\n    a = 1, 2\n    b = 3, 4\n  }\n}'],
+  ])('is the line of %s', (_, source) => {
+    expect(linesOf(source)).toEqual([3])
+  })
+
+  it('is left out when no property is at fault', () => {
+    expect(linesOf('chart bar-vertical {\n  title = "A"\n}')).toEqual([undefined])
   })
 })
 

@@ -10,7 +10,7 @@ export interface SymbolExtent {
   halfWidth: number
 }
 
-const SHAPE_NAMES = ['circle', 'square', 'triangle', 'diamond', 'spike', 'arrow'] as const
+export const SHAPE_NAMES = ['circle', 'square', 'triangle', 'diamond', 'spike', 'arrow'] as const
 
 export type SymbolShapeName = typeof SHAPE_NAMES[number]
 

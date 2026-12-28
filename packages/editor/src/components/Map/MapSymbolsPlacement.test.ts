@@ -38,4 +38,12 @@ describe('MapSymbolsPlacement', () => {
     await findButton(wrapper, 'Coordinates').trigger('click')
     expect(layer.value.props).toMatchObject({ lon: 'Rate', lat: 'Latitude' })
   })
+
+  it('shows a key the basemap does not offer', () => {
+    const { options } = openLayer('symbols', { key: 'name' })
+    options.setOption('basemap', 'none')
+    const wrapper = mount(MapSymbolsPlacement)
+    expect(optionTexts(wrapper, '#map-symbols-key')).toEqual(['Automatic', 'Name'])
+    expect(wrapper.find<HTMLSelectElement>('#map-symbols-key').element.value).toBe('name')
+  })
 })

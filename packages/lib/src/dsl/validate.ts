@@ -15,8 +15,9 @@ import type { ResolvedChartState } from '../render/types'
 import { dotPlotIssues } from '../charts/types/dot-plot/issues'
 import { geometryName, peekMapBasemap } from '../charts/types/map/basemaps'
 import { columnValues } from '../charts/types/map/columns'
-import { CLUSTER_RANGE, DEFAULT_BASEMAP, INSET_CORNERS, INSET_SIZE_RANGE, layersOf, MARKER_STYLES, parseInRange, parseLonLat, PROJECTION_NAMES, readMapConfig, TILT_RANGE, ZOOM_RANGE } from '../charts/types/map/config'
+import { CLUSTER_RANGE, DEFAULT_BASEMAP, INSET_CORNERS, INSET_SIZE_RANGE, layersOf, MARKER_STYLES, parseInRange, parseLonLat, PROJECTION_NAMES, readMapConfig, REGION_LABELS, TILT_RANGE, ZOOM_RANGE } from '../charts/types/map/config'
 import { findRegion } from '../charts/types/map/match'
+import { SHAPE_NAMES } from '../charts/types/map/symbol-shapes'
 import { TRANSFORM_TYPES } from '../transforms'
 import { SCENE_DURATION_MIN, SCENE_DURATION_MAX } from '../runtime/playback'
 
@@ -24,13 +25,15 @@ import { SCENE_DURATION_MIN, SCENE_DURATION_MAX } from '../runtime/playback'
  * A single validation finding. `code` is a stable machine-readable identifier,
  * `path` locates the offending node (dotted, scene-prefixed where relevant),
  * `message` is human-readable, and `suggestion` is an optional nearest-match
- * hint ("did you mean …").
+ * hint ("did you mean …"). `line` is the source line of the property at fault,
+ * counted from 1, when there is one and the AST comes from `parse`.
  */
 export interface ValidationIssue {
   code: string
   path: string
   message: string
   suggestion?: string
+  line?: number
 }
 
 export interface ValidationResult {
@@ -200,18 +203,25 @@ function findDef(defs: ChartOptionDef[], key: string): ChartOptionDef | undefine
   return defs.find(d => d.key === key)
 }
 
+/** The last property of a key wins, as in propertyMap(). */
+function propertyLine(properties: PropertyNode[], key: string | undefined): number | undefined {
+  const matches = properties.filter(prop => prop.key === key)
+  return matches.at(-1)?.line
+}
+
 function pushInvalidChoice(
-  key: string,
-  raw: unknown,
-  allowed: string[],
+  { key, value, line }: PropertyNode,
+  allowed: readonly string[],
   path: string,
   errors: ValidationIssue[],
+  label = key,
 ): void {
   errors.push({
     code: 'invalid-choice',
     path,
-    message: `${key} must be one of: ${allowed.map(v => `"${v}"`).join(', ')}; got "${raw}".`,
-    suggestion: nearest(String(raw), allowed.filter(v => v !== '')),
+    message: `${label} must be one of: ${allowed.map(v => `"${v}"`).join(', ')}; got "${value}".`,
+    suggestion: nearest(String(value), allowed.filter(v => v !== '')),
+    line,
   })
 }
 
@@ -226,6 +236,7 @@ function validateNonNegative(prop: PropertyNode, path: string, errors: Validatio
       code: 'invalid-number',
       path,
       message: `${prop.key} must not be negative; got "${prop.value}".`,
+      line: prop.line,
     })
   }
 }
@@ -244,6 +255,7 @@ function validateSceneDuration(prop: PropertyNode, path: string, errors: Validat
     code: 'invalid-number',
     path,
     message: `sceneDuration must be a number of seconds from ${SCENE_DURATION_MIN} to ${SCENE_DURATION_MAX}; got "${value}".`,
+    line: prop.line,
   })
 }
 
@@ -280,10 +292,19 @@ const LAYER_VALUE_RULES = new Map<string, MapViewRule>([
     expected: 'a number of pixels, 0 or more',
     accepts: value => parseInRange(value, CLUSTER_RANGE) !== undefined,
   }],
+  ['symbols.maxSize', {
+    code: 'invalid-max-size',
+    expected: 'a number of pixels, 0 or more',
+    accepts: value => parseInRange(value, [0, Infinity]) !== undefined,
+  }],
   ['inset.size', rangeRule('invalid-inset-size', INSET_SIZE_RANGE)],
 ])
 
 const LAYER_CHOICES = new Map<string, readonly string[]>([
+  ['regions.labels', [...REGION_LABELS, 'none']],
+  ['symbols.labels', ['name', 'none']],
+  ['symbols.shape', SHAPE_NAMES],
+  ['symbols.callouts', ['true', 'false']],
   ['inset.position', INSET_CORNERS],
   ['inset.projection', PROJECTION_NAMES],
 ])
@@ -298,7 +319,7 @@ function validateMapView(chartType: string, prop: PropertyNode, path: string, er
   }
 }
 
-function validateRule(rule: MapViewRule, prop: PropertyNode, path: string, errors: ValidationIssue[]): void {
+function validateRule(rule: MapViewRule, prop: PropertyNode, path: string, errors: ValidationIssue[], label = prop.key): void {
   const isUnset = String(prop.value).trim() === ''
   if (isUnset || rule.accepts(prop.value)) {
     return
@@ -306,7 +327,8 @@ function validateRule(rule: MapViewRule, prop: PropertyNode, path: string, error
   errors.push({
     code: rule.code,
     path,
-    message: `${prop.key} must be ${rule.expected}; got "${prop.value}".`,
+    message: `${label} must be ${rule.expected}; got "${prop.value}".`,
+    line: prop.line,
   })
 }
 
@@ -338,6 +360,7 @@ function validateOptionValue(
       path,
       message: `${def.key} expects true or false, got "${raw}".`,
       suggestion: str === 'no' || str === '0' || str === 'off' ? 'false' : 'true',
+      line: prop.line,
     })
     return
   }
@@ -351,7 +374,7 @@ function validateOptionValue(
     if (String(raw) === '' && allowed.includes('')) {
       return
     }
-    pushInvalidChoice(def.key, raw, allowed, path, errors)
+    pushInvalidChoice(prop, allowed, path, errors)
   }
 }
 
@@ -377,7 +400,7 @@ function validateProperties(
     // An empty value means "unset" here too: the frame drops an empty theme and
     // the editor ignores an empty player, exactly as if the key were absent.
     if (frameChoices && String(prop.value) !== '' && !frameChoices.includes(String(prop.value))) {
-      pushInvalidChoice(prop.key, prop.value, frameChoices, path, errors)
+      pushInvalidChoice(prop, frameChoices, path, errors)
     }
     if (FRAME_KEYS.has(prop.key)) {
       continue
@@ -389,6 +412,7 @@ function validateProperties(
         path,
         message: `Unknown property "${prop.key}" for chart type "${chartType}".`,
         suggestion: nearest(prop.key, knownKeys),
+        line: prop.line,
       })
       continue
     }
@@ -431,6 +455,7 @@ function validateAnnotations(
         path,
         message: `Unknown ${label} property "${prop.key}"; it will be silently ignored.`,
         suggestion: nearest(prop.key, allowed),
+        line: prop.line,
       })
     }
     validateRepeat(a.properties, 'invalid-annotation-repeat', `${basePath}.${label}[${i}].repeat`, errors)
@@ -450,6 +475,7 @@ function validateRepeat(properties: PropertyNode[], code: string, path: string, 
       code,
       message: `repeat must be false, true, or a positive integer (got ${String(repeatRaw)})`,
       path,
+      line: propertyLine(properties, 'repeat'),
     })
   }
 }
@@ -493,15 +519,16 @@ function validateLayers(chartType: string, layers: LayerNode[], basePath: string
 function validateLayerValues(kind: LayerKind, properties: PropertyNode[], basePath: string, errors: ValidationIssue[]): void {
   for (const prop of properties) {
     const path = `${basePath}.${prop.key}`
+    const label = `${kind} ${prop.key}`
     const rule = LAYER_VALUE_RULES.get(`${kind}.${prop.key}`)
     if (rule) {
-      validateRule(rule, prop, path, errors)
+      validateRule(rule, prop, path, errors, label)
     }
     const choices = LAYER_CHOICES.get(`${kind}.${prop.key}`)
     const value = String(prop.value)
     const isUnset = value.trim() === ''
     if (choices && !isUnset && !choices.includes(value)) {
-      pushInvalidChoice(prop.key, value, [...choices], path, errors)
+      pushInvalidChoice(prop, choices, path, errors, label)
     }
   }
 }
@@ -510,7 +537,7 @@ function validateLayerValues(kind: LayerKind, properties: PropertyNode[], basePa
 function validateMarker(properties: PropertyNode[], basePath: string, errors: ValidationIssue[]): void {
   const position = properties.find(prop => prop.key === 'at')
   if (position) {
-    validateRule(LON_LAT_RULE, position, `${basePath}.at`, errors)
+    validateRule(LON_LAT_RULE, position, `${basePath}.at`, errors, 'marker at')
   }
   const style = String(propertyMap(properties).get('style') ?? '')
   const isKnownStyle = MARKER_STYLES.some(name => name === style)
@@ -520,6 +547,7 @@ function validateMarker(properties: PropertyNode[], basePath: string, errors: Va
       path: `${basePath}.style`,
       message: `Unknown marker style "${style}"; a dot is drawn instead.`,
       suggestion: nearest(style, MARKER_STYLES),
+      line: propertyLine(properties, 'style'),
     })
   }
 }
@@ -535,6 +563,7 @@ function validateLayerKeys(kind: LayerKind, properties: PropertyNode[], basePath
       path: `${basePath}.${prop.key}`,
       message: `Unknown ${kind} property "${prop.key}"; it will be silently ignored.`,
       suggestion: nearest(prop.key, allowed),
+      line: prop.line,
     })
   }
 }
@@ -559,13 +588,14 @@ function validateSeriesOverrides(
           path,
           message: `Unknown series property "${prop.key}"; it will be silently ignored.`,
           suggestion: nearest(prop.key, SERIES_OVERRIDE_KEYS),
+          line: prop.line,
         })
         continue
       }
       const def = findDef(defs, SERIES_KEY_OPTION.get(prop.key) ?? prop.key)
       const allowed = def?.choices?.map(c => c.value)
       if (allowed?.length && !allowed.includes(String(prop.value))) {
-        pushInvalidChoice(prop.key, prop.value, allowed, path, errors)
+        pushInvalidChoice(prop, allowed, path, errors)
       }
     }
   })
@@ -805,7 +835,7 @@ function validateGeometryBasemaps(ast: ChartNode, errors: ValidationIssue[]): vo
     const basePath = index === 0 ? 'chart' : `scene[${index - 1}]`
     const issue = geometryBasemapIssue(basemap, defined, `${basePath}.basemap`)
     if (issue) {
-      errors.push(issue)
+      errors.push({ ...issue, line: propertyLine(properties, 'basemap') })
     }
   })
 }
@@ -1003,6 +1033,7 @@ function validateScene(
         code: 'chart-level-only',
         path: `${basePath}.${prop.key}`,
         message: `${prop.key} applies to the whole chart, so it has no effect inside a scene.`,
+        line: prop.line,
       })
     }
   }
@@ -1014,6 +1045,7 @@ function validateScene(
       path: `${basePath}.type`,
       message: `Unknown chart type "${effectiveType}".`,
       suggestion: nearest(effectiveType, listCharts()),
+      line: propertyLine(scene.properties, 'type'),
     })
   }
   else {
@@ -1047,7 +1079,8 @@ function validateScatterData(
   const ranges = { x: range('horizontal'), y: range('vertical') }
   for (const issue of scatterIssues(parseData(dataEntriesToString(data)), overrides, scaleTypes, ranges, text('trend'))) {
     const target = issue.severity === 'error' ? errors : warnings
-    target.push(toValidationIssue(issue, issue.key ? `${basePath}.${issue.key}` : dataPath))
+    const located = toValidationIssue(issue, issue.key ? `${basePath}.${issue.key}` : dataPath)
+    target.push({ ...located, line: propertyLine(properties, issue.key) })
   }
 }
 
@@ -1065,7 +1098,8 @@ function validateDotPlotData(
   const text = (key: string) => (props.has(key) ? String(props.get(key)) : undefined)
   const overrides = { dotStyle: text('dotStyle') as DotStyle | undefined, low: text('low'), high: text('high') }
   for (const issue of dotPlotIssues(parseData(dataEntriesToString(data)), overrides, text('horizontalScaleType') as ScaleType | undefined)) {
-    warnings.push(toValidationIssue(issue, issue.key ? `${basePath}.${issue.key}` : dataPath))
+    const located = toValidationIssue(issue, issue.key ? `${basePath}.${issue.key}` : dataPath)
+    warnings.push({ ...located, line: propertyLine(properties, issue.key) })
   }
 }
 
