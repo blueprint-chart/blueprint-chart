@@ -102,6 +102,21 @@ describe('buildDiagnostics on semantic errors the parser accepts', () => {
     expect(messages.join(' ')).toContain('flurbleWidth')
   })
 
+  it.each([
+    ['a bad value in an inset', 'inset {\n    // too large\n    size = 400\n  }', '    size = 400', 'inset size must be a number from 1 to 100; got "400".'],
+    ['a bad value in a symbols layer', 'symbols {\n    cluster = 20\n    shape = "sqare"\n  }', '    shape = "sqare"', 'Did you mean "square"?'],
+    ['an unknown key in a scene', 'scene "a" {\n    zoom = 3\n    subtitel = "A"\n  }', '    subtitel = "A"', 'subtitel'],
+    ['a chart option', 'zoom = 40', '  zoom = 40', 'zoom must be a number from 0 to 20; got "40".'],
+    ['an undefined geometry', 'basemap = "geometry:zone"', '  basemap = "geometry:zone"', 'Geometry "zone" is not defined'],
+  ])('marks the line of %s', (_, body, markedLine, message) => {
+    const doc = docOf(`chart map {\n  title = "A"\n\n  ${body}\n}\n`)
+    const [diagnostic, ...rest] = buildDiagnostics({ success: true }, doc)
+
+    expect(rest).toEqual([])
+    expect(doc.sliceString(diagnostic.from, diagnostic.to)).toBe(markedLine)
+    expect(diagnostic.message).toContain(message)
+  })
+
   it('stays quiet on a chart with nothing wrong with it', () => {
     expect(buildDiagnostics({ success: true }, docOf(VALID))).toEqual([])
   })

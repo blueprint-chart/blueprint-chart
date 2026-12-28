@@ -12,6 +12,12 @@ export interface PropertyNode {
    * real data category; only the unquoted `series = ...` row names columns.
    */
   quotedKey?: boolean
+  /**
+   * Line of the source the property starts on, counted from 1. Not enumerable:
+   * where a property is written is no part of what a chart means, so two ASTs
+   * that differ only by it compare equal. Data rows carry none.
+   */
+  line?: number
   /** `//` comment lines authored immediately above this node, text only (no `//`). */
   leadingComments?: string[]
   /** `//` comment authored at the end of this node's own line, text only (no `//`). */

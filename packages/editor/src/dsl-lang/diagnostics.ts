@@ -19,8 +19,8 @@ export function locationToOffset(doc: Text, line: number, column: number): numbe
 
 /**
  * Errors the grammar accepts and the renderer then swallows: an unknown chart
- * type blanks the preview, an unknown property is dropped. The AST carries no
- * offsets for them, so they are reported on the chart header.
+ * type blanks the preview, an unknown property is dropped. An issue
+ * without a line, such as missing data, is reported on the chart header.
  */
 function semanticDiagnostics(doc: Text): Diagnostic[] {
   let validation
@@ -31,13 +31,11 @@ function semanticDiagnostics(doc: Text): Diagnostic[] {
     // Unparseable: the syntax error is reported through the parse result.
     return []
   }
-  const header = doc.line(1)
-  const toDiagnostic = (severity: 'error' | 'warning') => (issue: ValidationIssue): Diagnostic => ({
-    from: header.from,
-    to: header.to,
-    severity,
-    message: issue.suggestion ? `${issue.message} Did you mean "${issue.suggestion}"?` : issue.message,
-  })
+  const toDiagnostic = (severity: 'error' | 'warning') => (issue: ValidationIssue): Diagnostic => {
+    const { from, to } = doc.line(issue.line ?? 1)
+    const message = issue.suggestion ? `${issue.message} Did you mean "${issue.suggestion}"?` : issue.message
+    return { from, to, severity, message }
+  }
   return [
     ...validation.errors.map(toDiagnostic('error')),
     ...validation.warnings.map(toDiagnostic('warning')),

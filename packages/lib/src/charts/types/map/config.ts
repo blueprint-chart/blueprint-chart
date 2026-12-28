@@ -6,6 +6,7 @@ export const PROJECTION_NAMES = ['equal-earth', 'natural-earth', 'mercator', 'al
 export const MAP_CROPS = ['basemap', 'data'] as const
 export const MAP_TILES = ['none', 'light', 'dark', 'minimal', 'terrain'] as const
 export const MARKER_STYLES = ['dot', 'pin', 'icon', 'text'] as const
+export const REGION_LABELS = ['name', 'value', 'both'] as const
 export const INSET_CORNERS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const
 
 export const DEFAULT_INSET_PROJECTION: ProjectionName = 'equal-earth'
