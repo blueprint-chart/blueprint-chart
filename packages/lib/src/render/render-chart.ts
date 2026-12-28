@@ -1,9 +1,10 @@
 import type { ChartDefinition, RenderOptions } from './types'
-import type { FrameOptions } from '../charts/types'
+import type { ChartOptions, FrameOptions } from '../charts/types'
 import type { MapContainer } from '../charts/types/map/a11y'
 import { resolveScene } from './resolve-scene'
 import { applyLayoutConstraints } from './layout-constraints'
 import { snapshotIfTypeChanged, commitCrossTypeFade, clearCrossTypeMarker } from './cross-type-fade'
+import { drawEmptyColumn, findEmptyColumn } from './empty-column'
 import { applyPostRender } from './post-render'
 import { buildChartAccessibility } from './chart-a11y'
 import { redrawOnFooterChange } from '../charts/frame/frame'
@@ -108,7 +109,7 @@ function drawChart(
     orch.beginCommit()
   }
 
-  renderer(container, state.data, {
+  const renderOptions: ChartOptions = {
     frame,
     sort: state.sort,
     ...chartOpts,
@@ -124,7 +125,13 @@ function drawChart(
     overlays: state.overlays.length > 0 ? contrastOverlayColors(state.overlays, state.options, bg) : undefined,
     annotations: state.annotations.length > 0 ? state.annotations : undefined,
     seriesOverrides: state.seriesOverrides.length > 0 ? state.seriesOverrides : undefined,
-  }, transition)
+  }
+  renderer(container, state.data, renderOptions, transition)
+
+  const emptyColumn = findEmptyColumn(state.chartType, state.data, renderOptions)
+  if (emptyColumn !== undefined) {
+    drawEmptyColumn(container, emptyColumn)
+  }
 
   if (transition) {
     // Run the orchestrator clock at the per-renderer mark duration so every

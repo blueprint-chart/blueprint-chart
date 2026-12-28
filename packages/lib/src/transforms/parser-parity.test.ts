@@ -20,6 +20,12 @@ describe('parseBpcData agrees with the canonical parser (#136)', () => {
     expect(parseBpcData(src).rows).toEqual([['2020', '1,5', '2']])
   })
 
+  it('keeps every column of an old list whose rows are all too short', () => {
+    const src = 'series = "A,B,C"\n"x" = "1,2"\n"y" = "4,5"'
+    expect(parseBpcData(src).columns).toEqual(['label', 'A', 'B', 'C'])
+    expect(parseBpcData(src).rows).toEqual([['x', '1', '2', ''], ['y', '4', '5', '']])
+  })
+
   it('strips the quotes from a space-grouped number', () => {
     const src = '"Alpha" = "1 234"'
     expect(parseBpcData(src).rows).toEqual([['Alpha', '1 234']])

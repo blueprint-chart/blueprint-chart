@@ -73,6 +73,33 @@ export function serializeDelimited(columns: string[], rows: string[][], delimite
   return [header, ...body].join('\n')
 }
 
+type DecimalSeparator = NonNullable<ParseDelimitedOptions['decimalSeparator']>
+
+const DECIMAL_COMMA = /^-?\d+,\d+%?$/
+
+// Groups of two digits are the Indian way of writing "12,34,567". A leading
+// zero, as in "0,125", can only be a decimal.
+const GROUPED_NUMBER: Record<DecimalSeparator, RegExp> = {
+  '.': /^-?[1-9]\d{0,2}(,\d{2,3})*,\d{3}(\.\d+)?%?$/,
+  ',': /^-?[1-9]\d{0,2}(\.\d{2,3})*\.\d{3}(,\d+)?%?$/,
+}
+
+const GROUP_SEPARATOR: Record<DecimalSeparator, string> = { '.': ',', ',': '.' }
+
+function removeGroups(cell: string, decimalSeparator: DecimalSeparator): string {
+  const isGrouped = GROUPED_NUMBER[decimalSeparator].test(cell)
+  return isGrouped ? cell.replaceAll(GROUP_SEPARATOR[decimalSeparator], '') : cell
+}
+
+/** One cell that the chosen separators cannot read means they are the wrong ones: the column stays as written. */
+function isGroupedColumn(cells: string[], decimalSeparator: DecimalSeparator): boolean {
+  const filled = cells.filter(cell => cell.length > 0)
+  const ungrouped = filled.map(cell => removeGroups(cell, decimalSeparator))
+  const hasGroups = ungrouped.some((cell, i) => cell !== filled[i])
+  const separator = GROUP_SEPARATOR[decimalSeparator]
+  return hasGroups && ungrouped.every(cell => isNumberValue(cell) && !cell.includes(separator))
+}
+
 export function parseDelimited(raw: string, options?: ParseDelimitedOptions): ParsedData {
   const opts = options ?? {}
   const shouldTrim = opts.trimWhitespace !== false
@@ -106,19 +133,20 @@ export function parseDelimited(raw: string, options?: ParseDelimitedOptions): Pa
     rows = rows.map(r => r.map(c => c.trim()))
   }
 
-  if (opts.decimalSeparator === ',') {
-    rows = rows.map(r => r.map((cell) => {
-      if (/^\d+,\d+$/.test(cell)) {
-        return cell.replace(',', '.')
-      }
-      return cell
-    }))
-  }
-
   // Clean comparison/approximation prefixes (e.g. "<1" → "1", "~50" → "50")
   rows = rows.map(r => r.map(cleanNumericValue))
 
-  const columnTypes = detectColumnTypes(columns, rows)
+  const decimalSeparator = opts.decimalSeparator ?? '.'
+  const grouped = columns.map((_, ci) => isGroupedColumn(rows.map(r => r[ci] ?? ''), decimalSeparator))
+  rows = rows.map(r => r.map((cell, ci) => grouped[ci] ? removeGroups(cell, decimalSeparator) : cell))
+
+  if (decimalSeparator === ',') {
+    rows = rows.map(r => r.map(cell => DECIMAL_COMMA.test(cell) ? cell.replace(',', '.') : cell))
+  }
+
+  // "1,234" becomes "1234", which would read as a year.
+  const detectedTypes = detectColumnTypes(columns, rows)
+  const columnTypes = detectedTypes.map((type, ci) => grouped[ci] ? 'number' : type)
 
   return { columns, rows, columnTypes }
 }

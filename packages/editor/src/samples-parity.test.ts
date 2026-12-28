@@ -67,10 +67,9 @@ function renderLiveEquivalent(container: HTMLElement, dsl: string): void {
   const keepsColumns = OVERLAY_CHART_TYPES.has(config.chartType.value) && config.overlays.value.length > 0
   if (data.series && data.series.length > 0 && singleSeriesTypes.includes(config.chartType.value) && !keepsColumns) {
     const match = data.series.find(s => s.name === config.selectedColumn.value)
-    if (match) {
-      data.values = match.values
-    }
-    delete data.series
+    const drawn = match ?? data.series[0]
+    data.values = drawn.values
+    data.series = [drawn]
   }
 
   if (data.labels.length === 0 && useMapLayers().layers.value.length === 0) {

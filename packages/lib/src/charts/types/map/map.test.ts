@@ -239,6 +239,31 @@ describe('map chart', () => {
       expect(lineTexts().join(' ')).toBe(messages.join(' '))
       expectInsidePlot()
     })
+
+    it('counts the messages that would cover too much of the map', async () => {
+      await loadBasemap('world-countries')
+      const messages = d3.range(10).map(index => `Message ${index}`)
+      registerMapLayer('test-notices', ctx => messages.forEach(ctx.notice), 40)
+      render(container, NO_DATA, { ...WORLD, layers: [{ kind: 'test-notices', props: {} }] })
+      expect(lineTexts()).toEqual([...messages.slice(0, 4), 'and 6 more messages'])
+      expectInsidePlot()
+    })
+
+    it('hides no message when its count would take as much room', async () => {
+      await loadBasemap('world-countries')
+      const longMessage = d3.range(5).map(() => LONG_NAME.slice(0, 26)).join(' ')
+      registerMapLayer('test-notices', ctx => [longMessage, 'Short'].forEach(ctx.notice), 40)
+      render(container, NO_DATA, { ...WORLD, layers: [{ kind: 'test-notices', props: {} }] })
+      expect(lineTexts()).toHaveLength(6)
+      expect(lineTexts().at(-1)).toBe('Short')
+    })
+
+    it('never cuts the only message', () => {
+      const names = d3.range(40).map(index => `name-${index}`)
+      const basemap = names.join(' ')
+      render(container, NO_DATA, { basemap })
+      expect(lineTexts().join(' ')).toBe(`Unknown basemap "${basemap}"`)
+    })
   })
 
   it('reads the view from the DSL', async () => {
@@ -828,6 +853,26 @@ describe('map chart', () => {
     ])('says "%s" for %o', (message, options) => {
       render(container, NO_DATA, { ...HEX, ...options })
       expect(notice()).toBe(message)
+    })
+
+    it('names everything it leaves out in one sentence, and stays visible', async () => {
+      await loadBasemap('world-countries-tiles')
+      container.dataset.bcContentWidth = '266'
+      container.dataset.bcContentHeight = '380'
+      const layers = [
+        { kind: 'area', props: { geometry: 'flood-zone' } },
+        MARKER,
+        { kind: 'inset', props: {} },
+        { kind: 'symbols', props: { at: 'place' } },
+        { kind: 'regions', props: {} },
+      ]
+      const data = { labels: ['France', 'Portland, Oregon'], values: [5, 1] }
+      const options = { basemap: 'world-countries-tiles', relief: true, buildings: true, tilt: '30', layers, frame: null }
+      render(container, data, options)
+      const lines = [...container.querySelectorAll('.bc-map__notice tspan')].map(line => line.textContent)
+      const need = 'Areas with a geometry, markers, insets, symbols placed by coordinates, relief, buildings and tilt need a geographic basemap'
+      expect(lines.join(' ')).toBe(`${need} 1 row not matched: "Portland, Oregon"`)
+      expect(lines.length).toBeLessThanOrEqual(6)
     })
 
     it('only hands over what it can place', () => {
