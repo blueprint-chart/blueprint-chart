@@ -779,9 +779,9 @@ describe('symbols layer', () => {
       }
     })
 
-    it('tells the large arrows of a narrow map apart', async () => {
+    async function renderVotes(width: number): Promise<void> {
       await loadBasemap('us-states')
-      const plot = { x: 0, y: 0, top: 0, left: 0, right: 310, bottom: 440, width: 310, height: 440, toJSON: () => ({}) }
+      const plot = { x: 0, y: 0, top: 0, left: 0, right: width, bottom: 440, width, height: 440, toJSON: () => ({}) }
       const boundingRect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(plot)
       const votes: [string, number, number][] = [
         ['California', 10, 20], ['Texas', 9, -30], ['Florida', 7, -60], ['New York', 6, 0], ['Pennsylvania', 5, 90],
@@ -799,6 +799,51 @@ describe('symbols layer', () => {
       const props = { size: 'Votes', shape: 'arrow', angle: 'Swing', labels: 'name', callouts: 'true' }
       renderSymbols(props, data, { basemap: 'us-states' })
       boundingRect.mockRestore()
+    }
+
+    type Point = [number, number]
+
+    /** The names and the arrows each line runs over, those already around its start aside. */
+    function crossings(): string[] {
+      const arrows = symbols().map((element) => {
+        const [x, y] = positionOf(element)
+        const corners = element.querySelector('path')!.getAttribute('d')!.match(/-?[\d.]+,-?[\d.]+/g)!
+        const polygon = corners.map((pair): Point => {
+          const [dx, dy] = pair.split(',').map(Number)
+          return [x + dx, y + dy]
+        })
+        return { id: element.getAttribute('data-emphasis-id'), covers: (point: Point) => d3.polygonContains(polygon, point) }
+      })
+      const names = labels().map((label) => {
+        const { left, right, top, bottom } = boxOf(label)
+        const covers = ([x, y]: Point) => x > left && x < right && y > top && y < bottom
+        return { id: label.textContent, covers }
+      })
+      return callouts().flatMap((line) => {
+        const [x1, y1, x2, y2] = ['x1', 'y1', 'x2', 'y2'].map(name => numberOf(line, name))
+        const points = d3.range(0, 1.001, 0.01).map((share): Point => [x1 + (x2 - x1) * share, y1 + (y2 - y1) * share])
+        const others = [...arrows, ...names].filter(({ covers }) => !covers(points[0]))
+        const crossed = others.filter(({ covers }) => points.some(covers))
+        return crossed.map(({ id }) => `${line.getAttribute('data-label-id')} crosses ${id}`)
+      })
+    }
+
+    it.each([367, 375, 420, 560])('keeps the lines of large arrows off the other names and arrows (%i px)', async (width) => {
+      await renderVotes(width)
+      expect(labels().length).toBeGreaterThanOrEqual(12)
+      expect(crossings()).toEqual([])
+    })
+
+    it('keeps the lines of large arrows off the other names on a narrower map (343 px)', async () => {
+      await renderVotes(343)
+      const names = labels().map(label => label.textContent!)
+      const crossedNames = crossings().filter(crossing => names.some(name => crossing.endsWith(name)))
+      expect(names.length).toBeGreaterThanOrEqual(12)
+      expect(crossedNames).toEqual([])
+    })
+
+    it('tells the large arrows of a narrow map apart', async () => {
+      await renderVotes(310)
       expect(lastContext.width).toBeLessThan(320)
       const linked = callouts().map(line => line.getAttribute('data-label-id'))
       const beside = labels().filter(label => !linked.includes(label.getAttribute('data-label-id')))

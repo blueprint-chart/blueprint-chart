@@ -19,7 +19,7 @@ import type { NamedPlace } from './named-places'
 import { clippedRegion, keepRegionLabelsOff, regionCentre } from './region-labels'
 import { addTooltips, afterJoin, formatCell, legendKeyOf, matchRows, noticeRows, textProp, type RegionSource } from './regions'
 import { buildSizeScale, sizeLegendValues, type SizeScale } from './size-scale'
-import { outlineReach, symbolGap, symbolSlide } from './symbol-gap'
+import { outlineReach, symbolCrossing, symbolGap, symbolSlide } from './symbol-gap'
 import { fitMarks, type MarkReach, type ViewFit } from './symbol-room'
 import { resolveShape, symbolExtent, symbolPath, type SymbolShapeName } from './symbol-shapes'
 import { labelFill } from './tile-labels'
@@ -528,7 +528,15 @@ interface SymbolMark extends LabelledMark {
 
 function markOf(symbol: SymbolDatum): SymbolMark {
   const { x, y } = symbol
-  return { symbol, x, y, reach: outlineReach(symbol), gapTo: symbolGap(symbol), slideOff: symbolSlide(symbol) }
+  return {
+    symbol,
+    x,
+    y,
+    reach: outlineReach(symbol),
+    gapTo: symbolGap(symbol),
+    slideOff: symbolSlide(symbol),
+    isCrossedBy: symbolCrossing(symbol),
+  }
 }
 
 function labelCandidate(mark: SymbolMark, marks: SymbolMark[], callout: boolean): LabelCandidate {

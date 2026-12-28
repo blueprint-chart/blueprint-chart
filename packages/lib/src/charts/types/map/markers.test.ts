@@ -22,6 +22,15 @@ type Point = [number, number]
 const NO_DATA: ChartData = { labels: [], values: [] }
 const LABEL_FONT_PX = 12
 const LABEL_HEIGHT = LABEL_FONT_PX * 1.2
+/** How far a marker goes from its middle, and how far its middle is above its point. */
+const ROOM: Record<string, [reach: number, rise: number]> = { dot: [6, 0], pin: [8, 11], icon: [13, 0] }
+const TOWNS = [
+  'Arcueil', 'Suresnes', 'Montreuil', 'Vincennes', 'Pantin',
+  'Bagnolet', 'Clichy', 'Gentilly', 'Ivry', 'Nanterre',
+  'Puteaux', 'Colombes', 'Bobigny', 'Drancy', 'Romainville',
+  'Sceaux', 'Meudon', 'Issy', 'Vanves', 'Malakoff',
+  'Montrouge', 'Cachan', 'Villejuif', 'Alfortville', 'Charenton',
+]
 
 let lastContext: MapContext
 
@@ -72,9 +81,10 @@ describe('markers layer', () => {
     return boxA.left < boxB.right && boxB.left < boxA.right && boxA.top < boxB.bottom && boxB.top < boxA.bottom
   }
 
-  function markerBox(element: Element, reach: number) {
+  function markerBox(element: Element, reach: number, rise = 0) {
     const [x, y] = positionOf(element)
-    return { left: x - reach, right: x + reach, top: y - reach, bottom: y + reach }
+    const middle = y - rise
+    return { left: x - reach, right: x + reach, top: middle - reach, bottom: middle + reach }
   }
 
   function covers({ left, right, top, bottom }: ReturnType<typeof markerBox>, [x, y]: Point): boolean {
@@ -90,9 +100,9 @@ describe('markers layer', () => {
   }
 
   /** The labels and the markers each line runs over, those already around its start aside. */
-  function crossings(markerReach: number): string[] {
+  function crossings(markerReach: number, rise = 0): string[] {
     const texts = labels().map(text => ({ name: text.textContent, box: labelBox(text) }))
-    const marks = markers().map(mark => ({ name: `marker ${mark.getAttribute('data-marker-id')}`, box: markerBox(mark, markerReach) }))
+    const marks = markers().map(mark => ({ name: `marker ${mark.getAttribute('data-marker-id')}`, box: markerBox(mark, markerReach, rise) }))
     return callouts().flatMap((line) => {
       const points = pointsAlong(line)
       const crossedTexts = texts.filter(({ box }) => points.some(point => covers(box, point)))
@@ -108,9 +118,9 @@ describe('markers layer', () => {
   }
 
   /** Coordinates of a point a few pixels away from another. */
-  function lonLatBeside(lonLat: Point, dx: number): string {
+  function lonLatBeside(lonLat: Point, dx: number, dy = 0): string {
     const [x, y] = lastContext.projection(lonLat)!
-    return lastContext.projection.invert!([x + dx, y])!.join(',')
+    return lastContext.projection.invert!([x + dx, y + dy])!.join(',')
   }
 
   beforeEach(async () => {
@@ -225,11 +235,62 @@ describe('markers layer', () => {
       expect(intersect(first, second)).toBe(false)
     })
 
-    function renderCloseMarkers(style: string, zoom: string): void {
+    function renderCloseMarkers(style: string, zoom: string, styles: Record<string, string> = {}): void {
       const places = { Alpha: '2.35,48.85', Beta: '2.50,48.85', Gamma: '2.35,48.70', Delta: '2.50,48.70', Epsilon: '2.42,48.78' }
-      const crowd = Object.entries(places).map(([name, at]) => marker(`${name} town`, { at, style }))
+      const crowd = Object.entries(places).map(([name, at]) => marker(`${name} town`, { at, style: styles[name] ?? style }))
       renderMarkers(crowd, { center: '3,48', zoom })
     }
+
+    describe('of a pin and an icon among dots that overlap', () => {
+      const names = ['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon'].map(name => `${name} town`)
+
+      function centerOf(name: string): Point {
+        const [x, y] = positionOf(markerNamed(name))
+        return name === 'Gamma town' ? [x, y - 11] : [x, y]
+      }
+
+      function distanceBetween([x1, y1]: Point, [x2, y2]: Point): number {
+        return Math.hypot(x2 - x1, y2 - y1)
+      }
+
+      function linesThroughCenters(): string[] {
+        return callouts().flatMap((line) => {
+          const own = line.getAttribute('data-label-id')!
+          const points = pointsAlong(line)
+          const others = names.filter(name => name !== own)
+          const crossed = others.filter(name => points.some(point => distanceBetween(point, centerOf(name)) < 2))
+          return crossed.map(name => `${own} runs through ${name}`)
+        })
+      }
+
+      function distanceToLabel(text: Element, name: string): number {
+        const { left, right, top, bottom } = labelBox(text)
+        const [x, y] = centerOf(name)
+        const across = Math.max(left - x, 0, x - right)
+        const down = Math.max(top - y, 0, y - bottom)
+        return Math.hypot(across, down)
+      }
+
+      // The most lines each map had before the labels kept off the other markers.
+      it.each([['5.5', 2], ['6', 1], ['6.5', 1], ['7', 1], ['7.5', 1]])('draws few lines, and none through another marker (zoom %s)', (zoom, mostLines) => {
+        renderCloseMarkers('dot', zoom, { Gamma: 'pin', Delta: 'icon' })
+        expect(labels()).toHaveLength(5)
+        expect(linesThroughCenters()).toEqual([])
+        expect(callouts().length).toBeLessThanOrEqual(mostLines)
+      })
+
+      it('writes a label without a line nearest to the middle of its own marker', () => {
+        renderCloseMarkers('dot', '6', { Gamma: 'pin', Delta: 'icon' })
+        const linked = callouts().map(line => line.getAttribute('data-label-id'))
+        const unlinked = labels().filter(text => !linked.includes(text.textContent))
+        const astray = unlinked.filter((text) => {
+          const own = distanceToLabel(text, text.textContent!)
+          return names.some(name => distanceToLabel(text, name) < own - 1)
+        })
+        expect(unlinked).not.toHaveLength(0)
+        expect(astray.map(text => text.textContent)).toEqual([])
+      })
+    })
 
     it('keeps the lines of icons on top of each other off the labels', () => {
       renderCloseMarkers('icon', '7')
@@ -245,6 +306,164 @@ describe('markers layer', () => {
       expect(texts).toHaveLength(5)
       expect(overlapping).toEqual([])
       expect(crossings(6)).toEqual([])
+    })
+
+    it('keeps the lines of three labels pinned to the same side off each other', () => {
+      renderMarkers([])
+      const names = ['Alpha', 'Beta', 'Gamma']
+      const row = names.map((name, index) => marker(name, { at: lonLatBeside([2, 48], index), labelPosition: 'S' }))
+      renderMarkers(row)
+      expect(labels()).toHaveLength(3)
+      expect(crossings(6)).toEqual([])
+    })
+
+    describe('of markers on the same place', () => {
+      const names = ['Alpha', 'Beta', 'Gamma']
+
+      it.each([
+        ['dot', 2, 0], ['dot', 3, 0], ['dot', 3, 0.5], ['dot', 2, 2],
+        ['pin', 2, 0], ['pin', 3, 0], ['pin', 2, 2],
+        ['icon', 2, 0], ['icon', 3, 0], ['icon', 2, 2],
+      ])('writes them right beside it, without a line (%s, %i markers, %d px apart)', (style, count, gap) => {
+        renderMarkers([])
+        const [x] = lastContext.projection([2, 48])!
+        const crowd = names.slice(0, count).map((name, index) => marker(name, { at: lonLatBeside([2, 48], index * gap), style }))
+        renderMarkers(crowd)
+        const distances = labels().map(text => Math.abs(Number(text.getAttribute('x')) - x))
+        expect(labels()).toHaveLength(count)
+        expect(callouts()).toEqual([])
+        expect(Math.max(...distances)).toBeLessThan(20)
+      })
+    })
+
+    it('gives a label its side back once the label that took it has moved', () => {
+      renderMarkers([])
+      const pair = ['Alpha', 'Beta'].map((name, index) => marker(name, { at: lonLatBeside([2, 48], index * 20), labelPosition: 'E' }))
+      renderMarkers(pair)
+      const [betaX, betaY] = positionOf(markerNamed('Beta'))
+      expect(callouts()).toEqual([])
+      expect(label('Alpha').getAttribute('text-anchor')).toBe('end')
+      expect(label('Beta').getAttribute('text-anchor')).toBe('start')
+      expect(Number(label('Beta').getAttribute('x'))).toBeGreaterThan(betaX)
+      expect(Number(label('Beta').getAttribute('y'))).toBeCloseTo(betaY, 3)
+    })
+
+    describe('of three dots in a row', () => {
+      function renderRow(gap: number, props: Props = {}): void {
+        const names = ['Saint-Denis', 'Montreuil-sous-Bois', 'Vincennes']
+        renderMarkers([])
+        const row = names.map((name, index) => marker(name, { at: lonLatBeside([2, 48], index * gap), ...props }))
+        renderMarkers(row)
+      }
+
+      it.each([14, 20, 30, 40])('writes the middle one right above or below its dot, without a line (%i px apart)', (gap) => {
+        renderRow(gap)
+        const [dotX, dotY] = positionOf(markerNamed('Montreuil-sous-Bois'))
+        const middle = label('Montreuil-sous-Bois')
+        const distance = Math.abs(Number(middle.getAttribute('y')) - dotY)
+        const linked = callouts().map(line => line.getAttribute('data-label-id'))
+        expect(labels()).toHaveLength(3)
+        expect(linked).not.toContain('Montreuil-sous-Bois')
+        expect(Number(middle.getAttribute('x'))).toBeCloseTo(dotX, 3)
+        expect(distance).toBeLessThan(20)
+      })
+
+      it('keeps the lines off the labels when they are pinned to the north', () => {
+        renderRow(20, { labelPosition: 'N' })
+        expect(labels()).toHaveLength(3)
+        expect(callouts()).toEqual([])
+        expect(crossings(6)).toEqual([])
+      })
+    })
+
+    describe('of two rows of icons 47 px apart, pinned to the south', () => {
+      function gapToMarker(text: Element, name: string): number {
+        const label = labelBox(text)
+        const icon = markerBox(markerNamed(name), 13)
+        const across = Math.max(label.left - icon.right, 0, icon.left - label.right)
+        const down = Math.max(label.top - icon.bottom, 0, icon.top - label.bottom)
+        return Math.hypot(across, down)
+      }
+
+      it.each([30, 40, 47])('ties each one to its icon, with no line over another (rows %i px apart)', (rowHeight) => {
+        const names = ['house', 'buildings', 'hospital', 'factory', 'tree', 'airplane', 'train', 'car']
+        renderMarkers([])
+        const icons = names.map((icon, index) => {
+          const at = lonLatBeside([-20, 20], index % 4 * 47, Math.floor(index / 4) * rowHeight)
+          return marker(icon, { at, style: 'icon', icon, labelPosition: 'S' })
+        })
+        renderMarkers(icons)
+        const linked = callouts().map(line => line.getAttribute('data-label-id'))
+        const unlinked = labels().filter(text => !linked.includes(text.textContent))
+        const astray = unlinked.filter((text) => {
+          const nearest = d3.least(names, name => gapToMarker(text, name))
+          return nearest !== text.textContent
+        })
+        expect(labels()).toHaveLength(8)
+        expect(crossings(13)).toEqual([])
+        expect(astray.map(text => text.textContent)).toEqual([])
+      })
+    })
+
+    describe('of a grid of towns', () => {
+      function renderTownGrid(style: string, side: number, gap: number, first: string): void {
+        renderMarkers([])
+        const start = TOWNS.indexOf(first)
+        const names = [...TOWNS.slice(start), ...TOWNS.slice(0, start)]
+        const towns = names.slice(0, side * side).map((name, index) => {
+          const at = lonLatBeside([2, 48], index % side * gap, Math.floor(index / side) * gap)
+          return marker(name, { at, style })
+        })
+        renderMarkers(towns)
+      }
+
+      it.each([
+        ['dot', 5, 36, 'Arcueil', 3],
+        ['dot', 4, 36, 'Arcueil', 3],
+        ['dot', 5, 44, 'Vanves', 8],
+        ['pin', 4, 44, 'Arcueil', 3],
+        ['dot', 3, 28, 'Arcueil', 0],
+        ['pin', 4, 38, 'Arcueil', 0],
+        ['icon', 4, 42, 'Arcueil', 0],
+      ])('draws few lines, and none over another marker or label (%s, %i by row, %i px apart, from %s)', (style, side, gap, first, mostLines) => {
+        renderTownGrid(style, side, gap, first)
+        expect(labels()).toHaveLength(side * side)
+        expect(crossings(...ROOM[style])).toEqual([])
+        expect(callouts().length).toBeLessThanOrEqual(mostLines)
+      })
+
+      // How many crossings each map had before the labels kept off the other markers.
+      it.each([
+        ['dot', 4, 'Arcueil', [5, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]],
+        ['dot', 4, 'Vanves', [5, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]],
+        ['dot', 5, 'Arcueil', [16, 13, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0]],
+        ['dot', 5, 'Vanves', [18, 18, 1, 5, 2, 2, 2, 2, 1, 0, 0, 0, 0]],
+        ['pin', 4, 'Arcueil', [5, 5, 5, 6, 6, 5, 5, 0, 0, 0, 0, 0, 0]],
+        ['pin', 4, 'Vanves', [5, 5, 5, 6, 6, 5, 5, 0, 0, 0, 0, 0, 0]],
+        ['pin', 5, 'Arcueil', [17, 18, 15, 14, 14, 15, 11, 1, 1, 1, 1, 0, 0]],
+        ['pin', 5, 'Vanves', [15, 20, 20, 15, 15, 11, 12, 1, 2, 2, 2, 0, 0]],
+        ['icon', 4, 'Arcueil', [9, 5, 4, 6, 6, 5, 5, 5, 4, 0, 0, 0, 0]],
+        ['icon', 4, 'Vanves', [10, 5, 5, 6, 6, 5, 5, 5, 5, 0, 0, 0, 0]],
+        ['icon', 5, 'Arcueil', [37, 17, 15, 17, 11, 12, 12, 10, 9, 2, 1, 0, 0]],
+        ['icon', 5, 'Vanves', [38, 17, 17, 15, 14, 15, 11, 10, 12, 2, 2, 0, 0]],
+      ])('never has more crossings than it had, from 24 to 48 px apart (%s, %i by row, from %s)', { timeout: 20000 }, (style, side, first, before) => {
+        const worse = before.flatMap((count, index) => {
+          const gap = 24 + index * 2
+          renderTownGrid(style, side, gap, first)
+          const { length } = crossings(...ROOM[style])
+          return length > count ? [`${gap} px apart: ${length} instead of ${count}`] : []
+        })
+        expect(worse).toEqual([])
+      })
+    })
+
+    // How many crossings each row had before the labels kept off the other markers.
+    it.each([[3, 8], [4, 8], [5, 1], [6, 1], [8, 2]])('never has more crossings than it had on a row of ten dots (%i px apart)', (gap, before) => {
+      renderMarkers([])
+      const row = TOWNS.slice(0, 10).map((name, index) => marker(name, { at: lonLatBeside([2, 48], index * gap) }))
+      renderMarkers(row)
+      expect(labels()).toHaveLength(10)
+      expect(crossings(...ROOM.dot).length).toBeLessThanOrEqual(before)
     })
 
     describe('of a grid of 25 icons', () => {
@@ -267,7 +486,7 @@ describe('markers layer', () => {
         size.mockRestore()
       }
 
-      it.each([424, 410])('keeps their lines off the other markers and labels (%i px)', (width) => {
+      it.each([424, 410, 400, 390, 375])('keeps their lines off the other markers and labels (%i px)', (width) => {
         renderIconGrid(width)
         expect(labels()).toHaveLength(25)
         expect(crossings(13)).toEqual([])

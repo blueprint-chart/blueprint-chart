@@ -9,6 +9,9 @@ import type { SymbolExtent } from './symbol-shapes'
 export type LabelPosition = 'C' | 'N' | 'NE' | 'E' | 'SE' | 'S' | 'SW' | 'W' | 'NW'
 
 type Point = [number, number]
+/** Between two of the usual positions. */
+type HalfwayPosition = 'NNE' | 'ENE' | 'ESE' | 'SSE' | 'SSW' | 'WSW' | 'WNW' | 'NNW'
+type AnyPosition = LabelPosition | HalfwayPosition
 export type Line = [Point, Point]
 type LabelSize = Pick<LabelBox, 'width' | 'height'>
 type Bounds = Pick<MapContext, 'width' | 'height'>
@@ -27,14 +30,14 @@ export interface LabelCandidate {
   fontSize?: number
   fontWeight?: number
   /** In order of preference. Only the center by default. */
-  positions?: LabelPosition[]
+  positions?: AnyPosition[]
   /** Distance in px between the anchor and the label, unless the position is the center. */
   offset?: number
   /** Room a mark that is not round takes around the anchor. The offset then starts from its edges. */
   extent?: SymbolExtent
   /** The mark as it is drawn. The offset then starts where the label no longer overlaps it. */
   mark?: LabelledMark
-  /** The marks to keep clear of, its own aside. Unless its position is the center, a label without a line is clearly nearest to its own mark. */
+  /** The marks to keep clear of, its own aside. Unless its position is the center, a label without a line is nearest to its own mark, and clearly so when it is optional. A required one gives that up rather than have its line cross something. */
   marks?: LabelledMark[]
   /** Boxes the label must stay clear of, unless the position is the center. */
   avoid?: LabelBox[]
@@ -65,7 +68,7 @@ export interface PlacedLabel {
   /** Vertical middle of the label. */
   y: number
   textAnchor: 'start' | 'middle' | 'end'
-  position: string
+  position: AnyPosition
   /** From the anchor to the label, when it had to move away. */
   callout?: Line
 }
@@ -89,7 +92,10 @@ export interface LabelledMark {
   /** The farthest the mark goes from its point. */
   reach: number
   gapTo: GapTo
-  slideOff: SlideOff
+  /** Not needed when the label starts from an extent. */
+  slideOff?: SlideOff
+  /** False for a line that starts on the mark: it has to leave it. */
+  isCrossedBy: (line: Line) => boolean
 }
 
 export interface Placement {
@@ -115,11 +121,25 @@ const DEFAULT_OFFSET = 4
 const DISPLACEMENTS = [0, 12, 24, 36, 48]
 /** A label may also come a little nearer to its mark rather than let a line cross a box. */
 const TIGHT_DISPLACEMENTS = [0, -2, 12, 24, 36, 48]
+/** For a line that crosses something wherever it usually goes. */
+const FAR_DISPLACEMENTS = [0, -2, 12, 24, 36, 48, 60, 72]
 const CALLOUT_GAP = 2
-/** How much nearer to its own mark than to any other a label without a line is, for nobody to confuse them. */
+/** How far from its mark a label may be without a line. */
+const MAX_UNLINKED_GAP = 16
+/** How much nearer to its own mark than to any other an optional label without a line is, for nobody to confuse them. */
 const OWN_MARK_MARGIN = 3
+/** Two marks nearer than this look like one. */
+const SAME_PLACE_DISTANCE = 2.5
+/** How far from the middle of a mark a line passes when it starts on that mark. */
+const CENTER_CLEARANCE = 3
+/** Nobody sees which of two marks is nearer below this difference. */
+const VISIBLE_DIFFERENCE = 1
 /** Between two required labels on the same line, for them not to read as one. */
 const NEIGHBOR_GAP = 4
+/** How many of the labels in the way of another are asked to make way for it, each in turn. */
+const MAX_BLOCKERS = 2
+/** Between two distances that are the same but for their last decimals. */
+const ROUNDING = 1e-6
 const NO_OBSTACLES: Obstacles = { boxes: [], rooms: [], lines: [] }
 export const HALO_WIDTH = 5
 export const TEXT_FILL = 'var(--bc-text-color, #555)'
@@ -129,7 +149,9 @@ export const MAP_BACKGROUND = 'var(--bc-map-halo, #fff)'
 export const AUTHORED_LABEL = { fontSize: 12, fontWeight: 600, haloWidth: 3, required: true }
 export const POSITIONS_AROUND: LabelPosition[] = ['E', 'W', 'N', 'S', 'NE', 'NW', 'SE', 'SW']
 
-const DIRECTIONS: Record<LabelPosition, Point> = {
+const HALFWAY_POSITIONS: HalfwayPosition[] = ['ENE', 'ESE', 'WNW', 'WSW', 'NNE', 'NNW', 'SSE', 'SSW']
+
+const DIRECTIONS: Record<AnyPosition, Point> = {
   C: [0, 0],
   N: [0, -1],
   NE: [1, -1],
@@ -139,6 +161,14 @@ const DIRECTIONS: Record<LabelPosition, Point> = {
   SW: [-1, 1],
   W: [-1, 0],
   NW: [-1, -1],
+  NNE: [0.5, -1],
+  ENE: [1, -0.5],
+  ESE: [1, 0.5],
+  SSE: [0.5, 1],
+  SSW: [-0.5, 1],
+  WSW: [-1, 0.5],
+  WNW: [-1, -0.5],
+  NNW: [-0.5, -1],
 }
 
 /** The overlay is new on each render, so its obstacles never outlive it. */
@@ -189,18 +219,42 @@ function calloutsOf(placements: Placement[]): Line[] {
   return callouts.filter(callout => callout !== undefined)
 }
 
+function boxGap(a: LabelBox, b: LabelBox): number {
+  const across = Math.max(a.x - b.x - b.width, 0, b.x - a.x - a.width)
+  const down = Math.max(a.y - b.y - b.height, 0, b.y - a.y - a.height)
+  return Math.hypot(across, down)
+}
+
+/** A line has to leave the boxes that surround its anchor. */
+function runsInto(line: Line, box: LabelBox): boolean {
+  return !contains(box, line[0]) && crosses(line, box)
+}
+
 export function pointToBox([px, py]: Point, { x, y, width, height }: LabelBox): number {
   const across = Math.max(x - px, 0, px - x - width)
   const down = Math.max(y - py, 0, py - y - height)
   return Math.hypot(across, down)
 }
 
+/** The mark of what is drawn as a box. */
+export function boxMark(box: LabelBox): LabelledMark {
+  const { x, y, width, height } = box
+  return {
+    x: x + width / 2,
+    y: y + height / 2,
+    reach: Math.hypot(width, height) / 2,
+    gapTo: other => boxGap(box, other),
+    isCrossedBy: line => runsInto(line, box),
+  }
+}
+
 function isWithin({ x, y, width, height }: LabelBox, bounds: Bounds): boolean {
   return x >= 0 && y >= 0 && x + width <= bounds.width && y + height <= bounds.height
 }
 
+/** A label that touches its point by neither side is written from its middle. */
 function textAnchorOf(direction: number): PlacedLabel['textAnchor'] {
-  if (direction === 0) {
+  if (Math.abs(direction) < 1) {
     return 'middle'
   }
   return direction > 0 ? 'start' : 'end'
@@ -222,12 +276,12 @@ function boxAt([x, y]: Point, [dx, dy]: Point, { width, height }: LabelSize): La
 }
 
 /** Where a label that does not have to move away touches its mark, the gap included. */
-function nearestPoint({ anchor, offset = DEFAULT_OFFSET, extent, mark }: LabelCandidate, position: LabelPosition, size: LabelSize): Point {
+function nearestPoint({ anchor, offset = DEFAULT_OFFSET, extent, mark }: LabelCandidate, position: AnyPosition, size: LabelSize): Point {
   const direction = DIRECTIONS[position]
   if (position === 'C') {
     return anchor
   }
-  if (mark) {
+  if (mark?.slideOff) {
     const box = boxAt(anchor, direction, size)
     const unit = moveBy([0, 0], direction, 1)
     const distance = mark.slideOff(box, unit)
@@ -242,13 +296,15 @@ function nearestPoint({ anchor, offset = DEFAULT_OFFSET, extent, mark }: LabelCa
   return [x + dx * (extent.halfWidth + offset), y + dy * (reach + offset)]
 }
 
-function placeAt(candidate: LabelCandidate, position: LabelPosition, displacement: number, size: LabelSize, nearest: Point): Placement {
+function placeAt(candidate: LabelCandidate, position: AnyPosition, displacement: number, size: LabelSize, nearest: Point): Placement {
   const { id, text, anchor } = candidate
   const direction = DIRECTIONS[position]
   const [dx] = direction
   const point = moveBy(nearest, direction, displacement)
   const box = boxAt(point, direction, size)
-  const label: PlacedLabel = { id, text, x: point[0], y: box.y + size.height / 2, textAnchor: textAnchorOf(dx), position }
+  const textAnchor = textAnchorOf(dx)
+  const x = textAnchor === 'middle' ? box.x + size.width / 2 : point[0]
+  const label: PlacedLabel = { id, text, x, y: box.y + size.height / 2, textAnchor, position }
   if (displacement > 0) {
     const end = moveBy(nearest, direction, displacement - CALLOUT_GAP)
     label.callout = [anchor, end]
@@ -263,10 +319,10 @@ function displacementsOf({ callout, alwaysCallout }: LabelCandidate, displacemen
   return callout === false ? [0] : displacements
 }
 
-function* placementsOf(candidate: LabelCandidate, displacements = DISPLACEMENTS): Generator<Placement> {
-  const { text, fontSize, fontWeight, positions = ['C'] } = candidate
+function* placementsOf(candidate: LabelCandidate, displacements = DISPLACEMENTS, positions = candidate.positions ?? ['C']): Generator<Placement> {
+  const { text, fontSize, fontWeight } = candidate
   const size = labelSize(text, fontSize, fontWeight)
-  const nearestPoints = new Map<LabelPosition, Point>()
+  const nearestPoints = new Map<AnyPosition, Point>()
   for (const displacement of displacementsOf(candidate, displacements)) {
     for (const position of positions) {
       if (position !== 'C' || displacement === 0) {
@@ -282,10 +338,13 @@ function* placementsOf(candidate: LabelCandidate, displacements = DISPLACEMENTS)
 function marksInReach(candidate: LabelCandidate): LabelledMark[] {
   const { anchor: [x, y], text, fontSize, fontWeight, offset = DEFAULT_OFFSET, mark, marks = [] } = candidate
   const { width, height } = labelSize(text, fontSize, fontWeight)
-  const displacements = displacementsOf(candidate, DISPLACEMENTS)
+  const displacements = displacementsOf(candidate, FAR_DISPLACEMENTS)
   const farthestStart = (mark?.reach ?? 0) + offset + Math.max(...displacements)
   const reach = farthestStart + Math.hypot(width, height) + offset + OWN_MARK_MARGIN
-  return marks.filter(other => other !== mark && Math.hypot(other.x - x, other.y - y) <= reach + other.reach)
+  const distanceTo = (other: LabelledMark) => Math.hypot(other.x - x, other.y - y)
+  const inReach = marks.filter(other => other !== mark && distanceTo(other) <= reach + other.reach)
+  // The nearest ones are the most likely to be in the way.
+  return d3.sort(inReach, distanceTo)
 }
 
 /** The outline is only measured when the mark could reach that close to the box. */
@@ -293,15 +352,68 @@ function isFartherThan({ x, y, reach, gapTo }: LabelledMark, box: LabelBox, gap:
   return pointToBox([x, y], box) - reach > gap || gapTo(box) > gap
 }
 
-function isClearOfMarks({ candidate, label, box }: Placement): boolean {
+/** Right above, below or beside the mark. */
+function isAlignedWith({ x, y }: LabelledMark, box: LabelBox): boolean {
+  const across = Math.abs(box.x + box.width / 2 - x)
+  const down = Math.abs(box.y + box.height / 2 - y)
+  return Math.min(across, down) < ROUNDING
+}
+
+/** Whether the mark covers the point. */
+function isOver({ x, y, reach, gapTo }: LabelledMark, [px, py]: Point): boolean {
+  const isNear = Math.hypot(x - px, y - py) <= reach
+  return isNear && gapTo({ x: px, y: py, width: 0, height: 0 }) === 0
+}
+
+/** Whether a line that starts on the mark goes on through its middle, unless it starts from there. */
+function runsThroughMiddle([start, end]: Line, mark: LabelledMark): boolean {
+  const [dx, dy] = [end[0] - start[0], end[1] - start[1]]
+  const [toX, toY] = [mark.x - start[0], mark.y - start[1]]
+  const length = Math.hypot(dx, dy)
+  const ahead = (toX * dx + toY * dy) / length
+  const aside = Math.abs(toX * dy - toY * dx) / length
+  const isApart = Math.hypot(toX, toY) >= SAME_PLACE_DISTANCE
+  return isApart && ahead > 0 && aside < CENTER_CLEARANCE && isOver(mark, start)
+}
+
+/** How far a label without a line has to be from another mark, given the gap to its own. */
+function unlinkedGap({ candidate, box }: Placement, other: LabelledMark, ownGap: number): number {
+  const { mark, required } = candidate
+  if (!required) {
+    return ownGap + OWN_MARK_MARGIN
+  }
+  if (!mark) {
+    return ownGap
+  }
+  const distance = Math.hypot(other.x - mark.x, other.y - mark.y)
+  // A line could not tell them apart either.
+  if (distance < SAME_PLACE_DISTANCE) {
+    return 0
+  }
+  // The edges of a mark that covers the middle of another do not tell which one is nearer.
+  if (isOver(other, [mark.x, mark.y])) {
+    const ownDistance = pointToBox([mark.x, mark.y], box)
+    const otherDistance = pointToBox([other.x, other.y], box)
+    return otherDistance > ownDistance - VISIBLE_DIFFERENCE ? 0 : Infinity
+  }
+  // A wide label is as close to the marks beside its own.
+  const isTieWon = isAlignedWith(mark, box) && !isAlignedWith(other, box)
+  return isTieWon ? ownGap - ROUNDING : ownGap
+}
+
+function isClearOfMarks(placement: Placement): boolean {
+  const { candidate, label, box } = placement
   const { offset = DEFAULT_OFFSET, mark, marks = [] } = candidate
   if (label.position === 'C') {
     return true
   }
   const ownGap = mark?.gapTo(box) ?? offset
-  // A line tells which mark a label belongs to once it had to move away.
-  const minGap = label.callout ? offset : ownGap + OWN_MARK_MARGIN
-  return ownGap > 0 && marks.every(other => isFartherThan(other, box, minGap))
+  const isClearOf = (other: LabelledMark) => {
+    // A line tells which mark a label belongs to once it had to move away.
+    const minGap = label.callout ? offset : unlinkedGap(placement, other, ownGap)
+    return isFartherThan(other, box, minGap)
+  }
+  return ownGap > 0 && marks.every(isClearOf)
 }
 
 function roomsToAvoid({ candidate, label }: Placement, { rooms }: Obstacles): LabelBox[] {
@@ -312,17 +424,27 @@ function roomsToAvoid({ candidate, label }: Placement, { rooms }: Obstacles): La
   return [...rooms, ...avoid]
 }
 
-function isClearOfLines({ label, box }: Placement, { boxes, lines }: Obstacles): boolean {
-  if (lines.some(line => crosses(line, box))) {
-    return false
-  }
-  const { callout } = label
+function isLineOverBox({ label: { callout } }: Placement, { boxes }: Obstacles): boolean {
+  return callout !== undefined && boxes.some(box => runsInto(callout, box))
+}
+
+function isUnderLine({ box }: Placement, { lines }: Obstacles): boolean {
+  return lines.some(line => crosses(line, box))
+}
+
+function isLineClear(placement: Placement, obstacles: Obstacles): boolean {
+  const { mark, marks = [] } = placement.candidate
+  const { callout } = placement.label
   if (!callout) {
     return true
   }
-  const [anchor] = callout
-  // The line has to leave the boxes that surround its anchor.
-  return !boxes.some(other => !contains(other, anchor) && crosses(callout, other))
+  const others = marks.filter(other => other !== mark)
+  const isInTheWay = (other: LabelledMark) => other.isCrossedBy(callout) || runsThroughMiddle(callout, other)
+  return !isLineOverBox(placement, obstacles) && !others.some(isInTheWay)
+}
+
+function isClearOfLines(placement: Placement, obstacles: Obstacles): boolean {
+  return !isUnderLine(placement, obstacles) && isLineClear(placement, obstacles)
 }
 
 function isClearOfRooms(placement: Placement, obstacles: Obstacles): boolean {
@@ -335,16 +457,21 @@ function hasRoom(placement: Placement, bounds: Bounds, obstacles: Obstacles): bo
 }
 
 function isClear(placement: Placement, bounds: Bounds, obstacles: Obstacles): boolean {
-  return isClearOfLines(placement, obstacles) && hasRoom(placement, bounds, obstacles)
+  const isOpen = isWithin(placement.box, bounds) && isClearOfRooms(placement, obstacles)
+  // The marks take the longest to check.
+  return isOpen && isClearOfLines(placement, obstacles) && isClearOfMarks(placement)
 }
 
 /** The first place with room where no line crosses a box. Otherwise the first place with room, as `crossing`. */
 function findPlacement(candidate: LabelCandidate, bounds: Bounds, obstacles: Obstacles, displacements = DISPLACEMENTS): { clear?: Placement, crossing?: Placement } {
   let crossing: Placement | undefined
   for (const placement of placementsOf(candidate, displacements)) {
+    if (!isWithin(placement.box, bounds) || !isClearOfRooms(placement, obstacles)) {
+      continue
+    }
     const isUncrossed = isClearOfLines(placement, obstacles)
     const isUseful = isUncrossed || !crossing
-    if (!isUseful || !hasRoom(placement, bounds, obstacles)) {
+    if (!isUseful || !isClearOfMarks(placement)) {
       continue
     }
     if (isUncrossed) {
@@ -357,7 +484,7 @@ function findPlacement(candidate: LabelCandidate, bounds: Bounds, obstacles: Obs
 
 function shiftWithin(start: number, size: number, limit: number): number {
   const latest = Math.max(0, limit - size)
-  const inside = d3.median([0, start, latest])!
+  const inside = Math.min(Math.max(start, 0), latest)
   return inside - start
 }
 
@@ -382,11 +509,14 @@ function overlapArea(a: LabelBox, b: LabelBox): number {
 /** The position of the author first, then any other. Covers as little as possible when there is no room left. */
 function findRequiredPlacement(candidate: LabelCandidate, bounds: Bounds, obstacles: Obstacles): Placement | undefined {
   const preferred = [...placementsOf(candidate)]
-  const others = [...placementsOf({ ...candidate, positions: POSITIONS_AROUND })]
+  const others = [...placementsOf(candidate, DISPLACEMENTS, POSITIONS_AROUND)]
   const slide = (placement: Placement) => slideInside(placement, bounds)
   const slidPreferred = preferred.map(slide)
   const slidOthers = others.map(slide)
-  const roomy = [...slidPreferred, ...others, ...slidOthers].filter(placement => hasRoom(placement, bounds, obstacles))
+  const inside = [...slidPreferred, ...others, ...slidOthers].filter(({ box }) => isWithin(box, bounds))
+  const uncovered = inside.filter(placement => isClearOfRooms(placement, obstacles))
+  const attributed = uncovered.filter(isClearOfMarks)
+  const roomy = attributed.length > 0 ? attributed : uncovered
   const clear = roomy.find(placement => isClearOfLines(placement, obstacles))
   const coveredBy = (placement: Placement) => {
     const rooms = roomsToAvoid(placement, obstacles)
@@ -419,6 +549,11 @@ function withPlacements({ boxes, rooms, lines }: Obstacles, placements: Placemen
   }
 }
 
+function isInTheWay(other: Placement, moved: Placement): boolean {
+  const obstacle = withPlacements(NO_OBSTACLES, [other])
+  return !isClearOfRooms(moved, obstacle) || isUnderLine(moved, obstacle) || isLineOverBox(moved, obstacle)
+}
+
 /** Moves a label whose line crosses a box to a clear place, and the one label in the way, if any, to another. A label of a higher priority stays. */
 function untangle(tangled: Placement, placements: Placement[], bounds: Bounds, obstacles: Obstacles): Placement[] {
   const others = placements.filter(placement => placement !== tangled)
@@ -426,11 +561,7 @@ function untangle(tangled: Placement, placements: Placement[], bounds: Bounds, o
     if (!isClear(moved, bounds, obstacles)) {
       continue
     }
-    const isInTheWay = (other: Placement) => {
-      const obstacle = withPlacements(NO_OBSTACLES, [other])
-      return !isClearOfRooms(moved, obstacle) || !isClearOfLines(moved, obstacle)
-    }
-    const blockers = others.filter(isInTheWay)
+    const blockers = others.filter(other => isInTheWay(other, moved))
     const isOutranked = blockers.some(({ candidate }) => candidate.priority > tangled.candidate.priority)
     if (blockers.length > 1 || isOutranked) {
       continue
@@ -450,18 +581,171 @@ function untangle(tangled: Placement, placements: Placement[], bounds: Bounds, o
   return placements
 }
 
-function arrangeLabels(candidates: LabelCandidate[], bounds: Bounds, obstacles: Obstacles): Placement[] {
+/** Without its line, a label has to stay close to its mark, and nearer to it than to any other. */
+function unlink({ candidate, label, box }: Placement): Placement | undefined {
+  const { mark, alwaysCallout } = candidate
+  const isBeside = mark !== undefined && mark.gapTo(box) <= MAX_UNLINKED_GAP
+  if (!isBeside || alwaysCallout) {
+    return undefined
+  }
+  const unlinked = { candidate, label: { ...label, callout: undefined }, box }
+  return isClearOfMarks(unlinked) ? unlinked : undefined
+}
+
+/** Holds the anchor, every place and the line to each. */
+function areaOf([x, y]: Point, placements: Placement[]): LabelBox {
+  const boxes = placements.map(({ box }) => box)
+  const left = d3.min(boxes, box => box.x) ?? x
+  const top = d3.min(boxes, box => box.y) ?? y
+  const right = d3.max(boxes, box => box.x + box.width) ?? x
+  const bottom = d3.max(boxes, box => box.y + box.height) ?? y
+  const start: Point = [Math.min(left, x) - CALLOUT_GAP, Math.min(top, y) - CALLOUT_GAP]
+  const end: Point = [Math.max(right, x) + CALLOUT_GAP, Math.max(bottom, y) + CALLOUT_GAP]
+  return { x: start[0], y: start[1], width: end[0] - start[0], height: end[1] - start[1] }
+}
+
+function obstaclesWithin(area: LabelBox, { boxes, rooms, lines }: Obstacles): Obstacles {
+  const isInside = (box: LabelBox) => overlaps(box, area)
+  const isAcross = (line: Line) => crosses(line, area)
+  return { boxes: boxes.filter(isInside), rooms: rooms.filter(isInside), lines: lines.filter(isAcross) }
+}
+
+/** Looks further for a clear place, then for one without a line. */
+function findFartherPlacement(candidate: LabelCandidate, bounds: Bounds, obstacles: Obstacles): Placement | undefined {
+  const { required, positions = ['C'] } = candidate
+  const usual = required ? POSITIONS_AROUND : positions
+  // An optional label held to one side stays there.
+  const allPositions = usual.length > 1 ? [...usual, ...HALFWAY_POSITIONS] : usual
+  const placed = [...placementsOf(candidate, FAR_DISPLACEMENTS, allPositions)]
+  const inside = placed.map(placement => slideInside(placement, bounds))
+  // Spares each of the many places a check against the whole map.
+  const area = areaOf(candidate.anchor, inside)
+  const nearby = obstaclesWithin(area, obstacles)
+  const roomy = inside.filter(placement => isClearOfRooms(placement, nearby))
+  const clear = roomy.find(placement => isClearOfLines(placement, nearby) && isClearOfMarks(placement))
+  if (clear) {
+    return clear
+  }
+  const isPreferred = ({ label }: Placement) => positions.includes(label.position)
+  const byPreference = d3.sort(roomy, placement => isPreferred(placement) ? 0 : 1)
+  const unlinked = byPreference.map(unlink).filter(placement => placement !== undefined)
+  return unlinked.find(placement => isClearOfLines(placement, nearby))
+}
+
+/** How much nearer to its own mark than to any other the label is. */
+function ownMarkMargin({ candidate, box }: Placement): number {
+  const { offset = DEFAULT_OFFSET, mark, marks = [] } = candidate
+  const others = marks.filter(other => other !== mark)
+  const nearestGap = d3.min(others, other => other.gapTo(box)) ?? Infinity
+  const ownGap = mark?.gapTo(box) ?? offset
+  return nearestGap - ownGap
+}
+
+/** Right beside its mark without a line, even when another mark is as near or nearer. An optional label is left out instead. */
+function placesBeside(candidate: LabelCandidate, bounds: Bounds, obstacles: Obstacles): Placement[] {
+  if (!candidate.required) {
+    return []
+  }
+  const isOpen = (placement: Placement) => {
+    const isInside = isWithin(placement.box, bounds)
+    return isInside && isClearOfRooms(placement, obstacles) && !isUnderLine(placement, obstacles)
+  }
+  const open = [...placementsOf(candidate, [0])].filter(isOpen)
+  return d3.sort(open, placement => -ownMarkMargin(placement))
+}
+
+/** Writes a label beside its mark, and moves the one label in the way, if any. */
+function bringBeside(placement: Placement, others: Placement[], bounds: Bounds, obstacles: Obstacles): Map<Placement, Placement> {
+  const places = placesBeside(placement.candidate, bounds, obstacles)
+  const crowded = places.map(beside => ({ beside, blockers: others.filter(other => isInTheWay(other, beside)) }))
+  const free = crowded.find(({ blockers }) => blockers.length === 0)
+  if (free) {
+    return new Map([[placement, free.beside]])
+  }
+  const nearlyFree = crowded.filter(({ blockers }) => blockers.length === 1)
+  for (const { beside, blockers: [blocker] } of nearlyFree.slice(0, MAX_BLOCKERS)) {
+    const settled = others.filter(other => other !== blocker)
+    const taken = withPlacements(obstacles, [...settled, beside])
+    const farther = findFartherPlacement(blocker.candidate, bounds, taken)
+    const turned = farther ?? placesBeside(blocker.candidate, bounds, taken).at(0)
+    if (turned) {
+      return new Map([[placement, beside], [blocker, turned]])
+    }
+  }
+  return new Map()
+}
+
+/** Moves a label to a clear place, or else the one label its line runs over, or else writes it beside its mark. They stay where they are when there is no room. */
+function settle(placement: Placement, others: Placement[], bounds: Bounds, obstacles: Obstacles): Map<Placement, Placement> {
+  const moved = findFartherPlacement(placement.candidate, bounds, withPlacements(obstacles, others))
+  if (moved) {
+    return new Map([[placement, moved]])
+  }
+  const { callout } = placement.label
+  const crossed = others.filter(({ box }) => callout && runsInto(callout, box))
+  for (const blocker of crossed.slice(0, MAX_BLOCKERS)) {
+    const settled = others.filter(other => other !== blocker)
+    const freed = findFartherPlacement(placement.candidate, bounds, withPlacements(obstacles, settled))
+    const turned = freed && findFartherPlacement(blocker.candidate, bounds, withPlacements(obstacles, [...settled, freed]))
+    if (turned) {
+      return new Map([[placement, freed], [blocker, turned]])
+    }
+  }
+  const isTangled = !isLineClear(placement, withPlacements(obstacles, others))
+  return isTangled ? bringBeside(placement, others, bounds, obstacles) : new Map()
+}
+
+/** Brings the labels that lost the side their author chose back to it, right beside their mark, where it is free by now. */
+function restoreSides(placements: Placement[], bounds: Bounds, obstacles: Obstacles): Placement[] {
+  let restored = placements
+  for (const placement of placements) {
+    const { candidate, label } = placement
+    const { required, positions = ['C'] } = candidate
+    if (!required || positions.includes(label.position)) {
+      continue
+    }
+    const others = restored.filter(other => other !== placement)
+    const taken = withPlacements(obstacles, others)
+    const { clear } = findPlacement(candidate, bounds, taken, [0])
+    if (clear) {
+      restored = restored.map(other => other === placement ? clear : other)
+    }
+  }
+  return restored
+}
+
+/** Gives another place to each label that covers something, or whose line does. */
+function settleLabels(placements: Placement[], bounds: Bounds, obstacles: Obstacles): Placement[] {
+  let settled = placements
+  // The last ones had the least room to choose from.
+  for (const index of d3.range(placements.length).reverse()) {
+    const placement = settled[index]
+    const { candidate, label } = placement
+    // An optional label without a line was only placed where it is clear.
+    if (!candidate.required && !label.callout) {
+      continue
+    }
+    const others = settled.filter(other => other !== placement)
+    const taken = withPlacements(obstacles, others)
+    if (!isLineClear(placement, taken) || !hasRoom(placement, bounds, taken)) {
+      const replacements = settle(placement, others, bounds, obstacles)
+      settled = settled.map(other => replacements.get(other) ?? other)
+    }
+  }
+  return settled
+}
+
+/** Places each label in turn, then moves those whose line crosses a box. */
+function arrangeInTurn(candidates: LabelCandidate[], bounds: Bounds, obstacles: Obstacles): Placement[] {
   const placements: Placement[] = []
   const tangled: Placement[] = []
   const taken = withPlacements(obstacles, [])
-  const byPriority = d3.sort(candidates, candidate => -candidate.priority)
-  for (const candidate of byPriority) {
-    const shortened = candidate.required ? shorten(candidate, bounds.width) : candidate
-    const fitted = { ...shortened, marks: marksInReach(shortened) }
-    const { clear, crossing } = findPlacement(fitted, bounds, taken)
-    const found = clear ?? crossing
-    const placement = !found && candidate.required ? findRequiredPlacement(fitted, bounds, taken) : found
-    if (crossing) {
+  for (const candidate of candidates) {
+    const { clear, crossing } = findPlacement(candidate, bounds, taken)
+    const [beside] = crossing ? placesBeside(candidate, bounds, taken) : []
+    const found = clear ?? beside ?? crossing
+    const placement = !found && candidate.required ? findRequiredPlacement(candidate, bounds, taken) : found
+    if (crossing && !beside) {
       tangled.push(crossing)
     }
     if (placement) {
@@ -475,6 +759,44 @@ function arrangeLabels(candidates: LabelCandidate[], bounds: Bounds, obstacles: 
     // An earlier turn may have moved it already.
     return arranged.includes(placement) ? untangle(placement, arranged, bounds, obstacles) : arranged
   }, placements)
+}
+
+/** The same, even where a label is nearer to the mark of another. */
+function arrangeAnywhere(candidates: LabelCandidate[], bounds: Bounds, obstacles: Obstacles): Placement[] {
+  const originals = new Map(candidates.map(candidate => [{ ...candidate, mark: undefined, marks: [] }, candidate]))
+  const placements = arrangeInTurn([...originals.keys()], bounds, obstacles)
+  return placements.map(placement => ({ ...placement, candidate: originals.get(placement.candidate)! }))
+}
+
+/** How many boxes and middles of marks the lines run over. */
+function countCrossings(placements: Placement[], obstacles: Obstacles): number {
+  const { boxes } = withPlacements(obstacles, placements)
+  return d3.sum(placements, ({ candidate: { mark, marks = [] }, label: { callout }, box }) => {
+    if (!callout) {
+      return 0
+    }
+    const crossedBoxes = boxes.filter(other => other !== box && runsInto(callout, other))
+    const crossedMarks = marks.filter(other => other !== mark && runsThroughMiddle(callout, other))
+    return crossedBoxes.length + crossedMarks.length
+  })
+}
+
+function arrangeLabels(candidates: LabelCandidate[], bounds: Bounds, obstacles: Obstacles): Placement[] {
+  const byPriority = d3.sort(candidates, candidate => -candidate.priority)
+  const fitted = byPriority.map((candidate) => {
+    const shortened = candidate.required ? shorten(candidate, bounds.width) : candidate
+    return { ...shortened, marks: marksInReach(shortened) }
+  })
+  const inTurn = arrangeInTurn(fitted, bounds, obstacles)
+  const settled = settleLabels(inTurn, bounds, obstacles)
+  const arranged = restoreSides(settled, bounds, obstacles)
+  const crossingCount = countCrossings(arranged, obstacles)
+  // An optional label is left out rather than written nearer to the mark of another.
+  if (crossingCount === 0 || !fitted.every(({ required }) => required)) {
+    return arranged
+  }
+  const anywhere = arrangeAnywhere(fitted, bounds, obstacles)
+  return countCrossings(anywhere, obstacles) < crossingCount ? anywhere : arranged
 }
 
 /** Greedy placement, highest priority first. A label that fits nowhere is dropped. `obstacles` are boxes labels must avoid. */

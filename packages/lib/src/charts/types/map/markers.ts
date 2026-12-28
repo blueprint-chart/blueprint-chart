@@ -7,7 +7,7 @@ import { layersOf, MARKER_STYLES, parseInRange, parseLonLat } from './config'
 import { raiseLayerGroup, registerMapLayer, type MapContext } from './context'
 import { isPointCovered } from './cover'
 import { labelInk } from './ink'
-import { arrangeInOverlay, AUTHORED_LABEL, drawPlacement, labelSize, MAP_BACKGROUND, POSITIONS_AROUND, reserveBoxes, withInk, type LabelBox, type LabelCandidate, type LabelPosition, type Placement } from './labels'
+import { arrangeInOverlay, AUTHORED_LABEL, boxMark, drawPlacement, labelSize, MAP_BACKGROUND, POSITIONS_AROUND, reserveBoxes, withInk, type LabelBox, type LabelCandidate, type LabelledMark, type LabelPosition, type Placement } from './labels'
 import { MARKER_ICONS } from './marker-icons'
 import { addTooltips, afterJoin, textProp } from './regions'
 import { isInView, isOutsideProjection } from './symbols'
@@ -175,7 +175,7 @@ function labelPositions({ style, layer }: MarkerDatum): LabelPosition[] {
   return style === 'text' ? known : POSITIONS_AROUND
 }
 
-function labelCandidate(marker: MarkerDatum, markBox?: LabelBox): LabelCandidate {
+function labelCandidate(marker: MarkerDatum, marks: LabelledMark[], markBox?: LabelBox, mark?: LabelledMark): LabelCandidate {
   const { key, id, label, lonLat, x, y, style, layer, layerIndex } = marker
   const { rise, halfWidth, halfHeight } = roomOf(marker)
   const positions = labelPositions(marker)
@@ -193,6 +193,8 @@ function labelCandidate(marker: MarkerDatum, markBox?: LabelBox): LabelCandidate
     positions,
     offset: LABEL_GAP,
     extent: { top: halfHeight, bottom: halfHeight, halfWidth },
+    mark,
+    marks,
     markBox,
     callout: callout !== 'false',
     alwaysCallout: callout === 'true' && canMoveAway,
@@ -262,8 +264,10 @@ function drawMarkerLabels(ctx: MapContext): void {
   const shaped = shown.filter(({ style }) => style !== 'text')
   const boxes = new Map(shaped.map(marker => [marker, markerBox(marker)]))
   reserveBoxes(ctx, [...boxes.values()])
+  const markByMarker = new Map(shaped.map(marker => [marker, boxMark(boxes.get(marker)!)]))
+  const marks = [...markByMarker.values()]
   const named = shown.filter(({ label }) => label !== '')
-  const candidates = named.map(marker => labelCandidate(marker, boxes.get(marker)))
+  const candidates = named.map(marker => labelCandidate(marker, marks, boxes.get(marker), markByMarker.get(marker)))
   const arranged = arrangeInOverlay(ctx, candidates)
   const inkAt = labelInk(ctx)
   const placements = arranged.map(placement => withInk(placement, inkAt))
