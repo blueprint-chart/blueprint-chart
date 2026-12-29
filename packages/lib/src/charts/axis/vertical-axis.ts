@@ -5,7 +5,7 @@ import type { AxisOptions } from '../types'
 import { AxisDirection, GridStyle, LabelPosition } from '../../enums'
 import { getDefaultTransitionMs } from '../motion'
 import { buildNumberFormatter } from '../format-helpers'
-import { logTickValues, ticksInDomain } from '../scale-helpers'
+import { keepLabelsApart, logTickValues, ticksInDomain } from '../scale-helpers'
 
 interface AxisDatum {
   placeholder: true
@@ -16,6 +16,28 @@ const MIN_LABEL_HEIGHT_SPACING = 30
 // A band scale carries category strings, which a numeric format turns into NaN.
 function isBandScale(scale: d3.AxisScale<string | d3.NumberValue>): boolean {
   return typeof (scale as d3.ScaleBand<string>).bandwidth === 'function'
+}
+
+type VerticalScale = d3.AxisScale<string | d3.NumberValue>
+type VerticalTick = string & d3.NumberValue
+
+function chooseTicks(axisFn: d3.Axis<string | d3.NumberValue>, scale: VerticalScale, ticks: number[] | null, height: number): void {
+  if (ticks) {
+    axisFn.tickValues(ticksInDomain(scale, ticks) as unknown as VerticalTick[])
+    return
+  }
+  if (height <= 0) {
+    return
+  }
+  const maxTicks = Math.max(2, Math.floor(height / MIN_LABEL_HEIGHT_SPACING))
+  const decades = logTickValues(scale, maxTicks)
+  if (!decades) {
+    axisFn.ticks(maxTicks)
+  }
+  const { ticks: niceTicks } = scale as { ticks?: (count: number) => number[] }
+  const values = decades ?? niceTicks?.(maxTicks) ?? scale.domain()
+  const fittingValues = keepLabelsApart(values as VerticalTick[], value => scale(value))
+  axisFn.tickValues(fittingValues)
 }
 
 export class VerticalAxisChart extends D3Blueprint<AxisDatum[]> {
@@ -53,19 +75,7 @@ export class VerticalAxisChart extends D3Blueprint<AxisDatum[]> {
             axisFn.tickSizeOuter(0)
           }
           const ticks = this.config('ticks') as number[] | null
-          if (ticks) {
-            axisFn.tickValues(ticksInDomain(scale, ticks) as unknown as (string & d3.NumberValue)[])
-          }
-          else if (availableHeight > 0) {
-            const maxTicks = Math.max(2, Math.floor(availableHeight / MIN_LABEL_HEIGHT_SPACING))
-            const decades = logTickValues(scale, maxTicks)
-            if (decades) {
-              axisFn.tickValues(decades as unknown as (string & d3.NumberValue)[])
-            }
-            else {
-              axisFn.ticks(maxTicks)
-            }
-          }
+          chooseTicks(axisFn, scale, ticks, availableHeight)
           const customTickFormat = this.config('tickFormat') as ((label: string) => string) | null
           if (customTickFormat) {
             axisFn.tickFormat(customTickFormat as (d: string | d3.NumberValue) => string)
@@ -154,19 +164,7 @@ export class VerticalAxisChart extends D3Blueprint<AxisDatum[]> {
           }
 
           const ticks = this.config('ticks') as number[] | null
-          if (ticks) {
-            axisFn.tickValues(ticksInDomain(scale, ticks) as unknown as (string & d3.NumberValue)[])
-          }
-          else if (availableHeight > 0) {
-            const maxTicks = Math.max(2, Math.floor(availableHeight / MIN_LABEL_HEIGHT_SPACING))
-            const decades = logTickValues(scale, maxTicks)
-            if (decades) {
-              axisFn.tickValues(decades as unknown as (string & d3.NumberValue)[])
-            }
-            else {
-              axisFn.ticks(maxTicks)
-            }
-          }
+          chooseTicks(axisFn, scale, ticks, availableHeight)
 
           const customTickFormat = this.config('tickFormat') as ((label: string) => string) | null
           if (customTickFormat) {

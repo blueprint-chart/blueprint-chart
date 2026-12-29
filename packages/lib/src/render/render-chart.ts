@@ -8,7 +8,7 @@ import { drawEmptyColumn, findEmptyColumn } from './empty-column'
 import { keepPlayerFocus } from './player-focus'
 import { applyPostRender } from './post-render'
 import { buildChartAccessibility } from './chart-a11y'
-import { redrawOnFooterChange } from '../charts/frame/frame'
+import { redrawOnFrameChange } from '../charts/frame/frame'
 import { getChart } from '../charts/registry'
 import { resetAxesOnChartTypeChange } from '../charts/axis/axis-service'
 import { buildChartOptions, contrastOverlayColors } from '../charts/chart-helpers'
@@ -28,7 +28,7 @@ export function renderChart(
   }
   draw(options)
   const redrawOptions = { ...options, transition: false }
-  redrawOnFooterChange(container, () => draw(redrawOptions))
+  redrawOnFrameChange(container, () => draw(redrawOptions))
 }
 
 function drawChart(

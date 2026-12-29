@@ -103,7 +103,7 @@ const blocksByLegend = new WeakMap<SVGGElement, LegendBlock[]>()
 
 let gradientCounter = 0
 
-function isRow(position: MapLegendPosition): boolean {
+function isRow(position: MapLegendPosition): position is typeof ROW_POSITIONS[number] {
   return ROW_POSITIONS.some(row => row === position)
 }
 
@@ -245,15 +245,28 @@ function drawBackground({ legend }: LegendContext, { x, y, width, height }: Labe
     .attr('fill', BACKGROUND_FILL)
 }
 
-/** Stacks every legend block registered during a render (color, size) at the position, and returns the plot inset it needs. */
+function hasRoomFor(ctx: LegendContext, { height }: Size, position: MapLegendPosition, inset: Margin): boolean {
+  if (isRow(position)) {
+    return height + PLOT_GAP <= inset[position]
+  }
+  const margins = isCorner(position) ? 2 * (PLOT_GAP + BACKGROUND_PADDING) : 0
+  return height + margins <= ctx.height
+}
+
+/** Stacks every legend block registered during a render (color, size) at the position, and returns the plot inset it needs. Leaves them out when they would run under the title or the footer. */
 export function layoutLegends(ctx: LegendContext): Margin {
   const blocks = blocksByLegend.get(ctx.legend) ?? []
+  const noInset = { top: 0, right: 0, bottom: 0, left: 0 }
   if (blocks.length === 0) {
-    return { top: 0, right: 0, bottom: 0, left: 0 }
+    return noInset
   }
   const position = positionOf(ctx)
   const stack = stackSize(blocks)
   const inset = stackInset(ctx, stack, position)
+  if (!hasRoomFor(ctx, stack, position, inset)) {
+    clearLegends(ctx)
+    return noInset
+  }
   const [left, top] = stackOrigin(ctx, stack, position, inset)
   if (isCorner(position)) {
     const box = backgroundBox(stack, [left, top])

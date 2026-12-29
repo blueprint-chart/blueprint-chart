@@ -4,7 +4,7 @@ import type { ChartData, ChartOptions } from '../../types'
 import { createFrame } from '../../frame/frame'
 import { createCanvas, contentSize, labelPositionMargins, estimateCategoryLabelWidth, computeMarginDelta } from '../../canvas/canvas'
 import { AxisService } from '../../axis/axis-service'
-import { computeLinearDomain, resolveBarGapPadding } from '../../scale-helpers'
+import { computeLinearDomain, keepLabelsApart, resolveBarGapPadding } from '../../scale-helpers'
 import { createTooltipPlugin } from '../../plugins/tooltip'
 import { resolveOverlays, barCue, rowIndex, overlayDomainValues, overlayTooltipFormat, mountOverlayLayer, drawOverlayLegend, planOverlayLabels, drawOverlayDirectLabelGroup, whiskerEdge, type OverlayGeometry } from '../../overlays/overlays'
 import { overlayKeyLayout } from '../../overlays/overlay-key'
@@ -569,7 +569,7 @@ export function render(
   // Category labels on separate line
   if (useCategoryLabelLine) {
     const labelGroup = d3.select(chartArea).append('g').attr('class', 'bc-category-labels')
-    for (const label of allLabels) {
+    for (const label of keepLabelsApart(allLabels, y)) {
       const groupTop = y(label) ?? 0
       labelGroup.append('text')
         .attr('class', 'bc-category-label')
