@@ -1,14 +1,15 @@
 import type { ColumnType } from '../recommendations/types'
 import type { ChartData } from '../charts/types'
 import type { TransformResult } from './types'
-import { stripDigitGroupSpaces } from '../charts/number-parse'
+import { looksLikeNumber, parseNumericCell } from '../charts/number-parse'
 import { readSeriesTable, splitDataLines, UNNAMED_COLUMN } from '../charts/parse-data'
 import { quoteDslString, unquoteDslString, unescapeDslString } from '../dsl/quoting'
 
 const DATE_PATTERNS = [
   /^\d{4}-\d{2}-\d{2}$/,
   /^\d{4}-\d{2}$/,
-  /^\d{4}$/,
+  // Four digits are only a year from 1000 to 2999: "8500" is an amount.
+  /^[12]\d{3}$/,
   /^\d{1,2}\/\d{1,2}\/\d{2,4}$/,
   /^\d{1,2}-\d{1,2}-\d{2,4}$/,
   /^(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2},?\s+\d{4}$/i,
@@ -45,21 +46,12 @@ export function isDateValue(value: string): boolean {
  */
 export function cleanNumericValue(value: string): string {
   const match = value.match(/^[<>≤≥~]\s*(.+)$/)
-  if (match) {
-    const inner = stripDigitGroupSpaces(match[1]).replace(/[,%$€£¥₹]/g, '').trim()
-    if (inner.length > 0 && !Number.isNaN(Number(inner))) {
-      return match[1].trim()
-    }
-  }
-  return value
+  return match && looksLikeNumber(match[1]) ? match[1].trim() : value
 }
 
+/** A column is only called a number when the charts can read it. */
 export function isNumberValue(value: string): boolean {
-  if (!value) {
-    return false
-  }
-  const cleaned = stripDigitGroupSpaces(cleanNumericValue(value)).replace(/[,%$€£¥₹]/g, '').trim()
-  return cleaned.length > 0 && !Number.isNaN(Number(cleaned))
+  return parseNumericCell(value) !== undefined
 }
 
 export function detectColumnTypes(columns: string[], rows: string[][]): ColumnType[] {

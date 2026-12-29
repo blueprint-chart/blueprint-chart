@@ -14,8 +14,7 @@ describe('isNumberValue', () => {
     expect(isNumberValue('8\u202F978')).toBe(true)
   })
 
-  it('accepts numbers carrying currency, percentage or comma formatting', () => {
-    expect(isNumberValue('$1,234.50')).toBe(true)
+  it('accepts percentages', () => {
     expect(isNumberValue('75%')).toBe(true)
   })
 
