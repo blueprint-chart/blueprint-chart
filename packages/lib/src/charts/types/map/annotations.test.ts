@@ -600,17 +600,42 @@ describe('map annotations', () => {
         expect(lastContext.height).toBe(fullHeight - LINE_PX)
       })
 
-      it('leaves out the last texts of a list too long for the chart', () => {
+      it.each([
+        { zoom: '2', kept: ['FRA', 'DEU', 'ITA', 'POL', 'ESP'] },
+        // The shortest map shows neither Italy nor Spain.
+        { zoom: '3', kept: ['FRA', 'DEU', 'POL', 'GBR', 'CHE'] },
+      ])('leaves out the last texts of a list too long for the chart at zoom $zoom', ({ zoom, kept }) => {
         const countries = ['FRA', 'DEU', 'ITA', 'POL', 'ESP', 'GBR', 'CHE', 'AUT', 'CZE', 'BEL', 'NLD', 'DNK']
         const annotations = countries.map(country => annotation(country))
-        draw(annotations, { projection: 'mercator', center: '10,50', zoom: '2' })
+        draw(annotations, { projection: 'mercator', center: '10,50', zoom })
         const items = listItems()
-        const firstTexts = countries.slice(0, items.length).map(country => `About ${country}`)
+        const keptTexts = kept.map(country => `About ${country}`)
         expect(items.length * LINE_PX + lastContext.height).toBeLessThanOrEqual(fullHeight)
         expect(lastContext.height).toBeGreaterThanOrEqual(fullHeight / 4)
-        expect(items.length).toBeGreaterThan(0)
-        expect(items).toEqual(firstTexts)
+        expect(items).toHaveLength(Math.floor(fullHeight * 3 / 4 / LINE_PX))
+        expect(items).toEqual(keptTexts)
         expect(refs()).toHaveLength(items.length)
+      })
+
+      it('keeps a text that comes back into view once the last ones are left out', () => {
+        const linesOf: Record<string, number> = { low: 1, first: 8, last: 8 }
+        const linePx = fullHeight / 20
+        Object.defineProperty(proto, 'offsetHeight', {
+          configurable: true,
+          get(this: HTMLElement) {
+            const lines = [...this.children].map(item => linesOf[item.textContent!] ?? 0)
+            return lines.reduce((total, count) => total + count, 0) * linePx
+          },
+        })
+        const belowMiddle = lonLatAt([lastContext.width / 2, fullHeight * 0.7])
+        const annotations = [
+          annotation(belowMiddle, { text: 'low' }),
+          annotation(FRANCE_VIEW.center, { text: 'first' }),
+          annotation(FRANCE_VIEW.center, { text: 'last' }),
+        ]
+        draw(annotations, FRANCE_VIEW)
+        expect(listItems()).toEqual(['low', 'first'])
+        expect(lastContext.height).toBe(fullHeight - 9 * linePx)
       })
 
       it('leaves out a single text too long for the chart', () => {

@@ -407,7 +407,7 @@ export function fitAnnotationList(
     if (hasRoom && (pushedOut.length === 0 || isSameList(shownAbove(listHeight), shown))) {
       return { annotations, listHeight }
     }
-    const leftOut = pushedOut.at(-1) ?? shown.at(-1)
+    const leftOut = hasRoom ? pushedOut.at(-1) : shown.at(-1)
     annotations = annotations.filter(annotation => annotation !== leftOut)
     seen = seen.filter(annotation => annotation !== leftOut)
   }
