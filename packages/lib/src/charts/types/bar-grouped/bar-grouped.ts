@@ -2,7 +2,7 @@ import * as d3 from 'd3'
 import 'd3-transition'
 import type { ChartData, ChartOptions } from '../../types'
 import { createFrame } from '../../frame/frame'
-import { createCanvas, contentSize, labelPositionMargins, estimateCategoryLabelWidth, computeMarginDelta } from '../../canvas/canvas'
+import { createCanvas, contentSize, DEFAULT_WIDTH, labelPositionMargins, estimateCategoryLabelWidth, computeMarginDelta } from '../../canvas/canvas'
 import { AxisService } from '../../axis/axis-service'
 import { estimateLegendSize } from '../../legend/legend-size'
 import { resolveBackgroundColor } from '../../contrast'
@@ -26,6 +26,9 @@ import { DEFAULT_COLORS } from '../../palettes'
 import { resolveOverlays, barCue, rowIndex, cueLabelFill, overlayDomainValues, overlayTooltipFormat, mountOverlayLayer, drawOverlayLegend, planOverlayLabels, drawOverlayDirectLabelGroup, clearingGeometry, whiskerEdge, type OverlayGeometry, type ResolvedOverlay } from '../../overlays/overlays'
 
 const VALUE_LABEL_GAP = 4
+const INSIDE_LABEL_MIN_BAR = 30
+const VALUE_LABEL_OUTLINE = 3
+const LABEL_COVERING_PATTERNS: ResolvedOverlay['pattern'][] = ['whisker', 'stripes']
 
 interface GroupedBarDatum {
   label: string
@@ -112,10 +115,17 @@ export function render(
   const valueLabelsOutside = (options.valueLabels ?? true) && options.valueLabelPosition !== ValueLabelPosition.Inside
   const plottedValues = series.flatMap(s => s.values).filter(Number.isFinite)
   const widestValueLabel = d3.max(plottedValues, v => estimateTextInk(String(v))) ?? 0
-  const valueLabelRoom = valueLabelsOutside ? widestValueLabel + 4 : 0
-  const hasWhisker = overlays.some(overlay => overlay.pattern === 'whisker')
-  if (hasWhisker) {
-    lpMargins.right = Math.max(lpMargins.right ?? 20, valueLabelRoom)
+  const valueLabelRoom = valueLabelsOutside ? widestValueLabel + VALUE_LABEL_GAP : 0
+  const hasCoveringOverlay = overlays.some(overlay => LABEL_COVERING_PATTERNS.includes(overlay.pattern))
+  const largest = d3.max(plottedValues) ?? 0
+  const smallest = Math.min(0, d3.min(plottedValues) ?? 0)
+  const longestPositiveBar = (containerWidth || DEFAULT_WIDTH) * largest / ((largest - smallest) || 1)
+  const keepsLabelsOutside = options.valueLabelPosition === ValueLabelPosition.Outside
+    || hasCoveringOverlay
+    || longestPositiveBar <= INSIDE_LABEL_MIN_BAR
+  if (valueLabelsOutside && largest >= 0 && keepsLabelsOutside) {
+    // One spare pixel, so rounding never pushes the widest label past the edge.
+    lpMargins.right = Math.max(lpMargins.right ?? 20, valueLabelRoom + 1)
   }
   const labelPlan = planOverlayLabels(overlays, options.directLabelling, lpMargins, overlays, valueLabelRoom)
   const keyEntries = labelPlan.keyEntries
@@ -399,36 +409,44 @@ export function render(
     const outward = isNegative ? -1 : 1
     const zero = x(0)
     const markEnd = x(datum.value)
-    const barEnd = isNegative ? Math.max(0, markEnd) : markEnd
+    const barEnd = isNegative ? Math.max(0, markEnd) : Math.min(width, markEnd)
     const barWidth = Math.max(0, (barEnd - zero) * outward)
     const cy = (y0(datum.label) ?? 0) + categoryLabelOffset + (y1(datum.slot) ?? 0) + y1.bandwidth() / 2
     const row = rowOf.get(datum.label) ?? -1
-    const edge = whiskerEdge(overlays, row, datum.seriesName, { value: x, base: () => 0 }, barEnd, outward)
-    const whiskerEnd = edge === undefined ? barEnd : Math.min(width, edge)
-    const outsideFrom = isNegative ? Math.max(0, whiskerEnd) : whiskerEnd
+    const overlayScale = { value: x, base: () => 0 }
+    const outerEdge = whiskerEdge(overlays, row, datum.seriesName, overlayScale, barEnd, outward, LABEL_COVERING_PATTERNS)
+    const innerEdge = whiskerEdge(overlays, row, datum.seriesName, overlayScale, barEnd, isNegative ? 1 : -1, LABEL_COVERING_PATTERNS)
+    const hasOverlay = outerEdge !== undefined
+    const overlayEnd = Math.min(width, outerEdge ?? barEnd)
+    const outsideFrom = isNegative ? Math.max(0, overlayEnd) : overlayEnd
     // The category names sit left of the plot, so a negative value stays inside it.
-    const fitsOutside = isNegative
-      ? outsideFrom - VALUE_LABEL_GAP - labelInk >= 0
-      : edge === undefined || outsideFrom + VALUE_LABEL_GAP + labelInk <= width + margin.right
-    const prefersInside = !fitsOutside || (valueLabelPos === ValueLabelPosition.Auto && barWidth > 30)
-    const isInside = valueLabelPos === ValueLabelPosition.Inside || (edge === undefined && prefersInside)
-
-    if (!shouldRenderValueLabel({
+    const fitsPast = (from: number) => isNegative
+      ? from - VALUE_LABEL_GAP - labelInk >= 0
+      : from + VALUE_LABEL_GAP + labelInk <= width + margin.right
+    const canRender = (placement: 'inside' | 'outside') => shouldRenderValueLabel({
       text: labelText,
-      placement: isInside ? 'inside' : 'outside',
+      placement,
       orientation: 'horizontal',
       barWidth,
       barHeight: y1.bandwidth(),
-    })) {
-      return
-    }
+    })
+    const fitsOutside = fitsPast(outsideFrom)
+    const sitsOnOverlay = hasOverlay && !fitsOutside && !canRender('inside') && fitsPast(barEnd)
+    const prefersInside = !hasOverlay && valueLabelPos === ValueLabelPosition.Auto && barWidth > INSIDE_LABEL_MIN_BAR
+    const isForcedInside = !fitsOutside && !sitsOnOverlay
+    const isInside = valueLabelPos === ValueLabelPosition.Inside || prefersInside || isForcedInside
+    const clearEnd = innerEdge ?? barEnd
+    const clearRoom = (clearEnd - zero) * outward
+    const fitsClear = clearRoom >= labelInk + 2 * VALUE_LABEL_GAP
+    const insideFrom = fitsClear ? clearEnd : barEnd
+    const pastFrom = sitsOnOverlay ? barEnd : outsideFrom
 
-    if (!isInside && !fitsOutside) {
+    if (!canRender(isInside ? 'inside' : 'outside')) {
       return
     }
 
     const direction = isInside ? -outward : outward
-    const labelFrom = isInside ? barEnd : outsideFrom
+    const labelFrom = isInside ? insideFrom : pastFrom
     const tx = labelFrom + direction * VALUE_LABEL_GAP
     const anchor = direction < 0 ? 'end' : 'start'
     const fill = isInside ? insideLabelFill(datum, seriesColor) : 'currentColor'
@@ -436,7 +454,7 @@ export function render(
       valueLabelEnds.set(`${datum.label}\0${datum.seriesName}`, tx + labelInk)
     }
 
-    vlGroup.append('text')
+    const label = vlGroup.append('text')
       .attr('class', 'bc-value-label')
       .attr('data-series', datum.seriesName)
       .attr('x', tx)
@@ -446,6 +464,19 @@ export function render(
       .attr('font-size', '11px')
       .attr('fill', fill)
       .text(labelText)
+
+    const isCovered = isInside ? hasOverlay && !fitsClear : sitsOnOverlay
+    if (isCovered) {
+      const cue = cueFor(datum)
+      const barColor = colorOverrides.get(datum.seriesName) ?? cue.color ?? seriesColor
+      const isOnBar = isInside && !cue.faded
+      const outline = isOnBar ? barColor : resolveBackgroundColor(container)
+      label
+        .attr('stroke', outline)
+        .attr('stroke-width', VALUE_LABEL_OUTLINE)
+        .attr('stroke-linejoin', 'round')
+        .attr('paint-order', 'stroke')
+    }
   })
 
   const directRows = sortedLabels.map(label => data.labels.indexOf(label))

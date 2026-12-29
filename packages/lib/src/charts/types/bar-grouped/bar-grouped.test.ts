@@ -829,4 +829,187 @@ describe('bar-grouped', () => {
       expect(Number(label.getAttribute('x'))).toBeLessThan(bar.x - bar.width / 2)
     })
   })
+
+  describe('values in a narrow chart', () => {
+    const PLOT_WIDTH = 265
+    let rectSpy: { mockRestore: () => void }
+
+    function mockSize(height: number) {
+      const rect = { x: 0, y: 0, top: 0, left: 0, right: PLOT_WIDTH, bottom: height, width: PLOT_WIDTH, height, toJSON: () => ({}) }
+      rectSpy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rect)
+    }
+
+    beforeEach(() => mockSize(380))
+    afterEach(() => rectSpy.mockRestore())
+
+    const bandSource = (pattern: string, extra = '') => `chart bar-grouped {
+      title = "Change by region"
+      valueLabels = true
+      ${extra}
+      data {
+        series = "North","South","Low","High"
+        "Mali" = 20,12,16,24
+        "Niger" = -24,10,-29,-19
+        "Chad" = -4,8,-7,-1
+        "Benin" = -6,14,-14,3
+        "Togo" = "n/a",9,2,6
+      }
+      overlay "Low" "High" {
+        bar = "North"
+        pattern = ${pattern}
+      }
+    }`
+    const mainSource = (extra: string) => `chart bar-grouped {
+      title = "Change by region"
+      valueLabels = true
+      ${extra}
+      data {
+        series = "North","South","East"
+        "Mali" = 30,-20,25
+        "Niger" = 12,-3,"n/a"
+        "Chad" = 0,18,-14
+        "Benin" = 22,"",9
+      }
+    }`
+
+    interface Box { left: number, right: number, y: number }
+
+    function labelBox(text: string): Box {
+      const labels = Array.from(container.querySelectorAll('.bc-value-label'))
+      const label = labels.find(node => node.textContent === text)
+      expect(label, `value ${text}`).toBeDefined()
+      const x = Number(label!.getAttribute('x'))
+      const ink = estimateTextInk(text)
+      const left = label!.getAttribute('text-anchor') === 'end' ? x - ink : x
+      return { left, right: left + ink, y: Number(label!.getAttribute('y')) }
+    }
+
+    function rectBox(rect: Element): Box {
+      const left = Number(rect.getAttribute('x'))
+      const middle = Number(rect.getAttribute('height')) / 2
+      return { left, right: left + Number(rect.getAttribute('width')), y: Number(rect.getAttribute('y')) + middle }
+    }
+
+    function onRow(boxes: Box[], y: number): Box {
+      return boxes.find(box => Math.abs(box.y - y) < 1)!
+    }
+
+    function rectAt(selector: string, y: number): Box {
+      const rects = Array.from(container.querySelectorAll(selector))
+      return onRow(rects.map(rectBox), y)
+    }
+
+    function whiskerAt(y: number): Box {
+      const paths = Array.from(container.querySelectorAll('.bc-overlay-whisker'))
+      const boxes = paths.map((path) => {
+        const points = path.getAttribute('d')!.match(/-?[\d.]+/g)!.map(Number)
+        const xs = points.filter((_, i) => i % 2 === 0)
+        const ys = points.filter((_, i) => i % 2 === 1)
+        return { left: Math.min(...xs), right: Math.max(...xs), y: (Math.min(...ys) + Math.max(...ys)) / 2 }
+      })
+      return onRow(boxes, y)
+    }
+
+    function expectApart(a: Box, b: Box) {
+      expect(a.right <= b.left || a.left >= b.right).toBe(true)
+    }
+
+    it('writes the value inside its bar, clear of the whisker, when there is no room past it', () => {
+      renderBpc(container, bandSource('whisker'))
+      const label = labelBox('-24')
+      const bar = rectAt('.bc-bar-grouped', label.y)
+      expect(label.left).toBeGreaterThanOrEqual(bar.left)
+      expect(label.right).toBeLessThanOrEqual(bar.right)
+      expectApart(label, whiskerAt(label.y))
+    })
+
+    it.each(['20', '-24', '-4', '-6'])('keeps the value %s off the stripes', (text) => {
+      renderBpc(container, bandSource('stripes'))
+      const label = labelBox(text)
+      expectApart(label, rectAt('.bc-overlay-stripes', label.y))
+    })
+
+    it('keeps an explicit inside value off the stripes', () => {
+      renderBpc(container, bandSource('stripes', 'valueLabelPosition = "inside"'))
+      const label = labelBox('-24')
+      expectApart(label, rectAt('.bc-overlay-stripes', label.y))
+    })
+
+    it('outlines a value that has to sit on the stripes', () => {
+      const source = `chart bar-grouped {
+        valueLabels = true
+        valueLabelPosition = "inside"
+        data {
+          series = "North","Low","High"
+          "Mali" = 20,1,30
+        }
+        overlay "Low" "High" {
+          bar = "North"
+          pattern = stripes
+        }
+      }`
+      renderBpc(container, source)
+      const label = container.querySelector('.bc-value-label')!
+      const bar = container.querySelector('.bc-bar-grouped')!
+      expect(label.getAttribute('paint-order')).toBe('stroke')
+      expect(label.getAttribute('stroke')).toBe(bar.getAttribute('fill'))
+    })
+
+    it.each(['whisker', 'stripes'])('outlines the value of a short bar when its %s fills the room past it', (pattern) => {
+      const source = `chart bar-grouped {
+        valueLabels = true
+        data {
+          series = "North","Low","High"
+          "Mali" = -4,-30,-1
+          "Niger" = 20,18,22
+        }
+        overlay "Low" "High" {
+          bar = "North"
+          pattern = ${pattern}
+        }
+      }`
+      renderBpc(container, source)
+      const box = labelBox('-4')
+      const bar = rectAt('.bc-bar-grouped', box.y)
+      const label = container.querySelector('.bc-value-label[paint-order="stroke"]')
+      expect(box.right).toBeLessThanOrEqual(bar.left)
+      expect(box.left).toBeGreaterThanOrEqual(0)
+      expect(label?.textContent).toBe('-4')
+    })
+
+    it('writes the value of the longest bar past its end and inside the chart', () => {
+      renderBpc(container, mainSource('valueLabelPosition = "outside"'))
+      const label = labelBox('30')
+      const bar = rectAt('.bc-bar-grouped', label.y)
+      expect(label.left).toBeGreaterThan(bar.right)
+      expect(label.right).toBeLessThanOrEqual(PLOT_WIDTH)
+    })
+
+    it('writes the value of a short bar that ends at the edge of the chart', () => {
+      const source = `chart bar-grouped {
+        valueLabels = true
+        data {
+          series = "North","South"
+          "Mali" = -100,10
+        }
+      }`
+      renderBpc(container, source)
+      expect(labelBox('10').right).toBeLessThanOrEqual(PLOT_WIDTH)
+    })
+
+    it('keeps the value of a bar cut by the axis range inside the chart', () => {
+      renderBpc(container, mainSource('valueLabelPosition = "outside"\n horizontalRangeMin = -30\n horizontalRangeMax = 20'))
+      expect(labelBox('30').right).toBeLessThanOrEqual(PLOT_WIDTH)
+    })
+
+    it('keeps short values with the axis, the background and sorted bars', () => {
+      renderBpc(container, mainSource('showHorizontalAxis = true\n horizontalLabelPosition = "outside"\n horizontalGridStyle = "solid"\n barBackground = true\n sortMode = "within-groups"'))
+      const barHeight = Number(container.querySelector('.bc-bar-grouped')!.getAttribute('height'))
+      expect(barHeight).toBeGreaterThan(11)
+      expect(barHeight).toBeLessThan(14)
+      const texts = Array.from(container.querySelectorAll('.bc-value-label')).map(node => node.textContent)
+      expect(texts).toContain('-3')
+      expect(texts).toContain('0')
+    })
+  })
 })
