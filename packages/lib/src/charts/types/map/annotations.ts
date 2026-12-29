@@ -373,11 +373,13 @@ export function fullListHeight(ctx: Pick<MapContext, 'container' | 'options' | '
  * left to the map: any that shows up at some point keeps its room, until the
  * list no longer pushes any of its own texts out of view. When it always does,
  * the last text pushed out is left out of the map, so that the search ends and
- * the room matches the texts listed.
+ * the room matches the texts listed. So is the last text of a list higher than
+ * `maxHeight`, which would cover the map.
  */
 export function fitAnnotationList(
   container: HTMLElement,
   authored: AnnotationConfig[],
+  maxHeight: number,
   frameAbove: (room: ListRoom) => MapContext,
 ): ListRoom {
   let annotations = authored
@@ -401,10 +403,11 @@ export function fitAnnotationList(
     }
     const pushedOut = seen.filter(annotation => !shown.includes(annotation))
     const listHeight = heightOf(shown)
-    if (pushedOut.length === 0 || isSameList(shownAbove(listHeight), shown)) {
+    const hasRoom = listHeight <= maxHeight
+    if (hasRoom && (pushedOut.length === 0 || isSameList(shownAbove(listHeight), shown))) {
       return { annotations, listHeight }
     }
-    const leftOut = pushedOut.at(-1)
+    const leftOut = hasRoom ? pushedOut.at(-1) : shown.at(-1)
     annotations = annotations.filter(annotation => annotation !== leftOut)
     seen = seen.filter(annotation => annotation !== leftOut)
   }

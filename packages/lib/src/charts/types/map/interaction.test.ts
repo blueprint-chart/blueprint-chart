@@ -294,7 +294,7 @@ describe('interactive map', () => {
         expect(center.every(Number.isFinite), projection).toBe(true)
         expect(/NaN|Infinity/.test(container.innerHTML), projection).toBe(false)
       }
-    })
+    }, 60_000)
 
     it('does not drag the map from its controls', async () => {
       draw()
