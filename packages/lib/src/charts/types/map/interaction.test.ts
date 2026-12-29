@@ -327,6 +327,71 @@ describe('interactive map', () => {
     })
   })
 
+  describe('drawn again during a gesture', () => {
+    const PLACE_IN_PAGE: Point = [100, 50]
+    const START: Point = [200, 150]
+    const definition = astToDefinition(parse('chart map { projection = "mercator" center = "10,48" zoom = 4 interactive = true marker "A" { at = "0,0" } }'))
+
+    const inPage = ([x, y]: Point): Point => [x + PLACE_IN_PAGE[0], y + PLACE_IN_PAGE[1]]
+
+    function touch(type: string, target: Element, point: Point): void {
+      const [clientX, clientY] = inPage(point)
+      const finger = { identifier: 1, target, clientX, clientY }
+      const event = new Event(type, { bubbles: true, cancelable: true })
+      Object.assign(event, { touches: type === 'touchend' ? [] : [finger], changedTouches: [finger] })
+      target.dispatchEvent(event)
+    }
+
+    beforeEach(() => {
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        const isInChart = this.isConnected && container.contains(this)
+        const [left, top] = isInChart ? PLACE_IN_PAGE : [0, 0]
+        return new DOMRect(left, top, 0, 0)
+      })
+      renderChart(container, definition)
+    })
+
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    it('a drag goes on over the new map', async () => {
+      const place = placeAt(latest(), START)
+      mouse('mousedown', svg(), inPage(START))
+      mouse('mousemove', window, inPage([180, 140]))
+      await nextFrame()
+      renderChart(container, definition)
+      mouse('mousemove', window, inPage([120, 100]))
+      await nextFrame()
+      mouse('mouseup', window, inPage([120, 100]))
+      expectAt(latest(), place, [120, 100])
+    })
+
+    it.each(['[data-region-id="FRA"]', 'svg.bc-map'])('a finger put on %s keeps moving the new map', async (selector) => {
+      vi.stubGlobal('navigator', { ...navigator, maxTouchPoints: 5 })
+      const place = placeAt(latest(), START)
+      const touched = container.querySelector(selector)!
+      touch('touchstart', touched, START)
+      touch('touchmove', touched, [180, 140])
+      await nextFrame()
+      renderChart(container, definition)
+      touch('touchmove', touched, [120, 100])
+      await nextFrame()
+      expectAt(latest(), place, [120, 100])
+      expect(container.querySelectorAll('[data-region-id="DEU"]')).toHaveLength(1)
+      touch('touchend', touched, [120, 100])
+      expect(touched.isConnected).toBe(false)
+    })
+
+    it('a drag stops moving anything once another chart type replaces the map', () => {
+      mouse('mousedown', svg(), inPage(START))
+      renderChart(container, astToDefinition(parse('chart bar-vertical { data { "A" = 1 } }')))
+      mouse('mousemove', window, inPage([120, 100]))
+      mouse('mouseup', window, inPage([120, 100]))
+      expect(events).toHaveLength(0)
+    })
+  })
+
   describe('page scroll', () => {
     const hint = () => container.querySelector('.bc-map__hint')
 
