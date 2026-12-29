@@ -249,20 +249,83 @@ describe('map chart', () => {
       expectInsidePlot()
     })
 
-    it('hides no message when its count would take as much room', async () => {
+    it('shortens a first message that would cover too much of the map', async () => {
       await loadBasemap('world-countries')
       const longMessage = d3.range(5).map(() => LONG_NAME.slice(0, 26)).join(' ')
       registerMapLayer('test-notices', ctx => [longMessage, 'Short'].forEach(ctx.notice), 40)
       render(container, NO_DATA, { ...WORLD, layers: [{ kind: 'test-notices', props: {} }] })
-      expect(lineTexts()).toHaveLength(6)
-      expect(lineTexts().at(-1)).toBe('Short')
+      expect(lineTexts()).toHaveLength(5)
+      expect(lineTexts().at(-2)).toMatch(/…$/)
+      expect(lineTexts().at(-1)).toBe('and 1 more message')
+      expectInsidePlot()
     })
 
-    it('never cuts the only message', () => {
+    it('never cuts the message of a map that cannot be drawn', () => {
       const names = d3.range(40).map(index => `name-${index}`)
       const basemap = names.join(' ')
       render(container, NO_DATA, { basemap })
       expect(lineTexts().join(' ')).toBe(`Unknown basemap "${basemap}"`)
+    })
+  })
+
+  describe('messages on a tile grid', () => {
+    const LINE_PX = 15
+    const FONT_PX = 11
+    const GRID: ChartOptions = { basemap: 'world-countries-tiles', frame: null }
+    const LONG_MESSAGE = 'Areas with a geometry, markers, insets, symbols placed by coordinates, relief, buildings and tilt need a geographic basemap'
+    const MESSAGES = [LONG_MESSAGE, '1 row not matched: "Portland, Oregon"']
+
+    const lineTexts = () => [...container.querySelectorAll('.bc-map__notice tspan')].map(line => line.textContent!)
+    const codes = () => [...container.querySelectorAll('.bc-map__tile-label')]
+    const bottomOf = (code: Element) => Number(code.getAttribute('y')) + parseFloat(code.getAttribute('font-size')!) / 2
+    const noticeTop = () => Number(container.querySelector('.bc-map__notice')!.getAttribute('y')) - FONT_PX
+
+    async function drawGrid(width: number, height: number, messages: string[]): Promise<void> {
+      await loadBasemap('world-countries-tiles')
+      registerMapLayer('test-notices', ctx => messages.forEach(ctx.notice), 40)
+      container.dataset.bcContentWidth = String(width)
+      container.dataset.bcContentHeight = String(height)
+      const layers = [{ kind: 'regions', props: {} }, { kind: 'test-notices', props: {} }]
+      render(container, NO_DATA, { ...GRID, legend: false, layers })
+    }
+
+    it.each([
+      [626, 350],
+      [266, 85],
+    ])('do not cover the codes on a plot of %i x %i px', async (width, height) => {
+      await drawGrid(width, height, MESSAGES)
+      const bottoms = codes().map(bottomOf)
+      expect(bottoms.length).toBeGreaterThan(100)
+      expect(Math.max(...bottoms)).toBeLessThanOrEqual(noticeTop())
+    })
+
+    it.each([
+      [85, 1],
+      [130, 2],
+    ])('take a limited share of a plot of %i px high', async (height, lineCount) => {
+      await drawGrid(266, height, MESSAGES)
+      const widths = lineTexts().map(text => measureTextWidth(text, FONT_PX))
+      expect(lineTexts()).toHaveLength(lineCount)
+      expect(lineTexts().length * LINE_PX).toBeLessThanOrEqual(height / 4)
+      expect(Math.max(...widths)).toBeLessThanOrEqual(266 - 12)
+      expect(lineTexts().join(' ')).toMatch(/^Areas with a.*… and 1 more message$/)
+    })
+
+    it('counts the other messages next to a short first one', async () => {
+      await drawGrid(266, 85, ['Short', 'Second', 'Third'])
+      expect(lineTexts()).toEqual(['Short and 2 more messages'])
+    })
+
+    it('shortens an only message', async () => {
+      await drawGrid(266, 85, [LONG_MESSAGE])
+      expect(lineTexts()).toHaveLength(1)
+      expect(lineTexts()[0]).toMatch(/^Areas with a.*…$/)
+    })
+
+    it('leave the whole plot to the grid when there are none', async () => {
+      await drawGrid(626, 350, [])
+      const lowest = Math.max(...codes().map(bottomOf))
+      expect(lowest).toBeGreaterThan(330)
     })
   })
 
