@@ -173,6 +173,22 @@ export function logTickValues(
   return step > 1 ? decades.filter((_, i) => i % step === 0) : decades
 }
 
+/** Font size of the tick and category labels (chart.scss, --bc-axis-tick-font-size): any closer, two lines touch. */
+const MIN_LABEL_PITCH = 10
+
+/** Leaves out the values whose label would be drawn over the last one kept. */
+export function keepLabelsApart<T>(values: readonly T[], positionOf: (value: T) => number | undefined): T[] {
+  let lastPosition = -Infinity
+  return values.filter((value) => {
+    const position = positionOf(value) ?? 0
+    const isApart = Math.abs(position - lastPosition) >= MIN_LABEL_PITCH
+    if (isApart) {
+      lastPosition = position
+    }
+    return isApart
+  })
+}
+
 export function ticksInDomain<T>(scale: { domain: () => unknown[] }, ticks: T[]): T[] {
   const domain = scale.domain().map(Number)
   if (!domain.every(Number.isFinite)) {

@@ -16,6 +16,16 @@ export interface ArcLabelDatum {
 // Minimum vertical distance between label centres (two text lines + gap)
 const LABEL_GAP = 28
 
+/** Share of the gap below which the glyphs of two labels touch. */
+const MIN_GAP_SHARE = 0.85
+
+/** What the two lines of a label take above and below the end of its leader line. */
+const LABEL_ASCENT = 12
+const LABEL_DESCENT = 16
+
+/** Top and bottom of what the labels may cover, from the centre of the arc. */
+export type LabelRoom = [number, number]
+
 // Length of the radial stub that leaves the arc edge (same for every label)
 const STUB_LENGTH = 18
 
@@ -80,12 +90,51 @@ export function spreadLabels(naturalYs: number[], top: number, bottom: number, g
   return ys
 }
 
+interface PlacedLabel {
+  datum: ArcLabelDatum
+  angle: number
+}
+
+const heightAt = (angle: number, radius: number) => -Math.cos(angle) * radius
+
+/**
+ * Moves the labels of one side along their circle until they are apart and
+ * inside the room, and leaves out those of the smallest slices when it is too
+ * short for all of them.
+ */
+function fitInRoom(labels: PlacedLabel[], radius: number, isRight: boolean, [roomTop, roomBottom]: LabelRoom): PlacedLabel[] {
+  const hasTwoLines = labels.some(({ datum }) => datum.showLabel !== false && datum.showValue !== false)
+  const gap = hasTwoLines ? LABEL_GAP : LABEL_GAP / 2
+  const top = Math.max(roomTop + LABEL_ASCENT, -radius)
+  const bottom = Math.min(roomBottom - LABEL_DESCENT, radius)
+  if (bottom < top) {
+    return []
+  }
+  const downwards = d3.sort(labels, ({ angle }) => heightAt(angle, radius))
+  const heights = downwards.map(({ angle }) => heightAt(angle, radius))
+  const isInside = heights.every(height => height >= top && height <= bottom)
+  const isApart = d3.pairs(heights).every(([above, below]) => below - above >= gap * MIN_GAP_SHARE)
+  if (isInside && isApart) {
+    return labels
+  }
+  const capacity = Math.floor((bottom - top) / gap) + 1
+  const largestFirst = d3.sort(downwards, ({ datum }) => -datum.value)
+  const largest = new Set(largestFirst.slice(0, capacity))
+  const kept = downwards.filter(label => largest.has(label))
+  const naturalHeights = kept.map(({ angle }) => heightAt(angle, radius))
+  const spreadHeights = spreadLabels(naturalHeights, top, bottom, gap)
+  return kept.map(({ datum }, index) => {
+    const angle = Math.acos(-spreadHeights[index] / radius)
+    return { datum, angle: isRight ? angle : 2 * Math.PI - angle }
+  })
+}
+
 export function renderArcLabels(
   parent: d3.Selection<SVGGElement, unknown, null, undefined>,
   data: ArcLabelDatum[],
-  opts: { outerRadius: number, chartWidth: number, chartHeight: number, fontSize?: number, bgColor?: string },
+  opts: { outerRadius: number, chartWidth: number, chartHeight: number, fontSize?: number, bgColor?: string, room?: LabelRoom },
 ): void {
-  const { outerRadius, fontSize = 12, bgColor = '#fff' } = opts
+  const { outerRadius, fontSize = 12, bgColor = '#fff', room } = opts
 
   const anchorR = outerRadius + 2
   const stubR = anchorR + STUB_LENGTH
@@ -124,18 +173,19 @@ export function renderArcLabels(
     const naturalAngs = side.map(d => d.midAngle)
     const resolvedAngs = spreadLabels(naturalAngs, angTop, angBottom, minAngGap)
 
+    const spreadSide = side.map((datum, i) => ({ datum, angle: resolvedAngs[i] }))
+    const placed = room ? fitInRoom(spreadSide, stubR, isRight, room) : spreadSide
+
     const xSign = isRight ? 1 : -1
     const g = parent.append('g').attr('class', 'bc-arc-labels')
 
-    side.forEach((p, i) => {
+    placed.forEach(({ datum: p, angle: labelAng }) => {
       const showLabel = p.showLabel !== false
       const showValue = p.showValue !== false
       if (!showLabel && !showValue) {
         return
       }
 
-      // The spread angle determines the label position
-      const labelAng = resolvedAngs[i]
       // Convert to math angle (0 = right, counter-clockwise)
       const ang = labelAng - Math.PI / 2
 
@@ -196,7 +246,7 @@ const MIN_INSIDE_ANGLE = 0.3
 export function renderInsideArcLabels(
   parent: d3.Selection<SVGGElement, unknown, null, undefined>,
   data: ArcLabelDatum[],
-  opts: { outerRadius: number, innerRadius?: number, chartWidth: number, chartHeight: number, fontSize?: number, bgColor?: string },
+  opts: { outerRadius: number, innerRadius?: number, chartWidth: number, chartHeight: number, fontSize?: number, bgColor?: string, room?: LabelRoom },
 ): void {
   const { outerRadius, innerRadius = 0, fontSize = 12 } = opts
   const centroidR = (innerRadius + outerRadius) / 2
@@ -263,6 +313,7 @@ export function renderInsideArcLabels(
       chartHeight: opts.chartHeight,
       fontSize,
       bgColor: opts.bgColor,
+      room: opts.room,
     })
   }
 }
@@ -270,9 +321,9 @@ export function renderInsideArcLabels(
 export function renderAutoArcLabels(
   parent: d3.Selection<SVGGElement, unknown, null, undefined>,
   data: ArcLabelDatum[],
-  opts: { outerRadius: number, innerRadius?: number, chartWidth: number, chartHeight: number, fontSize?: number, bgColor?: string },
+  opts: { outerRadius: number, innerRadius?: number, chartWidth: number, chartHeight: number, fontSize?: number, bgColor?: string, room?: LabelRoom },
 ): void {
-  const { outerRadius, innerRadius = 0, fontSize = 12, bgColor } = opts
+  const { outerRadius, innerRadius = 0, fontSize = 12, bgColor, room } = opts
   const centroidR = (innerRadius + outerRadius) / 2
 
   const insideData: ArcLabelDatum[] = []
@@ -297,10 +348,10 @@ export function renderAutoArcLabels(
   }
 
   if (insideData.length > 0) {
-    renderInsideArcLabels(parent, insideData, { outerRadius, innerRadius, chartWidth: opts.chartWidth, chartHeight: opts.chartHeight, fontSize, bgColor })
+    renderInsideArcLabels(parent, insideData, { outerRadius, innerRadius, chartWidth: opts.chartWidth, chartHeight: opts.chartHeight, fontSize, bgColor, room })
   }
   if (outsideData.length > 0) {
-    renderArcLabels(parent, outsideData, { outerRadius, chartWidth: opts.chartWidth, chartHeight: opts.chartHeight, fontSize, bgColor })
+    renderArcLabels(parent, outsideData, { outerRadius, chartWidth: opts.chartWidth, chartHeight: opts.chartHeight, fontSize, bgColor, room })
   }
 }
 

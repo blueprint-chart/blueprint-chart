@@ -9,6 +9,8 @@ const SOURCE_CLASS = 'bc-frame-source'
 type FrameHost = HTMLElement & {
   /** What the footer gains once painted: scene buttons and the styles of the theme. */
   bcFooterGrowth?: number
+  /** What the header gains from the styles of the theme, set after the render. */
+  bcHeaderGrowth?: number
   bcCheckFooter?: () => void
   bcRedraw?: () => void
 }
@@ -243,8 +245,8 @@ function buildFooterLeftItems(options: FrameOptions): FooterItem[] {
   return items
 }
 
-/** Draws the chart again, once at most, if its painted footer does not have the height the plot left for it. */
-export function redrawOnFooterChange(container: HTMLElement, redraw: () => void): void {
+/** Draws the chart again, once at most, if its painted header or footer does not have the height the plot left for it. */
+export function redrawOnFrameChange(container: HTMLElement, redraw: () => void): void {
   const host = container as FrameHost
   host.bcRedraw = () => {
     host.bcRedraw = undefined
@@ -434,16 +436,18 @@ export function createFrame(
       const reservedFooterH = ownFooterH + (host.bcFooterGrowth ?? 0)
       // A long wrapped title can eat the whole constrained frame, pushing the
       // footer onto the header text and leaving no room for the chart (#31).
-      const headerBudget = container.clientHeight - reservedFooterH - MIN_BODY_H
+      const headerGrowth = host.bcHeaderGrowth ?? 0
+      const headerBudget = container.clientHeight - reservedFooterH - MIN_BODY_H - headerGrowth
       if (headerH > headerBudget) {
         clampHeader(header, headerBudget)
         headerH = header.offsetHeight
       }
+      const reservedHeaderH = headerH + headerGrowth
       wrapper.classList.add('bc-frame--constrained')
       // Header is read live each render so the chart area shrinks when the
       // header grows and expands again when it shrinks. stableTop in
       // computeMarginDelta keeps axes from sliding during the transition.
-      body.dataset.headerH = String(headerH)
+      body.dataset.headerH = String(reservedHeaderH)
       body.dataset.footerH = String(reservedFooterH)
       wrapper.style.setProperty('--bc-footer-h', `${footerH}px`)
       host.bcCheckFooter = () => requestAnimationFrame(() => {
@@ -453,7 +457,8 @@ export function createFrame(
         wrapper.style.setProperty('--bc-footer-h', `${footer.offsetHeight}px`)
         const paintedFooterH = footer.offsetHeight + measureNote()
         host.bcFooterGrowth = paintedFooterH - ownFooterH
-        if (paintedFooterH !== reservedFooterH) {
+        host.bcHeaderGrowth = header.offsetHeight - headerH
+        if (paintedFooterH !== reservedFooterH || header.offsetHeight !== reservedHeaderH) {
           host.bcRedraw?.()
         }
       })
