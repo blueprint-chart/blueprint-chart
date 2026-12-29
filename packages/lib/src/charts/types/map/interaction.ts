@@ -118,11 +118,13 @@ function middleOf({ width, height }: MapContext): Point {
 export function trackReader(container: HTMLElement, svg: SVGSVGElement, authoredKey: string, redraw: () => void): void {
   const previous = readers.get(container)
   const kept = previous?.authoredKey === authoredKey ? previous : undefined
-  readers.set(container, { svg, authoredKey, redraw, view: kept?.view, framedData: kept?.framedData, isWaitingForFrame: false, touched: [] })
+  const touched = previous?.touched ?? []
+  readers.set(container, { svg, authoredKey, redraw, view: kept?.view, framedData: kept?.framedData, isWaitingForFrame: false, touched })
 }
 
 export function forgetReader(container: HTMLElement): void {
   readers.delete(container)
+  d3.select(container).on('.zoom', null)
 }
 
 /** Another chart type, or nothing at all, may have replaced the map since. */
@@ -466,31 +468,48 @@ function holdTouched(svg: SVGSVGElement, { touched }: Reader): void {
     .attr('class', HELD_CLASS)
     .attr('display', 'none')
     .node() as SVGGElement
+  // A whole map may be among them, whose content would be found along with that of the new one.
+  replaced.forEach(element => element.replaceChildren())
   held.append(...replaced)
 }
 
-function releaseTouched(svg: SVGSVGElement, reader: Reader): void {
+function releaseTouched(reader: Reader): void {
   reader.touched = []
-  svg.querySelector(`g.${HELD_CLASS}`)?.remove()
+  reader.svg.querySelector(`g.${HELD_CLASS}`)?.remove()
 }
 
 /** Where the pointer is, or the middle of the fingers. */
-function pointerOf(event: unknown, svg: SVGSVGElement): Point {
-  const pointers = d3.pointers(event, svg).slice(0, 2)
+function pointerOf(event: unknown, container: HTMLElement): Point {
+  const pointers = d3.pointers(event, container).slice(0, 2)
   const x = d3.mean(pointers, pointer => pointer[0])!
   const y = d3.mean(pointers, pointer => pointer[1])!
   return [x, y]
 }
 
-/** Each zoom event only tells how the map moves since the last one, as the projection does not move like a plain transform. */
-function createZoom({ container, svg, width, height }: MapContext, reader: Reader): d3.ZoomBehavior<SVGSVGElement, unknown> {
-  const zoom = d3.zoom<SVGSVGElement, unknown>()
+/** From the container to the plot, wherever the map stands in the page by now. */
+function toPlot(container: HTMLElement, { svg }: Reader, { origin }: DrawnMap, [x, y]: Point): Point {
+  const { left, top } = container.getBoundingClientRect()
+  const clientX = x + left + container.clientLeft
+  const clientY = y + top + container.clientTop
+  const [svgX, svgY] = d3.pointer({ clientX, clientY }, svg)
+  return [svgX - origin[0], svgY - origin[1]]
+}
+
+/**
+ * Each zoom event only tells how the map moves since the last one, as the projection does not move like a plain transform.
+ * It listens to the container, as a render replaces the SVG, maybe in the middle of a gesture.
+ */
+function createZoom({ container, width, height }: MapContext): d3.ZoomBehavior<HTMLElement, unknown> {
+  const zoom = d3.zoom<HTMLElement, unknown>()
   // Typed as a selection accessor, but the default one only reads the event.
   const wheelLevels = zoom.wheelDelta() as unknown as (event: WheelEvent) => number
   let last = d3.zoomIdentity
   return zoom
     .extent([[0, 0], [width, height]])
-    .filter(event => acceptsGesture(svg, event))
+    .filter((event) => {
+      const svg = currentReader(container)?.svg
+      return svg !== undefined && svg.contains(event.target) && acceptsGesture(svg, event)
+    })
     .wheelDelta((event: WheelEvent) => {
       const levels = wheelLevels(event)
       return clamp(levels, [-MAX_LEVELS_PER_NOTCH, MAX_LEVELS_PER_NOTCH])
@@ -499,22 +518,30 @@ function createZoom({ container, svg, width, height }: MapContext, reader: Reade
       last = transform
     })
     .on('zoom', ({ transform, sourceEvent }) => {
-      const [originX, originY] = reader.drawn!.origin
-      const [toX, toY] = pointerOf(sourceEvent, svg)
-      const [fromX, fromY] = last.apply(transform.invert([toX, toY]))
+      const pointer = pointerOf(sourceEvent, container)
+      const previous = last.apply(transform.invert(pointer))
       const levels = Math.log2(transform.k / last.k)
       last = transform
-      moveMap(container, [fromX - originX, fromY - originY], [toX - originX, toY - originY], levels)
+      const reader = currentReader(container)
+      if (!reader?.drawn) {
+        return
+      }
+      const from = toPlot(container, reader, reader.drawn, previous)
+      const to = toPlot(container, reader, reader.drawn, pointer)
+      moveMap(container, from, to, levels)
     })
     .on('end', () => {
-      d3.select(svg).property('__zoom', d3.zoomIdentity)
-      releaseTouched(svg, reader)
+      d3.select(container).property('__zoom', d3.zoomIdentity)
+      const reader = readers.get(container)
+      if (reader) {
+        releaseTouched(reader)
+      }
     })
 }
 
 function listenToReader(ctx: MapContext, reader: Reader): void {
   const { container, svg } = ctx
-  const zoom = createZoom(ctx, reader)
+  const zoom = createZoom(ctx)
   d3.select(svg)
     .classed(INTERACTIVE_CLASS, true)
     .attr('tabindex', 0)
@@ -531,6 +558,7 @@ function listenToReader(ctx: MapContext, reader: Reader): void {
         reader.touched.push(event.target)
       }
     })
+  d3.select(container)
     .call(zoom)
     .on('dblclick.zoom', null)
 }

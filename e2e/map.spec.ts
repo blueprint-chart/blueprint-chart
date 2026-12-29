@@ -349,6 +349,34 @@ test.describe('an interactive map', () => {
     await expect(zoomIn).toBeFocused()
   })
 
+  test('follows the mouse when the list of annotations appears under it during a drag', async ({ page }) => {
+    const inset = 'inset { basemap = "world-countries" size = 35 }'
+    const markers = 'marker "Miami" { at = "-80.2,25.8" } marker "Denver" { at = "-105,39.7" }'
+    const annotation = 'annotation "-81,28" { text = "Florida" textOffsetX = -130 textOffsetY = -60 showArrow = true }'
+    const map = `chart map { legendPosition = "bottom-right" basemap = "us-states" projection = "albers-usa" interactive = true data { "California" = 5 "Texas" = 4 "Florida" = 3 "Ohio" = 6 } regions { } ${inset} ${markers} ${annotation} }`
+    await page.setViewportSize({ width: 440, height: 900 })
+    await page.goto(`/#/copy?bpc64=${urlSafeB64Encode(map)}`)
+    await page.waitForSelector(CALIFORNIA)
+    const authored = await boxOf(page, CALIFORNIA)
+    await page.getByRole('button', { name: 'Zoom in' }).click()
+    await expect.poll(async () => (await boxOf(page, CALIFORNIA)).width).toBeGreaterThan(authored.width * 1.9)
+
+    const { height } = await boxOf(page, '.bc-frame')
+    const plot = await boxOf(page, PLOT)
+    const start = await boxOf(page, CALIFORNIA)
+    const pointer = { x: plot.x + plot.width / 2, y: plot.y + plot.height / 2 }
+    await page.mouse.move(pointer.x, pointer.y)
+    await page.mouse.down()
+    for (let step = 1; step <= 10; step += 1) {
+      await page.mouse.move(pointer.x - 15 * step, pointer.y - 15 * step)
+      await page.waitForTimeout(50)
+    }
+    await page.mouse.up()
+    await expect.poll(async () => (await boxOf(page, '.bc-frame')).height).toBeGreaterThan(height)
+    await expect.poll(async () => Math.abs((await boxOf(page, CALIFORNIA)).x - start.x + 150)).toBeLessThan(2)
+    await expect.poll(async () => Math.abs((await boxOf(page, CALIFORNIA)).y - start.y + 150)).toBeLessThan(2)
+  })
+
   test('follows two fingers', async ({ browser, baseURL }) => {
     const context = await browser.newContext({ hasTouch: true, baseURL })
     const page = await context.newPage()
