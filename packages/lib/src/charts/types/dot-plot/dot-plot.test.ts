@@ -2,7 +2,9 @@ import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vite
 import { parseData } from '../../parse-data'
 import { AnnotationKind, ArrowDirection, CompassDirection, DotStyle, Orientation, ScaleType, SortMode } from '../../../enums'
 import { HIGHLIGHT_DIM_OPACITY } from '../../plugins/highlight'
-import { render } from './dot-plot'
+import { renderBpc } from '../../../render/render-bpc'
+import { measureTextWidth } from '../../text-measure'
+import { DOT_RADIUS, render } from './dot-plot'
 
 const RANGE = parseData('series = "Poll","High","Low"\n"CDU/CSU" = 29,32,27\n"Greens" = 22,25,20\n"SPD" = 14,16,12')
 const RANGE_STYLE = { dotStyle: DotStyle.Range }
@@ -238,6 +240,38 @@ describe('dot plot chart', () => {
     expect(Number(bar.getAttribute('width'))).toBeGreaterThan(0)
     expect(x).toBeLessThan(cx)
     expect(x + Number(bar.getAttribute('width'))).toBeGreaterThan(cx)
+  })
+
+  it('keeps the edge dots and the last axis label whole in a narrow chart', () => {
+    const width = 265
+    const rect = { x: 0, y: 0, top: 0, left: 0, right: width, bottom: 400, width, height: 400, toJSON: () => ({}) }
+    const rectSpy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rect)
+    const source = `chart dot-plot {
+      title = "A"
+      dotStyle = "range"
+      low = "Nope"
+      high = "Max"
+      data {
+        series = "Value","Min","Max"
+        "a" = 2,1,3
+        "b" = 4,3,5
+      }
+    }`
+    renderBpc(container, source)
+    rectSpy.mockRestore()
+    const clip = container.querySelector('clipPath rect')!
+    const plotWidth = Number(clip.getAttribute('width'))
+    const xs = all(container, '.bc-dot').map(dot => Number(dot.getAttribute('cx')))
+    const outerRadius = DOT_RADIUS + 0.5
+    const lastTick = all(container, '.bc-axis-horizontal .tick').at(-1)!
+    const tickX = Number(lastTick.getAttribute('transform')!.match(/[\d.]+/)![0])
+    const text = lastTick.querySelector('text')!
+    const textWidth = measureTextWidth(text.textContent!, 10)
+    const overhang = text.getAttribute('text-anchor') === 'end' ? 0 : textWidth / 2
+    expect(text.textContent).toBe('4.0')
+    expect.soft(Math.min(...xs) - outerRadius).toBeGreaterThanOrEqual(0)
+    expect.soft(Math.max(...xs) + outerRadius).toBeLessThanOrEqual(plotWidth)
+    expect.soft(tickX + overhang).toBeLessThanOrEqual(plotWidth)
   })
 
   describe('annotations', () => {
