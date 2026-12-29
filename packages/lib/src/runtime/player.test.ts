@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
+import { renderBpc } from '../render/render-bpc'
 import { mountScenePlayer } from './player'
 import type { PlayerType } from './player'
 import type { PlaybackSettings } from './playback'
@@ -130,6 +131,40 @@ describe('mountScenePlayer navigation', () => {
     button.click()
     expect(button.isConnected).toBe(true)
     expect(document.activeElement).toBe(button)
+  })
+})
+
+describe('focus when the chart is drawn again', () => {
+  const SOURCE = 'chart map { basemap = "none" scene "Far" { zoom = 2 } scene "Close" { zoom = 6 } }'
+
+  function drawWithPlayer(type: PlayerType) {
+    const chart = document.createElement('div')
+    document.body.appendChild(chart)
+    renderBpc(chart, SOURCE)
+    const showStep = (step: number) => renderBpc(chart, SOURCE, { sceneIndex: step - 2, transition: true })
+    mountScenePlayer(chart, { type, position: 'left', total: 3, ...PLAYBACK_DEFAULTS }, showStep)
+    return chart
+  }
+
+  it.each(['buttons', 'dot-stepper', 'minimal-arrows'] as PlayerType[])('stays on Next of the %s player', async (type) => {
+    const chart = drawWithPlayer(type)
+    const next = chart.querySelector<HTMLButtonElement>('[data-action="next"]')!
+    next.focus()
+    next.click()
+    renderBpc(chart, SOURCE, { sceneIndex: 0 })
+    await Promise.resolve()
+    expect(next.isConnected).toBe(true)
+    expect(document.activeElement).toBe(next)
+  })
+
+  it('stays outside of the player when it was there', async () => {
+    const chart = drawWithPlayer('buttons')
+    const outside = document.createElement('button')
+    document.body.appendChild(outside)
+    outside.focus()
+    renderBpc(chart, SOURCE)
+    await Promise.resolve()
+    expect(document.activeElement).toBe(outside)
   })
 })
 
