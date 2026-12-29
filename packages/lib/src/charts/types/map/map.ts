@@ -5,7 +5,7 @@ import { applyChartAccessibility, buildChartAccessibility } from '../../../rende
 import { getSceneTransition } from '../../../transitions'
 import { createCanvas, MIN_PLOT_SHARE } from '../../canvas/canvas'
 import { ensureClipPath } from '../../clip-path-helper'
-import { createFrame, keepFooterRoom, updateSourceLine } from '../../frame/frame'
+import { createFrame, keepFooterRoom, keepSourceRoom, updateSourceLine } from '../../frame/frame'
 import { setRenderTransition } from '../../motion'
 import { wrapToWidth } from '../../text-measure'
 import { getCachedChart, setCachedChart } from '../../transition-cache'
@@ -554,7 +554,10 @@ function creditDrawn(stage: MapStage, ctx: MapContext): void {
   }
   container.bcMapCredit = mapCredit
   if (options.frame !== null) {
-    if (canReaderMove(stage) && isMovable(projection)) {
+    if (options.frame?.hasScenes) {
+      keepSourceRoom(container)
+    }
+    else if (canReaderMove(stage) && isMovable(projection)) {
       keepFooterRoom(container)
     }
     updateSourceLine(container, { ...options.frame, mapCredit })

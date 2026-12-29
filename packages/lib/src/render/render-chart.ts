@@ -106,7 +106,8 @@ function drawChart(
   }
   else {
     const padding = state.frame?.padding ?? options.padding ?? '16px'
-    frame = { ...(state.frame ?? {}), padding, data: state.data }
+    const hasScenes = state.frame?.hasScenes ?? !!definition.scenes?.length
+    frame = { ...(state.frame ?? {}), padding, data: state.data, hasScenes }
   }
 
   const orch = getSceneTransition(container)

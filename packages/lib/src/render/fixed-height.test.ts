@@ -34,7 +34,10 @@ describe('a chart of a fixed height', () => {
     const text = footer.querySelector('.bc-frame-source')?.textContent ?? ''
     const lineCount = Math.ceil(text.length / charsPerLine)
     const buttons = footer.querySelector('.buttons') ? BUTTONS_H : 0
-    const contentHeight = lineCount * LINE_H + buttons
+    const left = footer.querySelector<HTMLElement>('.bc-frame-footer-left')
+    const leftMinHeight = parseFloat(left?.style.minHeight ?? '') || 0
+    const leftHeight = Math.max(lineCount * LINE_H, leftMinHeight)
+    const contentHeight = leftHeight + buttons
     const minHeight = parseFloat(footer.style.minHeight) || 0
     return FOOTER_PADDING + Math.max(contentHeight, minHeight)
   }
@@ -109,6 +112,10 @@ describe('a chart of a fixed height', () => {
       const style = computeStyle(element)
       if (element.matches('.bc-frame-footer')) {
         const height = footerHeight(element as HTMLElement) - FOOTER_PADDING
+        style.setProperty('height', `${height}px`)
+      }
+      if (element.matches('.bc-frame-footer-left')) {
+        const height = footerHeight(element.parentElement!) - FOOTER_PADDING
         style.setProperty('height', `${height}px`)
       }
       return style
@@ -202,6 +209,23 @@ describe('a chart of a fixed height', () => {
     await paint()
     expect(find('.bc-frame-source').textContent).toBe('Map: Natural Earth')
     expect(find('.bc-frame-footer').style.minHeight).toBe('')
+  })
+
+  it.each(['', 'interactive = true'])('keeps the room of the credit from a scene with tiles to one without (%s)', async (options) => {
+    stubTileServer()
+    frameHeight = 480
+    const source = `chart map { tiles = "light" center = "2,46" zoom = 5 ${options} heightMode = "fixed" fixedHeight = 480 scene "Far" { zoom = 2 } }`
+    const credit = () => find('.bc-frame-source').textContent
+    renderBpc(container, source)
+    await paint()
+    const height = painted()
+    expect(credit()).toContain('OpenFreeMap')
+    renderBpc(container, source, { sceneIndex: 0 })
+    await paint()
+    expect(credit()).toBe('Map: Natural Earth')
+    expect(painted()).toBe(height)
+    expect(reserved()).toBe(height)
+    expect(find('.bc-frame-footer-left').style.minHeight).not.toBe('')
   })
 
   it('draws again only once when the footer never settles', async () => {
