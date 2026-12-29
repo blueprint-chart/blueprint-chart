@@ -445,11 +445,16 @@ function makeRoomForList(stage: MapStage, basemap: Basemap): MapStage {
   }
   const { container, options } = stage
   limitAnnotationList(container)
+  const shortestStage = shortenStage(stage, Infinity)
+  const maxListHeight = stage.height - shortestStage.height
   if (canReaderMove(stage)) {
     const listHeight = fullListHeight({ ...stage, basemap })
+    if (listHeight > maxListHeight) {
+      limitAnnotationList(container, maxListHeight)
+    }
     return shortenStage(stage, listHeight)
   }
-  const { annotations, listHeight } = fitAnnotationList(container, options.annotations ?? [], (room) => {
+  const { annotations, listHeight } = fitAnnotationList(container, options.annotations ?? [], maxListHeight, (room) => {
     const candidate = { ...stage, options: { ...options, annotations: room.annotations } }
     const shortened = shortenStage(candidate, room.listHeight)
     return frameOnly(shortened, basemap)

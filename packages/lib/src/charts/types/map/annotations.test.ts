@@ -600,10 +600,39 @@ describe('map annotations', () => {
         expect(lastContext.height).toBe(fullHeight - LINE_PX)
       })
 
-      it('leaves some map above a long list', () => {
+      it('leaves out the last texts of a list too long for the chart', () => {
+        const countries = ['FRA', 'DEU', 'ITA', 'POL', 'ESP', 'GBR', 'CHE', 'AUT', 'CZE', 'BEL', 'NLD', 'DNK']
+        const annotations = countries.map(country => annotation(country))
+        draw(annotations, { projection: 'mercator', center: '10,50', zoom: '2' })
+        const items = listItems()
+        const firstTexts = countries.slice(0, items.length).map(country => `About ${country}`)
+        expect(items.length * LINE_PX + lastContext.height).toBeLessThanOrEqual(fullHeight)
+        expect(lastContext.height).toBeGreaterThanOrEqual(fullHeight / 4)
+        expect(items.length).toBeGreaterThan(0)
+        expect(items).toEqual(firstTexts)
+        expect(refs()).toHaveLength(items.length)
+      })
+
+      it('leaves out a single text too long for the chart', () => {
+        Object.defineProperty(proto, 'offsetHeight', {
+          configurable: true,
+          get(this: HTMLElement) {
+            return this.children.length > 0 ? fullHeight : 0
+          },
+        })
+        draw([annotation('FRA')], FRANCE_VIEW)
+        expect(listItems()).toEqual([])
+        expect(refs()).toHaveLength(0)
+      })
+
+      it('scrolls a list too long for a chart that the reader can move', () => {
         const annotations = Array.from({ length: 20 }, (_, index) => annotation(FRANCE_VIEW.center, { key: `note-${index}` }))
-        draw(annotations, FRANCE_VIEW)
+        draw(annotations, { ...FRANCE_VIEW, interactive: true })
+        const list = q('ol.bc-map__annotation-list') as HTMLElement
+        expect(listItems()).toHaveLength(20)
         expect(lastContext.height).toBe(fullHeight / 4)
+        expect(list.style.maxHeight).toBe(`${fullHeight * 3 / 4}px`)
+        expect(list.style.overflowY).toBe('auto')
       })
 
       it('keeps the same room while the reader moves the map', async () => {
