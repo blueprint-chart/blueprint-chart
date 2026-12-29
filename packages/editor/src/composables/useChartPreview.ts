@@ -9,7 +9,7 @@ import { useDataTransforms } from './useDataTransforms'
 import { useChartTheme } from './useChartTheme'
 import { useEditorPanel } from '@/stores/editorPanel'
 import { useMapLayers } from '@/stores/mapLayers'
-import { ChartType, renderChart, type ChartDefinition } from '@blueprint-chart/lib'
+import { ChartType, keepPlayerFocus, renderChart, type ChartDefinition } from '@blueprint-chart/lib'
 import { resolveScene, resolveSortFromTransforms } from '@/utils/scenes'
 import { buildChartRender, type RenderSnapshot } from '@/utils/chart/chartRender'
 
@@ -182,6 +182,13 @@ export function useChartPreview(containerRef: Ref<HTMLElement | null>, { interac
     // constrained-height mode on the first render after a layout change.
     { immediate: true, flush: 'post' },
   )
+
+  // Runs before Vue disables Next on the last scene, which drops its focus.
+  watch(activeScene, () => {
+    if (containerRef.value) {
+      keepPlayerFocus(containerRef.value)
+    }
+  }, { flush: 'pre' })
 
   return { config }
 }

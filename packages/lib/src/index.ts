@@ -157,7 +157,7 @@ export { samples } from './samples'
 export type { ChartSample } from './samples'
 
 // Unified render API
-export { renderBpc, renderChart, astToDefinition, mergeLayers, resolveScene, sceneOverlays, repeatVisible, render } from './render'
+export { renderBpc, renderChart, keepPlayerFocus, astToDefinition, mergeLayers, resolveScene, sceneOverlays, repeatVisible, render } from './render'
 export type { ChartDefinition, RenderOptions, ResolvedChartState, ChartHandle, RenderApiOptions, OutputOptions } from './render'
 export { settleAssets } from './render/assets'
 export { ChartParseError, PngBrowserUnsupportedError, MissingNodeRenderDepsError } from './render'

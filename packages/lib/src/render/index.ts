@@ -1,5 +1,6 @@
 export { renderBpc } from './render-bpc'
 export { renderChart } from './render-chart'
+export { keepPlayerFocus } from './player-focus'
 export { astToDefinition } from './ast-to-definition'
 export { mergeLayers, resolveScene, sceneOverlays, repeatVisible } from './resolve-scene'
 export type { ChartDefinition, RenderOptions, ResolvedChartState } from './types'

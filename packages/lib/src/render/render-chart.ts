@@ -5,6 +5,7 @@ import { resolveScene } from './resolve-scene'
 import { applyLayoutConstraints } from './layout-constraints'
 import { snapshotIfTypeChanged, commitCrossTypeFade, clearCrossTypeMarker } from './cross-type-fade'
 import { drawEmptyColumn, findEmptyColumn } from './empty-column'
+import { keepPlayerFocus } from './player-focus'
 import { applyPostRender } from './post-render'
 import { buildChartAccessibility } from './chart-a11y'
 import { redrawOnFooterChange } from '../charts/frame/frame'
@@ -22,6 +23,7 @@ export function renderChart(
   options: RenderOptions = {},
 ): void {
   const draw = (drawOptions: RenderOptions) => {
+    keepPlayerFocus(container)
     keepMapFocus(container, () => drawChart(container, definition, drawOptions))
   }
   draw(options)

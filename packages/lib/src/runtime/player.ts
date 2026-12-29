@@ -1,4 +1,5 @@
 import { prefersReducedMotion } from '../charts/motion'
+import { findFocusedControl, restoreFocus } from '../render/player-focus'
 import { createPlayback, onceVisible } from './playback'
 import type { PlaybackSettings } from './playback'
 
@@ -171,14 +172,16 @@ export function mountScenePlayer(chart: HTMLElement, config: PlayerConfig, onSte
     if (step < 1 || step > state.total || step === state.current) {
       return
     }
-    const focusedControl = findFocusedControl()
+    const focusedControl = findFocusedControl(chart)
     state.current = step
     // onStep re-renders the chart, which rebuilds the frame and detaches the
     // player: re-attach before patching so focus and transitions survive.
     onStep(step)
     attachToFooter()
     render()
-    restoreFocus(focusedControl)
+    if (focusedControl) {
+      restoreFocus(focusedControl)
+    }
   }
 
   const playback = createPlayback({
@@ -191,25 +194,6 @@ export function mountScenePlayer(chart: HTMLElement, config: PlayerConfig, onSte
       render()
     },
   })
-
-  // A step can disable the focused button (Next on the last scene), and
-  // focus() on a disabled button drops focus to <body>.
-  function restoreFocus(control: HTMLElement | null): void {
-    if (!control) {
-      return
-    }
-    const fallback = root.querySelector<HTMLElement>('button:not(:disabled)')
-    const target = control.matches(':disabled') ? fallback : control
-    target?.focus()
-  }
-
-  function findFocusedControl(): HTMLElement | null {
-    const active = document.activeElement
-    if (active instanceof HTMLElement && root.contains(active)) {
-      return active
-    }
-    return null
-  }
 
   function togglePlayback(): void {
     if (state.playing) {

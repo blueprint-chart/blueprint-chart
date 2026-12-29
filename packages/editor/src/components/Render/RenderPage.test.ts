@@ -92,4 +92,30 @@ describe('RenderPage', () => {
     expect(counter()).toBe('1 / 2')
     wrapper.unmount()
   })
+
+  it.each([
+    ['every scene has a chart', 'chart map { basemap = "none" marker "Lyon" { at = "4.84,45.76" } scene "Far" { zoom = 2 } scene "Close" { zoom = 6 } }'],
+    ['a scene has nothing to draw', 'chart map { basemap = "none" annotation "FRA" { text = "France" } scene "Far" { } scene "Close" { } }'],
+  ])('keeps the focus on the scene buttons when %s', async (_, source) => {
+    query.bpc64 = btoa(source)
+    const wrapper = mount(RenderPage, { attachTo: document.body, global: { plugins: [createPinia()] } })
+    const card = wrapper.find('.render-page__card').element
+    const counter = () => card.querySelector('.bc-scene-player__counter')?.textContent
+    const pressFocused = async () => {
+      const focused = document.activeElement as HTMLElement
+      focused.click()
+      await flushPromises()
+    }
+
+    await flushPromises()
+    const next = card.querySelector<HTMLButtonElement>('[data-action="next"]')!
+    next.focus()
+    await pressFocused()
+    expect(counter()).toBe('2 / 3')
+    expect(document.activeElement).toBe(next)
+    await pressFocused()
+    expect(counter()).toBe('3 / 3')
+    expect(document.activeElement).toBe(card.querySelector('[data-action="previous"]'))
+    wrapper.unmount()
+  })
 })
