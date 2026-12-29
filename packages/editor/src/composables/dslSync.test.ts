@@ -197,6 +197,14 @@ describe('createDslSync', () => {
     expect(h.doc).toContain('// keep me')
   })
 
+  it('keeps a comment above its block when an external change adds a line', () => {
+    const h = makeHarness()
+    h.doc = 'chart map {\n  title = "A"\n\n  // my note\n  regions {\n    value = "Rate"\n  }\n}\n'
+    const c = createDslSync(h.effects)
+    c.onExternalDsl('chart map {\n  title = "A"\n  description = "B"\n\n  regions {\n    value = "Rate"\n  }\n}\n')
+    expect(h.doc).toBe('chart map {\n  title = "A"\n  description = "B"\n\n  // my note\n  regions {\n    value = "Rate"\n  }\n}\n')
+  })
+
   it('cancel() stops a pending parse so it never runs', () => {
     const h = makeHarness()
     const c = createDslSync(h.effects)

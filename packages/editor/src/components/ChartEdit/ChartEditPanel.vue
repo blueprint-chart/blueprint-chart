@@ -19,6 +19,7 @@
 
       <ChartEditDsl
         v-if="dslVisible"
+        :key="sessionId"
         class="chart-edit-panel__canvas__dsl"
         :style="dslPaneStyle"
       />
@@ -94,6 +95,7 @@ import { useEditorPanel } from '@/stores/editorPanel'
 import { useTheme } from '@/stores/theme'
 import { usePanel, usePanelStore } from '@/stores/panel'
 import { useChartConfig } from '@/stores/chartConfig'
+import { useChartSession } from '@/stores/chartSession'
 import { useChartEditSections } from '@/composables/useChartEditSections'
 import ChartCard from '@/components/Chart/ChartCard.vue'
 import FloatingSceneTimeline from '@/components/Scene/FloatingSceneTimeline.vue'
@@ -109,6 +111,7 @@ const panelStore = usePanelStore()
 const { isNarrow } = useBreakpoint()
 
 const { layout } = useChartConfig()
+const { sessionId } = useChartSession()
 const { sections } = useChartEditSections()
 
 const drawerOpen = computed({

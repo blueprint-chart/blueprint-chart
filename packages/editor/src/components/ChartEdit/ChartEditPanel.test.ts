@@ -1,4 +1,5 @@
 import { enableAutoUnmount, shallowMount } from '@vue/test-utils'
+import ChartEditDsl from './ChartEditDsl.vue'
 import ChartEditPanel from './ChartEditPanel.vue'
 import FloatingSceneTimeline from '@/components/Scene/FloatingSceneTimeline.vue'
 import PreviewChart from '@/components/Preview/PreviewChart.vue'
@@ -24,6 +25,11 @@ vi.mock('@/stores/editorPanel', () => ({
 
 vi.mock('@/stores/theme', () => ({
   useTheme: () => ({ resolvedTheme: ref('light') }),
+}))
+
+const sessionId = ref('first')
+vi.mock('@/stores/chartSession', () => ({
+  useChartSession: () => ({ sessionId }),
 }))
 
 const panelModeRef = ref('docked')
@@ -84,6 +90,16 @@ describe('ChartEditPanel', () => {
     await w.vm.$nextTick()
     expect(w.find('.chart-edit-panel__canvas').attributes('data-bs-theme')).toBe('dark')
     editorPanelState.resolvedCanvasMode.value = 'light'
+  })
+
+  it('opens a new code editor when another chart is loaded', async () => {
+    editorPanelState.viewMode.value = 'split'
+    const w = mountPanel()
+    const firstEditor = w.findComponent(ChartEditDsl).element
+    sessionId.value = 'second'
+    await w.vm.$nextTick()
+    expect(w.findComponent(ChartEditDsl).element).not.toBe(firstEditor)
+    editorPanelState.viewMode.value = 'preview'
   })
 
   it('renders the floating timeline as the last canvas child in preview mode', () => {
