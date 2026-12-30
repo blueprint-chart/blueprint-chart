@@ -69,6 +69,9 @@ describe('EditorAnnotationPoint', () => {
     [false, { showLine: false }],
     [false, { text: '' }],
     [true, { text: '', showLine: true }],
+    [false, { textOffsetX: 0, textOffsetY: 0 }],
+    [true, { textOffsetX: 0, textOffsetY: 0, showLine: true }],
+    [true, { textOffsetX: 0 }],
   ])('"Show line" is %s on a map, as drawn, with %j', async (isDrawn, props) => {
     const card = mountWith(props)
     await card.setProps({ isMap: true })

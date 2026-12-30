@@ -4,6 +4,7 @@ import type { AnnotationConfig, StrokeStyle } from '../../types'
 import { DIRECTION_VECTORS, computeDirectionOffset } from './direction-helpers'
 import { resolveMaxWidth, DEFAULT_MAX_WIDTH_RATIO } from './position-helpers'
 import type { AnnotationContext } from './context'
+import { inkConnector } from './connector-ink'
 import {
   computeAnchorPoint,
   pointAnchor,
@@ -127,7 +128,8 @@ export function renderPointAnnotation(
   const isLegacy = legacyAnn.dx != null || legacyAnn.dy != null
   // An arrowhead needs a connector to orient it, so an unset showLine follows
   // showArrow for modern annotations (legacy dx/dy already defaults showLine on).
-  const isTextLinked = ctx.linked === true && Boolean(ann.text)
+  const isTextOnTarget = lineConfig.textOffsetX === 0 && lineConfig.textOffsetY === 0
+  const isTextLinked = ctx.linked === true && Boolean(ann.text) && !isTextOnTarget
   const isLinked = isLegacy || isTextLinked || lineConfig.showArrow === true
   const showLine = lineConfig.showLine ?? isLinked
 
@@ -147,9 +149,7 @@ export function renderPointAnnotation(
   }
 
   const ownLineColor = legacyAnn.circleColor as string | undefined
-  const inkedPoint = showLine ? lineStart : anchor
-  const lineInk = ownLineColor ? undefined : ctx.inkAt?.([inkedPoint.x, inkedPoint.y])
-  const connector = ctx.connector && { ...ctx.connector, ...lineInk }
+  const { connector } = ctx
   const lineColor = ownLineColor ?? connector?.color ?? '#666'
 
   const circleConfig = ann as { showCircle?: boolean, circleSize?: number, circleStyle?: StrokeStyle }
@@ -183,16 +183,23 @@ export function renderPointAnnotation(
       }
     }
 
-    renderConnectingLine(annG, lineStart, { x: toX, y: toY }, lineConfig.lineStyle ?? AnnotationLineStyle.Direct, {
-      showArrow: lineConfig.showArrow,
-      lineWeight: lineConfig.lineWeight,
-      color: lineColor,
-      departVertical,
-      markerPrefix: connector?.markerPrefix,
-    })
+    const lineEnd = ctx.lineEnd ? ctx.lineEnd(target, [[lineStart.x, lineStart.y], [toX, toY]]) : [toX, toY]
+    if (lineEnd) {
+      const [endX, endY] = lineEnd
+      renderConnectingLine(annG, lineStart, { x: endX, y: endY }, lineConfig.lineStyle ?? AnnotationLineStyle.Direct, {
+        showArrow: lineConfig.showArrow,
+        lineWeight: lineConfig.lineWeight,
+        color: lineColor,
+        departVertical,
+        markerPrefix: connector?.markerPrefix,
+      })
+    }
   }
 
   if (connector) {
     renderConnectorHalo(annG, connector)
+    if (ctx.inkAt) {
+      inkConnector(annG.node()!, connector, ctx.inkAt, ownLineColor)
+    }
   }
 }

@@ -92,6 +92,18 @@ describe('map geometry', () => {
     expect(await handle.toHtml()).toContain('data-region-id="FRA"')
   })
 
+  it('sets an annotation apart from a region without data in the theme of the export', async () => {
+    const handle = await render(`chart map {
+      data { "Niger" = 17.8 "Chad" = 26.3 }
+      regions { legendTitle = "Urban population, %" }
+      annotation "Algeria" { text = "Purple" textColor = "#7b1fa2" textOffsetX = 0 textOffsetY = 0 }
+    }`, { theme: 'dark' })
+    const page = document.createElement('div')
+    page.innerHTML = await handle.toSvg()
+    const text = page.querySelector('.bc-annotation-text')!
+    expect(text.getAttribute('stroke')).toBe('#fff')
+  })
+
   it('keeps the scene requested when the export started', async () => {
     const handle = await render(MAP)
     const pending = handle.toHtml()

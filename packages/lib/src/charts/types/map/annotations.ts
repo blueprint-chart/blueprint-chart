@@ -11,11 +11,12 @@ import { parseLonLat } from './config'
 import { raiseLayerGroup, registerMapLayer, type MapContext } from './context'
 import { coveringBoxes, isBoxCovered, isPointCovered } from './cover'
 import { groundInk } from './ink'
-import { MAP_BACKGROUND, reserveBoxes, type LabelBox, type Line } from './labels'
+import { endBefore, MAP_BACKGROUND, reserveBoxes, type LabelBox, type Line } from './labels'
 import { findRegion } from './match'
 import { clippedRegion, regionCentre } from './region-labels'
 import { afterJoin } from './regions'
 import { isInView } from './symbols'
+import { tileCodeBox } from './tile-labels'
 
 type Point = [number, number]
 
@@ -67,6 +68,8 @@ const LIST_CLASS = 'bc-map__annotation-list'
 const ANNOTATION_BOXES_ORDER = 1
 const ANNOTATIONS_ORDER = 70
 const LIST_BELOW_WIDTH = 480
+/** Between the end of a line and the code of a tile. The outline of the line takes a part of it. */
+const LINE_CODE_GAP = 4
 const REF_RADIUS = 9
 const REF_FONT_PX = 11
 const REF_FILL = 'var(--bc-text-color, #555)'
@@ -175,6 +178,22 @@ function annotationData(ctx: MapContext): AnnotationData {
   return data
 }
 
+/** The outline of a line would erase the code of the tile it points to. */
+function lineEnd(ctx: MapContext, target: string, line: Line): Point | undefined {
+  const tile = ctx.basemap?.entry.planar ? targetRegion(ctx, target) : undefined
+  if (!tile) {
+    return line[1]
+  }
+  const { x, y, width, height } = tileCodeBox(ctx, tile)
+  const room = {
+    x: x - LINE_CODE_GAP,
+    y: y - LINE_CODE_GAP,
+    width: width + 2 * LINE_CODE_GAP,
+    height: height + 2 * LINE_CODE_GAP,
+  }
+  return endBefore(line, room)
+}
+
 function pluginContext(ctx: MapContext, transition: boolean): AnnotationContext {
   const { width, height } = ctx
   const background = resolveBackgroundColor(ctx.container)
@@ -196,6 +215,7 @@ function pluginContext(ctx: MapContext, transition: boolean): AnnotationContext 
     connector: { color: 'currentColor', halo, markerPrefix },
     confined: true,
     linked: true,
+    lineEnd: (target, line) => lineEnd(ctx, target, line),
     transition,
   }
 }

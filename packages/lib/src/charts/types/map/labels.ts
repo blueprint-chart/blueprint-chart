@@ -208,10 +208,26 @@ function ratiosBetween(start: number, end: number, low: number, high: number): [
   return first < second ? [first, second] : [second, first]
 }
 
-export function crosses([[x1, y1], [x2, y2]]: Line, { x, y, width, height }: LabelBox): boolean {
+/** The part of a line inside a box, as ratios. The first is not below the second when the line stays out. */
+function ratiosInside([[x1, y1], [x2, y2]]: Line, { x, y, width, height }: LabelBox): [number, number] {
   const [left, right] = ratiosBetween(x1, x2, x, x + width)
   const [top, bottom] = ratiosBetween(y1, y2, y, y + height)
-  return Math.max(left, top, 0) < Math.min(right, bottom, 1)
+  return [Math.max(left, top, 0), Math.min(right, bottom, 1)]
+}
+
+export function crosses(line: Line, box: LabelBox): boolean {
+  const [enter, leave] = ratiosInside(line, box)
+  return enter < leave
+}
+
+/** Where a line has to end to stay out of a box. Undefined when it starts inside. */
+export function endBefore(line: Line, box: LabelBox): Point | undefined {
+  const [[x1, y1], [x2, y2]] = line
+  if (!crosses(line, box)) {
+    return [x2, y2]
+  }
+  const [enter] = ratiosInside(line, box)
+  return enter > 0 ? [x1 + (x2 - x1) * enter, y1 + (y2 - y1) * enter] : undefined
 }
 
 function calloutsOf(placements: Placement[]): Line[] {
