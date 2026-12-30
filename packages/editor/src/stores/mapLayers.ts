@@ -1,8 +1,9 @@
-import { ChartType, columnValues, numericColumns, parseData } from '@blueprint-chart/lib'
-import type { ChartData, LayerConfig } from '@blueprint-chart/lib'
+import { ChartType, parseData } from '@blueprint-chart/lib'
+import type { LayerConfig } from '@blueprint-chart/lib'
 import { useChartConfig } from '@/stores/chartConfig'
 import { useChartTypeOptionsStore } from '@/stores/chartTypeOptions'
-import { useScenes } from '@/stores/scenes'
+import { useScenes, type SceneOverride } from '@/stores/scenes'
+import { defaultColumn, followData, type DataFrame } from '@/utils/map/followData'
 import { withProp, type LayerProps } from '@/utils/map/layers'
 import { joinOverrides, splitOverrides } from '@/utils/map/sceneLayers'
 
@@ -10,33 +11,19 @@ function createLayer(kind: string, target?: string, props: LayerProps = {}): Lay
   return target === undefined ? { kind, props } : { kind, target, props }
 }
 
-function defaultValueColumn(data: ChartData): string | undefined {
-  // An unset value reads the only column, even after new data renames it.
-  const hasSeveralColumns = (data.series?.length ?? 0) > 1
-  const [firstColumn] = hasSeveralColumns ? numericColumns(data) : []
-  return firstColumn
-}
-
-function defaultRegions(data: ChartData): LayerConfig {
-  const column = defaultValueColumn(data)
+function defaultRegions(data: string): LayerConfig {
+  const chartData = parseData(data)
+  const column = defaultColumn(chartData)
   const props = withProp({}, 'value', column)
   return createLayer('regions', undefined, props)
-}
-
-/** Points the regions at another column when the data no longer has theirs. */
-function replaceMissingColumn(layers: LayerConfig[], data: ChartData, column?: string): LayerConfig[] {
-  return layers.map((layer) => {
-    const isMissing = layer.kind === 'regions' && !columnValues(data, layer.props.value)
-    return isMissing ? { ...layer, props: withProp(layer.props, 'value', column) } : layer
-  })
 }
 
 interface KeptLayers {
   /** What the layers were made for. */
   data: string
   layers: LayerConfig[]
-  /** By scene id, since the scenes can move while the chart is not a map. */
-  sceneLayers: Map<string, LayerConfig[] | undefined>
+  /** By id, since the scenes can move while the chart is not a map. */
+  scenes: Map<string, SceneOverride>
 }
 
 export const useMapLayersStore = defineStore('mapLayers', () => {
@@ -131,33 +118,44 @@ export const useMapLayersStore = defineStore('mapLayers', () => {
     layers.value = next
   }
 
-  function keepLayers() {
-    const entries = scenes.value.map(scene => [scene.id, scene.layers] as const)
-    kept = { data: data.value, layers: layers.value, sceneLayers: new Map(entries) }
+  function snapshotLayers(chartData = data.value): KeptLayers {
+    const entries = scenes.value.map(scene => [scene.id, scene] as const)
+    return { data: chartData, layers: layers.value, scenes: new Map(entries) }
   }
 
-  function withDataLayer(list: LayerConfig[], chartData: ChartData): LayerConfig[] {
+  function withDataLayer(list: LayerConfig[]): LayerConfig[] {
     const hasDataLayer = list.some(({ kind }) => kind === 'regions' || kind === 'symbols')
     const hasBasemap = typeOptions[ChartType.Map]?.basemap !== 'none'
-    return hasDataLayer || !hasBasemap ? list : [defaultRegions(chartData), ...list]
+    return hasDataLayer || !hasBasemap ? list : [defaultRegions(data.value), ...list]
   }
 
-  /** The chart can get other data while it is not a map. */
-  function followData(previous: KeptLayers): KeptLayers {
-    if (!data.value || data.value === previous.data) {
-      return previous
-    }
-    const chartData = parseData(data.value)
-    const column = defaultValueColumn(chartData)
-    const current = replaceMissingColumn(previous.layers, chartData, column)
-    const followed = withDataLayer(current, chartData)
-    const entries = [...previous.sceneLayers].map(([id, own]) => {
-      // Without a column of its own, a scene inherits the one of the chart.
-      const edited = own && replaceMissingColumn(own, chartData)
-      const overrides = edited && splitOverrides(followed, edited)
-      return [id, overrides && joinOverrides(overrides, followed.length)] as const
+  function resetSceneLayers(sceneLayers: (LayerConfig[] | undefined)[] = []) {
+    scenes.value.forEach(({ layers: own }, index) => {
+      const next = sceneLayers[index]
+      if (own || next) {
+        updateScene(index, { layers: next })
+      }
     })
-    return { data: data.value, layers: followed, sceneLayers: new Map(entries) }
+  }
+
+  /** Brings back the layers, on the columns of the data there is now. */
+  function restoreLayers(previous: KeptLayers) {
+    const chartFrame: DataFrame = { layers: previous.layers, previousData: previous.data, data: data.value }
+    const sceneFrames = scenes.value.map(({ id, data: sceneData }): DataFrame => {
+      const scene = previous.scenes.get(id)
+      return { layers: scene?.layers, previousData: scene?.data, data: sceneData }
+    })
+    const [chartLayers, ...sceneLayers] = followData([chartFrame, ...sceneFrames])
+    reset(chartLayers)
+    resetSceneLayers(sceneLayers)
+  }
+
+  function replaceSceneData(index: number, sceneData: string) {
+    const previous = snapshotLayers()
+    updateScene(index, { data: sceneData })
+    if (chartType.value === ChartType.Map) {
+      restoreLayers(previous)
+    }
   }
 
   /** Another chart must not get the layers of this one. */
@@ -165,32 +163,36 @@ export const useMapLayersStore = defineStore('mapLayers', () => {
     kept = undefined
   }
 
-  function resetSceneLayers(sceneLayers?: KeptLayers['sceneLayers']) {
-    scenes.value.forEach(({ id, layers: own }, index) => {
-      const next = sceneLayers?.get(id)
-      if (own || next) {
-        updateScene(index, { layers: next })
-      }
-    })
-  }
-
   // Sync, so that loading a chart can set its own layers right after its type.
   watch(chartType, (type, previousType) => {
     if (previousType === ChartType.Map) {
-      keepLayers()
+      kept = snapshotLayers()
     }
-    if (type === ChartType.Map) {
-      const restored = kept && followData(kept)
-      reset(restored?.layers ?? [defaultRegions(parseData(data.value))])
-      resetSceneLayers(restored?.sceneLayers)
-    }
-    else {
+    if (type !== ChartType.Map) {
       reset()
       resetSceneLayers()
+      return
+    }
+    if (!kept) {
+      reset([defaultRegions(data.value)])
+      resetSceneLayers()
+      return
+    }
+    restoreLayers(kept)
+    if (data.value && data.value !== kept.data) {
+      layers.value = withDataLayer(layers.value)
     }
   }, { flush: 'sync' })
 
-  return { layers, pickedIndex, getLayer, selectLayer, setLayerProp, setLayerPropAt, updateLayerAt, addLayer, removeLayer, removeLayerAt, reset, forgetKeptLayers }
+  // Sync, so that the code and undo, which write the data first, then set the layers as they are written.
+  watch(data, (_, previousData) => {
+    if (chartType.value === ChartType.Map) {
+      const previous = snapshotLayers(previousData)
+      restoreLayers(previous)
+    }
+  }, { flush: 'sync' })
+
+  return { layers, pickedIndex, getLayer, selectLayer, setLayerProp, setLayerPropAt, updateLayerAt, addLayer, removeLayer, removeLayerAt, reset, replaceSceneData, forgetKeptLayers }
 })
 
 export function useMapLayers() {
@@ -208,6 +210,7 @@ export function useMapLayers() {
     removeLayer: store.removeLayer,
     removeLayerAt: store.removeLayerAt,
     reset: store.reset,
+    replaceSceneData: store.replaceSceneData,
     forgetKeptLayers: store.forgetKeptLayers,
   }
 }

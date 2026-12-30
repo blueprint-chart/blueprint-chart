@@ -7,7 +7,7 @@ import { useChartHistory } from './chartHistory'
 import { useChartSession } from './chartSession'
 import { useChartTypeOptions } from './chartTypeOptions'
 import { useMapLayers } from './mapLayers'
-import { useScenes } from './scenes'
+import { useScenes, type SceneOverride } from './scenes'
 
 const TWO_COLUMNS = 'series = "Region","Rate","Total"\n"France" = "Europe",82.5,3\n"Japan" = "Asia",84.8,4'
 
@@ -185,6 +185,135 @@ describe('mapLayers', () => {
       undo()
       expect(own()).toEqual([hidden])
       expect(layers.value).toEqual(before)
+    })
+  })
+
+  describe('when the data of a map is replaced', () => {
+    const OLD_DATA = 'series = "2022","2023"\n"France" = 1,2\n"Spain" = 3,4'
+    const NEW_DATA = 'series = "2024","2025"\n"France" = 5,6\n"Spain" = 7,8'
+    const REGIONS: LayerConfig = { kind: 'regions', props: { value: '2023', steps: 'quantile' } }
+    const SYMBOLS: LayerConfig = { kind: 'symbols', props: { size: '2023', shape: 'square' } }
+    const NEW_REGIONS: LayerConfig = { kind: 'regions', props: { value: '2024', steps: 'quantile' } }
+    const NEW_SYMBOLS: LayerConfig = { kind: 'symbols', props: { size: '2024', shape: 'square' } }
+
+    type Scene = Pick<SceneOverride, 'layers' | 'data'>
+
+    function openDataMap(before: LayerConfig[], sceneEdits: Scene[] = [], oldData = OLD_DATA) {
+      const { chartType, data } = useChartConfig()
+      const { layers, reset, replaceSceneData } = useMapLayers()
+      const { add, update, scenes } = useScenes()
+      data.value = oldData
+      chartType.value = ChartType.Map
+      reset(before)
+      sceneEdits.forEach((edits, index) => {
+        add()
+        update(index, edits)
+      })
+      const sceneLayers = () => scenes.value.map(scene => scene.layers)
+      return { chartType, data, layers, scenes, sceneLayers, replaceSceneData }
+    }
+
+    describe.each([
+      ['while the chart stays a map', ChartType.Map],
+      ['while the chart has another type', ChartType.BarVertical],
+    ])('%s', (_, type) => {
+      function replaceData({ chartType, data }: ReturnType<typeof openDataMap>, newData: string) {
+        chartType.value = type
+        data.value = newData
+        chartType.value = ChartType.Map
+      }
+
+      it('points regions and symbols whose column is gone at the first number column', () => {
+        const map = openDataMap([REGIONS, SYMBOLS])
+        replaceData(map, NEW_DATA)
+        expect(map.layers.value).toEqual([NEW_REGIONS, NEW_SYMBOLS])
+      })
+
+      it('lets a scene inherit the column of the chart when its own is gone', () => {
+        const ownRegions: LayerConfig = { kind: 'regions', props: { value: '2022' } }
+        const ownSymbols: LayerConfig = { kind: 'symbols', props: { size: '2022', shape: 'circle' } }
+        const map = openDataMap([REGIONS, SYMBOLS], [{ layers: [ownRegions, ownSymbols] }])
+        replaceData(map, NEW_DATA)
+        expect(map.sceneLayers()).toEqual([[{ kind: 'symbols', props: { shape: 'circle' } }]])
+      })
+
+      it('gives the first number column to the layers a scene adds', () => {
+        const map = openDataMap([REGIONS], [{ layers: [SYMBOLS] }])
+        replaceData(map, 'series = "Region","2024","2025"\n"France" = "Europe",5,6')
+        expect(map.sceneLayers()).toEqual([[NEW_SYMBOLS]])
+      })
+
+      it('keeps the columns of the scenes that have their own data', () => {
+        const map = openDataMap([REGIONS], [{}, { data: OLD_DATA }, {}])
+        replaceData(map, NEW_DATA)
+        expect(map.layers.value).toEqual([NEW_REGIONS])
+        expect(map.sceneLayers()).toEqual([undefined, [{ kind: 'regions', props: { value: '2023' } }], undefined])
+      })
+
+      it('does not size symbols by a coordinate', () => {
+        const props = { at: 'lonlat', lon: 'lon', lat: 'lat' }
+        const before: LayerConfig = { kind: 'symbols', props: { ...props, size: '2023' } }
+        const map = openDataMap([before], [], 'series = "lon","lat","2023"\n"Paris" = 2.3,48.8,5')
+        replaceData(map, 'series = "lon","lat","2024"\n"Paris" = 2.3,48.8,6')
+        expect(map.layers.value).toEqual([{ kind: 'symbols', props: { ...props, size: '2024' } }])
+      })
+
+      it.each<[string, LayerConfig, string]>([
+        ['that is still there', REGIONS, 'series = "2023","2024"\n"France" = 5,6'],
+        ['that the old data did not have either', { kind: 'regions', props: { value: 'Per capita' } }, NEW_DATA],
+        ['when the data goes away', REGIONS, ''],
+      ])('keeps a column %s', (_, layer, newData) => {
+        const map = openDataMap([layer])
+        replaceData(map, newData)
+        expect(map.layers.value).toEqual([layer])
+      })
+    })
+
+    it('points the layers of a scene at its new data', () => {
+      const map = openDataMap([REGIONS, SYMBOLS], [{}, {}])
+      map.replaceSceneData(0, NEW_DATA)
+      expect(map.scenes.value[0].data).toBe(NEW_DATA)
+      expect(map.layers.value).toEqual([REGIONS, SYMBOLS])
+      expect(map.sceneLayers()).toEqual([
+        [{ kind: 'regions', props: { value: '2024' } }, { kind: 'symbols', props: { size: '2024' } }],
+        undefined,
+      ])
+    })
+
+    it('adds no regions to a map that stays without them', () => {
+      const marker: LayerConfig = { kind: 'marker', target: 'Paris', props: { at: '2.35,48.85' } }
+      const map = openDataMap([marker])
+      map.data.value = NEW_DATA
+      expect(map.layers.value).toEqual([marker])
+    })
+
+    it('keeps the columns written in the code', () => {
+      const code = (data: string) => `chart map { regions { value = "2023" } data { ${data} } scene { symbols { size = "2023" } } }`
+      const { data } = useChartConfig()
+      const { layers } = useMapLayers()
+      const { applyDsl } = useDslSync()
+      applyDsl(code(OLD_DATA))
+      applyDsl(code(NEW_DATA))
+      expect(data.value).toContain('2024')
+      expect(layers.value).toEqual([{ kind: 'regions', props: { value: '2023' } }])
+      expect(useScenes().scenes.value[0].layers).toEqual([{ kind: 'symbols', props: { size: '2023' } }])
+      data.value = data.value.replace('France', 'Italy')
+      expect(layers.value).toEqual([{ kind: 'regions', props: { value: '2023' } }])
+    })
+
+    it('undoes the data and the columns together', async () => {
+      const { undo } = useChartHistory()
+      useChartSession().createSession()
+      const own: LayerConfig[] = [{ kind: 'regions', props: { value: '2022' } }]
+      const map = openDataMap([REGIONS], [{ layers: own }])
+      await nextTick()
+      map.data.value = NEW_DATA
+      await nextTick()
+      expect(map.layers.value).toEqual([NEW_REGIONS])
+      undo()
+      expect(map.data.value).toBe(OLD_DATA)
+      expect(map.layers.value).toEqual([REGIONS])
+      expect(map.sceneLayers()).toEqual([own])
     })
   })
 

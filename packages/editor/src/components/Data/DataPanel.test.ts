@@ -7,7 +7,7 @@ const mockSetDataView = vi.fn()
 const mockLoadParsed = vi.fn()
 const mockApplyDsl = vi.fn()
 const mockNext = vi.fn()
-const mockUpdateScene = vi.fn()
+const mockReplaceSceneData = vi.fn()
 const mockArmAutoplay = vi.fn()
 const dataViewRef = ref('upload')
 const rawInputRef = ref('')
@@ -44,9 +44,14 @@ vi.mock('@/stores/scenes', () => ({
   useScenes: () => ({
     activeScene: activeSceneRef,
     activeIndex: activeIndexRef,
-    update: mockUpdateScene,
     armAutoplay: mockArmAutoplay,
     scenes: ref([]),
+  }),
+}))
+
+vi.mock('@/stores/mapLayers', () => ({
+  useMapLayers: () => ({
+    replaceSceneData: mockReplaceSceneData,
   }),
 }))
 
@@ -111,7 +116,7 @@ function mountPanel() {
   activeIndexRef.value = -1
   mockSetDataView.mockClear()
   mockLoadParsed.mockClear()
-  mockUpdateScene.mockClear()
+  mockReplaceSceneData.mockClear()
   mockArmAutoplay.mockClear()
   return mount(DataPanel, {
     global: {
@@ -227,7 +232,7 @@ describe('DataPanel', () => {
       activeIndexRef.value = 0
       dataViewRef.value = 'upload'
       columnsRef.value = []
-      mockUpdateScene.mockClear()
+      mockReplaceSceneData.mockClear()
       mockSetDataView.mockClear()
 
       const w = mount(DataPanel, {
@@ -241,7 +246,7 @@ describe('DataPanel', () => {
 
       uploadCard(w).vm.$emit('loaded', 'A\n1', 'test.csv')
       await nextTick()
-      expect(mockUpdateScene).toHaveBeenCalledWith(0, { data: '"A" = 1' })
+      expect(mockReplaceSceneData).toHaveBeenCalledWith(0, '"A" = 1')
       expect(mockSetDataView).toHaveBeenCalledWith('structure')
       expect(mockLoadParsed).not.toHaveBeenCalled()
     })
@@ -250,7 +255,7 @@ describe('DataPanel', () => {
       activeSceneRef.value = { id: 'abc', name: null }
       activeIndexRef.value = 0
       dataViewRef.value = 'upload'
-      mockUpdateScene.mockClear()
+      mockReplaceSceneData.mockClear()
       mockSetDataView.mockClear()
 
       const w = mount(DataPanel, {
@@ -265,7 +270,7 @@ describe('DataPanel', () => {
       const sample = { id: 's1', title: 'Test', description: '', chartType: 'bar', tsvData: '', serializedData: '"X" = 5', dsl: '', source: '' }
       uploadCard(w).vm.$emit('sample', sample)
       await nextTick()
-      expect(mockUpdateScene).toHaveBeenCalledWith(0, { data: '"X" = 5' })
+      expect(mockReplaceSceneData).toHaveBeenCalledWith(0, '"X" = 5')
       expect(mockSetDataView).toHaveBeenCalledWith('structure')
     })
   })

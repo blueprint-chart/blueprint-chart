@@ -21,6 +21,7 @@ import { useChartConfig } from '@/stores/chartConfig'
 import { useChartSession } from '@/stores/chartSession'
 import { useWizard } from '@/stores/wizard'
 import { useParseOptions } from '@/stores/parseOptions'
+import { useMapLayers } from '@/stores/mapLayers'
 import { useScenes } from '@/stores/scenes'
 import type { ChartSample } from '@blueprint-chart/lib'
 
@@ -33,7 +34,8 @@ const { applyDsl } = useDslSync()
 const { loadSample, sessionId } = useChartSession()
 const { next } = useWizard()
 const parseOptions = useParseOptions()
-const { activeScene, activeIndex, update: updateScene } = useScenes()
+const { replaceSceneData } = useMapLayers()
+const { activeScene, activeIndex } = useScenes()
 const isSceneMode = computed(() => activeScene.value !== null)
 
 onMounted(() => {
@@ -71,7 +73,7 @@ function onLoaded(content: string, label: string) {
       trimWhitespace: parseOptions.trimWhitespace.value,
     })
     const dslData = serializeTableData(parsed.columns, parsed.rows)
-    updateScene(activeIndex.value, { data: dslData })
+    replaceSceneData(activeIndex.value, dslData)
     setDataView('structure')
     return
   }
@@ -90,7 +92,7 @@ function onBpcLoaded(content: string, label: string) {
 
 function onSampleLoaded(sample: ChartSample) {
   if (isSceneMode.value && activeIndex.value >= 0) {
-    updateScene(activeIndex.value, { data: sample.serializedData })
+    replaceSceneData(activeIndex.value, sample.serializedData)
     setDataView('structure')
     return
   }
