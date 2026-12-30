@@ -192,6 +192,13 @@ describe('labels of a small crowded map', () => {
     expect(labelsOf(container)).toHaveLength(13)
   })
 
+  // The line of the last name would run over "New York".
+  it.each([286, 288, 290, 292])('leaves out one name of 13 large arrows rather than cross another at %i px', (width) => {
+    const container = draw(LARGE_SWINGS, width)
+    expect(nameCrossingsOf(container)).toEqual([])
+    expect(labelsOf(container)).toHaveLength(12)
+  })
+
   it('keeps the lines of 25 icons off the names and the icons at 392 px', () => {
     const container = draw(ICONS, 392)
     expect(crossingsOf(container)).toEqual([])
@@ -200,7 +207,7 @@ describe('labels of a small crowded map', () => {
   })
 
   // No arrangement found so far keeps all the lines of 25 icons clear on a map this small.
-  it.each([[266, 23], [272, 21]])('writes the names of 25 icons apart and inside the map at %i px, with at most %i crossings', (width, maxCrossings) => {
+  it.each([[266, 23], [272, 21], [368, 3], [370, 3], [372, 3]])('writes the names of 25 icons apart and inside the map at %i px, with at most %i crossings', (width, maxCrossings) => {
     const container = draw(ICONS, width)
     expect(crossingsOf(container).length).toBeLessThanOrEqual(maxCrossings)
     expect(coveredNamesOf(container)).toEqual([])

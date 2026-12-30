@@ -168,8 +168,10 @@ const MAX_CHAIN = 2
 const MAX_PLACES_TO_FREE = 8
 /** How many places are freed in all, for the search to end soon on any map. */
 const MAX_MOVES = 400
-/** After this many labels in a row that cannot move, the map is too crowded for the others to. */
+/** With more labels around it that cannot move, a label is in a crowd too tight for it to move either. */
 const MAX_STUCK = 50
+/** How far around a label the others share its crowd. */
+const CROWD_RADIUS = 100
 /** After this many labels in a row that no chain of moves could place, those left out stay out. */
 const MAX_FAILURES = 10
 /** With more tangled labels than this, a second search is too long. */
@@ -953,10 +955,15 @@ function leaveOutTangled(placements: Placement[], placesOf: PlacesOf): Placement
   }, placements)
 }
 
-/** Gives another place to each label that covers something, or whose line does. Gives up on a map too crowded for that. */
-function settleLabels(placements: Placement[], bounds: Bounds, obstacles: Obstacles, placesOf: PlacesOf): Placement[] | undefined {
+function isInCrowd({ anchor: [x, y] }: LabelCandidate, stuck: LabelCandidate[]): boolean {
+  const around = stuck.filter(({ anchor }) => Math.hypot(anchor[0] - x, anchor[1] - y) <= CROWD_RADIUS)
+  return around.length > MAX_STUCK
+}
+
+/** Gives another place to each label that covers something, or whose line does. Those in too tight a crowd stay where they are. */
+function settleLabels(placements: Placement[], bounds: Bounds, obstacles: Obstacles, placesOf: PlacesOf): { settled: Placement[], stuck: LabelCandidate[] } {
   let settled = placements
-  let stuckCount = 0
+  const stuck: LabelCandidate[] = []
   // The last ones had the least room to choose from.
   for (const index of d3.range(placements.length).reverse()) {
     const placement = settled[index]
@@ -965,18 +972,20 @@ function settleLabels(placements: Placement[], bounds: Bounds, obstacles: Obstac
     if (!candidate.required && !label.callout) {
       continue
     }
+    if (isInCrowd(candidate, stuck)) {
+      continue
+    }
     const others = settled.filter(other => other !== placement)
     const taken = withPlacements(obstacles, others)
     if (!isLineClear(placement, taken) || !hasRoom(placement, bounds, taken)) {
       const replacements = settle(placement, others, bounds, obstacles, placesOf)
       settled = settled.map(other => replacements.get(other) ?? other)
-      stuckCount = replacements.size > 0 ? 0 : stuckCount + 1
-    }
-    if (stuckCount > MAX_STUCK) {
-      return undefined
+      if (replacements.size === 0) {
+        stuck.push(candidate)
+      }
     }
   }
-  return settled
+  return { settled, stuck }
 }
 
 /** Places each label in turn, then moves those whose line crosses a box. */
@@ -1037,12 +1046,14 @@ function arrangeLabels(candidates: LabelCandidate[], bounds: Bounds, obstacles: 
   const placesOf = searchPlaces(bounds, obstacles)
   const inDrawingOrder = (placements: Placement[]) => d3.sort(placements, ({ candidate }) => fitted.indexOf(candidate))
   const inTurn = arrangeInTurn(fitted, bounds, obstacles)
-  const settled = settleLabels(inTurn, bounds, obstacles, placesOf)
+  const { settled, stuck } = settleLabels(inTurn, bounds, obstacles, placesOf)
   const isAllRequired = fitted.every(({ required }) => required)
-  if (!settled && isAllRequired) {
-    return inTurn
+  const movable = fitted.filter(candidate => !isInCrowd(candidate, stuck))
+  if (movable.length < fitted.length && isAllRequired) {
+    const freed = untangleInChains(movable, settled, obstacles, { placesOf, movesLeft: MAX_MOVES })
+    return inDrawingOrder(freed)
   }
-  const arranged = restoreSides(settled ?? inTurn, bounds, obstacles)
+  const arranged = restoreSides(settled, bounds, obstacles)
   const tangledCount = countTangled(arranged, obstacles)
   const missingCount = fitted.length - arranged.length
   if (tangledCount + missingCount === 0) {
