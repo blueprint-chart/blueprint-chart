@@ -1012,4 +1012,58 @@ describe('bar-grouped', () => {
       expect(texts).toContain('0')
     })
   })
+
+  describe('values beside category names', () => {
+    const CHART_WIDTH = 600
+    let rectSpy: { mockRestore: () => void }
+
+    beforeEach(() => {
+      const rect = { x: 0, y: 0, top: 0, left: 0, right: CHART_WIDTH, bottom: 400, width: CHART_WIDTH, height: 400, toJSON: () => ({}) }
+      rectSpy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rect)
+    })
+    afterEach(() => rectSpy.mockRestore())
+
+    const namedSource = (first: string, second: string, extra = '') => `chart bar-grouped {
+      valueLabels = true
+      ${extra}
+      data {
+        series = "North","South"
+        "Democratic Republic of the Congo" = ${first}
+        "Central African Republic" = ${second}
+      }
+    }`
+
+    function expectWritten(texts: string[]) {
+      const plot = container.querySelector('.bc-value-labels')!.parentElement!
+      const [plotLeft] = plot.getAttribute('transform')!.match(/-?[\d.]+/g)!.map(Number)
+      const labels = Array.from(container.querySelectorAll('.bc-value-label'))
+      expect(labels.map(label => label.textContent).sort()).toEqual([...texts].sort())
+      for (const label of labels) {
+        const x = plotLeft + Number(label.getAttribute('x'))
+        const ink = estimateTextInk(label.textContent!)
+        const right = label.getAttribute('text-anchor') === 'end' ? x : x + ink
+        expect(right, `end of ${label.textContent}`).toBeLessThanOrEqual(CHART_WIDTH)
+      }
+    }
+
+    it('writes the values of short bars when the names take room from the plot', () => {
+      renderBpc(container, namedSource('-200,12.5', '-150,11.5'))
+      expectWritten(['-200', '12.5', '-150', '11.5'])
+    })
+
+    it('writes the value of a bar a little shorter than the longest one', () => {
+      renderBpc(container, namedSource('-200,20', '-150,19.25'))
+      expectWritten(['-200', '20', '-150', '19.25'])
+    })
+
+    it('writes a value too long for its bar past the end of it', () => {
+      renderBpc(container, namedSource('200,18.125', '150,10'))
+      expectWritten(['200', '18.125', '150', '10'])
+    })
+
+    it('writes the values of short bars beside a legend on the left', () => {
+      renderBpc(container, namedSource('-200,15.5', '-150,14.5', 'legendPosition = "left"'))
+      expectWritten(['-200', '15.5', '-150', '14.5'])
+    })
+  })
 })

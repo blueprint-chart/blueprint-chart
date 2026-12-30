@@ -38,6 +38,15 @@ interface GroupedBarDatum {
   value: number
 }
 
+function lacksLabelRoom(value: number, x: (value: number) => number, plotWidth: number, rightRoom: number): boolean {
+  const text = String(value)
+  const barEnd = Math.min(plotWidth, x(value))
+  const barWidth = barEnd - x(0)
+  const fitsInside = shouldRenderValueLabel({ text, placement: 'inside', orientation: 'horizontal', barWidth, barHeight: Infinity })
+  const labelEnd = barEnd + VALUE_LABEL_GAP + estimateTextInk(text)
+  return !fitsInside && labelEnd > plotWidth + rightRoom
+}
+
 export function render(
   container: HTMLElement,
   rawData: ChartData,
@@ -117,20 +126,33 @@ export function render(
   const widestValueLabel = d3.max(plottedValues, v => estimateTextInk(String(v))) ?? 0
   const valueLabelRoom = valueLabelsOutside ? widestValueLabel + VALUE_LABEL_GAP : 0
   const hasCoveringOverlay = overlays.some(overlay => LABEL_COVERING_PATTERNS.includes(overlay.pattern))
-  const largest = d3.max(plottedValues) ?? 0
-  const smallest = Math.min(0, d3.min(plottedValues) ?? 0)
-  const longestPositiveBar = (containerWidth || DEFAULT_WIDTH) * largest / ((largest - smallest) || 1)
-  const keepsLabelsOutside = options.valueLabelPosition === ValueLabelPosition.Outside
-    || hasCoveringOverlay
-    || longestPositiveBar <= INSIDE_LABEL_MIN_BAR
-  if (valueLabelsOutside && largest >= 0 && keepsLabelsOutside) {
-    // One spare pixel, so rounding never pushes the widest label past the edge.
-    lpMargins.right = Math.max(lpMargins.right ?? 20, valueLabelRoom + 1)
-  }
+  const positiveValues = plottedValues.filter(value => value >= 0)
   const labelPlan = planOverlayLabels(overlays, options.directLabelling, lpMargins, overlays, valueLabelRoom)
   const keyEntries = labelPlan.keyEntries
   const keyTitles = keyEntries.map(entry => entry.title)
   const legendTitles = [...legendNames, ...keyTitles]
+
+  const overlayRows = data.labels.map((_, i) => i)
+  const domainValues = [...series.flatMap(s => s.values), ...overlayDomainValues(overlays, overlayRows, () => 0)]
+  const [domainMin, domainMax] = computeLinearDomain(domainValues, options.horizontalAxis?.range, options.horizontalAxis?.scaleType)
+  const x = (options.horizontalAxis?.scaleType === ScaleType.Log ? d3.scaleSymlog() : d3.scaleLinear())
+    .domain([domainMin, domainMax])
+    .nice()
+
+  const hasSideLegend = showLegend && (legendPos === 'left' || legendPos === 'right')
+  const sideLegendWidth = hasSideLegend ? estimateLegendSize(legendTitles, legendPos).width + 10 : 0
+  const leftRoom = (lpMargins.left ?? 50) + (legendPos === 'left' ? sideLegendWidth : 0)
+  const rightRoom = (lpMargins.right ?? 20) + (legendPos === 'right' ? sideLegendWidth : 0)
+  const plotWidth = (containerWidth || DEFAULT_WIDTH) - leftRoom - rightRoom
+  x.range([0, plotWidth])
+
+  const keepsLabelsOutside = options.valueLabelPosition === ValueLabelPosition.Outside
+    || hasCoveringOverlay
+    || positiveValues.some(value => lacksLabelRoom(value, x, plotWidth, rightRoom))
+  if (valueLabelsOutside && positiveValues.length > 0 && keepsLabelsOutside) {
+    // One spare pixel, so rounding never pushes the widest label past the edge.
+    lpMargins.right = Math.max(lpMargins.right ?? 20, valueLabelRoom + 1)
+  }
   const legendAvailableWidth = Math.max(0, containerWidth - (lpMargins.left ?? 50) - (lpMargins.right ?? 20))
   const legendSize = showLegend ? estimateLegendSize(legendTitles, legendPos, legendAvailableWidth) : { width: 0, height: 0 }
   const legendH = showLegend ? legendSize.height + 15 : 0
@@ -168,13 +190,7 @@ export function render(
     .range([0, barAreaHeight])
     .padding(0.05)
 
-  const overlayRows = data.labels.map((_, i) => i)
-  const domainValues = [...series.flatMap(s => s.values), ...overlayDomainValues(overlays, overlayRows, () => 0)]
-  const [domainMin, domainMax] = computeLinearDomain(domainValues, options.horizontalAxis?.range, options.horizontalAxis?.scaleType)
-  const x = (options.horizontalAxis?.scaleType === ScaleType.Log ? d3.scaleSymlog() : d3.scaleLinear())
-    .domain([domainMin, domainMax])
-    .nice()
-    .range([0, width])
+  x.range([0, width])
 
   // Vertical (category) axis
   axes.attach(chartArea, marginDelta)
@@ -432,7 +448,7 @@ export function render(
     })
     const fitsOutside = fitsPast(outsideFrom)
     const sitsOnOverlay = hasOverlay && !fitsOutside && !canRender('inside') && fitsPast(barEnd)
-    const prefersInside = !hasOverlay && valueLabelPos === ValueLabelPosition.Auto && barWidth > INSIDE_LABEL_MIN_BAR
+    const prefersInside = !hasOverlay && valueLabelPos === ValueLabelPosition.Auto && barWidth > INSIDE_LABEL_MIN_BAR && canRender('inside')
     const isForcedInside = !fitsOutside && !sitsOnOverlay
     const isInside = valueLabelPos === ValueLabelPosition.Inside || prefersInside || isForcedInside
     const clearEnd = innerEdge ?? barEnd
