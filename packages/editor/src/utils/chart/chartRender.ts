@@ -152,6 +152,7 @@ export function buildChartRender(s: RenderSnapshot): ChartRender {
         padding: typeof layoutPadding === 'number' ? `${layoutPadding}px` : layoutPadding,
         transparentBackground: s.layout.transparentBackground || undefined,
         getTheData: s.layout.getTheData || undefined,
+        hasScenes: s.scenes.length > 0 || undefined,
       },
       colorizes: scene?.colorizes ?? s.colorizes,
       highlights: scene ? (scene.highlights ?? []) : s.baseHighlights,

@@ -267,6 +267,17 @@ export function keepFooterRoom(container: HTMLElement): void {
   footer.style.minHeight = height
 }
 
+/** Keeps the lines of the source where they are, and so the scene buttons below them, whatever is written there next. */
+export function keepSourceRoom(container: HTMLElement): void {
+  const left = container.querySelector<HTMLElement>('.bc-frame-footer-left')
+  if (!left) {
+    return
+  }
+  const { width, height } = getComputedStyle(left)
+  left.style.minWidth = `min(${width}, 100%)`
+  left.style.minHeight = height
+}
+
 /** Writes the source line of a drawn frame again, or removes it once there is nothing to credit. */
 export function updateSourceLine(container: HTMLElement, options: FrameOptions): void {
   const host = container as FrameHost
