@@ -1,12 +1,12 @@
 import * as d3 from 'd3'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { parse } from '../../../dsl/parser'
 import { settleAssets } from '../../../render/assets'
 import { astToDefinition } from '../../../render/ast-to-definition'
 import { loadGeoAsset } from '../../../render/backends/geo-loader'
 import { renderChart } from '../../../render/render-chart'
 import { CHART_CSS } from '../../../runtime/chart-css'
-import { wcagContrastRatio } from '../../contrast'
+import { contrastTextColor, wcagContrastRatio } from '../../contrast'
 import { measureTextWidth } from '../../text-measure'
 import type { ChartData, ChartOptions, LayerConfig } from '../../types'
 import { clearAssets, setAssetLoader } from './asset-store'
@@ -17,6 +17,8 @@ import { LABEL_FONT_PX, MAP_BACKGROUND, TEXT_FILL } from './labels'
 import { render } from './map'
 import { symbolExtent, symbolPath } from './symbol-shapes'
 import type { SymbolDatum } from './symbols'
+import { settleMap, stubTileServer } from './test-helpers'
+import { TILE_STYLES } from './tiles/tile-style'
 
 type Props = LayerConfig['props']
 
@@ -63,6 +65,7 @@ describe('symbols layer', () => {
   const radius = (id: string) => circleRadius(shape(id))
   const ids = () => symbols().map(element => element.getAttribute('data-emphasis-id'))
   const notice = () => container.querySelector('.bc-map__notice')?.textContent ?? ''
+  const colorsOf = (label: Element) => ['fill', 'stroke'].map(attribute => label.getAttribute(attribute)!)
   const isDimmed = (element: Element) => element.classList.contains('bc-map--dimmed')
   const legendItem = (label: string) => all('.bc-map__legend__item').find(item => item.textContent === label)!
 
@@ -903,7 +906,7 @@ describe('symbols layer', () => {
     /** The value of a color variable in a light chart is its fallback. */
     function themedColor(color: string, theme: 'light' | 'dark'): string {
       const [, name, fallback] = color.match(/^var\((--[\w-]+), (.+)\)$/)!
-      const darkValues = [...CHART_CSS.matchAll(new RegExp(`${name}:\\s*(#1c1c1c|rgba\\(255, ?255, ?255[^)]*\\))`, 'g'))]
+      const darkValues = [...CHART_CSS.matchAll(new RegExp(`${name}:\\s*(#1c1c1c|#5a5a5a|#fff|rgba\\(255, ?255, ?255[^)]*\\))`, 'g'))]
       return theme === 'light' ? fallback : darkValues[0][1]
     }
 
@@ -914,12 +917,74 @@ describe('symbols layer', () => {
       renderLayers([regions, names, spikes], COUNTRIES, { center: '5,48', zoom: '4' })
       const written = [...labels(), ...all('.bc-map__cluster-labels text')]
       expect(written.length).toBeGreaterThan(2)
+      const regionFills = COUNTRIES.labels.map(id => q(`path.bc-map__region[data-region-id="${id}"]`).getAttribute('fill')!)
       for (const label of written) {
         expect(label.getAttribute('paint-order')).toBe('stroke')
-        const text = themedColor(label.getAttribute('fill')!, theme)
-        const halo = themedColor(label.getAttribute('stroke')!, theme)
+        const [fill, stroke] = colorsOf(label)
+        if (regionFills.includes(stroke)) {
+          expect(fill).toBe(contrastTextColor(stroke))
+          continue
+        }
+        const text = themedColor(fill, theme)
+        const halo = themedColor(stroke, theme)
         expect(wcagContrastRatio(text, halo)).toBeGreaterThanOrEqual(4.5)
       }
+    })
+
+    describe('over tiles', () => {
+      const SAHEL_VIEW: ChartOptions = { center: '9,14', zoom: '4' }
+      const SAHEL: ChartData = {
+        labels: ['NER', 'TCD'],
+        values: [1, 9],
+        series: [{ name: 'Share', values: [1, 9] }, { name: 'Size', values: [1, 1] }],
+      }
+      const REGIONS: LayerConfig = { kind: 'regions', props: { value: 'Share' } }
+      const TOWNS: ChartData = {
+        labels: ['Zinder', 'Magaria', 'Moussoro'],
+        values: [9, 9.1, 17],
+        series: [
+          { name: 'Lon', values: [9, 9.1, 17] },
+          { name: 'Lat', values: [16, 16, 15] },
+          { name: 'Magnitude', values: [2, 1, 2] },
+        ],
+      }
+      const named = (props: Props): LayerConfig => ({ kind: 'symbols', props: { labels: 'name', maxSize: 5, ...props } })
+      const labelOf = (id: string) => q(`.bc-map__symbol-labels text[data-label-id="${id}"]`)
+
+      beforeEach(() => {
+        stubTileServer()
+        onTestFinished(() => {
+          vi.unstubAllGlobals()
+        })
+      })
+
+      it.each(['light', 'dark'] as const)('writes names in the ink of the region under them over %s tiles', async (tiles) => {
+        renderLayers([REGIONS, named({ size: 'Size' })], SAHEL, { ...SAHEL_VIEW, tiles })
+        await settleMap(container)
+        for (const id of SAHEL.labels) {
+          const fill = q(`path.bc-map__region[data-region-id="${id}"]`).getAttribute('fill')!
+          expect(colorsOf(labelOf(id))).toEqual([contrastTextColor(fill), fill])
+        }
+      })
+
+      it.each(['light', 'dark'] as const)('writes names and counts in the colors of the %s tiles', async (tiles) => {
+        const spikes = named({ ...BY_LONLAT, shape: 'spike', cluster: 10 })
+        renderLayers([spikes], TOWNS, { ...SAHEL_VIEW, tiles })
+        await settleMap(container)
+        const { labelColor, background } = TILE_STYLES[tiles]
+        expect(colorsOf(labelOf('Moussoro'))).toEqual([labelColor, background])
+        expect(colorsOf(q('.bc-map__cluster-labels text'))).toEqual([labelColor, background])
+      })
+
+      it('takes the colors of the tiles over a region faded by the highlight of a symbol', async () => {
+        const marker = { kind: 'marker', target: 'A', props: { at: '17,12' } }
+        const data = { ...TOWNS, labels: ['TCD', 'Magaria', 'Moussoro'] }
+        const regions = { kind: 'regions', props: {} }
+        renderLayers([regions, named(BY_LONLAT), marker], data, { ...SAHEL_VIEW, tiles: 'dark', highlights: [{ target: 'Magaria' }] })
+        await settleMap(container)
+        const { labelColor, background } = TILE_STYLES.dark
+        expect(colorsOf(q('.bc-map__marker-label text'))).toEqual([labelColor, background])
+      })
     })
 
     it('dims the label with its symbol', () => {
