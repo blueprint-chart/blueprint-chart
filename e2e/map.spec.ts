@@ -456,6 +456,32 @@ test('a visit to the data step keeps the colors of a single named column', async
   await expect(page.locator('.bc-frame-body .bc-map__notice')).toHaveCount(0)
 })
 
+test('a map comes back once its number format is complete', async ({ page }) => {
+  const source = (format: string) => `chart map { data { series = "Rate" "France" = 0.5 "Japan" = 0.5 } regions { value = "Rate" numberFormat = "${format}" } }`
+  const legend = page.locator('.bc-frame-body .bc-map__legend')
+  const replaceSource = async (format: string) => {
+    await page.locator('.cm-content').click()
+    await page.keyboard.press('ControlOrMeta+a')
+    await page.keyboard.insertText(source(format))
+  }
+  await page.goto(`/#/copy?bpc64=${urlSafeB64Encode(source('.2f'))}`)
+  await expect(page.locator(FRANCE)).toBeVisible()
+  await page.locator('.chart-edit-toolbar [aria-label="View options"]').click()
+  await page.locator('.canvas-view-picker').getByText('Split', { exact: true }).click()
+
+  await replaceSource('.')
+  await expect(legend).toContainText('0.5')
+  await expect(legend).not.toContainText('0.50')
+  await expect(page.locator(FRANCE)).toBeVisible()
+  await replaceSource('.0%')
+  await expect(legend).toContainText('50%')
+
+  const savedCharts = () => page.evaluate(() => Object.values(localStorage).join())
+  await expect.poll(savedCharts).toContain('numberFormat = ".0%"')
+  await page.reload()
+  await expect(legend).toContainText('50%')
+})
+
 test('every step stays open for a map of background tiles only', async ({ page }) => {
   const step = (name: string) => page.locator('.navigation-stepper-tabs__step', { hasText: name })
   await page.route('https://tiles.openfreemap.org/**', route => route.abort())

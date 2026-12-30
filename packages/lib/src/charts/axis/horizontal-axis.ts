@@ -128,7 +128,7 @@ function buildTickFormatter(
       return null
     }
     // Numeric d3.format
-    return (buildNumberFormatter(fmt) ?? d3.format(fmt)) as (d: string | d3.NumberValue) => string
+    return buildNumberFormatter(fmt) as ((d: string | d3.NumberValue) => string) | null
   }
 
   // No explicit format — auto-format dates if detected
