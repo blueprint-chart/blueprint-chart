@@ -104,6 +104,8 @@ const CONTROLS: Control[] = [
   { name: 'reset', label: 'Reset view', icon: 'M11,12A6.5,6.5 0 1 1 9.5,16M11,7.5V12H15.5', run: container => setReaderView(container, undefined) },
 ]
 
+const CONTROLS_LENGTH = CONTROLS.length * (CONTROL_SIZE + CONTROL_GAP) - CONTROL_GAP
+
 const readers = new WeakMap<HTMLElement, Reader>()
 
 function clamp(value: number, [min, max]: [number, number]): number {
@@ -563,24 +565,28 @@ function listenToReader(ctx: MapContext, reader: Reader): void {
     .on('dblclick.zoom', null)
 }
 
+/** A map too short for a column of buttons sets them side by side. */
+function isShort({ height }: MapContext): boolean {
+  return height < CONTROLS_LENGTH + 2 * MARGIN
+}
+
 function controlsBox(ctx: MapContext): LabelBox {
   const taken = takenCorners(ctx)
   const corner = CORNERS.find(name => !taken.includes(name))!
-  const height = CONTROLS.length * (CONTROL_SIZE + CONTROL_GAP) - CONTROL_GAP
-  const x = corner.endsWith('left') ? MARGIN : ctx.width - CONTROL_SIZE - MARGIN
-  const y = corner.startsWith('top') ? MARGIN : ctx.height - height - MARGIN
-  return { x, y, width: CONTROL_SIZE, height }
+  const [width, height] = isShort(ctx) ? [CONTROLS_LENGTH, CONTROL_SIZE] : [CONTROL_SIZE, CONTROLS_LENGTH]
+  const marginY = Math.min(MARGIN, (ctx.height - height) / 2)
+  const x = corner.endsWith('left') ? MARGIN : ctx.width - width - MARGIN
+  const y = corner.startsWith('top') ? marginY : ctx.height - height - marginY
+  return { x, y, width, height }
 }
 
-function appendControl(parent: SVGGElement, container: HTMLElement, { name, label, icon, run }: Control, index: number): void {
-  const top = index * (CONTROL_SIZE + CONTROL_GAP)
+function appendControl(parent: SVGGElement, container: HTMLElement, { name, label, icon, run }: Control): void {
   const button = d3.select(parent)
     .append('g')
     .attr('class', `${CONTROLS_CLASS}__${name}`)
     .attr('role', 'button')
     .attr('tabindex', 0)
     .attr('aria-label', label)
-    .attr('transform', `translate(0,${top})`)
     .on('click', () => run(container))
     .on('keydown', (event) => {
       if (PRESS_KEYS.includes(event.key)) {
@@ -606,14 +612,21 @@ function appendControl(parent: SVGGElement, container: HTMLElement, { name, labe
 /** Out of the plot, which each redraw replaces, so that a control keeps the focus. */
 function appendControls({ svg, container }: MapContext): void {
   const group = d3.select(svg).append('g').attr('class', CONTROLS_CLASS).node()!
-  CONTROLS.forEach((control, index) => appendControl(group, container, control, index))
+  CONTROLS.forEach(control => appendControl(group, container, control))
 }
 
 /** In a corner of the plot, whose origin is in the SVG. */
 export function placeControls(ctx: MapContext, [originX, originY]: Point): void {
-  const controls = ctx.svg.querySelector(`g.${CONTROLS_CLASS}`)
   const { x, y } = controlsBox(ctx)
-  controls?.setAttribute('transform', `translate(${originX + x},${originY + y})`)
+  const isRow = isShort(ctx)
+  d3.select(ctx.svg)
+    .select(`g.${CONTROLS_CLASS}`)
+    .attr('transform', `translate(${originX + x},${originY + y})`)
+    .selectAll('[role="button"]')
+    .attr('transform', (_, index) => {
+      const offset = index * (CONTROL_SIZE + CONTROL_GAP)
+      return isRow ? `translate(${offset},0)` : `translate(0,${offset})`
+    })
 }
 
 function drawControls(ctx: MapContext): void {
