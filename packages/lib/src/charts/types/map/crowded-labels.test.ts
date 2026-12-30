@@ -16,6 +16,7 @@ type Point = [number, number]
 
 interface Shape {
   id: string
+  isName?: boolean
   covers: (point: Point) => boolean
 }
 
@@ -31,6 +32,7 @@ const PIN_STEM: Point[] = [[1.4, 2.5], [2.9, 4.4], [4.6, 6.4], [7, 10], [8, 14]]
 const SWINGS = 'chart map { title = "Votes and swing" basemap = "us-states" data { series = "Votes","Swing" "California" = 10,20 "Texas" = 9,-30 "Florida" = 7,-60 "New York" = 6,0 "Pennsylvania" = 5,90 "Illinois" = 5,90 "Ohio" = 5,-90 "Georgia" = 4,10 "Michigan" = 4,-10 "Washington" = 3,120 "Colorado" = 2,180 "Maine" = 1,45 "Vermont" = 1,-90 } symbols { size = "Votes" shape = "arrow" angle = "Swing" labels = "name" callouts = true } }'
 const LARGE_SWINGS = 'chart map { title = "Votes" basemap = "us-states" data { series = "Votes","Swing" "California" = 20,20 "Texas" = 18,-30 "Florida" = 16,-60 "Washington" = 8,120 "Colorado" = 6,180 "New York" = 14,45 "Pennsylvania" = 12,90 "Illinois" = 11,90 "Ohio" = 11,270 "Georgia" = 10,10 "Michigan" = 10,0 "Vermont" = 2,45 "Maine" = 3,270 } symbols { size = "Votes" shape = "arrow" labels = "name" angle = "Swing" callouts = true } }'
 const TOWNS = 'chart map { title = "Crowded" center = "2.34,48.865" zoom = 5 marker "Alpha town" { at = "2.30,48.85" } marker "Beta town" { at = "2.40,48.86" } marker "Gamma town" { at = "2.50,48.87" style = "pin" } marker "Delta town" { at = "2.35,48.80" style = "icon" } marker "Epsilon town" { at = "2.45,48.90" } }'
+const FIVE_TOWNS = 'chart map { title = "Five towns" center = "3,48" zoom = 6 marker "Alpha town" { at = "2.35,48.85" } marker "Beta town" { at = "2.50,48.85" } marker "Gamma town" { at = "2.35,48.70" style = "pin" } marker "Delta town" { at = "2.50,48.70" style = "icon" icon = "star" } marker "Epsilon town" { at = "2.42,48.78" } }'
 const ICON_NAMES = ['map-pin', 'star', 'flag', 'warning', 'fire', 'airplane', 'train', 'car', 'boat', 'house', 'buildings', 'hospital', 'graduation-cap', 'factory', 'lightning', 'drop', 'tree', 'mountains', 'camera', 'info', 'circle', 'square', 'x', 'check', 'nonsense']
 const ICON_MARKERS = ICON_NAMES.map((name, index) => {
   const longitude = -140 + index % 5 * 70
@@ -110,11 +112,14 @@ function symbolShape(symbol: Element): Shape {
   return { id: symbol.getAttribute('data-emphasis-id')!, covers: point => d3.polygonContains(polygon, point) }
 }
 
+function namesOf(container: HTMLElement): Shape[] {
+  return labelsOf(container).map(({ id, box }) => ({ id, isName: true, covers: point => isWithin(point, box) }))
+}
+
 function shapesOf(container: HTMLElement): Shape[] {
-  const labels = labelsOf(container).map(({ id, box }): Shape => ({ id, covers: point => isWithin(point, box) }))
   const markers = [...container.querySelectorAll('.bc-map__overlay g.bc-map__marker')].map(markerShape)
   const symbols = [...container.querySelectorAll('.bc-map__overlay g.bc-map__symbol')].map(symbolShape)
-  return [...labels, ...markers, ...symbols]
+  return [...namesOf(container), ...markers, ...symbols]
 }
 
 function pointsOf(line: Element): Point[] {
@@ -128,15 +133,14 @@ function crossingsOf(container: HTMLElement, shapes = shapesOf(container)): stri
     const id = line.getAttribute('data-label-id')
     const points = pointsOf(line)
     // Two marks can overlap: a line that starts on both does not run over the other.
-    const others = shapes.filter(shape => shape.id !== id && !shape.covers(points[0]))
+    const others = shapes.filter(shape => shape.id !== id && (shape.isName || !shape.covers(points[0])))
     const crossed = others.filter(shape => points.some(shape.covers))
     return crossed.map(shape => `${id} over ${shape.id}`)
   })
 }
 
 function nameCrossingsOf(container: HTMLElement): string[] {
-  const names = labelsOf(container).map(({ id, box }): Shape => ({ id, covers: point => isWithin(point, box) }))
-  return crossingsOf(container, names)
+  return crossingsOf(container, namesOf(container))
 }
 
 function coveredNamesOf(container: HTMLElement): string[] {
@@ -207,6 +211,13 @@ describe('labels of a small crowded map', () => {
   it.each([309, 424, 626])('keeps the line of a town off the pin of another at %i px', (width) => {
     const container = draw(TOWNS, width)
     expect(crossingsOf(container)).toEqual([])
+    expect(labelsOf(container)).toHaveLength(5)
+  })
+
+  it.each([309, 424, 626])('keeps the lines of five close towns off each other at %i px', (width) => {
+    const container = draw(FIVE_TOWNS, width)
+    expect(crossingsOf(container)).toEqual([])
+    expect(coveredNamesOf(container)).toEqual([])
     expect(labelsOf(container)).toHaveLength(5)
   })
 })
