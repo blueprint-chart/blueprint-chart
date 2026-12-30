@@ -10,6 +10,7 @@ import { registerMapLayer, type MapContext } from './context'
 import { setReaderView } from './interaction'
 import { mapLonLatAt } from './map'
 import { controlClock } from './test-helpers'
+import { tiltPoint } from './tilt'
 import { interpolateCamera, lastCamera, type Camera } from './view-tween'
 
 const SIZE: [number, number] = [800, 500]
@@ -430,6 +431,70 @@ describe('camera between scenes', () => {
     expect(camera().center[0]).toBeCloseTo(100, 0)
   })
 
+  describe('when the map turns into another drawing', () => {
+    const SIZED = 'symbols { size = "A" sizeLegend = false labels = "name" }'
+    const DENVER = 'marker "Denver" { at = "-104.99,39.74" }'
+    const codes = () => container.querySelectorAll('.bc-map__tile-label')
+    const markerLabels = () => container.querySelectorAll('.bc-map__marker-label')
+    const symbolLabels = () => container.querySelectorAll('.bc-map__symbol-labels .bc-map__label')
+    const shownSymbols = () => container.querySelectorAll('.bc-map__symbol:not([visibility="hidden"])')
+
+    beforeEach(async () => {
+      await loadBasemap('us-states')
+      await loadBasemap('us-states-hex')
+    })
+
+    it('hides the codes of the tiles until the end', async () => {
+      const goToScene = play('basemap = "us-states" scene "Next" { basemap = "us-states-hex" }')
+      goToScene()
+      expect(codes()).toHaveLength(0)
+      await advance(DURATION / 2)
+      expect(codes()).toHaveLength(0)
+      await advance(DURATION)
+      expect(codes()).toHaveLength(51)
+    })
+
+    it('hides the codes of the tiles until the end of an interrupted change', async () => {
+      const goToScene = play('basemap = "us-states" scene "Next" { basemap = "us-states-hex" } scene "Same" { title = "Same" }')
+      goToScene(0)
+      await advance(DURATION / 2)
+      goToScene(1)
+      await advance(DURATION / 2)
+      expect(codes()).toHaveLength(0)
+      await advance(DURATION)
+      expect(codes()).toHaveLength(51)
+    })
+
+    it('hides the labels of markers and symbols until the end', async () => {
+      const goToScene = play(`${DATA_BLOCK} ${SIZED} ${DENVER}
+        scene "Next" { basemap = "us-states" } scene "Back" { basemap = "world-countries" }`)
+      expect(symbolLabels().length).toBeGreaterThan(0)
+      for (const sceneIndex of [0, 1]) {
+        goToScene(sceneIndex)
+        await advance(DURATION / 2)
+        expect(markerLabels()).toHaveLength(0)
+        expect(symbolLabels()).toHaveLength(0)
+        await advance(DURATION)
+        expect(markerLabels()).toHaveLength(1)
+      }
+      expect(symbolLabels().length).toBeGreaterThan(0)
+    })
+
+    it('only shows the symbols of both drawings until the end', async () => {
+      const goToScene = play(`basemap = "us-states" data { series = "A" "CA" = 30 "TX" = 10 } ${SIZED}
+        scene "Hexagons" { basemap = "us-states-hex" }
+        scene "None" { basemap = "us-states" symbols { visible = false } }
+        scene "Again" { basemap = "us-states-hex" symbols { visible = true } }`)
+      for (const [sceneIndex, during, after] of [[0, 2, 2], [1, 0, 0], [2, 0, 2]]) {
+        goToScene(sceneIndex)
+        await advance(DURATION / 2)
+        expect(shownSymbols()).toHaveLength(during)
+        await advance(DURATION)
+        expect(shownSymbols()).toHaveLength(after)
+      }
+    })
+  })
+
   describe('when the room of the legends changes', () => {
     const PARIS_MARKER = 'marker "Paris" { at = "2.35,48.85" }'
     const SYMBOLS = `${DATA_BLOCK} symbols { size = "A" } ${PARIS_MARKER}`
@@ -572,13 +637,25 @@ describe('camera between scenes', () => {
       const LEGEND_LEAVES = `${STATES} symbols { size = "A" } scene "Next" { ${HIDDEN} } scene "Back" { symbols { visible = true } }`
       const codes = () => container.querySelectorAll('.bc-map__tile-label')
 
-      function regionCenter(id: string): number[] {
-        const region = container.querySelector(`path.bc-map__region[data-region-id="${id}"]`)!
+      function outlineCenter(region: Element): [number, number] {
         const numbers = numbersIn(region.getAttribute('d')!)
         const middleOf = (values: number[]) => (Math.min(...values) + Math.max(...values)) / 2
         const x = middleOf(numbers.filter((_, index) => index % 2 === 0))
         const y = middleOf(numbers.filter((_, index) => index % 2 === 1))
-        return screenPoint(region, [x, y])
+        return [x, y]
+      }
+
+      function regionCenter(id: string): number[] {
+        const region = container.querySelector(`path.bc-map__region[data-region-id="${id}"]`)!
+        return screenPoint(region, outlineCenter(region))
+      }
+
+      /** On the map as the reader zoomed it. */
+      function zoomedCenter(id: string): number[] {
+        const region = container.querySelector(`path.bc-map__region[data-region-id="${id}"]`)!
+        const { readerTransform, config, width, height } = lastContext
+        const point = tiltPoint(outlineCenter(region), config.view.tilt, [width, height])
+        return screenPoint(plane(), readerTransform.apply(point))
       }
 
       function symbolOffset(id: string): number[] {
@@ -615,6 +692,25 @@ describe('camera between scenes', () => {
         goToScene(1)
         await advance(1)
         expectSamePlaces([regionCenter(CALIFORNIA), regionCenter('48')], midway)
+      })
+
+      it.each([0, 40])('takes off from where the reader zoomed the map, tilted by %d', async (tilt) => {
+        const goToScene = play(`interactive = true tilt = ${tilt} ${LEGEND_LEAVES}`)
+        const zoomIn = container.querySelector('.bc-map__controls__zoom-in')!
+        zoomIn.dispatchEvent(new MouseEvent('click'))
+        zoomIn.dispatchEvent(new MouseEvent('click'))
+        await advance(16)
+        expect(lastContext.readerTransform.k).toBeCloseTo(4)
+        const symbolPlace = () => screenPoint(symbol(CALIFORNIA), pointOf(symbol(CALIFORNIA)))
+        const start = [zoomedCenter(CALIFORNIA), zoomedCenter('48'), symbolPlace()]
+        goToScene()
+        expectSamePlaces([regionCenter(CALIFORNIA), regionCenter('48'), symbolPlace()], start)
+        await advance(DURATION / 2)
+        const midway = regionCenter('48')
+        await advance(DURATION)
+        const end = regionCenter('48')
+        expect(distance(start[1], midway)).toBeGreaterThan(5)
+        expect(distance(midway, end)).toBeGreaterThan(5)
       })
 
       it('moves to another part of the map without a legend', async () => {

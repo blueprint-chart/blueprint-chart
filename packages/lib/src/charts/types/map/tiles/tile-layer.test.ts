@@ -17,6 +17,7 @@ import { registerMapLayer, type MapContext } from '../context'
 import { getReaderView, setReaderView } from '../interaction'
 import { render } from '../map'
 import { zoomOf } from '../projection'
+import { BORDER_STROKE, LAND_FILL } from '../regions'
 import { controlClock } from '../test-helpers'
 import { coveringTiles } from './tile-math'
 import { TILE_STYLES } from './tile-style'
@@ -419,6 +420,28 @@ describe('tiles layer', () => {
     expect(all('g.bc-map__tiles')).toHaveLength(1)
     expect(tiles()).not.toBe(held)
     expect(tiles()!.hasAttribute('transform')).toBe(false)
+    vi.restoreAllMocks()
+  })
+
+  it('shows the countries around the old tiles while the camera moves', async () => {
+    const chart = `chart map { tiles = "light" center = "${CENTER}" zoom = 5 scene "Wider" { zoom = 4 } scene "Far" { zoom = 2 } }`
+    const definition = astToDefinition(parse(chart))
+    renderChart(container, definition)
+    await settle()
+    expect(region('FRA').getAttribute('fill')).toBe('none')
+    const advance = controlClock()
+    const landed = ['none', LAND_FILL]
+    for (const [sceneIndex, fill] of landed.entries()) {
+      renderChart(container, definition, { sceneIndex, transition: true })
+      await advance(250)
+      expect(region('FRA').getAttribute('fill')).toBe(LAND_FILL)
+      expect(region('FRA').getAttribute('stroke')).toBe(BORDER_STROKE)
+      expect(all('.bc-map__region ~ .bc-map__tiles')).toHaveLength(1)
+      expect(all('.bc-map__tiles ~ .bc-map__region')).toHaveLength(0)
+      await advance(1000)
+      await settle()
+      expect(region('FRA').getAttribute('fill')).toBe(fill)
+    }
     vi.restoreAllMocks()
   })
 

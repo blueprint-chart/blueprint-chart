@@ -40,6 +40,8 @@ export interface MapContext {
    * Labels, annotations and tiles wait for the map to be drawn again at the end.
    */
   flight?: FrameUpdate[]
+  /** While a scene change turns the map into another drawing. Labels wait for the end, as during a flight. */
+  isTurning?: boolean
 }
 
 /** Gets the map as the camera sees it at a time from 0 to 1. */
