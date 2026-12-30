@@ -205,6 +205,28 @@ describe('createDslSync', () => {
     expect(h.doc).toBe('chart map {\n  title = "A"\n  description = "B"\n\n  // my note\n  regions {\n    value = "Rate"\n  }\n}\n')
   })
 
+  it('puts a comment back above its line when the line is removed and added again', () => {
+    const typed = 'chart bar {\n  // why\n  description = "A"\n  source = "S"\n}\n'
+    const h = makeHarness()
+    h.doc = typed
+    const c = createDslSync(h.effects)
+    c.onExternalDsl('chart bar {\n  source = "S"\n}\n')
+    expect(h.doc).toBe('chart bar {\n  // why\n  source = "S"\n}\n')
+    c.onExternalDsl('chart bar {\n  description = "A"\n  source = "S"\n}\n')
+    expect(h.doc).toBe(typed)
+  })
+
+  it('does not bring back a comment deleted after an external change', () => {
+    const h = makeHarness()
+    h.doc = 'chart bar {\n  // why\n  title = "A"\n}\n'
+    const c = createDslSync(h.effects)
+    c.onExternalDsl('chart bar {\n  title = "B"\n}\n')
+    h.doc = 'chart bar {\n  title = "B"\n}\n'
+    c.onDocChanged(h.doc)
+    c.onExternalDsl('chart bar {\n  title = "C"\n}\n')
+    expect(h.doc).toBe('chart bar {\n  title = "C"\n}\n')
+  })
+
   it('cancel() stops a pending parse so it never runs', () => {
     const h = makeHarness()
     const c = createDslSync(h.effects)
