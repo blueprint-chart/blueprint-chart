@@ -2,6 +2,7 @@ import * as d3 from 'd3'
 import type { Margin } from '../../types'
 import type { MapContext } from './context'
 import { currentView, isMovable, moveView, zoomOf } from './projection'
+import { groundPoint, tiltPoint } from './tilt'
 
 type Point = [number, number]
 type Size = [number, number]
@@ -143,14 +144,20 @@ export function lastCamera(container: HTMLElement): Camera | undefined {
   return view && isCamera(view) ? view : undefined
 }
 
-export function viewOf({ projection, basemap, config, width, height }: MapContext): ShotView {
+export function viewOf({ projection, readerTransform, basemap, config, width, height }: MapContext): ShotView {
   const { tilt } = config.view
+  const size: Size = [width, height]
   if (isMovable(projection)) {
-    const { center } = currentView(projection, [width, height])
+    const { center } = currentView(projection, size)
     return { center, zoom: zoomOf(projection), tilt }
   }
   const drawing = basemap?.entry.planar ? basemap.entry.id : GEOGRAPHY
-  return { drawing, scale: projection.scale(), translate: projection.translate(), tilt }
+  const scale = projection.scale() * readerTransform.k
+  // The reader zooms the map once it is tilted, unlike the projection.
+  const origin = tiltPoint(projection.translate(), tilt, size)
+  const zoomedOrigin = readerTransform.apply(origin)
+  const translate = groundPoint(zoomedOrigin, tilt, size)
+  return { drawing, scale, translate, tilt }
 }
 
 export function aimProjection(projection: d3.GeoProjection, view: ShotView, size: Size): void {
@@ -185,8 +192,9 @@ export function isSameView(a: ShotView, b: ShotView): boolean {
 export function followOutlines<D>(ctx: MapContext, parent: SVGGElement, selector: string, outlineOf: (frame: MapContext, datum: D) => string): void {
   ctx.flight?.push((frame, time) => {
     const marks = d3.select(parent).selectAll<SVGPathElement, D>(selector)
-    // The marks of the previous scene already have the outline to start from.
-    const moved = time === 0 ? marks.filter(':not([d])') : marks
+    // The marks of the previous scene already have the outline to start from, unless the reader zoomed them along with the plane.
+    const hasOutlines = time === 0 && isMovable(frame.projection)
+    const moved = hasOutlines ? marks.filter(':not([d])') : marks
     moved.attr('d', datum => outlineOf(frame, datum))
   })
 }
