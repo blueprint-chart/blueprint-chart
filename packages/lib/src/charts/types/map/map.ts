@@ -296,8 +296,9 @@ function nameExtent(stage: MapStage, basemap: Basemap): string {
 
 function frameMap(projection: d3.GeoProjection, stage: MapStage, basemap: Basemap, notice: MapContext['notice']): void {
   const { config, width, height } = stage
-  // The codes of the tiles would not read under the messages.
-  const room = basemap.entry.planar ? noticeRoom(stage) : 0
+  // The codes of the tiles would not read under the messages, which may be taller than a tiny plot.
+  const maxRoom = basemap.entry.planar ? height / 2 : 0
+  const room = Math.min(noticeRoom(stage), maxRoom)
   const size: [number, number] = [width, height - room]
   const extent = croppedExtent(stage, basemap)
   const view = resolveView(config.view, basemap, extent, notice)

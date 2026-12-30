@@ -322,6 +322,13 @@ describe('map chart', () => {
       expect(lineTexts()[0]).toMatch(/^Areas with a.*…$/)
     })
 
+    it('leave room for the grid on a plot shorter than a message', async () => {
+      await drawGrid(266, 18, MESSAGES)
+      const tops = codes().map(code => Number(code.getAttribute('y')))
+      expect(Math.min(...tops)).toBeGreaterThanOrEqual(0)
+      expect(d3.max(tops)! - d3.min(tops)!).toBeGreaterThan(5)
+    })
+
     it('leave the whole plot to the grid when there are none', async () => {
       await drawGrid(626, 350, [])
       const lowest = Math.max(...codes().map(bottomOf))
