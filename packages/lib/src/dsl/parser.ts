@@ -1,9 +1,10 @@
 import type { ChartNode } from './types'
+import { describeUnknownBlock, isUnknownBlock } from './blocks'
 import { parse as peggyParse } from './grammar'
 
 export function parse(input: string): ChartNode {
   try {
-    return peggyParse(input)
+    return peggyParse(input, { describeUnknownBlock, isUnknownBlock })
   }
   catch (e: unknown) {
     if (e instanceof Error && 'location' in e) {

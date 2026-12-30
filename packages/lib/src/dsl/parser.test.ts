@@ -212,6 +212,25 @@ describe('parser', () => {
       expect(() => parse('foo {}')).toThrow(/Expected "chart"/)
     })
 
+    it.each([
+      ['region { }', 'region', 'regions'],
+      ['choropleth { }', 'choropleth', 'regions'],
+      ['markers "Paris" { }', 'markers', 'marker'],
+      ['overlays "Min" "Max" { }', 'overlays', 'overlay'],
+    ])('names the unknown block of %s and suggests the nearest one', (block, name, suggestion) => {
+      const message = `Unknown block \`${name}\`. Did you mean \`${suggestion}\`?`
+      expect(() => parse(`chart map {\n  ${block}\n}`)).toThrow(`${message} at 2:3`)
+      expect(() => parse(`chart map {\n  scene "S" {\n    ${block}\n  }\n}`)).toThrow(`${message} at 3:5`)
+    })
+
+    it('names an unknown block that is close to no other', () => {
+      expect(() => parse('chart map { whatever { } }')).toThrow('Unknown block `whatever`. at 1:13')
+    })
+
+    it.each(['data "x" { }', 'scene "S" { scene "T" { } }', 'regions "a" "b" { }', 'constructor = { }'])('does not call the block of %s unknown', (block) => {
+      expect(() => parse(`chart map { ${block} }`)).toThrow(/^Expected/)
+    })
+
     it('throws on missing opening brace', () => {
       expect(() => parse('chart bar }')).toThrow(/Expected "\{"/)
     })

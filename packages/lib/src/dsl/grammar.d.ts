@@ -1,3 +1,8 @@
 import type { ChartNode } from './types'
 
-export function parse(input: string): ChartNode
+export interface ParseOptions {
+  isUnknownBlock: (name: string) => boolean
+  describeUnknownBlock: (name: string) => string
+}
+
+export function parse(input: string, options?: ParseOptions): ChartNode
