@@ -106,6 +106,15 @@ describe('map accessibility', () => {
       expect(svg().getAttribute('aria-describedby')).toBe(desc().id)
     })
 
+    it.each([
+      ['a shared value', '"France" = 0.5 "Japan" = 0.5', '2 regions colored by Rate, all 50%.'],
+      ['a range', '"France" = 0.25 "Japan" = 0.5', '2 regions colored by Rate, from 25% (France) to 50% (Japan).'],
+      ['a single value', '"France" = 0.5', '1 region colored by Rate: 50% (France).'],
+    ])('writes %s in the number format of the regions', (_, rows, expected) => {
+      draw(`data { series = "Rate" ${rows} } regions { value = "Rate" numberFormat = ".0%" }`)
+      expect(desc().textContent).toBe(`Map of World countries. ${expected}`)
+    })
+
     it('counts the rows of a cluster', () => {
       draw(`${DATA} symbols { size = "Rate" cluster = 2000 }`)
       expect(desc().textContent).toContain('3 symbols sized by Rate.')
