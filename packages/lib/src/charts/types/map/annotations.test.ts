@@ -260,6 +260,29 @@ describe('map annotations', () => {
       expect(strokeOf('text')).toBe(fillOf('NER'))
     })
 
+    it.each([
+      ['purple on a dark region', 'TCD', '#7b1fa2', '#fff'],
+      ['white on a pale region', 'NER', '#ffffff', '#333'],
+      ['white on a region without data', 'NGA', '#ffffff', '#333'],
+    ])('sets a text apart from a region of a close color (%s)', (_, target, textColor, outline) => {
+      drawSahel({ ...ON_TARGET, textColor }, target)
+      expect(texts()[0].getAttribute('fill')).toBe(textColor)
+      expect(strokeOf('text')).toBe(outline)
+    })
+
+    it('goes by the theme for a text on a region without data', () => {
+      container.style.setProperty('--bc-map-no-data', '#5a5a5a')
+      drawSahel({ ...ON_TARGET, textColor: '#7b1fa2' }, 'NGA')
+      expect(strokeOf('text')).toBe('#fff')
+      drawSahel({ ...ON_TARGET, textColor: '#ffffff' }, 'NGA')
+      expect(strokeOf('text')).toBe(fillOf('NGA'))
+    })
+
+    it('keeps the thin outline of a text whose color cannot be read', () => {
+      drawSahel({ ...ON_TARGET, textColor: 'notacolor' })
+      expect(strokeOf('text')).toBe(fillOf('NER'))
+    })
+
     it('adds no outline to a text that has none', () => {
       drawSahel({ ...ON_TARGET, textColor: '#7b1fa2', textOutline: false })
       expect(strokeOf('text')).toBeNull()

@@ -95,6 +95,10 @@ export async function render(source: string, options: RenderApiOptions = {}): Pr
     const { background, color } = resolveFrameTheme(theme)
     container.style.backgroundColor = background
     container.style.setProperty('--bc-text-color', color)
+    const noDataColor = themeColor('--bc-map-no-data', theme)
+    if (noDataColor) {
+      container.style.setProperty('--bc-map-no-data', noDataColor)
+    }
   }
 
   const requestedTheme = options.theme === 'auto' ? undefined : options.theme

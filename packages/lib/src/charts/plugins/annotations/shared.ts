@@ -4,6 +4,7 @@ import type { CompassDirection } from '../../types'
 import { StrokeStyle, AnnotationLineStyle } from '../../../enums'
 import type { AnnotationContext, ConnectorStyle } from './context'
 import { DIRECTION_VECTORS, RECT_ANCHOR } from './direction-helpers'
+import { contrastTextColor, isLostOn } from '../../contrast'
 import { measureMaxTextWidth, wrapToWidth } from '../../text-measure'
 
 // ---------------------------------------------------------------------------
@@ -524,7 +525,10 @@ export function annotationLinePoints(line: Element): [number, number][] {
   }
 }
 
-/** Gives a text the outline that suits what is under it, and the color too unless it has its own. */
+/**
+ * Gives a text the outline that suits what is under it, and the color too unless it has its own.
+ * One too close to what is under it gets an outline that stands out instead.
+ */
 export function inkText(text: SVGTextElement, { inkAt }: Pick<AnnotationContext, 'inkAt'>, ownColor?: string): void {
   const { x, y, width, height } = annotationTextBox(text)
   const ink = inkAt?.([x + width / 2, y + height / 2])
@@ -535,7 +539,9 @@ export function inkText(text: SVGTextElement, { inkAt }: Pick<AnnotationContext,
     text.setAttribute('fill', ink.color)
   }
   if (text.hasAttribute('stroke')) {
-    text.setAttribute('stroke', ink.halo)
+    const isLost = ownColor !== undefined && isLostOn(text, ownColor, ink.halo)
+    const outline = isLost ? contrastTextColor(ownColor) : ink.halo
+    text.setAttribute('stroke', outline)
   }
 }
 
