@@ -12,7 +12,7 @@ const CHAR_WIDTH_PX = 6.2
 const LABEL_HEIGHT_PX = LABEL_FONT_PX
 const INSIDE_PAD_X = 8
 const INSIDE_PAD_Y = 4
-const BAR_THICKNESS_FLOOR_PX = 14
+const COLUMN_THICKNESS_FLOOR_PX = 14
 
 export interface ValueLabelFitInput {
   text: string
@@ -45,8 +45,10 @@ export function shouldRenderValueLabel(input: ValueLabelFitInput): boolean {
   }
   // Outside / end labels sit beyond the bar, so only the bar's cross-axis
   // thickness limits legibility.
-  const thickness = input.orientation === 'vertical' ? input.barWidth : input.barHeight
-  return thickness >= BAR_THICKNESS_FLOOR_PX
+  if (input.orientation === 'horizontal') {
+    return input.barHeight >= LABEL_HEIGHT_PX
+  }
+  return input.barWidth >= COLUMN_THICKNESS_FLOOR_PX
 }
 
 /** Baseline offset of a point label above its mark. */

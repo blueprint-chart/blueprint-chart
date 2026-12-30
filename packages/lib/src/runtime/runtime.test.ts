@@ -203,6 +203,7 @@ describe('initBlueprint', () => {
     })
 
     const SCRIPT = '<script type="application/blueprint-chart">chart bar { data { "A" = 10 } }</script>'
+    const LIGHT_ONLY = SCRIPT.replace('data {', 'allowDarkMode = false data {')
 
     it('follows prefers-color-scheme live when the host sets no theme', () => {
       document.body.innerHTML = SCRIPT
@@ -222,6 +223,28 @@ describe('initBlueprint', () => {
       const iframe = document.querySelector('.blueprint-chart-iframe') as HTMLIFrameElement
       expect(iframe.srcdoc).not.toContain('<html data-bs-theme="dark">')
       expect(listeners).toHaveLength(0)
+    })
+
+    it.each([
+      ['the reader prefers dark', LIGHT_ONLY],
+      ['the host is dark', `<div data-bs-theme="dark">${LIGHT_ONLY}</div>`],
+    ])('stays light without dark mode when %s', (_, html) => {
+      document.body.innerHTML = html
+      initBlueprint()
+
+      const iframe = document.querySelector('.blueprint-chart-iframe') as HTMLIFrameElement
+      expect(iframe.srcdoc).not.toContain('<html data-bs-theme="dark">')
+    })
+
+    it('stays light without dark mode when the reader switches to dark', () => {
+      matches = false
+      document.body.innerHTML = LIGHT_ONLY
+      initBlueprint()
+      matches = true
+      listeners.forEach(fn => fn())
+
+      const iframe = document.querySelector('.blueprint-chart-iframe') as HTMLIFrameElement
+      expect(iframe.srcdoc).not.toContain('<html data-bs-theme="dark">')
     })
 
     it('stops following the color scheme after teardown', () => {
@@ -293,6 +316,19 @@ describe('initBlueprint', () => {
       runPage(BAR)
       resizeTo(844)
       expect(renderBpc).not.toHaveBeenCalled()
+    })
+
+    it('sends a smaller height when the chart gets shorter than its frame', () => {
+      const frameHeight = 475
+      let chartHeight = 475
+      const root = document.documentElement
+      vi.spyOn(root, 'scrollHeight', 'get').mockImplementation(() => Math.max(frameHeight, chartHeight))
+      vi.spyOn(root, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, width, chartHeight))
+      const postMessage = vi.spyOn(window.parent, 'postMessage').mockImplementation(() => {})
+      runPage(BAR)
+      chartHeight = 210.4
+      resizeTo(375)
+      expect(postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ height: 211 }), '*')
     })
 
     it('stays on the scene shown when its width changes', () => {

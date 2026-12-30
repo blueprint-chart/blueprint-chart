@@ -9,7 +9,7 @@ import { groundPoint, groundRect, tiltPoint } from '../tilt'
 import { groundAnchor } from '../view-tween'
 import { imageCodec, type Pixels } from './image-codec'
 import { MIN_ZOOM, TILES_SELECTOR, visibleBounds } from './tile-layer'
-import { coveringTiles, latitudeAt, tileCenter, tileZoom, type TileId } from './tile-math'
+import { coveringTiles, latitudeAt, rowAt, tileBounds, tileCenter, tileZoom, type TileId } from './tile-math'
 
 export type ReliefTone = 'light' | 'dark'
 
@@ -46,6 +46,10 @@ const RELIEF_ORDER = 2
 const MAX_ZOOM = 12
 const TRUE_SLOPE_ZOOM = 9
 const EXAGGERATION_PER_ZOOM = 1.35
+/** From further away, the rows around a whole degree are too large a part of the relief to be smoothed. */
+const DEGREE_ZOOM = 9
+/** Rows on each side of a whole degree whose heights are off. */
+const DEGREE_REACH = 2
 const LINE_SELECTOR = 'path[fill="none"]'
 const CHANNELS = 4
 /** Pixels of the next tiles to shade as well. Enlarging an image mixes up to two on each side. */
@@ -79,6 +83,40 @@ function elevationAt({ width, data }: Pixels, x: number, y: number): number {
   const start = (y * width + x) * CHANNELS
   const elevation = data[start] * 256 + data[start + 1] + data[start + 2] / 256 - 32768
   return Math.max(elevation, 0)
+}
+
+function setElevation({ width, data }: Pixels, x: number, y: number, elevation: number): void {
+  const start = (y * width + x) * CHANNELS
+  const value = elevation + 32768
+  const whole = Math.floor(value)
+  data[start] = Math.floor(whole / 256)
+  data[start + 1] = whole % 256
+  data[start + 2] = Math.floor((value - whole) * 256)
+}
+
+/** The source squeezes the heights against the whole degrees of latitude, then jumps, which would draw a line. */
+function smoothWholeDegree(pixels: Pixels, tile: TileId): void {
+  if (tile.z < DEGREE_ZOOM) {
+    return
+  }
+  const [, [, north]] = tileBounds(tile)
+  const degree = Math.floor(north)
+  const row = rowAt(degree, 2 ** tile.z) - tile.y
+  const line = Math.round(row * pixels.height)
+  const above = line - DEGREE_REACH - 1
+  const below = line + DEGREE_REACH
+  if (above < 0 || below >= pixels.height) {
+    return
+  }
+  for (let x = 0; x < pixels.width; x += 1) {
+    const start = elevationAt(pixels, x, above)
+    const end = elevationAt(pixels, x, below)
+    const rise = (end - start) / (below - above)
+    for (let y = above + 1; y < below; y += 1) {
+      const elevation = start + rise * (y - above)
+      setElevation(pixels, x, y, elevation)
+    }
+  }
 }
 
 /** Past an edge is the next tile. Undefined when that one is out of reach. */
@@ -181,12 +219,18 @@ function sharedSides(tile: TileId, tiles: TileId[]): Side[] {
   })
 }
 
-function decodeOnce(png: ArrayBuffer): Promise<Pixels> {
+async function decodeTile(png: ArrayBuffer, tile: TileId): Promise<Pixels> {
+  const pixels = await imageCodec().decode(png)
+  smoothWholeDegree(pixels, tile)
+  return pixels
+}
+
+function decodeOnce(png: ArrayBuffer, tile: TileId): Promise<Pixels> {
   const known = decodedTiles.get(png)
   if (known) {
     return known
   }
-  const decoded = imageCodec().decode(png)
+  const decoded = decodeTile(png, tile)
   decodedTiles.set(png, decoded)
   return decoded
 }
@@ -196,7 +240,7 @@ async function loadPixels(tile: TileId): Promise<Pixels | undefined> {
   try {
     const url = reliefUrl(tile)
     const png = await loadBinaryAsset(url)
-    return await decodeOnce(png)
+    return await decodeOnce(png, tile)
   }
   catch {
     return undefined
@@ -211,7 +255,7 @@ async function loadAround(tile: TileId, sides: Side[]): Promise<Around<Pixels>> 
 }
 
 async function shadeTile(png: ArrayBuffer, tile: TileId, { tone, sides }: Shade): Promise<Pick<Shade, 'href' | 'overlap'>> {
-  const elevation = await decodeOnce(png)
+  const elevation = await decodeOnce(png, tile)
   const around = await loadAround(tile, sides)
   const tileCount = 2 ** tile.z
   const equatorMeters = EARTH_CIRCUMFERENCE / tileCount / elevation.width
@@ -324,7 +368,10 @@ function snapToPixel(point: [number, number], { config, width, height }: MapCont
   return groundPoint([Math.round(x), Math.round(y)], tilt, [width, height])
 }
 
-/** The image goes on under the next tiles, so that enlarging it smooths across the edge, and is cut there. */
+/**
+ * The image goes on under the next tiles, so that enlarging it smooths across the edge, and is cut there.
+ * Between two pixels of the screen, each image covers a part of the pixel: blended normally, they would let the ground through.
+ */
 function drawImage(group: SVGGElement, ctx: MapContext, { tile, href, overlap }: ShadedTile, index: number): void {
   const { projection, container } = ctx
   const [centerX, centerY] = projection(tileCenter(tile))!
@@ -353,6 +400,7 @@ function drawImage(group: SVGGElement, ctx: MapContext, { tile, href, overlap }:
     .attr('height', height * scale)
     .attr('preserveAspectRatio', 'none')
     .attr('clip-path', `url(#${id})`)
+    .attr('style', 'mix-blend-mode: plus-lighter')
 }
 
 function drawRelief(ctx: MapContext): void {
