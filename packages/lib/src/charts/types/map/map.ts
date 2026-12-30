@@ -623,13 +623,13 @@ function reserveLegend(ctx: MapContext): void {
   }
 }
 
-/** Where the map takes off from. Undefined when there is no scene change, or none that moves the view or the plot. */
+/** Where the map takes off from. Undefined when there is no scene change, or none that changes the drawing, the view or the plot. */
 function takeOffShot({ container, transition }: MapContext, target: Shot, { shot }: PriorMarks): Shot | undefined {
   const isSceneChange = transition && getSceneTransition(container).state === 'committing'
   if (!isSceneChange || !shot) {
     return undefined
   }
-  const hasNewView = isLinked(shot.view, target.view) && !isSameView(shot.view!, target.view!)
+  const hasNewView = !isLinked(shot.view, target.view) || !isSameView(shot.view!, target.view!)
   const isMoving = hasNewView || !isSameInset(shot.inset, target.inset)
   return isMoving ? shot : undefined
 }
@@ -734,6 +734,7 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
     ctx.flight = []
     ctx.plane.append(...ground)
   }
+  ctx.isTurning = start !== undefined && !isFlight
   stage.isFlying = start !== undefined
   rememberShot(ctx, start ?? shot)
   ctx.plane.append(...prior.plane)

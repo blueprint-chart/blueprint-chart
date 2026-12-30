@@ -446,6 +446,7 @@ function collapsedOutline({ shape, angle }: SymbolDatum): string {
 
 function joinSymbols(ctx: MapContext, group: SVGGElement, symbols: SymbolDatum[], opacity: number, keyPrefix: string): void {
   const scene = getSceneTransition(ctx.container)
+  const carried = new Set(group.querySelectorAll(SYMBOL_SELECTOR))
   featureJoin<SymbolDatum>(scene, {
     role: 'mark-per-category',
     parent: group,
@@ -482,6 +483,17 @@ function joinSymbols(ctx: MapContext, group: SVGGElement, symbols: SymbolDatum[]
       'stroke-width': SYMBOL_STROKE_WIDTH,
     }),
     exitTo: symbol => ({ d: collapsedOutline(symbol) }),
+  })
+  afterJoin(ctx, () => hideStrays(ctx, group, symbols, carried))
+}
+
+/** Only a symbol that both drawings have finds its way from one to the other: the others would stand on the wrong regions. */
+function hideStrays({ isTurning }: MapContext, group: SVGGElement, symbols: SymbolDatum[], carried: Set<Element>): void {
+  const drawn = new Set(symbols)
+  const marks = d3.select(group).selectAll<SVGGElement, SymbolDatum>(SYMBOL_SELECTOR)
+  marks.attr('visibility', (symbol, index, elements) => {
+    const isShared = carried.has(elements[index]) && drawn.has(symbol)
+    return isTurning && !isShared ? 'hidden' : null
   })
 }
 
