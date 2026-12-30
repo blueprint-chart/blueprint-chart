@@ -856,11 +856,12 @@ function easeTangles(placements: Placement[], obstacles: Obstacles, placesOf: Pl
   }, placements)
 }
 
-/** Frees what it can, eases the rest, then tries again with the room that made. */
+/** Frees what it can, eases the rest, then tries again with the room that made. The labels stay in the order they are drawn in. */
 function clearTangles(candidates: LabelCandidate[], placements: Placement[], obstacles: Obstacles, placesOf: PlacesOf): Placement[] {
   const freed = untangleInChains(candidates, placements, obstacles, placesOf)
   const eased = easeTangles(freed, obstacles, placesOf)
-  return untangleInChains(candidates, eased, obstacles, placesOf)
+  const cleared = untangleInChains(candidates, eased, obstacles, placesOf)
+  return d3.sort(cleared, ({ candidate }) => candidates.indexOf(candidate))
 }
 
 /** Leaves out the optional labels whose line still runs over another label. */
@@ -950,7 +951,7 @@ function arrangeLabels(candidates: LabelCandidate[], bounds: Bounds, obstacles: 
   })
   const placesOf = searchPlaces(bounds, obstacles)
   const inTurn = arrangeInTurn(fitted, bounds, obstacles)
-  // On a map this crowded, moving labels again changes nothing that can be seen.
+  // On a map this crowded, moving labels again takes long and clears next to nothing.
   if (countTangled(inTurn, obstacles) > MAX_TANGLED_TO_SETTLE) {
     return inTurn
   }

@@ -9,6 +9,7 @@ import { renderChart } from '../../../render/render-chart'
 import { measureTextWidth } from '../../text-measure'
 import { setAssetLoader } from './asset-store'
 import { loadBasemap } from './basemaps'
+import { registerMapLayer, type MapContext } from './context'
 import { overlaps, type LabelBox } from './labels'
 
 type Point = [number, number]
@@ -37,6 +38,8 @@ const ICON_MARKERS = ICON_NAMES.map((name, index) => {
   return `marker "${name}" { at = "${longitude},${latitude}" style = "icon" icon = "${name}" }`
 })
 const ICONS = `chart map { ${ICON_MARKERS.join(' ')} }`
+
+let lastContext: MapContext
 
 function draw(source: string, width: number): HTMLElement {
   const plot = { x: 0, y: 0, top: 0, left: 0, right: width, bottom: HEIGHT, width, height: HEIGHT, toJSON: () => ({}) }
@@ -141,8 +144,11 @@ function coveredNamesOf(container: HTMLElement): string[] {
   return pairs.filter(([a, b]) => overlaps(a.box, b.box)).map(([a, b]) => `${a.id} on ${b.id}`)
 }
 
-function cutNamesOf(container: HTMLElement, width: number): string[] {
-  const cut = labelsOf(container).filter(({ box }) => box.x < 0 || box.y < 0 || box.x + box.width > width)
+function cutNamesOf(container: HTMLElement): string[] {
+  const { width, height } = lastContext
+  const cut = labelsOf(container).filter(({ box }) => {
+    return box.x < 0 || box.y < 0 || box.x + box.width > width || box.y + box.height > height
+  })
   return cut.map(({ id }) => id)
 }
 
@@ -156,6 +162,9 @@ beforeAll(async () => {
     measureText: (text: string) => context.measureText(text),
   } as never)
   measureTextWidth('')
+  registerMapLayer('test-context', (ctx) => {
+    lastContext = ctx
+  }, 90, true)
   setAssetLoader(loadGeoAsset)
   await Promise.all([loadBasemap('us-states'), loadBasemap('world-countries')])
 })
@@ -169,7 +178,7 @@ describe('labels of a small crowded map', () => {
     const container = draw(SWINGS, width)
     expect(crossingsOf(container)).toEqual([])
     expect(coveredNamesOf(container)).toEqual([])
-    expect(cutNamesOf(container, width)).toEqual([])
+    expect(cutNamesOf(container)).toEqual([])
     expect(labelsOf(container)).toHaveLength(13)
   })
 
@@ -186,10 +195,12 @@ describe('labels of a small crowded map', () => {
     expect(labelsOf(container)).toHaveLength(25)
   })
 
-  it.each([266, 272])('writes the names of 25 icons apart and inside the map at %i px', (width) => {
+  // No arrangement found so far keeps all the lines of 25 icons clear on a map this small.
+  it.each([[266, 23], [272, 21]])('writes the names of 25 icons apart and inside the map at %i px, with at most %i crossings', (width, maxCrossings) => {
     const container = draw(ICONS, width)
+    expect(crossingsOf(container).length).toBeLessThanOrEqual(maxCrossings)
     expect(coveredNamesOf(container)).toEqual([])
-    expect(cutNamesOf(container, width)).toEqual([])
+    expect(cutNamesOf(container)).toEqual([])
     expect(labelsOf(container)).toHaveLength(25)
   })
 
