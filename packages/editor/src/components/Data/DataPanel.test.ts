@@ -24,6 +24,8 @@ vi.mock('@/stores/editorPanel', () => ({
 }))
 
 const columnsRef = ref<string[]>([])
+const sceneColumnsRef = ref<string[] | null>(null)
+const displayColumnsRef = computed(() => sceneColumnsRef.value ?? columnsRef.value)
 const baseDataRef = ref('')
 
 vi.mock('@/stores/dataTable', () => ({
@@ -31,6 +33,7 @@ vi.mock('@/stores/dataTable', () => ({
     rawInput: rawInputRef,
     loadParsed: mockLoadParsed,
     columns: columnsRef,
+    displayColumns: displayColumnsRef,
     rows: { value: [] },
     columnTypes: { value: [] },
     sourceFormat: ref('delimited'),
@@ -167,6 +170,15 @@ describe('DataPanel', () => {
       },
     })
     expect(mockSetDataView).toHaveBeenCalledWith('structure')
+  })
+
+  it('shows the table of the active scene when the chart has no data of its own', () => {
+    columnsRef.value = []
+    sceneColumnsRef.value = ['label', 'value']
+    mockSetDataView.mockClear()
+    mount(DataPanel, { shallow: true })
+    sceneColumnsRef.value = null
+    expect(mockSetDataView).toHaveBeenCalledExactlyOnceWith('structure')
   })
 
   it('resets to upload view on mount when no data exists', () => {

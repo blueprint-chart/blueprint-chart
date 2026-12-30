@@ -30,7 +30,7 @@ function columnAt(lon: number, tileCount: number): number {
   return (lon + 180) / 360 * tileCount
 }
 
-function rowAt(lat: number, tileCount: number): number {
+export function rowAt(lat: number, tileCount: number): number {
   const phi = clamp(lat, -MAX_LATITUDE, MAX_LATITUDE) / DEGREES_PER_RADIAN
   const mercatorY = Math.asinh(Math.tan(phi))
   return (1 - mercatorY / Math.PI) / 2 * tileCount

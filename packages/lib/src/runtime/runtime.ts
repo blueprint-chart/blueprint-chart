@@ -1,5 +1,7 @@
 import { darkSchemeQuery } from '../charts/themes'
+import { propertyMap, toBool } from '../dsl/converter'
 import { parse } from '../dsl/parser'
+import type { ChartNode } from '../dsl/types'
 import { CHART_CSS } from './chart-css'
 import { ERROR_MESSAGE, RESIZE_MESSAGE, isErrorMessage, readResizeHeight } from './messages'
 import { readPlaybackSettings } from './playback'
@@ -133,16 +135,27 @@ function pickChoice<T extends string>(value: unknown, choices: readonly T[], fal
   return match ?? fallback
 }
 
-function readPlayerConfig(dsl: string): PlayerConfig | null {
+interface EmbedSettings {
+  allowDarkMode: boolean
+  player: PlayerConfig | null
+}
+
+function readEmbedSettings(dsl: string): EmbedSettings {
   let ast
   try {
     ast = parse(dsl)
   }
   catch {
     // An unparsable chart renders its own error message; no player then.
-    return null
+    return { allowDarkMode: true, player: null }
   }
-  const properties = new Map(ast.properties.map(property => [property.key, property.value]))
+  const properties = propertyMap(ast.properties)
+  const allowDarkMode = toBool(properties.get('allowDarkMode') ?? true)
+  const player = readPlayerConfig(ast, properties)
+  return { allowDarkMode, player }
+}
+
+function readPlayerConfig(ast: ChartNode, properties: ReturnType<typeof propertyMap>): PlayerConfig | null {
   const player = properties.get('player')
   if (!ast.scenes.length) {
     return null
@@ -161,7 +174,9 @@ export function buildSrcdoc(dsl: string, runtimeUrl: string, theme?: EmbedTheme)
   // The chart owns its theme colors (see CHART_CSS). We only flip the switch:
   // data-bs-theme="dark" activates the dark palette and, via the dark frame
   // background, the renderer's resolveBackgroundColor adapts data marks too.
-  const htmlOpenTag = theme === 'dark' ? '<html data-bs-theme="dark">' : '<html>'
+  const { allowDarkMode, player } = readEmbedSettings(dsl)
+  const isDark = theme === 'dark' && allowDarkMode
+  const htmlOpenTag = isDark ? '<html data-bs-theme="dark">' : '<html>'
 
   const bootstrap = runtimeUrl
     ? [
@@ -228,9 +243,11 @@ export function buildSrcdoc(dsl: string, runtimeUrl: string, theme?: EmbedTheme)
     '<script>',
     `var __BPC_SRC__ = ${serializeForScript(dsl)};`,
     // Safe unescaped: only enum values and a number.
-    `var __BPC_PLAYER__ = ${JSON.stringify(readPlayerConfig(dsl))};`,
+    `var __BPC_PLAYER__ = ${JSON.stringify(player)};`,
     'function notifySize() {',
-    '  var h = document.documentElement.scrollHeight;',
+    // Not scrollHeight, which is never less than the height of the iframe.
+    '  var box = document.documentElement.getBoundingClientRect();',
+    '  var h = Math.ceil(box.height);',
     `  parent.postMessage({ type: "${RESIZE_MESSAGE}", height: h }, "*");`,
     '}',
     ...bootstrap,

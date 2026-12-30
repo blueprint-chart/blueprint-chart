@@ -342,6 +342,24 @@ describe('useChartSession', () => {
     expect(config.title.value).toBe('Legacy Chart')
     expect(config.chartType.value).toBe(ChartType.BarHorizontal)
   })
+
+  it('lists a chart with broken code under its whole title and description', () => {
+    const title = 'Text scene { x } scene "y" {'
+    const description = 'C:\\maps\\'
+    const session = useChartSession()
+    session.newChart()
+    const config = useChartConfig()
+    config.title.value = title
+    config.description.value = description
+    config.data.value = '"A" = 1'
+    session.save()
+    const key = storageKey(session.sessionId.value)
+    const code = localStorage.getItem(key)!
+    localStorage.setItem(key, code.replace('data {', 'data {{{'))
+
+    expect(session.load(session.sessionId.value)).toBe(false)
+    expect(session.listSavedCharts()).toMatchObject([{ title, description }])
+  })
 })
 
 describe('decimal separator of the pasted source', () => {

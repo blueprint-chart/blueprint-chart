@@ -249,6 +249,19 @@ describe('buildFrameSvgFromDom (#69)', () => {
     expect(built!.markup).toContain('fill="var(--bc-map-land, #e9e9e6)"')
   })
 
+  it('draws the names under the axis in the text color of a dark canvas in a light page', () => {
+    const frame = buildFrame()
+    const card = document.createElement('div')
+    card.style.color = 'rgb(33, 37, 41)'
+    frame.replaceWith(card)
+    card.appendChild(frame)
+    frame.style.color = 'rgb(170, 170, 170)'
+    const { markup } = buildFrameSvgFromDom(card)!
+    card.remove()
+
+    expect(markup).toMatch(/^<svg[^>]* color="rgb\(170, 170, 170\)"/)
+  })
+
   it('draws the texts over a plot that fills a frame of fixed height', () => {
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 200))
     const frame = buildFrame()
