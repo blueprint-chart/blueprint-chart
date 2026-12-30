@@ -15,6 +15,7 @@ import { listMarkerIcons, MARKER_ICONS } from './marker-icons'
 import { markerData } from './markers'
 import { goOffline, settleMap, stubTileServer } from './test-helpers'
 import { TILE_STYLES } from './tiles/tile-style'
+import { importGeometry } from './upload'
 
 type Props = LayerConfig['props']
 type Point = [number, number]
@@ -554,10 +555,12 @@ describe('markers layer', () => {
       describe('and colored regions', () => {
         const SAHEL: ChartData = { labels: ['NER', 'TCD'], values: [1, 9] }
         const SAHEL_VIEW: ChartOptions = { center: '9,14', zoom: '4', tiles: 'dark' }
+        const ZONE: GeoJSON.Polygon = { type: 'Polygon', coordinates: [[[0, 10], [0, 15], [5, 15], [5, 10], [0, 10]]] }
         const fillOf = (id: string) => q(`path.bc-map__region[data-region-id="${id}"]`).getAttribute('fill')!
 
-        async function renderOnSahel(layer: LayerConfig, regionProps: Props = {}): Promise<void> {
-          renderMarkers([{ kind: 'regions', props: regionProps }, layer], SAHEL_VIEW, SAHEL)
+        async function renderOnSahel(layer: LayerConfig, regionProps: Props = {}, options: ChartOptions = {}, others: LayerConfig[] = []): Promise<void> {
+          const layers = [{ kind: 'regions', props: regionProps }, layer, ...others]
+          renderMarkers(layers, { ...SAHEL_VIEW, ...options }, SAHEL)
           await settleMap(container)
         }
 
@@ -585,6 +588,45 @@ describe('markers layer', () => {
           const { labelColor, background } = TILE_STYLES.dark
           await renderOnSahel(marker('A', { at }), regionProps)
           expect(colorsOf('A')).toEqual([labelColor, background])
+        })
+
+        it.each<[string, string, string[]]>([
+          ['light', 'rgba(0,0,0,0.15)', ['#333', '#d1d0ce']],
+          ['dark', 'rgba(255,255,255,0.15)', ['#fff', '#414245']],
+        ])('suits a translucent region mixed with the %s tiles under it', async (tiles, noDataColor, colors) => {
+          await renderOnSahel(marker('A', { at: '3,22' }), { noDataColor }, { tiles })
+          expect(colorsOf('A')).toEqual(colors)
+        })
+
+        it.each<[string, string, string[]]>([
+          ['of the page over a faint region', 'rgba(0,0,0,0.15)', PAGE_COLORS],
+          ['that suit a region that hardly lets the page through', 'rgba(0,0,0,0.9)', ['#fff', 'rgba(0,0,0,0.9)']],
+        ])('takes the colors %s without tiles', async (_, noDataColor, colors) => {
+          await renderOnSahel(marker('A', { at: '3,22' }), { noDataColor }, { tiles: 'none' })
+          expect(colorsOf('A')).toEqual(colors)
+        })
+
+        it.each<[string, string[]]>([
+          ['a region', ['Niger']],
+          ['only a marker', ['A']],
+          ['only an area', ['zone']],
+        ])('takes the colors of the tiles over a region faded by the highlight of %s', async (_, targets) => {
+          const highlights = targets.map(target => ({ target }))
+          const { topojson } = importGeometry(JSON.stringify(ZONE))
+          const geometry = { kind: 'geometry', target: 'zone', props: { topojson } }
+          const area = { kind: 'area', props: { geometry: 'zone' } }
+          await renderOnSahel(marker('A', { at: '17,15' }), {}, { highlights }, [geometry, area])
+          expect(colorsOf('A')).toEqual([TILE_STYLES.dark.labelColor, TILE_STYLES.dark.background])
+        })
+
+        it.each<[string, string[]]>([
+          ['a highlighted region', ['Chad', 'A']],
+          ['a region that the highlight of nothing on the map does not fade', ['Atlantis']],
+        ])('takes the ink of %s', async (_, targets) => {
+          const highlights = targets.map(target => ({ target }))
+          await renderOnSahel(marker('A', { at: '17,15' }), {}, { highlights })
+          const fill = fillOf('TCD')
+          expect(colorsOf('A')).toEqual([contrastTextColor(fill), fill])
         })
       })
     })
