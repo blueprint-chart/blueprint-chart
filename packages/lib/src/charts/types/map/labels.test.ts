@@ -64,15 +64,22 @@ describe('placeLabels', () => {
 
   it('adds a callout when the label lands more than `offset` px from its anchor', () => {
     const near = candidate({ id: 'near', priority: 2, positions: ['E'], offset: 5 })
-    const displaced = candidate({ id: 'displaced', anchor: [100, 52], positions: ['E'], offset: 5 })
+    const displaced = candidate({ id: 'displaced', anchor: [100, 58], positions: ['E'], offset: 5 })
     const [first, second] = placeLabels([displaced, near], BOUNDS)
     expect(first.id).toBe('near')
     expect(first.callout).toBeUndefined()
-    expect(Math.hypot(second.x - 100, second.y - 52)).toBeGreaterThan(5)
+    expect(Math.hypot(second.x - 100, second.y - 58)).toBeGreaterThan(5)
     const [start, end] = second.callout!
-    expect(start).toEqual([100, 52])
+    expect(start).toEqual([100, 58])
     expect(end[0]).toBeGreaterThan(105)
     expect(end[0]).toBeLessThan(second.x)
+  })
+
+  it('leaves out an optional label when its line has to run over another label', () => {
+    const near = candidate({ id: 'near', priority: 2, positions: ['E'], offset: 5 })
+    const displaced = candidate({ id: 'displaced', anchor: [100, 52], positions: ['E'], offset: 5 })
+    const placed = placeLabels([displaced, near], BOUNDS)
+    expect(placed.map(({ id }) => id)).toEqual(['near'])
   })
 
   it('drops the label rather than moving it away when callouts are off', () => {
@@ -169,7 +176,7 @@ describe('placeLabels', () => {
     const [[x1, y1], [x2, y2]] = callout!
     const small = candidate({ text: '.', fontSize: 2, positions: ['C', 'E'] })
     const [, onLine] = placeLabels([line, { ...small, anchor: [(x1 + x2) / 2, (y1 + y2) / 2] }], BOUNDS)
-    const [, besideLine] = placeLabels([line, { ...small, anchor: [x2 - 2, y1 + 2] }], BOUNDS)
+    const [, besideLine] = placeLabels([line, { ...small, anchor: [x2, y1] }], BOUNDS)
     expect(onLine.position).toBe('E')
     expect(besideLine.position).toBe('C')
   })

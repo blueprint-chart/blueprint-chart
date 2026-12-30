@@ -10,6 +10,7 @@ import { labelInk } from './ink'
 import { arrangeInOverlay, AUTHORED_LABEL, boxMark, drawPlacement, labelSize, MAP_BACKGROUND, pointToBox, POSITIONS_AROUND, reserveBoxes, withInk, type LabelBox, type LabelCandidate, type LabelledMark, type LabelPosition, type Placement } from './labels'
 import { MARKER_ICONS } from './marker-icons'
 import { addTooltips, afterJoin, textProp } from './regions'
+import { symbolCrossing } from './symbol-gap'
 import { isInView, isOutsideProjection } from './symbols'
 import { labelFill } from './tile-labels'
 import { followPlaces } from './view-tween'
@@ -170,6 +171,20 @@ export function markerName({ label, id }: Pick<MarkerDatum, 'label' | 'id'>): st
   return label || id
 }
 
+/** The box of a pin leaves room beside its tip, from where a line can still run over it. */
+function markerMark({ style, x, y, size }: MarkerDatum, box: LabelBox): LabelledMark {
+  const mark = boxMark(box)
+  if (style !== 'pin') {
+    return mark
+  }
+  const scale = size / DEFAULT_SIZE
+  const headRadius = (ROOM.pin.halfWidth + OUTLINE_WIDTH) * scale
+  const headY = y + PIN_HEAD_Y * scale
+  const crossesHead = symbolCrossing({ x, y: headY, r: headRadius, shape: 'circle', angle: 0 })
+  const stem = boxMark({ x: x - headRadius / 4, y: headY, width: headRadius / 2, height: y - headY })
+  return { ...mark, isCrossedBy: line => crossesHead(line) || stem.isCrossedBy(line) }
+}
+
 /** Without its ring. */
 function plainRadius({ size }: MarkerDatum): number {
   return size - RING * size / DEFAULT_SIZE
@@ -287,7 +302,7 @@ function drawMarkerLabels(ctx: MapContext): void {
   const shaped = shown.filter(({ style }) => style !== 'text')
   const boxes = new Map(shaped.map(marker => [marker, markerBox(marker)]))
   reserveBoxes(ctx, [...boxes.values()])
-  const markByMarker = new Map(shaped.map(marker => [marker, boxMark(boxes.get(marker)!)]))
+  const markByMarker = new Map(shaped.map(marker => [marker, markerMark(marker, boxes.get(marker)!)]))
   const marks = [...markByMarker.values()]
   const named = shown.filter(({ label }) => label !== '')
   const candidates = named.map((marker) => {
