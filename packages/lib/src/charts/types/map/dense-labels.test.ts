@@ -51,7 +51,8 @@ function boxOf({ text, x, y, textAnchor }: PlacedLabel, { fontSize, fontWeight }
 function placeDots(candidates: LabelCandidate[], bounds: Pick<LabelBox, 'width' | 'height'>) {
   const markBoxes = candidates.map(({ markBox }) => markBox!)
   const labels = placeLabels(candidates, bounds, markBoxes)
-  const names = labels.map(label => ({ label, box: boxOf(label, candidates[Number(label.id)]) }))
+  const candidateById = new Map(candidates.map(candidate => [candidate.id, candidate]))
+  const names = labels.map(label => ({ label, box: boxOf(label, candidateById.get(label.id)!) }))
   const pairs = d3.cross(names, names).filter(([a, b]) => a !== b)
   const crossed = pairs.filter(([{ label: { callout } }, { box }]) => callout && crosses(callout, box))
   const covered = pairs.filter(([a, b]) => overlaps(a.box, b.box))
@@ -64,13 +65,25 @@ function place(grid: Grid) {
   return placeDots(candidates, { width, height })
 }
 
+interface UnevenMap {
+  clusterSize: number
+  spacing: number
+  required?: boolean
+  /** Dots in a row, from the cluster to the loose group. */
+  bridgeSize?: number
+  isClusterDrawn?: boolean
+}
+
 /** Counts what goes wrong in a loose group of 30 dots, far from a tight cluster. */
-function placeBesideCluster({ clusterSize, spacing, required }: { clusterSize: number, spacing: number, required?: boolean }) {
+function placeBesideCluster({ clusterSize, spacing, required, bridgeSize = 0, isClusterDrawn = true }: UnevenMap) {
   const cluster = gridOfSpots({ count: clusterSize, spacing: 10, columns: 8 })
   const loose = gridOfSpots({ count: 30, spacing, columns: 6, left: 450 })
-  const candidates = dotsAt([...cluster, ...loose], required)
-  const { labels, crossed, covered } = placeDots(candidates, { width: 900, height: 600 })
-  const isLoose = ({ id }: PlacedLabel) => Number(id) >= clusterSize
+  const bridge = d3.range(bridgeSize).map((index): Point => [160 + index * 45, 60])
+  const spots = [...cluster, ...loose, ...bridge]
+  const candidates = dotsAt(spots, required)
+  const drawn = isClusterDrawn ? candidates : candidates.slice(clusterSize)
+  const { labels, crossed, covered } = placeDots(drawn, { width: 900, height: 600 })
+  const isLoose = ({ id }: PlacedLabel) => Number(id) >= clusterSize && Number(id) < clusterSize + 30
   const looseCrossed = crossed.filter(([line, name]) => isLoose(line.label) || isLoose(name.label))
   const looseCovered = covered.filter(([a, b]) => isLoose(a.label) || isLoose(b.label))
   return { nameCount: labels.filter(isLoose).length, crossingCount: looseCrossed.length, overlapCount: looseCovered.length / 2 }
@@ -107,8 +120,15 @@ describe('labels of a dense map', () => {
     expect(counts).toEqual({ nameCount: 30, crossingCount: 0, overlapCount: 0 })
   })
 
+  it.each(d3.cross([20, 40, 52], [22, 30], [0, 6]))('names as many of 30 loose symbols when %i larger ones crowd another corner (%i px apart, %i symbols in between)', (clusterSize, spacing, bridgeSize) => {
+    const map = { clusterSize, spacing, bridgeSize, required: false }
+    const alone = placeBesideCluster({ ...map, isClusterDrawn: false })
+    const counts = placeBesideCluster(map)
+    expect(counts).toEqual(alone)
+  })
+
   // Some of the names left out had a line through another name before: 60 symbols showed 43 names, and 80 showed 47.
-  it.each([[40, 20, 34], [40, 30, 38], [60, 25, 32], [80, 30, 35]])('names %i symbols %i px apart with no line over a name, at least %i of them', (count, spacing, minCount) => {
+  it.each([[40, 20, 36], [40, 30, 38], [60, 25, 34], [80, 30, 40]])('names %i symbols %i px apart with no line over a name, at least %i of them', (count, spacing, minCount) => {
     const { labels, crossingCount, overlapCount } = place({ count, spacing, required: false })
     expect(labels.length).toBeGreaterThanOrEqual(minCount)
     expect(crossingCount).toBe(0)

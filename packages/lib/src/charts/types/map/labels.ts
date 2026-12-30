@@ -116,10 +116,18 @@ interface Places {
 
 type PlacesOf = (candidate: LabelCandidate) => Places
 
+/** A search for a clear place for one label. */
+interface Attempt {
+  candidate: LabelCandidate
+  moveCount: number
+  isPlaced: boolean
+}
+
 interface Search {
   placesOf: PlacesOf
-  /** How many more places can be freed. */
+  /** How many more places can be freed for the label at hand. */
   movesLeft: number
+  attempts: Attempt[]
 }
 
 /** What the next labels and their lines keep off. */
@@ -166,14 +174,16 @@ const AREA_PER_CROSSING = 40
 const MAX_CHAIN = 2
 /** How many of its places a label tries to have freed. */
 const MAX_PLACES_TO_FREE = 8
-/** How many places are freed in all, for the search to end soon on any map. */
+/** How many places are freed around a label, for the search to end soon on any map. */
 const MAX_MOVES = 400
 /** With more labels around it that cannot move, a label is in a crowd too tight for it to move either. */
 const MAX_STUCK = 50
 /** How far around a label the others share its crowd. */
 const CROWD_RADIUS = 100
-/** After this many labels in a row that no chain of moves could place, those left out stay out. */
+/** After this many labels in a row that no chain of moves could place, those left out around them stay out. */
 const MAX_FAILURES = 10
+/** The same for the whole map, in a row or not, for many crowds not to make the search long. */
+const MAX_ALL_FAILURES = 40
 /** With more tangled labels than this, a second search is too long. */
 const MAX_TANGLED = 25
 /** Between two distances that are the same but for their last decimals. */
@@ -726,6 +736,10 @@ function fartherPlaces(candidate: LabelCandidate, bounds: Bounds, obstacles: Obs
   return { clear: [...linked, ...beside], roomy, area }
 }
 
+function searchWith(placesOf: PlacesOf): Search {
+  return { placesOf, movesLeft: MAX_MOVES, attempts: [] }
+}
+
 /** Searches each label once, however many times it is moved. */
 function searchPlaces(bounds: Bounds, obstacles: Obstacles): PlacesOf {
   const known = new Map<LabelCandidate, Places>()
@@ -910,9 +924,24 @@ function leastTangled(placement: Placement, others: Placement[], obstacles: Obst
   return byTangles.find(place => place === placement || isClearOfMarks(place))!
 }
 
-/** Clears the way of each label it can, and finds room for those left out. */
+function isAround([x, y]: Point, { anchor }: LabelCandidate): boolean {
+  return Math.hypot(anchor[0] - x, anchor[1] - y) <= CROWD_RADIUS
+}
+
+/** The required labels are drawn in any case, so they all share their moves. */
+function attemptsAround({ required, anchor }: LabelCandidate, attempts: Attempt[]): Attempt[] {
+  return required ? attempts : attempts.filter(({ candidate }) => isAround(anchor, candidate))
+}
+
+function isHopeless(around: Attempt[], attempts: Attempt[]): boolean {
+  const latest = around.slice(-MAX_FAILURES)
+  const isFailing = latest.length === MAX_FAILURES && latest.every(({ isPlaced }) => !isPlaced)
+  const failures = attempts.filter(({ isPlaced }) => !isPlaced)
+  return isFailing || failures.length >= MAX_ALL_FAILURES
+}
+
+/** Clears the way of each label it can, and finds room for those left out. A crowd only uses up the moves of the labels around it. */
 function untangleInChains(candidates: LabelCandidate[], placements: Placement[], obstacles: Obstacles, search: Search): Placement[] {
-  let failureCount = 0
   return candidates.reduce((arranged, candidate) => {
     const placement = arranged.find(other => other.candidate === candidate)
     const others = arranged.filter(other => other !== placement)
@@ -921,12 +950,19 @@ function untangleInChains(candidates: LabelCandidate[], placements: Placement[],
     const isClear = placement && isClearOfRooms(placement, taken) && isLineClear(placement, taken)
     // A label held to one place stays there, or is left out.
     const isHeld = !placement && !candidate.mark
-    const isHopeless = !placement && (failureCount >= MAX_FAILURES || search.movesLeft === 0)
-    if (isClear || isHeld || isHopeless) {
+    if (isClear || isHeld) {
       return arranged
     }
+    const around = attemptsAround(candidate, search.attempts)
+    const spent = d3.sum(around, ({ moveCount }) => moveCount)
+    const movesLeft = Math.max(0, MAX_MOVES - spent)
+    if (!placement && (movesLeft === 0 || isHopeless(around, search.attempts))) {
+      return arranged
+    }
+    search.movesLeft = movesLeft
     const freed = makeRoom(candidate, others, search, MAX_CHAIN)
-    failureCount = freed ? 0 : failureCount + 1
+    const moveCount = movesLeft - search.movesLeft
+    search.attempts.push({ candidate, moveCount, isPlaced: freed !== undefined })
     return freed ?? arranged
   }, placements)
 }
@@ -945,7 +981,7 @@ function easeTangles(placements: Placement[], obstacles: Obstacles, placesOf: Pl
 
 /** Frees what it can, eases the rest, then tries again with the room that made. */
 function clearTangles(candidates: LabelCandidate[], placements: Placement[], obstacles: Obstacles, placesOf: PlacesOf): Placement[] {
-  const search = { placesOf, movesLeft: MAX_MOVES }
+  const search = searchWith(placesOf)
   const freed = untangleInChains(candidates, placements, obstacles, search)
   const eased = easeTangles(freed, obstacles, placesOf)
   return eased === freed ? freed : untangleInChains(candidates, eased, obstacles, search)
@@ -971,8 +1007,8 @@ function leaveOutTangled(placements: Placement[], placesOf: PlacesOf): Placement
   }, placements)
 }
 
-function isInCrowd({ anchor: [x, y] }: LabelCandidate, stuck: LabelCandidate[]): boolean {
-  const around = stuck.filter(({ anchor }) => Math.hypot(anchor[0] - x, anchor[1] - y) <= CROWD_RADIUS)
+function isInCrowd({ anchor }: LabelCandidate, stuck: LabelCandidate[]): boolean {
+  const around = stuck.filter(other => isAround(anchor, other))
   return around.length > MAX_STUCK
 }
 
@@ -1066,7 +1102,7 @@ function arrangeLabels(candidates: LabelCandidate[], bounds: Bounds, obstacles: 
   const isAllRequired = fitted.every(({ required }) => required)
   const movable = fitted.filter(candidate => !isInCrowd(candidate, stuck))
   if (movable.length < fitted.length && isAllRequired) {
-    const freed = untangleInChains(movable, settled, obstacles, { placesOf, movesLeft: MAX_MOVES })
+    const freed = untangleInChains(movable, settled, obstacles, searchWith(placesOf))
     return inDrawingOrder(freed)
   }
   const arranged = restoreSides(settled, bounds, obstacles)
@@ -1079,7 +1115,7 @@ function arrangeLabels(candidates: LabelCandidate[], bounds: Bounds, obstacles: 
   if (tangledCount === 0 || !isAllRequired) {
     const eased = easeTangles(arranged, obstacles, placesOf)
     const kept = leaveOutTangled(inDrawingOrder(eased), placesOf)
-    const refilled = untangleInChains(fitted, kept, obstacles, { placesOf, movesLeft: MAX_MOVES })
+    const refilled = untangleInChains(fitted, kept, obstacles, searchWith(placesOf))
     return inDrawingOrder(refilled)
   }
   const anywhere = arrangeAnywhere(fitted, bounds, obstacles)
