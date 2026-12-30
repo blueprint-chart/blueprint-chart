@@ -210,10 +210,15 @@
   align-items: baseline;
   flex-wrap: wrap;
   gap: var(--bc-frame-footer-left-gap);
-  // Hides the dot of an item that starts a line: it hangs outside the left
+  // Hides the dot of an item that starts a line: it hangs outside the start
   // edge. The 0.25rem left visible keep the focus ring of a link whole.
   // Keep in sync with src/runtime/chart-css.ts.
   clip-path: inset(-0.25rem -100vw -0.25rem -0.25rem);
+
+  // Not :dir(rtl), which the CSS minifier turns into a list of languages.
+  [dir="rtl"] &:not([dir="rtl"] [dir="ltr"] *) {
+    clip-path: inset(-0.25rem -0.25rem -0.25rem -100vw);
+  }
 
   > :not(:first-child) {
     position: relative;
@@ -222,7 +227,7 @@
   > :not(:first-child)::before {
     content: "\00B7"; // middle dot
     position: absolute;
-    left: -0.5rem;
+    inset-inline-start: -0.5rem;
     color: var(--bc-frame-footer-separator-color);
   }
 }
