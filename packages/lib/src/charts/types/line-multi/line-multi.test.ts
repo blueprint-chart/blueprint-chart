@@ -978,6 +978,35 @@ describe('line-multi chart', () => {
     expect(lines[1].getAttribute('stroke')).not.toBe('#ff0000')
   })
 
+  it('gives the name at the end of a line and its legend item the color of the line', () => {
+    const colorizes = [{ target: 'Series A', color: '#00aa00' }]
+    render(container, data, { directLabelling: true, colorizes })
+    const name = container.querySelector('.bc-direct-label[data-series="Series A"]')!
+    expect(name.getAttribute('fill')).toBe('#00aa00')
+    render(container, data, { legend: true, colorizes })
+    const swatch = container.querySelector('.bc-legend-item[data-series="Series A"] rect')!
+    expect(swatch.getAttribute('fill')).toBe('#00aa00')
+  })
+
+  it('fades the names of faded lines', () => {
+    render(container, data, { directLabelling: true, highlights: [{ target: 'Series A' }] })
+    const names = [...container.querySelectorAll('.bc-direct-label')]
+    const opacities = names.map(name => [name.getAttribute('data-series'), name.getAttribute('opacity')])
+    expect(Object.fromEntries(opacities)).toEqual({ 'Series A': '1', 'Series B': '0.35' })
+  })
+
+  it('keeps names, values and dots in the color of their line when a series is hidden', () => {
+    render(container, threeSeries, {
+      directLabelling: true,
+      valueLabels: true,
+      seriesOverrides: [{ name: 'Series A', hidden: true }],
+    })
+    const lineColor = container.querySelector('.bc-line[data-series="Series C"]')!.getAttribute('stroke')
+    const marks = ['.bc-direct-label', '.bc-value-label', '.bc-dot']
+    const colors = marks.map(mark => container.querySelector(`${mark}[data-series="Series C"]`)!.getAttribute('fill'))
+    expect(colors).toEqual([lineColor, lineColor, lineColor])
+  })
+
   // ── Lifecycle: proximity tooltip + clipPath de-duplication ──────
 
   describe('lifecycle', () => {

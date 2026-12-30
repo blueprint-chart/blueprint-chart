@@ -20,6 +20,7 @@ export interface DirectLabel {
   x: number
   y: number
   color: string
+  opacity?: number
 }
 
 export function wantsDirectLabels(
@@ -129,6 +130,9 @@ export function drawDirectLabel(parent: SVGGElement, label: DirectLabel): void {
   text.setAttribute('font-size', String(FONT_PX))
   text.setAttribute('font-weight', String(FONT_WEIGHT))
   text.setAttribute('fill', label.color)
+  if (label.opacity !== undefined) {
+    text.setAttribute('opacity', String(label.opacity))
+  }
   const lastIndex = label.lines.length - 1
   label.lines.forEach((line, index) => {
     const tspan = doc.createElementNS(SVG_NS, 'tspan')

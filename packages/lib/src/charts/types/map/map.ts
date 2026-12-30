@@ -24,7 +24,7 @@ import { findRegion } from './match'
 import { toPlanarConfig } from './planar'
 import { applyView, canDraw, createProjection, hasFixedView, isMovable, shrinkView, viewTarget, zoomOf } from './projection'
 import { applyReaderView, forgetReader, getReaderView, placeControls, readerTransform, trackReader } from './interaction'
-import { afterJoin, matchRows, REGION_SELECTOR } from './regions'
+import { afterJoin, matchRows, noticeRows, REGION_SELECTOR } from './regions'
 import { SHAPE_GROUPS_SELECTOR } from './shapes'
 import { clusterTolerance, fitSymbols, isPlacedByCoordinates, limitSymbolSizes, SYMBOL_GROUP_SELECTOR, symbolPoints } from './symbols'
 import { groundPoint, tiltMatrix, tiltPoint } from './tilt'
@@ -196,6 +196,13 @@ function createNotice(stage: MapStage, legend: SVGGElement, maxLines: number): M
       .text(line => line)
     text.attr('y', bottom - (lines.length - 1) * NOTICE_LINE_PX)
   }
+}
+
+/** A `highlight` with a color is a colorize, which maps do not draw. */
+function noticeColors(ctx: MapContext): void {
+  const colorizes = ctx.options.colorizes ?? []
+  const targets = colorizes.map(({ target }) => target)
+  noticeRows(ctx, targets, 'not drawn on maps', 'color')
 }
 
 /** Tiles keep their own colors whatever the theme of the page, but may turn out not to load. */
@@ -750,6 +757,7 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
   reserveNotice(ctx, stage.noticeLines)
   reserveLegend(ctx)
   drawLayers(ctx)
+  noticeColors(ctx)
   inkNotice(ctx)
   raiseLegends(ctx, ctx.noticeHeight)
   stage.container.bcMapParts = mapParts(ctx)
