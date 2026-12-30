@@ -924,6 +924,10 @@ describe('detectDates', () => {
 })
 
 describe('buildTickFormatter', () => {
+  it('returns null for an invalid number format', () => {
+    expect(buildTickFormatter('banana', [])).toBeNull()
+  })
+
   it('returns d3.timeFormat when format contains %', () => {
     const labels = ['2024-01', '2024-02', '2024-03']
     const fmt = buildTickFormatter('%b %Y', labels)

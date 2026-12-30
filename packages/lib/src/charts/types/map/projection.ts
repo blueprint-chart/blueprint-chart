@@ -95,7 +95,7 @@ function pointArea(lonLat: [number, number]): GeoJSON.Feature {
 
 function dataAreas(features: RegionFeature[], matchedRegionIds: string[], points: [number, number][]): GeoJSON.Feature[] {
   const matched = features.filter(({ properties }) => matchedRegionIds.includes(properties.id))
-  return [...matched, ...points.map(pointArea)]
+  return [...matched.map(withoutDistantParts), ...points.map(pointArea)]
 }
 
 /** What a basemap without regions frames. */

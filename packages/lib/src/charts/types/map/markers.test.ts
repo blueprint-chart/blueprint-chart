@@ -207,6 +207,28 @@ describe('markers layer', () => {
     })
   })
 
+  describe('tooltips', () => {
+    const PARIS = marker('Paris', { at: '2.35,48.85' })
+    const pointerEventsOf = (selector: string) => q(selector).closest('[pointer-events]')!.getAttribute('pointer-events')
+
+    it('a marker takes the mouse to show its name', () => {
+      renderMarkers([PARIS], { tooltips: true })
+      expect(pointerEventsOf('g.bc-map__marker')).toBe('auto')
+      expect(pointerEventsOf('g.bc-map__marker-label')).toBe('none')
+      markerNamed('Paris').dispatchEvent(new MouseEvent('mouseenter'))
+      expect(document.querySelector('.bc-tooltip')!.textContent).toBe('Paris')
+    })
+
+    it('a marker lets the mouse through once a scene turns the tooltips off', () => {
+      const options = { basemap: 'world-countries', layers: [PARIS] }
+      render(container, NO_DATA, { ...options, tooltips: true })
+      const carried = markerNamed('Paris')
+      render(container, NO_DATA, { ...options, tooltips: false }, true)
+      expect(markerNamed('Paris')).toBe(carried)
+      expect(pointerEventsOf('g.bc-map__marker')).toBe('none')
+    })
+  })
+
   describe('position', () => {
     it('skips a marker with a missing or invalid `at` and says which', () => {
       renderMarkers([marker('X', {}), marker('Y', { at: '200,0' }), marker('Z', { at: '0,0' })])

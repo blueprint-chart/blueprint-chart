@@ -13,8 +13,9 @@ import { enableKeyboardNavigation, keepMapFocus, mapParts, type MapContainer } f
 import { addAnnotationList, ANNOTATION_GROUPS_SELECTOR, annotationRoom, clearAnnotationList, fitAnnotationList, fullListHeight, limitAnnotationList } from './annotations'
 import { creditFrame, mapCreditOf } from './attribution'
 import { loadBasemap, peekMapBasemap, type Basemap } from './basemaps'
-import { layersOf, readMapConfig, type MapConfig, type MapView } from './config'
+import { layersOf, parseLonLat, readMapConfig, type MapConfig, type MapView } from './config'
 import { findMapLegend, isExplorable, orderedMapLayers, type LegendContext, type MapContext } from './context'
+import { withoutDistantParts } from './distant-parts'
 import { emphasizeHighlights } from './emphasis'
 import { mapInk } from './ink'
 import { labelSize, MAP_BACKGROUND, reserveBoxes } from './labels'
@@ -276,6 +277,18 @@ function framedName({ fit, crop, clip }: MapView): string | undefined {
   return clip && `Region "${clip}"`
 }
 
+/** The markers on the distant parts of the regions, which the frame leaves out by itself. */
+function distantMarkers(config: MapConfig, { features }: Basemap, regionIds: string[]): [number, number][] {
+  const matched = features.filter(({ properties }) => regionIds.includes(properties.id))
+  const trimmed = matched.filter(region => withoutDistantParts(region) !== region)
+  const isLeftOut = (lonLat: [number, number]) => trimmed.some((region) => {
+    const framed = withoutDistantParts(region)
+    return d3.geoContains(region, lonLat) && !d3.geoContains(framed, lonLat)
+  })
+  const positions = layersOf(config, 'marker').map(({ props }) => parseLonLat(props.at))
+  return positions.filter(lonLat => lonLat !== undefined).filter(isLeftOut)
+}
+
 /** What `crop = "data"` frames. */
 function croppedExtent(stage: MapStage, basemap: Basemap): DataExtent {
   const { config } = stage
@@ -291,7 +304,9 @@ function croppedExtent(stage: MapStage, basemap: Basemap): DataExtent {
     return { regionIds: [], points }
   }
   const { rowByRegion } = matchRows(source, regionLayers[0])
-  return { regionIds: [...rowByRegion.keys()], points }
+  const regionIds = [...rowByRegion.keys()]
+  const markers = distantMarkers(config, basemap, regionIds)
+  return { regionIds, points: [...points, ...markers] }
 }
 
 /** The same for the same places, in any order. */

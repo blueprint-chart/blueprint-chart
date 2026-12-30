@@ -2,7 +2,7 @@ import * as d3 from 'd3'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { loadGeoAsset } from '../../../render/backends/geo-loader'
 import { clearAssets, setAssetLoader } from './asset-store'
-import { loadBasemap, type Basemap, type ProjectionName } from './basemaps'
+import { loadBasemap, type Basemap, type ProjectionName, type RegionFeature } from './basemaps'
 import type { MapView } from './config'
 import { applyView, canDraw, createProjection, currentView, viewTarget } from './projection'
 
@@ -235,6 +235,40 @@ describe('map projections', () => {
         const region = basemap.features.find(({ properties }) => properties.id === id)
         const { features } = viewTarget(basemap, { ...DEFAULT_VIEW, [key]: id }, [], [])
         expect(features).toEqual([region])
+      })
+    })
+
+    describe('data', () => {
+      const view: MapView = { ...DEFAULT_VIEW, crop: 'data', clip: 'FRA' }
+      const CAYENNE: [number, number] = [-52.33, 4.92]
+
+      function heightOfFrance(target: GeoJSON.FeatureCollection): number {
+        const projection = createProjection('mercator')
+        applyView(projection, view, SIZE, target)
+        const dunkirk = projection([2.38, 51.03])!
+        const bonifacio = projection([9.16, 41.39])!
+        return bonifacio[1] - dunkirk[1]
+      }
+
+      it('fills the plot with a country without its distant parts', () => {
+        const target = viewTarget(basemap, view, ['FRA'], [])
+        expect(heightOfFrance(target)).toBeGreaterThan(400 * 0.8)
+        expect(d3.geoContains(target, CAYENNE)).toBe(false)
+      })
+
+      it('keeps a distant part with its own row in the frame', () => {
+        const france = basemap.features.find(({ properties }) => properties.id === 'FRA')!
+        const { coordinates: parts } = france.geometry as GeoJSON.MultiPolygon
+        const coordinates = parts.find(part => d3.geoContains({ type: 'Polygon', coordinates: part }, CAYENNE))!
+        const guiana: RegionFeature = {
+          type: 'Feature',
+          properties: { id: 'GUF', name: 'French Guiana' },
+          geometry: { type: 'Polygon', coordinates },
+        }
+        const split: Basemap = { ...basemap, features: [france, guiana] }
+        const target = viewTarget(split, view, ['FRA', 'GUF'], [])
+        expect(heightOfFrance(target)).toBeLessThan(400 * 0.5)
+        expect(d3.geoContains(target, CAYENNE)).toBe(true)
       })
     })
 

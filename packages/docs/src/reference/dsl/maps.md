@@ -57,7 +57,7 @@ Beside the [frame and layout keys](/reference/dsl/properties) every chart shares
 
 When several keys frame the map, the order is `fit`, then `crop = "data"`, then `clip`, then the whole basemap. `center` and `zoom` apply on top of that.
 
-`fit` and `clip` leave out the small parts of a region that are far from the rest of it (500 km or more, and further for a large country), so that the main part fills the map. `fit = "France"` shows mainland France and Corsica, without French Guiana. On `nuts-0`, `fit = "Portugal"` leaves out Madeira and the Azores. Archipelagos such as Indonesia, Japan and New Zealand stay whole. To show a part that is left out, set `center` and `zoom`.
+`fit`, `clip` and `crop = "data"` leave out the small parts of a region that are far from the rest of it (500 km or more, and further for a large country), so that the main part fills the map. `fit = "France"` shows mainland France and Corsica, without French Guiana. On `nuts-0`, `fit = "Portugal"` leaves out Madeira and the Azores. Archipelagos such as Indonesia, Japan and New Zealand stay whole. To show a part that is left out, set `center` and `zoom`. With `crop = "data"`, the view also keeps a distant part that is a region with its own row, and the markers placed on a part that is left out.
 
 `albers-usa` and the tile grids have a fixed view: `center` and `zoom` do nothing there.
 

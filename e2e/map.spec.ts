@@ -259,6 +259,21 @@ test.describe('an interactive map', () => {
     await expectParisAt(page, start.x, start.y)
   })
 
+  test('shows the name of a marker under the mouse, and moves with a drag that starts on it', async ({ page }) => {
+    const tooltip = page.locator('.bc-tooltip', { hasText: 'Paris' })
+    await gotoRender(page, source.replace('interactive = true', 'interactive = true tooltips = true'))
+    const start = await centerOf(page)
+    await page.mouse.move(start.x, start.y)
+    await expect(tooltip).toBeVisible()
+
+    await page.mouse.down()
+    await page.mouse.move(start.x + 90, start.y + 40, { steps: 4 })
+    await page.mouse.up()
+    await expectParisAt(page, start.x + 90, start.y + 40)
+    await page.mouse.move(0, 0)
+    await expect(tooltip).toBeHidden()
+  })
+
   test('shows the tooltip of a region larger than the view on the map', async ({ page }) => {
     const texas = '.bc-frame-body path.bc-map__region[data-region-id="48"]'
     const tooltip = page.locator('.bc-tooltip', { hasText: 'Texas: 3' })
@@ -439,6 +454,32 @@ test('a visit to the data step keeps the colors of a single named column', async
   await step('Visualize').click()
   await expect(page.locator(FRANCE)).toHaveAttribute('fill', String(fill))
   await expect(page.locator('.bc-frame-body .bc-map__notice')).toHaveCount(0)
+})
+
+test('a map comes back once its number format is complete', async ({ page }) => {
+  const source = (format: string) => `chart map { data { series = "Rate" "France" = 0.5 "Japan" = 0.5 } regions { value = "Rate" numberFormat = "${format}" } }`
+  const legend = page.locator('.bc-frame-body .bc-map__legend')
+  const replaceSource = async (format: string) => {
+    await page.locator('.cm-content').click()
+    await page.keyboard.press('ControlOrMeta+a')
+    await page.keyboard.insertText(source(format))
+  }
+  await page.goto(`/#/copy?bpc64=${urlSafeB64Encode(source('.2f'))}`)
+  await expect(page.locator(FRANCE)).toBeVisible()
+  await page.locator('.chart-edit-toolbar [aria-label="View options"]').click()
+  await page.locator('.canvas-view-picker').getByText('Split', { exact: true }).click()
+
+  await replaceSource('.')
+  await expect(legend).toContainText('0.5')
+  await expect(legend).not.toContainText('0.50')
+  await expect(page.locator(FRANCE)).toBeVisible()
+  await replaceSource('.0%')
+  await expect(legend).toContainText('50%')
+
+  const savedCharts = () => page.evaluate(() => Object.values(localStorage).join())
+  await expect.poll(savedCharts).toContain('numberFormat = ".0%"')
+  await page.reload()
+  await expect(legend).toContainText('50%')
 })
 
 test('every step stays open for a map of background tiles only', async ({ page }) => {

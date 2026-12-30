@@ -19,7 +19,7 @@ interface NamedValue {
 
 export interface MapParts {
   basemapLabel: string
-  regions?: { column: string, count: number, min?: NamedValue, max?: NamedValue, categories?: number }
+  regions?: { column: string, count: number, min?: NamedValue, max?: NamedValue, categories?: number, numberFormat?: string }
   symbols?: { column?: string, count: number }
   markers?: string[]
 }
@@ -69,23 +69,25 @@ function countOf(count: number, noun: string): string {
   return count === 1 ? `1 ${noun}` : `${count} ${noun}s`
 }
 
-function describeValue({ name, value }: NamedValue): string {
-  return `${formatValueLabel(value, ',')} (${name})`
+function describeValue({ name, value }: NamedValue, numberFormat: string): string {
+  return `${formatValueLabel(value, numberFormat)} (${name})`
 }
 
-function describeRange(count: number, min: NamedValue, max: NamedValue): string {
+function describeRange(count: number, min: NamedValue, max: NamedValue, numberFormat = ','): string {
+  const lowest = describeValue(min, numberFormat)
   if (count === 1) {
-    return `: ${describeValue(min)}`
+    return `: ${lowest}`
   }
   if (min.value === max.value) {
-    return `, all ${formatValueLabel(min.value, ',')}`
+    return `, all ${formatValueLabel(min.value, numberFormat)}`
   }
-  return `, from ${describeValue(min)} to ${describeValue(max)}`
+  const highest = describeValue(max, numberFormat)
+  return `, from ${lowest} to ${highest}`
 }
 
-function describeRegions({ column, count, min, max, categories }: NonNullable<MapParts['regions']>): string {
+function describeRegions({ column, count, min, max, categories, numberFormat }: NonNullable<MapParts['regions']>): string {
   const by = column ? ` by ${column}` : ''
-  const range = min && max ? describeRange(count, min, max) : ''
+  const range = min && max ? describeRange(count, min, max, numberFormat) : ''
   const groups = categories ? `, in ${categories === 1 ? '1 category' : `${categories} categories`}` : ''
   return `${countOf(count, 'region')} colored${by}${range}${groups}.`
 }
@@ -135,7 +137,8 @@ function regionParts(ctx: MapContext): MapParts['regions'] {
   const values = colored.map(({ name, value }) => ({ name, value: Number(value) }))
   const min = d3.least(values, ({ value }) => value)
   const max = d3.greatest(values, ({ value }) => value)
-  return { column, count, min, max }
+  const numberFormat = textProp(layer, 'numberFormat')
+  return { column, count, min, max, numberFormat }
 }
 
 function symbolParts(ctx: MapContext): MapParts['symbols'] {

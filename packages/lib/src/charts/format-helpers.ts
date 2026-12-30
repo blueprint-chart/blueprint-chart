@@ -49,9 +49,18 @@ export function parseNumberFormat(fmt: string): ParsedNumberFormat {
   return { prefix: '', d3Spec: safeD3Spec(fmt), suffix: '' }
 }
 
+function parseD3Format(spec: string): ((value: number | { valueOf(): number }) => string) | null {
+  try {
+    return d3.format(spec)
+  }
+  catch {
+    return null
+  }
+}
+
 /**
  * Build a tick formatter function from a number format string.
- * Returns null if the format string is empty.
+ * Returns null if the format string is empty, or invalid, as it is while the author types it.
  *
  * Handles prefix/suffix via pipe syntax: `$|,.0f|M` → "$1,234M"
  */
@@ -66,10 +75,10 @@ export function buildNumberFormatter(fmt: string): ((value: number | { valueOf()
     return null
   }
 
-  const d3Fn = d3.format(d3Spec)
+  const d3Fn = parseD3Format(d3Spec)
 
-  if (!prefix && !suffix) {
-    return d3Fn as (value: number | { valueOf(): number }) => string
+  if (!d3Fn || (!prefix && !suffix)) {
+    return d3Fn
   }
 
   return (value: number | { valueOf(): number }) => `${prefix}${d3Fn(value)}${suffix}`

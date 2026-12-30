@@ -12,6 +12,7 @@ import type { ChartData, ChartOptions } from '../../types'
 import { clearAssets, setAssetLoader } from './asset-store'
 import { loadBasemap } from './basemaps'
 import { registerMapLayer, type MapContext } from './context'
+import { withoutDistantParts } from './distant-parts'
 import { setReaderView } from './interaction'
 import { labelSize } from './labels'
 import { render } from './map'
@@ -459,7 +460,8 @@ describe('map chart', () => {
     }
 
     function expectFramed(ctx: MapContext, ids: string[], padding = 0): void {
-      const features = ctx.basemap!.features.filter(({ properties }) => ids.includes(properties.id))
+      const regions = ctx.basemap!.features.filter(({ properties }) => ids.includes(properties.id))
+      const features = regions.map(withoutDistantParts)
       const path = d3.geoPath(ctx.projection.clipExtent(null))
       const [[x0, y0], [x1, y1]] = path.bounds({ type: 'FeatureCollection', features })
       const insetX = ctx.width * padding
@@ -473,13 +475,40 @@ describe('map chart', () => {
       expect(Math.max(widthRatio, heightRatio)).toBeCloseTo(1, 3)
     }
 
-    it('crop = data frames the matched regions with 5% padding', async () => {
+    it('crop = data frames the matched regions without their distant parts, with 5% padding', async () => {
       const layers = [{ kind: 'regions', props: {} }]
       const ctx = await draw({ crop: 'data', layers }, FRANCE_AND_GERMANY)
       expectFramed(ctx, ['FRA', 'DEU'], 0.05)
       for (const id of ['AUS', 'CHN', 'ZAF']) {
         expect(region(id)!.getAttribute('d'), id).toBe('')
       }
+    })
+
+    describe('crop = data with a marker', () => {
+      const CAYENNE: [number, number] = [-52.33, 4.92]
+
+      function drawWithMarker(at: string, data: ChartData = FRANCE_AND_GERMANY): Promise<MapContext> {
+        const layers = [{ kind: 'regions', props: {} }, { kind: 'marker', target: 'Place', props: { at } }]
+        return draw({ crop: 'data', layers }, data)
+      }
+
+      it('keeps a marker on a distant part of the data in the frame', async () => {
+        const ctx = await drawWithMarker('-52.33,4.92')
+        const [x, y] = ctx.project(CAYENNE)!
+        expect(x).toBeGreaterThan(0)
+        expect(x).toBeLessThan(ctx.width)
+        expect(y).toBeGreaterThan(0)
+        expect(y).toBeLessThan(ctx.height)
+      })
+
+      it.each([
+        ['on the main part of the data', '2.35,48.85', FRANCE_AND_GERMANY],
+        ['on a region without data', '139.69,35.69', FRANCE_AND_GERMANY],
+        ['on a distant part of a region without data', '-52.33,4.92', { labels: ['DEU'], values: [2] }],
+      ])('frames the data alone when the marker is %s', async (_, at, data) => {
+        const ctx = await drawWithMarker(at, data)
+        expectFramed(ctx, data.labels, 0.05)
+      })
     })
 
     it('crop = data matches the rows with the key of the regions layer', async () => {

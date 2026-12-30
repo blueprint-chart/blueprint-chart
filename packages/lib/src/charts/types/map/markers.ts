@@ -413,6 +413,7 @@ function drawMarkers(ctx: MapContext): void {
     return
   }
   raiseLayerGroup(ctx.overlay, CENTERED_LABELS_CLASS, true)
+  group.setAttribute('pointer-events', ctx.options.tooltips ? 'auto' : 'none')
   joinMarkers(ctx, group, markers)
   afterJoin(ctx, () => hideCovered(ctx, group, markers))
   if (ctx.options.tooltips) {

@@ -74,6 +74,10 @@ describe('buildNumberFormatter', () => {
     expect(buildNumberFormatter(null as unknown as string)).toBeNull()
   })
 
+  it.each(['.', 'banana', '$|.|M'])('returns null for the invalid format %s', (format) => {
+    expect(buildNumberFormatter(format)).toBeNull()
+  })
+
   it('formats with plain d3 spec', () => {
     const fn = buildNumberFormatter(',.0f')!
     expect(fn(1234)).toBe('1,234')
@@ -127,5 +131,9 @@ describe('formatValueLabel', () => {
   it('falls back to String for an empty or missing format', () => {
     expect(formatValueLabel(0.1 + 0.2, '')).toBe('0.30000000000000004')
     expect(formatValueLabel(-7)).toBe('-7')
+  })
+
+  it('falls back to String for an invalid format', () => {
+    expect(formatValueLabel(0.5, '.')).toBe('0.5')
   })
 })
