@@ -27,6 +27,12 @@ describe('shouldRenderValueLabel', () => {
     })).toBe(false)
   })
 
+  test('outside label shows on a horizontal bar as thick as its text, not on such a column', () => {
+    const label = { text: '-3', placement: 'outside' as const }
+    expect(shouldRenderValueLabel({ ...label, orientation: 'horizontal', barWidth: 20, barHeight: 12 })).toBe(true)
+    expect(shouldRenderValueLabel({ ...label, orientation: 'vertical', barWidth: 12, barHeight: 20 })).toBe(false)
+  })
+
   test('inside label fits a wide horizontal segment', () => {
     expect(shouldRenderValueLabel({
       text: '40', placement: 'inside', orientation: 'horizontal', barWidth: 80, barHeight: 30,
