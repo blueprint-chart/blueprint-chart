@@ -14,6 +14,8 @@ export interface CanvasElements {
   width: number
   height: number
   margin: Margin
+  /** Margins above and below the plot that the header and the footer leave visible. */
+  room: Pick<Margin, 'top' | 'bottom'>
 }
 
 /**
@@ -315,6 +317,7 @@ export function createCanvas(
 
   const width = totalWidth - m.left - m.right
   const height = totalHeight - m.top - m.bottom
+  const room = { top: Math.max(0, m.top - headerH), bottom: Math.max(0, m.bottom - footerH) }
 
   const chart = new CanvasChart(d3.select(body))
   chart.config({ totalWidth, totalHeight })
@@ -339,5 +342,5 @@ export function createCanvas(
     svg.style.display = 'block'
   }
 
-  return { svg, chartArea, width, height, margin: m }
+  return { svg, chartArea, width, height, margin: m, room }
 }

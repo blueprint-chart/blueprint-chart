@@ -386,13 +386,18 @@ function drawLegends(ctx: LegendContext): void {
 }
 
 /** How large the clusters are depends on the projection, which itself depends on the room the legends take. */
-function redrawClusterLegends(ctx: LegendContext): void {
+function redrawClusterLegends(ctx: LegendContext, reserved: Margin): void {
   if (!hasClusters(ctx.config)) {
     return
   }
   clearLegends(ctx)
   drawLegends(ctx)
-  layoutLegends(ctx)
+  const needed = layoutLegends(ctx)
+  const sides = ['top', 'right', 'bottom', 'left'] as const
+  const isWithoutRoom = sides.some(side => needed[side] > 0 && reserved[side] === 0)
+  if (isWithoutRoom) {
+    clearLegends(ctx)
+  }
 }
 
 /** Shrinks the plot out of the way of the legends, which sit in the room left around it. */
@@ -681,7 +686,7 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
   const ctx = createContext(plotStage, plot, state.value, transition)
   moveToReader(ctx, plotStage, state.value)
   drawnPlots.set(stage.container, { ctx, margin: plotStage.margin, stage })
-  redrawClusterLegends({ ...legendContext, project: ctx.project })
+  redrawClusterLegends({ ...legendContext, project: ctx.project }, inset)
   const listHeight = stage.height - roomyStage.height
   const shot: Shot = { view: viewOf(ctx), inset: { ...inset, bottom: inset.bottom + listHeight } }
   const start = takeOffShot(ctx, shot, prior)

@@ -149,6 +149,13 @@ describe('layoutLegends', () => {
     expect(stacked.top).toBeGreaterThanOrEqual(single.top + 40)
   })
 
+  it.each(['top', 'bottom', 'left', 'right', 'top-left', 'bottom-right'] as const)('leaves out a %s legend taller than its room', (legendPosition) => {
+    const legends = Array.from({ length: 8 }, (_, index) => ({ title: `Legend ${index}` }))
+    expect(layout({ legendPosition }, legends)).toEqual(NO_INSET)
+    expect(origins()).toEqual([])
+    expect(background()).toBeNull()
+  })
+
   it('the anchor moves a side legend along the map', () => {
     layout({ legendPosition: 'left', legendAnchor: Anchor.Start })
     layout({ legendPosition: 'left', legendAnchor: Anchor.End })

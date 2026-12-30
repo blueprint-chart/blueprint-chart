@@ -15,7 +15,7 @@ import { sortCategories } from '../../sort-helpers'
 import { setRenderTransition, fadeIn, snapshotForFadeOut, commitFadeOut } from '../../motion'
 import { setCachedChart, getCachedChart } from '../../transition-cache'
 import { computeStack, computeStack100, restackWithinGroups, segmentValue } from '../../stack-helpers'
-import { computeLinearDomain, resolveBarGapPadding } from '../../scale-helpers'
+import { computeLinearDomain, keepLabelsApart, resolveBarGapPadding } from '../../scale-helpers'
 import { ensureClipPath } from '../../clip-path-helper'
 import { featureJoin, getSceneTransition, tweenPlotFrame, type PlotRect } from '../../../transitions'
 import { createPluginHost } from '../../plugins/plugin-host'
@@ -337,7 +337,7 @@ export function render(
   // Category labels on separate line
   if (useCategoryLabelLine) {
     const categoryLabelGroup = d3.select(chartArea).append('g').attr('class', 'bc-category-labels')
-    for (const label of sortedLabels) {
+    for (const label of keepLabelsApart(sortedLabels, y)) {
       const groupTop = y(label) ?? 0
       categoryLabelGroup.append('text')
         .attr('class', 'bc-category-label')
