@@ -259,6 +259,21 @@ test.describe('an interactive map', () => {
     await expectParisAt(page, start.x, start.y)
   })
 
+  test('shows the name of a marker under the mouse, and moves with a drag that starts on it', async ({ page }) => {
+    const tooltip = page.locator('.bc-tooltip', { hasText: 'Paris' })
+    await gotoRender(page, source.replace('interactive = true', 'interactive = true tooltips = true'))
+    const start = await centerOf(page)
+    await page.mouse.move(start.x, start.y)
+    await expect(tooltip).toBeVisible()
+
+    await page.mouse.down()
+    await page.mouse.move(start.x + 90, start.y + 40, { steps: 4 })
+    await page.mouse.up()
+    await expectParisAt(page, start.x + 90, start.y + 40)
+    await page.mouse.move(0, 0)
+    await expect(tooltip).toBeHidden()
+  })
+
   test('shows the tooltip of a region larger than the view on the map', async ({ page }) => {
     const texas = '.bc-frame-body path.bc-map__region[data-region-id="48"]'
     const tooltip = page.locator('.bc-tooltip', { hasText: 'Texas: 3' })

@@ -210,7 +210,7 @@ onBeforeUnmount(() => {
     cursor: crosshair;
   }
 
-  // The map lets the pointer through its markers.
+  // The map lets the pointer through its labels, and through its markers when it has no tooltips.
   &--draggable :deep(g.bc-map__marker),
   &--draggable :deep(g.bc-map__marker-label) {
     cursor: grab;
