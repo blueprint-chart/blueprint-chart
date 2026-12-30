@@ -205,15 +205,26 @@ describe('createDslSync', () => {
     expect(h.doc).toBe('chart map {\n  title = "A"\n  description = "B"\n\n  // my note\n  regions {\n    value = "Rate"\n  }\n}\n')
   })
 
-  it('puts a comment back above its line when the line is removed and added again', () => {
-    const typed = 'chart bar {\n  // why\n  description = "A"\n  source = "S"\n}\n'
+  it('keeps comments in their block when a block is removed and the next one is edited', () => {
     const h = makeHarness()
-    h.doc = typed
+    h.doc = 'chart bar {\n  range {\n    // one\n    start = 1\n  }\n  range {\n    // two\n    start = 2\n  }\n}\n'
     const c = createDslSync(h.effects)
-    c.onExternalDsl('chart bar {\n  source = "S"\n}\n')
-    expect(h.doc).toBe('chart bar {\n  // why\n  source = "S"\n}\n')
-    c.onExternalDsl('chart bar {\n  description = "A"\n  source = "S"\n}\n')
-    expect(h.doc).toBe(typed)
+    c.onExternalDsl('chart bar {\n  range {\n    start = 2\n  }\n}\n')
+    c.onExternalDsl('chart bar {\n  range {\n    start = 3\n  }\n}\n')
+    expect(h.doc).toBe('chart bar {\n    // one\n  range {\n    // two\n    start = 3\n  }\n}\n')
+  })
+
+  it('does not move the comments of a removed scene into a new one', () => {
+    const h = makeHarness()
+    h.doc = 'chart bar {\n  scene "One" {\n    // one\n    title = "A"\n  }\n  scene "Two" {\n    title = "B"\n  }\n}\n'
+    const c = createDslSync(h.effects)
+    c.onExternalDsl('chart bar {\n  scene "Two" {\n    title = "B"\n  }\n}\n')
+    const expected = 'chart bar {\n    // one\n  scene "Two" {\n    title = "B"\n  }\n  scene "Three" {\n    title = "C"\n  }\n}\n'
+    const newDsl = 'chart bar {\n  scene "Two" {\n    title = "B"\n  }\n  scene "Three" {\n    title = "C"\n  }\n}\n'
+    c.onExternalDsl(newDsl)
+    expect(h.doc).toBe(expected)
+    c.onExternalDsl(newDsl)
+    expect(h.doc).toBe(expected)
   })
 
   it('does not bring back a comment deleted after an external change', () => {

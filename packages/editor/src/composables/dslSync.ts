@@ -49,9 +49,6 @@ export function createDslSync(effects: DslSyncEffects): DslSyncController {
   // Latest external DSL that arrived while focused (suppressed at the time);
   // applied on blur if the user made no edits, so it isn't silently dropped.
   let pendingExternal: string | null = null
-  // The document as the user last left it. Comments are always placed from it,
-  // so they go back to their line when that line is removed and added again.
-  let typedText: string | null = null
   let lastParse: DslApplyResult = { success: true }
   let cancelPending: (() => void) | null = null
 
@@ -62,8 +59,7 @@ export function createDslSync(effects: DslSyncEffects): DslSyncController {
 
   function writeExternal(newText: string): void {
     const docText = effects.getDocText()
-    typedText ??= docText
-    const commentedText = keepComments(typedText, newText)
+    const commentedText = keepComments(docText, newText)
     const edit = diffEdit(docText, commentedText)
     if (!edit) {
       return
@@ -82,7 +78,6 @@ export function createDslSync(effects: DslSyncEffects): DslSyncController {
       return
     }
     dirty = true
-    typedText = null
     cancelPending?.()
     cancelPending = effects.schedule(() => {
       cancelPending = null
