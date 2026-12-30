@@ -13,6 +13,17 @@ describe('parseBpcData', () => {
   })
 })
 
+describe('the type of a column of four digits', () => {
+  it.each([
+    { cells: [2234, 8500, 4100], type: 'number' },
+    { cells: [1950, 1999, 2010], type: 'date' },
+  ])('is $type for $cells', ({ cells, type }) => {
+    const rows = cells.map((cell, index) => `"Row ${index}" = ${cell}`)
+    const { columnTypes } = parseBpcData(rows.join('\n'))
+    expect(columnTypes).toEqual(['string', type])
+  })
+})
+
 describe('chartDataToTable', () => {
   it('keeps text cells when rebuilding a table from chart data', () => {
     const data = parseData('series = "GDP","Continent"\n"France" = 44000, "Europe"')
