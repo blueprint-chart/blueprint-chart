@@ -166,6 +166,37 @@ describe('regions layer', () => {
     expect(legendItems().map(item => item.textContent)).toEqual(['Red', 'Blue', 'No data'])
   })
 
+  describe('with numbers it cannot read', () => {
+    const unread = (values: string[]) => ({ ...DATA, textColumns: [{ name: 'Rate', values }] })
+
+    it.each([
+      [['1,234', '3,14', '3,100']],
+      [['$1,234', '$7,500', '$3,100']],
+    ])('says so for %j and colors no region', (values) => {
+      renderMap({ value: 'Rate' }, {}, unread(values))
+      expect(notice()).toContain('Column "Rate" has no numbers')
+      expect(region('FRA').getAttribute('data-legend-key')).toBe('no-data')
+      expect(legendItems().map(item => item.textContent)).toEqual(['No data'])
+    })
+
+    it('names the first column when the layer names none', () => {
+      renderMap({}, {}, unread(['1,234', '3,14', '3,100']))
+      expect(notice()).toContain('Column "Rate" has no numbers')
+    })
+
+    it('colors them as categories when asked to', () => {
+      renderMap({ value: 'Rate', scale: 'categorical' }, {}, unread(['1,2', '3,4', '5,6']))
+      expect(notice()).not.toContain('has no numbers')
+      expect(region('FRA').getAttribute('data-legend-key')).toBe('1,2')
+    })
+
+    it('keeps ranges and names as categories', () => {
+      renderMap({ value: 'Rate' }, {}, unread(['0-10', '10-20', 'high']))
+      expect(notice()).not.toContain('has no numbers')
+      expect(region('FRA').getAttribute('data-legend-key')).toBe('0-10')
+    })
+  })
+
   it('shows the region name and the formatted value in one tooltip, also after a transition', () => {
     const props = { ...TWO_BINS, numberFormat: '|.1f|%' }
     renderMap(props, { tooltips: true })

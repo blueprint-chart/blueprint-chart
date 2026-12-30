@@ -407,6 +407,14 @@ describe('symbols layer', () => {
       expect(titles).toEqual(['Population', 'Growth'])
     })
 
+    it('keeps a single color when the color column holds numbers it cannot read', () => {
+      const textColumns = [{ name: 'Growth', values: ['1,2', '$3', '4'] }]
+      renderSymbols({ ...BY_POPULATION, color: 'Growth' }, { ...COUNTRIES, textColumns })
+      expect(notice()).toBe('Column "Growth" has no numbers')
+      expect(symbols()).toHaveLength(3)
+      expect(all('.bc-map__legend__item')).toHaveLength(0)
+    })
+
     it('keeps a single color when the color column does not exist', () => {
       renderSymbols({ ...BY_POPULATION, color: 'Nope' })
       expect(notice()).toBe('Column "Nope" not found')

@@ -8,7 +8,7 @@ import { numberRepeatedLabels } from '../../parse-data'
 import type { ChartData, LayerConfig } from '../../types'
 import { clusterPoints } from './cluster'
 import { buildColorScale, colorScaleSpec, type ColorScale } from './color-scale'
-import { columnValues } from './columns'
+import { columnValues, hasUnreadNumbers } from './columns'
 import { CLUSTER_RANGE, isPlacedByName, layersOf, parseInRange, parseLonLat, type MapConfig } from './config'
 import { registerMapLayer, registerMapLegend, type LegendContext, type MapContext } from './context'
 import { emphasisMembers } from './emphasis'
@@ -327,7 +327,7 @@ function scaleLayer(source: ScaleSource, layer: LayerConfig): ScaledLayer {
   const sized = sizeRows(source, layer, rows)
   const colorName = textProp(layer, 'color')
   const colorColumn = colorName ? columnValues(data, colorName) : undefined
-  if (!colorColumn) {
+  if (!colorColumn || hasUnreadNumbers(colorColumn, layer)) {
     return { ...placement, ...sized }
   }
   const colorValues = sized.placed.map(({ row }) => colorColumn[row])
@@ -673,6 +673,10 @@ function drawLayer(ctx: MapContext, group: SVGGElement, layer: LayerConfig, inde
     noticeRows(ctx, unmatched, 'not matched')
   }
   noticeRows(ctx, skipped, 'could not be placed')
+  const colorCells = columnValues(ctx.data, layer.props.color) ?? []
+  if (layer.props.color && hasUnreadNumbers(colorCells, layer)) {
+    ctx.notice(`Column "${layer.props.color}" has no numbers`)
+  }
   for (const key of ['color', 'angle']) {
     const issue = layer.props[key] && columnIssue(ctx, layer, key)
     if (issue) {

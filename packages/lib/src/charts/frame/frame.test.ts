@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { parseData } from '../parse-data'
+import type { ChartData } from '../types'
 import { createFrame, updateSourceLine } from './frame'
 
 describe('createFrame', () => {
@@ -79,6 +81,22 @@ describe('createFrame', () => {
     updateSourceLine(container, { ...options, mapCredit: 'Map: B' })
     expect(names()).toEqual(['bc-frame-byline', 'bc-frame-source', 'bc-frame-get-the-data'])
     expect(footer.querySelector('.bc-frame-source')!.textContent).toBe('Map: B')
+  })
+
+  function csvOf(data: ChartData): string {
+    const { footer } = createFrame(container, { getTheData: true, data })
+    const href = footer.querySelector('.bc-frame-get-the-data a')!.getAttribute('href')!
+    return decodeURIComponent(href.replace(/^[^,]*,/, ''))
+  }
+
+  it('writes a text column once in the data file, in its place', () => {
+    const data = parseData('series = "Notes","Rate","Continent"\n"France" = "high",82.5,"Europe"\n"Peru" = "",20,"America"')
+    expect(csvOf(data)).toBe('Label,Notes,Rate,Continent\nFrance,high,82.5,Europe\nPeru,,20,America')
+  })
+
+  it('names the only column of the data file when the data does not', () => {
+    const data = parseData('"France" = 82.5\n"Japan" = ""')
+    expect(csvOf(data)).toBe('Label,Value\nFrance,82.5\nJapan,')
   })
 
   it('renders the credit as a clickable link', () => {

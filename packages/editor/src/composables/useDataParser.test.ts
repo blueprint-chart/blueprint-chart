@@ -67,21 +67,12 @@ describe('isNumberValue', () => {
     expect(isNumberValue('-7')).toBe(true)
   })
 
-  it('recognizes numbers with currency symbols', () => {
-    expect(isNumberValue('$100')).toBe(true)
+  it('recognizes percentages', () => {
     expect(isNumberValue('42%')).toBe(true)
   })
 
-  it('recognizes numbers with commas', () => {
-    expect(isNumberValue('1,000')).toBe(true)
-  })
-
-  it('recognizes values with comparison prefixes', () => {
-    expect(isNumberValue('<1')).toBe(true)
-    expect(isNumberValue('>100')).toBe(true)
-    expect(isNumberValue('≤0.5')).toBe(true)
-    expect(isNumberValue('≥10')).toBe(true)
-    expect(isNumberValue('~50')).toBe(true)
+  it.each(['$100', '1,000', '$1,234', '3,14', '0,125', '<1'])('rejects %s, which charts cannot read', (value) => {
+    expect(isNumberValue(value)).toBe(false)
   })
 
   it('rejects non-numeric strings', () => {
@@ -214,6 +205,9 @@ describe('parseDelimited', () => {
     { decimalSeparator: '.', pasted: ['1,234', '7,500', '3,100'], read: ['1234', '7500', '3100'] },
     { decimalSeparator: '.', pasted: ['-1,234,567.89', '<2,500', '12%', ''], read: ['-1234567.89', '2500', '12%', ''] },
     { decimalSeparator: '.', pasted: ['12,34,567', '5'], read: ['1234567', '5'] },
+    { decimalSeparator: '.', pasted: ['$1,234', '-$7,500', '3,100 €'], read: ['1234', '-7500', '3100'] },
+    { decimalSeparator: '.', pasted: ['$42', '$58.50'], read: ['42', '58.50'] },
+    { decimalSeparator: ',', pasted: ['1.234,50 €', '$12,5'], read: ['1234.50', '12.5'] },
     { decimalSeparator: ',', pasted: ['1.234', '7.500', '3.100'], read: ['1234', '7500', '3100'] },
     { decimalSeparator: ',', pasted: ['1.234.567,89', '-2,5', '4,5%'], read: ['1234567.89', '-2.5', '4.5%'] },
     { decimalSeparator: ',', pasted: ['1,234', '7,500'], read: ['1.234', '7.500'] },
@@ -228,11 +222,18 @@ describe('parseDelimited', () => {
     { decimalSeparator: '.', pasted: ['1,234', 'Paris'] },
     { decimalSeparator: '.', pasted: ['1,234', '3,14'] },
     { decimalSeparator: '.', pasted: ['1,234', '0,125'] },
+    { decimalSeparator: '.', pasted: ['1,234', '3,14', '3,100'] },
+    { decimalSeparator: '.', pasted: ['$1,234', '$3,14'] },
     { decimalSeparator: ',', pasted: ['1.234', '2.5'] },
   ] as const)('keeps $pasted as written with "$decimalSeparator" as the decimal separator', ({ decimalSeparator, pasted }) => {
     const lines = pasted.map((cell, i) => `Row ${i}\t${cell}`)
     const result = parseDelimited(['Country\tRate', ...lines].join('\n'), { decimalSeparator })
     expect(result.rows.map(row => row[1])).toEqual(pasted)
+  })
+
+  it('does not call a column numbers when one cell cannot be read', () => {
+    const result = parseDelimited('Country\tRate\nFrance\t1,234\nJapan\t3,14')
+    expect(result.columnTypes).toEqual(['string', 'string'])
   })
 
   it('still reads pasted years as dates', () => {
@@ -253,14 +254,17 @@ describe('detectColumnTypes', () => {
     expect(types).toEqual(['number'])
   })
 
-  it('detects numbers with currency symbols', () => {
-    const types = detectColumnTypes(['Price'], [['$42'], ['$58.50'], ['$100']])
+  it('detects numbers with percent', () => {
+    const types = detectColumnTypes(['Rate'], [['42%'], ['1200'], ['58%']])
     expect(types).toEqual(['number'])
   })
 
-  it('detects numbers with percent and commas', () => {
-    const types = detectColumnTypes(['Rate'], [['42%'], ['1,200'], ['58%']])
-    expect(types).toEqual(['number'])
+  it.each([
+    { cells: ['$42', '$58.50'] },
+    { cells: ['1,234', '3,14', '3,100'] },
+  ])('does not call $cells numbers, as charts cannot read them', ({ cells }) => {
+    const rows = cells.map(cell => [cell])
+    expect(detectColumnTypes(['Rate'], rows)).toEqual(['string'])
   })
 
   it('detects date columns with ISO format', () => {

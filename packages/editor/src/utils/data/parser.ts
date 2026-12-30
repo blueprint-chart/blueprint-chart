@@ -86,9 +86,18 @@ const GROUPED_NUMBER: Record<DecimalSeparator, RegExp> = {
 
 const GROUP_SEPARATOR: Record<DecimalSeparator, string> = { '.': ',', ',': '.' }
 
+const CURRENCY_SIGN = /^([-+]?)[$€£¥₹]\s*|\s*[$€£¥₹]$/g
+
+/** Leaves the digits of a number: "$1,234" becomes "1234". */
 function removeGroups(cell: string, decimalSeparator: DecimalSeparator): string {
-  const isGrouped = GROUPED_NUMBER[decimalSeparator].test(cell)
-  return isGrouped ? cell.replaceAll(GROUP_SEPARATOR[decimalSeparator], '') : cell
+  const amount = cell.replace(CURRENCY_SIGN, '$1')
+  const isGrouped = GROUPED_NUMBER[decimalSeparator].test(amount)
+  return isGrouped ? amount.replaceAll(GROUP_SEPARATOR[decimalSeparator], '') : amount
+}
+
+function toDecimalPoint(cell: string, decimalSeparator: DecimalSeparator): string {
+  const hasDecimalComma = decimalSeparator === ',' && DECIMAL_COMMA.test(cell)
+  return hasDecimalComma ? cell.replace(',', '.') : cell
 }
 
 /** One cell that the chosen separators cannot read means they are the wrong ones: the column stays as written. */
@@ -97,7 +106,8 @@ function isGroupedColumn(cells: string[], decimalSeparator: DecimalSeparator): b
   const ungrouped = filled.map(cell => removeGroups(cell, decimalSeparator))
   const hasGroups = ungrouped.some((cell, i) => cell !== filled[i])
   const separator = GROUP_SEPARATOR[decimalSeparator]
-  return hasGroups && ungrouped.every(cell => isNumberValue(cell) && !cell.includes(separator))
+  const isReadable = (cell: string) => !cell.includes(separator) && isNumberValue(toDecimalPoint(cell, decimalSeparator))
+  return hasGroups && ungrouped.every(isReadable)
 }
 
 export function parseDelimited(raw: string, options?: ParseDelimitedOptions): ParsedData {
@@ -140,9 +150,7 @@ export function parseDelimited(raw: string, options?: ParseDelimitedOptions): Pa
   const grouped = columns.map((_, ci) => isGroupedColumn(rows.map(r => r[ci] ?? ''), decimalSeparator))
   rows = rows.map(r => r.map((cell, ci) => grouped[ci] ? removeGroups(cell, decimalSeparator) : cell))
 
-  if (decimalSeparator === ',') {
-    rows = rows.map(r => r.map(cell => DECIMAL_COMMA.test(cell) ? cell.replace(',', '.') : cell))
-  }
+  rows = rows.map(r => r.map(cell => toDecimalPoint(cell, decimalSeparator)))
 
   // "1,234" becomes "1234", which would read as a year.
   const detectedTypes = detectColumnTypes(columns, rows)
