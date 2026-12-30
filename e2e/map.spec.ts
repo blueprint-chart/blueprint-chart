@@ -71,6 +71,23 @@ test('numbers pasted with a decimal comma stay the same when loaded again after 
   await expect(firstRow).toContainText('1.234')
 })
 
+test('a map opens again after its data got a row with only a name', async ({ page }) => {
+  await createMap(page, WIDE_TSV)
+  await page.locator('.navigation-icon-rail').getByLabel('Layers', { exact: true }).click()
+  await expect(page.locator('.map-layers-section')).toBeVisible()
+  await page.getByRole('tab', { name: 'Data' }).click()
+  await page.getByRole('button', { name: 'Replace data' }).click()
+  await page.locator('textarea').fill('Country,2022,2023\nFrance,1,10\nSpain,2,20\nItaly,3,30\nGermany')
+  await page.getByRole('button', { name: 'Load data' }).click()
+  await page.locator('.navigation-stepper-tabs__step', { hasText: 'Visualize' }).click()
+  await expect(page.locator('.map-layers-section')).toBeVisible()
+  await expect(page.locator(FRANCE)).toBeVisible()
+
+  await page.reload()
+  await expect(page).toHaveURL(/visualize$/)
+  await expect(page.locator(FRANCE)).toBeVisible()
+})
+
 test('the messages of the code editor can be read in dark mode', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('bc-theme', JSON.stringify({ theme: 'dark' })))
   await createMap(page, TSV)
