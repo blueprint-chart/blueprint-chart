@@ -3,6 +3,7 @@ import { useChartConfig } from '@/stores/chartConfig'
 import { useChartSession } from '@/stores/chartSession'
 import { useChartTypeOptions } from '@/stores/chartTypeOptions'
 import { useDataTable } from '@/stores/dataTable'
+import { useDataTransforms } from '@/stores/dataTransforms'
 import { useMapLayers } from '@/stores/mapLayers'
 import { useScenes } from '@/stores/scenes'
 import { useDslOutput } from '@/composables/useDslOutput'
@@ -588,5 +589,228 @@ describe('chart history of scenes', () => {
     await nextTick()
     expect(config._base.title.value).toBe('')
     expect(scene().properties).toEqual({ title: 'Scene title' })
+  })
+})
+
+describe('chart history of transforms', () => {
+  const DATA = 'data { series = "2020" "A" = 1 "B" = 2 }'
+  const TRANSPOSED = `chart bar-vertical { ${DATA} transform transpose { } }`
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+  })
+
+  async function writeCode(code: string) {
+    const { success } = useDslSync().applyDsl(code)
+    expect(success).toBe(true)
+    await nextTick()
+  }
+
+  async function openTransposed() {
+    useChartSession().newChart()
+    const history = useChartHistory()
+    await nextTick()
+    await writeCode(TRANSPOSED)
+    return history
+  }
+
+  function stepTypes() {
+    return useDataTransforms().steps.value.map(({ type }) => type)
+  }
+
+  it('undoes and redoes the removal of the data with its transforms', async () => {
+    const history = await openTransposed()
+    await writeCode('chart map { }')
+    expect(stepTypes()).toEqual([])
+
+    history.undo()
+    await nextTick()
+    expect(stepTypes()).toEqual([TransformType.Transpose])
+    expect(useDataTable().rows.value).toEqual([['A', '1'], ['B', '2']])
+
+    history.redo()
+    await nextTick()
+    expect(stepTypes()).toEqual([])
+  })
+
+  it('undoes the removal of a transform alone', async () => {
+    const history = await openTransposed()
+    await writeCode(`chart bar-vertical { ${DATA} }`)
+
+    history.undo()
+    await nextTick()
+    expect(stepTypes()).toEqual([TransformType.Transpose])
+  })
+
+  it.each([
+    ['another number of columns', 'series = "2021","2022" "C" = 3,4'],
+    ['another column name', 'series = "2021" "A" = 1 "B" = 2'],
+  ])('gives a restored transform its own table after data with %s', async (_change, data) => {
+    const history = await openTransposed()
+    await writeCode(`chart bar-vertical { data { ${data} } }`)
+
+    history.undo()
+    await nextTick()
+    const { columns, rows } = useDataTable()
+    expect(stepTypes()).toEqual([TransformType.Transpose])
+    expect(columns.value).toEqual(['label', '2020'])
+    expect(rows.value).toEqual([['A', '1'], ['B', '2']])
+  })
+
+  it('records no step when the same transforms get new ids', async () => {
+    const history = await openTransposed()
+    const { steps, hydrate } = useDataTransforms()
+    const renumbered = steps.value.map(step => ({ ...step, id: '9' }))
+    hydrate(renumbered)
+    await nextTick()
+
+    history.undo()
+    await nextTick()
+    expect(stepTypes()).toEqual([])
+  })
+
+  it('restores the transforms of the chart while those of a scene are edited', async () => {
+    const history = await openTransposed()
+    await writeCode(`chart bar-vertical { ${DATA} }`)
+    const transforms = useDataTransforms()
+    transforms.enterScene([{ id: '1', type: TransformType.Sort, config: {} }])
+    await nextTick()
+
+    history.undo()
+    await nextTick()
+    expect(stepTypes()).toEqual([TransformType.Sort])
+    transforms.exitScene()
+    expect(stepTypes()).toEqual([TransformType.Transpose])
+  })
+})
+
+describe('chart history of typed text', () => {
+  const PAUSE_MS = 5000
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  async function setTitle(title: string) {
+    useChartConfig().title.value = title
+    await nextTick()
+    vi.advanceTimersByTime(200)
+  }
+
+  async function typeTitle(title: string, from = '') {
+    for (let length = from.length + 1; length <= title.length; length++) {
+      await setTitle(title.slice(0, length))
+    }
+  }
+
+  async function openChart() {
+    useChartSession().newChart()
+    const history = useChartHistory()
+    await setTitle('First')
+    vi.advanceTimersByTime(PAUSE_MS)
+    return { history, config: useChartConfig() }
+  }
+
+  it('undoes and redoes in one step the letters typed over a title', async () => {
+    const { history, config } = await openChart()
+    await typeTitle('Second')
+
+    history.undo()
+    await nextTick()
+    expect(config.title.value).toBe('First')
+
+    history.redo()
+    await nextTick()
+    expect(config.title.value).toBe('Second')
+  })
+
+  it('undoes in one step the letters typed in the empty title of a scene', async () => {
+    const { history, config } = await openChart()
+    const scenes = useScenes()
+    scenes.add()
+    scenes.setActive(0)
+    await nextTick()
+    await typeTitle('Scene')
+
+    history.undo()
+    await nextTick()
+    expect(scenes.scenes.value[0].properties).toBeUndefined()
+    expect(config._base.title.value).toBe('First')
+  })
+
+  it('undoes in one step the letters deleted from a title', async () => {
+    const { history, config } = await openChart()
+    await setTitle('Firs')
+    await setTitle('Fir')
+
+    history.undo()
+    await nextTick()
+    expect(config.title.value).toBe('First')
+  })
+
+  it('keeps the letters typed before a pause', async () => {
+    const { history, config } = await openChart()
+    await typeTitle('One')
+    vi.advanceTimersByTime(PAUSE_MS)
+    await typeTitle('One two', 'One')
+
+    history.undo()
+    await nextTick()
+    expect(config.title.value).toBe('One')
+  })
+
+  it('keeps the letters typed in another field', async () => {
+    const { history, config } = await openChart()
+    await typeTitle('One')
+    config.byline.value = 'B'
+    await nextTick()
+    config.byline.value = 'By'
+    await nextTick()
+
+    history.undo()
+    await nextTick()
+    expect(config.byline.value).toBe('')
+    expect(config.title.value).toBe('One')
+  })
+
+  it('records a letter typed right after an undo as its own step', async () => {
+    const { history, config } = await openChart()
+    await typeTitle('Second')
+    history.undo()
+    await nextTick()
+    await setTitle('First!')
+    expect(history.canRedo.value).toBe(false)
+
+    history.undo()
+    await nextTick()
+    expect(config.title.value).toBe('First')
+  })
+
+  it('leaves nothing to undo when a typed letter is deleted', async () => {
+    const { history, config } = await openChart()
+    await setTitle('First!')
+    await setTitle('First')
+
+    history.undo()
+    await nextTick()
+    expect(config.title.value).toBe('')
+  })
+
+  it('records a letter typed after a deleted one', async () => {
+    const { history, config } = await openChart()
+    await setTitle('First!')
+    await setTitle('First')
+    await setTitle('First?')
+
+    history.undo()
+    await nextTick()
+    expect(config.title.value).toBe('First')
   })
 })

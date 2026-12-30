@@ -8,7 +8,7 @@
       Drop a file or paste from a spreadsheet
     </p>
     <button
-      v-if="columns.length > 0"
+      v-if="displayColumns.length > 0"
       class="upload-card__back"
       @click="$emit('cancel')"
     >
