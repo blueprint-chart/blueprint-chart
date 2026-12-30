@@ -33,8 +33,10 @@ export interface AnnotationContext {
   markCenter?: (label: string) => { x: number, y: number } | undefined
   /** Moves the texts inside the plot instead of growing the SVG around them, for charts that draw marks out of sight. */
   confined?: boolean
-  /** Links a text to its target unless `showLine` is off, for charts where nothing else tells which mark it is about. */
+  /** Links a text to its target unless `showLine` is off or the text is on its target, for charts where nothing else tells which mark it is about. */
   linked?: boolean
+  /** Where the line to a mark has to end, for charts that write on their marks. Undefined without room for a line. */
+  lineEnd?: (target: string, line: [[number, number], [number, number]]) => [number, number] | undefined
   /** Pre-computed snapshots of old annotation positions (captured before DOM is cleared). */
   priorAnnotations?: Map<string, AnnotationSnapshot>
 }

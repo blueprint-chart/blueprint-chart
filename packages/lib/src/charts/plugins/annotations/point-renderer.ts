@@ -128,7 +128,8 @@ export function renderPointAnnotation(
   const isLegacy = legacyAnn.dx != null || legacyAnn.dy != null
   // An arrowhead needs a connector to orient it, so an unset showLine follows
   // showArrow for modern annotations (legacy dx/dy already defaults showLine on).
-  const isTextLinked = ctx.linked === true && Boolean(ann.text)
+  const isTextOnTarget = lineConfig.textOffsetX === 0 && lineConfig.textOffsetY === 0
+  const isTextLinked = ctx.linked === true && Boolean(ann.text) && !isTextOnTarget
   const isLinked = isLegacy || isTextLinked || lineConfig.showArrow === true
   const showLine = lineConfig.showLine ?? isLinked
 
@@ -182,13 +183,17 @@ export function renderPointAnnotation(
       }
     }
 
-    renderConnectingLine(annG, lineStart, { x: toX, y: toY }, lineConfig.lineStyle ?? AnnotationLineStyle.Direct, {
-      showArrow: lineConfig.showArrow,
-      lineWeight: lineConfig.lineWeight,
-      color: lineColor,
-      departVertical,
-      markerPrefix: connector?.markerPrefix,
-    })
+    const lineEnd = ctx.lineEnd ? ctx.lineEnd(target, [[lineStart.x, lineStart.y], [toX, toY]]) : [toX, toY]
+    if (lineEnd) {
+      const [endX, endY] = lineEnd
+      renderConnectingLine(annG, lineStart, { x: endX, y: endY }, lineConfig.lineStyle ?? AnnotationLineStyle.Direct, {
+        showArrow: lineConfig.showArrow,
+        lineWeight: lineConfig.lineWeight,
+        color: lineColor,
+        departVertical,
+        markerPrefix: connector?.markerPrefix,
+      })
+    }
   }
 
   if (connector) {

@@ -151,6 +151,54 @@ describe('map annotations', () => {
     expect(all('.bc-annotation-line')).toHaveLength(0)
   })
 
+  it.each([
+    ['', 0],
+    ['showLine = true', 1],
+    ['showArrow = true', 1],
+  ])('draws no line from a text on its place, unless asked to (%j)', (property, count) => {
+    const source = `chart map { annotation "FRA" { text = "On France" textOffsetX = 0 textOffsetY = 0 ${property} } }`
+    renderChart(container, astToDefinition(parse(source)))
+    expect(textContents()).toEqual(['On France'])
+    expect(all('.bc-annotation-line')).toHaveLength(count)
+  })
+
+  describe('on a tile grid', () => {
+    const TILE_CODE_SELECTOR = '.bc-map__tile-label[data-emphasis-id="FRA"]'
+    /** Half of the outline, around the line and its end. */
+    const OUTLINE_REACH = 2.5
+
+    function drawTiles(props: Partial<PointAnnotationConfig>): void {
+      draw([annotation('FRA', props)], { basemap: 'world-countries-tiles' })
+    }
+
+    beforeEach(async () => {
+      await loadBasemap('world-countries-tiles')
+    })
+
+    it.each<[string, Partial<PointAnnotationConfig>]>([
+      ['from its usual place', {}],
+      ['from the side', { textOffsetX: 80, textOffsetY: 0 }],
+      ['from below, with an arrow', { textOffsetX: 0, textOffsetY: 60, showArrow: true }],
+    ])('stops the line before the code of the tile, %s', (_, props) => {
+      drawTiles(props)
+      const code = q(TILE_CODE_SELECTOR)
+      const [x, y] = positionOf(code)
+      const fontSize = parseFloat(code.getAttribute('font-size')!)
+      const halfWidth = measureTextWidth(code.textContent!, fontSize) / 2
+      const halfHeight = fontSize * 0.75 / 2
+      const [toX, toY] = positionOf(q('.bc-annotation-line'), ['data-line-to-x', 'data-line-to-y'])
+      const gap = Math.max(Math.abs(toX - x) - halfWidth, Math.abs(toY - y) - halfHeight)
+      expect(gap).toBeGreaterThanOrEqual(OUTLINE_REACH)
+      expect(gap).toBeLessThan(6)
+    })
+
+    it('draws no line from a text next to the code', () => {
+      drawTiles({ textOffsetX: 1, textOffsetY: 1 })
+      expect(texts()).toHaveLength(1)
+      expect(all('.bc-annotation-line')).toHaveLength(0)
+    })
+  })
+
   it('draws no line from an annotation without a text', () => {
     draw([annotation('FRA', { text: '', showCircle: true })])
     expect(all('.bc-annotation-circle')).toHaveLength(1)
