@@ -289,6 +289,18 @@ describe('areas and paths', () => {
     expect(codesUnder(label('Kansas'), CAPITAL_HEIGHT)).toEqual([])
   })
 
+  it.each([343, 268])('the outline of the label of a state is at least 1 px from the codes on a map %i px wide', async (width) => {
+    setSize(width, 400)
+    await loadBasemap('us-states-hex')
+    renderLayers([area({ label: 'Kansas' }, 'KS')], { basemap: 'us-states-hex' })
+    const kansas = label('Kansas')
+    const outlineWidth = Number(kansas.getAttribute('stroke-width'))
+    const fontSize = parseFloat(kansas.getAttribute('font-size')!)
+    expect(outlineWidth).toBeGreaterThan(0)
+    const spacing = outlineWidth + 2
+    expect(codesUnder(kansas, CAPITAL_HEIGHT + spacing / fontSize)).toEqual([])
+  })
+
   it('the label of a state goes to the free side of its tile rather than between two rows', async () => {
     setSize(265, 400)
     await loadBasemap('us-states-hex')
