@@ -1,7 +1,7 @@
 const STRING_OR_COMMENT = /"(?:\\.|[^"\\])*"|\/\*[\s\S]*?(?:\*\/|$)|\/\/.*/g
 const PROPERTY_KEY = /^("(?:\\.|[^"\\])*"|[\w#-]+)\s*=/
-// Stands for a newline inside a block comment, so the comment stays on one line while splitting.
-const COMMENT_NEWLINE = '\u0000'
+// Stands for a newline inside a quoted value or a block comment, so each stays on one line while splitting.
+const INNER_NEWLINE = '\u0000'
 
 interface CodeLine {
   text: string
@@ -11,6 +11,10 @@ interface CodeLine {
   inline: string[]
   /** Comments on the lines above. */
   above: string[]
+}
+
+function joinTokens(text: string): string {
+  return text.replace(STRING_OR_COMMENT, token => token.replaceAll('\n', INNER_NEWLINE))
 }
 
 function readLine(text: string): CodeLine {
@@ -28,7 +32,7 @@ function readLine(text: string): CodeLine {
 }
 
 function readLines(text: string): { lines: CodeLine[], below: string[] } {
-  const joined = text.replace(STRING_OR_COMMENT, token => token.startsWith('/*') ? token.replaceAll('\n', COMMENT_NEWLINE) : token)
+  const joined = joinTokens(text)
   const lines: CodeLine[] = []
   let above: string[] = []
   for (const raw of joined.split('\n')) {
@@ -123,7 +127,8 @@ export function keepComments(oldText: string, newText: string): string {
 
   const output: string[] = []
   let index = 0
-  for (const text of newText.trimEnd().split('\n')) {
+  const joined = joinTokens(newText.trimEnd())
+  for (const text of joined.split('\n')) {
     if (text.trim()) {
       output.push(...above[index], texts[index])
       index++
@@ -134,5 +139,5 @@ export function keepComments(oldText: string, newText: string): string {
   }
   output.push(...above[newLines.length])
   const ending = newText.slice(newText.trimEnd().length)
-  return (output.join('\n') + ending).replaceAll(COMMENT_NEWLINE, '\n')
+  return (output.join('\n') + ending).replaceAll(INNER_NEWLINE, '\n')
 }

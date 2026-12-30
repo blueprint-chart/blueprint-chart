@@ -36,6 +36,12 @@ describe('keepComments', () => {
     expect(keepComments(oldText, newText)).toBe('// first\nchart bar {\n  title = "A"\n}\n// last\n')
   })
 
+  it('does not read a comment inside a quoted value of several lines', () => {
+    const oldText = 'chart bar {\n  // why\n  note = "See\nhttps://a.org"\n}\n'
+    const newText = 'chart bar {\n  title = "A"\n  note = "See\\nhttps://a.org"\n}\n'
+    expect(keepComments(oldText, newText)).toBe('chart bar {\n  title = "A"\n  // why\n  note = "See\\nhttps://a.org"\n}\n')
+  })
+
   it('does not read a comment inside a quoted value', () => {
     const oldText = 'chart bar {\n  sourceUrl = "https://a.org/*"\n}\n'
     const newText = 'chart bar {\n  sourceUrl = "https://b.org"\n}\n'
