@@ -1065,5 +1065,15 @@ describe('bar-grouped', () => {
       renderBpc(container, namedSource('-200,15.5', '-150,14.5', 'legendPosition = "left"'))
       expectWritten(['-200', '15.5', '-150', '14.5'])
     })
+
+    it('writes the values of short bars when only their series has labels', () => {
+      const data = {
+        labels: ['Democratic Republic of the Congo', 'Central African Republic'],
+        values: [],
+        series: [{ name: 'North', values: [-200, -150] }, { name: 'South', values: [12.5, 11.5] }],
+      }
+      render(container, data, { valueLabels: false, seriesOverrides: [{ name: 'South', valueLabels: true }] })
+      expectWritten(['12.5', '11.5'])
+    })
   })
 })

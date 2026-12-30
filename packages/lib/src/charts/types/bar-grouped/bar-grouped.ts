@@ -121,12 +121,13 @@ export function render(
     options.horizontalAxis?.showAxis,
   )
 
-  const valueLabelsOutside = (options.valueLabels ?? true) && options.valueLabelPosition !== ValueLabelPosition.Inside
-  const plottedValues = series.flatMap(s => s.values).filter(Number.isFinite)
-  const widestValueLabel = d3.max(plottedValues, v => estimateTextInk(String(v))) ?? 0
-  const valueLabelRoom = valueLabelsOutside ? widestValueLabel + VALUE_LABEL_GAP : 0
+  const labelledSeries = series.filter(s => resolveSeriesValueLabels(s.name, options.valueLabels ?? true, overrides))
+  const valueLabelsOutside = options.valueLabelPosition !== ValueLabelPosition.Inside
+  const labelledValues = labelledSeries.flatMap(s => s.values).filter(Number.isFinite)
+  const widestValueLabel = d3.max(labelledValues, v => estimateTextInk(String(v))) ?? 0
+  const valueLabelRoom = valueLabelsOutside && labelledValues.length > 0 ? widestValueLabel + VALUE_LABEL_GAP : 0
   const hasCoveringOverlay = overlays.some(overlay => LABEL_COVERING_PATTERNS.includes(overlay.pattern))
-  const positiveValues = plottedValues.filter(value => value >= 0)
+  const positiveValues = labelledValues.filter(value => value >= 0)
   const labelPlan = planOverlayLabels(overlays, options.directLabelling, lpMargins, overlays, valueLabelRoom)
   const keyEntries = labelPlan.keyEntries
   const keyTitles = keyEntries.map(entry => entry.title)
