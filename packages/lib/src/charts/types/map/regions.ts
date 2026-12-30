@@ -180,11 +180,14 @@ function drawLand(ctx: MapContext): void {
   const shapes = features.map(feature => ({ id: feature.properties.id, feature }))
   // The previous scene may have colored these elements.
   d3.select(ctx.plane).selectAll(REGION_SELECTOR).attr('data-legend-key', null)
+  const tiles = ctx.plane.querySelector(TILES_SELECTOR)
   // The tiles draw the same land in more detail, beside which these borders look misplaced.
-  const hasTiles = ctx.plane.querySelector(TILES_SELECTOR) !== null
-  const landRelief = hasTiles ? null : ctx.plane.querySelector(RELIEF_SELECTOR)
-  if (landRelief) {
-    ctx.plane.append(landRelief)
+  // Those held during a flight do not fill the view: the land shows around them.
+  const hasTiles = tiles !== null && !ctx.flight
+  const aboveSelector = tiles ? TILES_SELECTOR : RELIEF_SELECTOR
+  const above = hasTiles ? null : ctx.plane.querySelector(aboveSelector)
+  if (above) {
+    ctx.plane.append(above)
   }
   const borderOf = borderStyle(ctx, BORDER_STROKE, BORDER_WIDTH)
   const landStyle = (shape: RegionShape) => ({
@@ -193,7 +196,7 @@ function drawLand(ctx: MapContext): void {
     ...borderOf(shape),
     ...(hasTiles ? { stroke: 'none' } : {}),
   })
-  joinRegions(ctx, shapes, landStyle, landRelief ? RELIEF_SELECTOR : undefined)
+  joinRegions(ctx, shapes, landStyle, above ? aboveSelector : undefined)
   drawTileLabels(ctx, features.map(() => LAND_FILL))
 }
 
