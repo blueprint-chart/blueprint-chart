@@ -1,3 +1,4 @@
+import { ChartType } from '@blueprint-chart/lib'
 import { mount } from '@vue/test-utils'
 import { findCheckbox, openMap, optionTexts } from '@/utils/map/testMap'
 import MapLocatorSection from './MapLocatorSection.vue'
@@ -52,6 +53,21 @@ describe('MapLocatorSection', () => {
       expect(currentOptions.value.relief).toBe(isOn)
     }
     expect(findCheckbox(wrapper, 'Buildings').element.matches(':disabled')).toBe(true)
+    expect(wrapper.text().split(REASON)).toHaveLength(2)
+  })
+
+  it.each([
+    ['set to mercator', { basemap: 'world-countries', projection: 'mercator' }],
+    ['in mercator by default', { basemap: 'geometry:communes' }],
+  ])('relief can be turned on without a style on a basemap %s', async (_, mapOptions) => {
+    const { currentOptions, store } = openMap().options
+    store[ChartType.Map] = mapOptions
+    const wrapper = mount(MapLocatorSection)
+    const relief = findCheckbox(wrapper, 'Relief shading')
+    expect(relief.element.matches(':disabled')).toBe(false)
+    await relief.setValue(true)
+    expect(currentOptions.value.relief).toBe(true)
+    // Only the buildings still need a style.
     expect(wrapper.text().split(REASON)).toHaveLength(2)
   })
 })

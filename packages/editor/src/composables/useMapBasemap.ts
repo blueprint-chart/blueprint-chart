@@ -6,6 +6,7 @@ import { hasAreas } from '@/utils/map/geometryFile'
 import { uniqueName } from '@/utils/map/layers'
 
 const US_PROJECTION = 'albers-usa'
+const MERCATOR_PROJECTION = 'mercator'
 const NO_BASEMAP = 'none'
 
 export function geometryBasemap(name: string): string {
@@ -29,11 +30,10 @@ export function useMapBasemap() {
   const projection = computed(() => currentOptions.value.projection ?? '')
   const hasProjection = computed(() => !findBasemapEntry(basemap.value)?.planar)
   const hasRegions = computed(() => basemap.value !== NO_BASEMAP)
+  const drawnProjection = computed(() => projection.value || findBasemapEntry(basemap.value)?.defaultProjection || MERCATOR_PROJECTION)
+  const isMercator = computed(() => hasProjection.value && drawnProjection.value === MERCATOR_PROJECTION)
   /** The other maps always show their whole area, whatever their center and zoom. */
-  const hasMovableView = computed(() => {
-    const drawnProjection = projection.value || findBasemapEntry(basemap.value)?.defaultProjection
-    return hasProjection.value && drawnProjection !== US_PROJECTION
-  })
+  const hasMovableView = computed(() => hasProjection.value && drawnProjection.value !== US_PROJECTION)
 
   function setProjection(name: string) {
     setOption('projection', name)
@@ -109,6 +109,7 @@ export function useMapBasemap() {
     projection,
     hasProjection,
     hasRegions,
+    isMercator,
     hasMovableView,
     selectBasemap,
     setProjection,
