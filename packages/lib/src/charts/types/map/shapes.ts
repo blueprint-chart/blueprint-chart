@@ -103,6 +103,12 @@ function resolveShapes(ctx: MapContext, kind: ShapeKind): { shapes: ShapeMark[],
   return { shapes: shapes.map((shape, index) => ({ ...shape, key: `${kind}-${keys[index]}` })), issues }
 }
 
+export function shapeIds(ctx: MapContext): string[] {
+  const { shapes: areas } = resolveShapes(ctx, 'area')
+  const { shapes: paths } = resolveShapes(ctx, 'path')
+  return [...areas, ...paths].map(({ id }) => id)
+}
+
 function dashArray(dash: string | undefined, width: number): string {
   const lengths = DASHES.get(dash ?? '')
   return lengths ? lengths.map(length => length * width).join() : 'none'

@@ -53,7 +53,7 @@ export function highlightedRegionIds({ basemap, options }: Pick<MapContext, 'bas
 }
 
 /** Ids of the drawn marks the `highlight` statements target, by region name or code, or by the id of another mark. Empty when nothing is dimmed. */
-export function highlightedIds(ctx: EmphasisContext): Set<string> {
+function highlightedIds(ctx: EmphasisContext): Set<string> {
   const features = ctx.basemap?.features ?? []
   const marks = ctx.svg.querySelectorAll<SVGElement>(MARK_SELECTOR)
   const targets = (ctx.options.highlights ?? []).flatMap(({ target }) => {

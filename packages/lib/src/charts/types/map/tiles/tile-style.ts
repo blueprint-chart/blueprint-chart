@@ -26,6 +26,8 @@ export interface TileRule {
 export interface TileStyle {
   name: string
   background: string
+  /** The background as a plain color, to mix with others. */
+  ground: string
   labelColor: string
   /** Of the buildings in 3D. */
   roof: string
@@ -197,7 +199,7 @@ function createStyle(name: TileStyleName, palette: Palette, isDetailed = true): 
     ...placeRules(),
   ]
   const { background, label, roof, wall } = colors
-  return { name, background, labelColor: label, roof, wall, rules }
+  return { name, background, ground: palette.background, labelColor: label, roof, wall, rules }
 }
 
 export const TILE_STYLES: Record<TileStyleName, TileStyle> = {
