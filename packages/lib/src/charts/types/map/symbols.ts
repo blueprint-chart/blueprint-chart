@@ -13,7 +13,8 @@ import { CLUSTER_RANGE, isPlacedByName, layersOf, parseInRange, parseLonLat, typ
 import { registerMapLayer, registerMapLegend, type LegendContext, type MapContext } from './context'
 import { emphasisMembers } from './emphasis'
 import { loadGazetteer, peekGazetteer } from './gazetteer'
-import { drawLabels, HALO_WIDTH, labelSize, MAP_BACKGROUND, POSITIONS_AROUND, reserveBoxes, type LabelBox, type LabelCandidate, type LabelledMark } from './labels'
+import { labelInk } from './ink'
+import { drawLabels, HALO_WIDTH, labelSize, POSITIONS_AROUND, reserveBoxes, type LabelBox, type LabelCandidate, type LabelledMark } from './labels'
 import { drawColorLegend, drawSizeLegend, NO_DATA_FILL } from './legend'
 import type { NamedPlace } from './named-places'
 import { clippedRegion, keepRegionLabelsOff, regionCentre } from './region-labels'
@@ -46,8 +47,8 @@ const REPEAT_NUMBER = / \(\d+\)$/
 /** An empty path has nothing to interpolate from. */
 const COLLAPSED_RADIUS = 0.01
 const LABEL_GAP = 3
-/** A label beside its symbol may cross regions of any color. */
-const LABEL_HALO = { halo: MAP_BACKGROUND, haloWidth: 3 }
+/** Of a label beside its symbol. */
+const OUTSIDE_HALO_WIDTH = 3
 const MAX_LISTED_MEMBERS = 5
 
 export interface SymbolDatum {
@@ -512,11 +513,16 @@ function symbolReach({ x, y, r, shape, angle }: SymbolDatum): MarkReach {
   }
 }
 
-/** How to shrink a fitted map for the symbols in sight to be whole. Undefined when none is cut. */
-export function fitSymbols(ctx: MapContext, minRatio: number): ViewFit | undefined {
+/** Those of every layer that can be drawn. */
+export function allSymbols(ctx: MapContext): SymbolDatum[] {
   const layers = layersOf(ctx.config, 'symbols')
   const drawable = layers.filter(layer => !layerIssue(ctx, layer))
-  const symbols = drawable.flatMap(layer => symbolData(ctx, layer).symbols)
+  return drawable.flatMap(layer => symbolData(ctx, layer).symbols)
+}
+
+/** How to shrink a fitted map for the symbols in sight to be whole. Undefined when none is cut. */
+export function fitSymbols(ctx: MapContext, minRatio: number): ViewFit | undefined {
+  const symbols = allSymbols(ctx)
   const shown = symbols.filter(symbol => isInView(ctx, symbol))
   const reaches = shown.map(symbolReach)
   return fitMarks(reaches, [ctx.width, ctx.height], minRatio)
@@ -551,6 +557,7 @@ function labelCandidate(mark: SymbolMark, marks: SymbolMark[], callout: boolean)
     mark,
     marks,
     callout,
+    haloWidth: OUTSIDE_HALO_WIDTH,
   }
 }
 
@@ -578,7 +585,7 @@ function countCandidate(mark: SymbolMark, marks: SymbolMark[], callout: boolean)
   const { symbol } = mark
   const { memberIds } = symbol
   const text = String(memberIds.length)
-  const beside = { ...labelCandidate(mark, marks, callout), ...LABEL_HALO, text, memberIds }
+  const beside = { ...labelCandidate(mark, marks, callout), text, memberIds }
   if (!holdsText(symbol, text)) {
     return beside
   }
@@ -597,7 +604,7 @@ function namedPlace({ basemap }: MapContext, layer: LayerConfig, { id, label, lo
 
 function nameCandidate(ctx: MapContext, layer: LayerConfig, mark: SymbolMark, marks: SymbolMark[], callout: boolean): LabelCandidate {
   const place = namedPlace(ctx, layer, mark.symbol)
-  return { ...labelCandidate(mark, marks, callout), ...LABEL_HALO, place }
+  return { ...labelCandidate(mark, marks, callout), place }
 }
 
 function drawSymbolLabels(ctx: MapContext, layer: LayerConfig, symbols: SymbolDatum[]): void {
@@ -607,13 +614,14 @@ function drawSymbolLabels(ctx: MapContext, layer: LayerConfig, symbols: SymbolDa
   const shown = marks.filter(({ symbol }) => isInView(ctx, symbol))
   const clusters = shown.filter(({ symbol }) => isCluster(symbol))
   const singles = shown.filter(({ symbol }) => !isCluster(symbol))
+  const inkAt = labelInk(ctx)
   if (clusters.length > 0) {
     const counts = clusters.map(mark => countCandidate(mark, marks, hasCallouts))
-    drawLabels(ctx, 'bc-map__cluster-labels', counts)
+    drawLabels(ctx, 'bc-map__cluster-labels', counts, inkAt)
   }
   if (props.labels === 'name') {
     const names = singles.map(mark => nameCandidate(ctx, layer, mark, marks, hasCallouts))
-    drawLabels(ctx, 'bc-map__symbol-labels', names)
+    drawLabels(ctx, 'bc-map__symbol-labels', names, inkAt)
   }
 }
 
@@ -714,9 +722,7 @@ function drawSymbols(ctx: MapContext, layers: LayerConfig[]): void {
 }
 
 function reserveSymbolRoom(ctx: MapContext): void {
-  const layers = layersOf(ctx.config, 'symbols')
-  const drawable = layers.filter(layer => !layerIssue(ctx, layer))
-  const symbols = drawable.flatMap(layer => symbolData(ctx, layer).symbols)
+  const symbols = allSymbols(ctx)
   keepRegionLabelsOff(ctx, symbols.map(symbolBox))
 }
 

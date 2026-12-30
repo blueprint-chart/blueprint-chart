@@ -12,6 +12,7 @@ import { columnValues } from './columns'
 import { layersOf, REGION_LABELS } from './config'
 import { registerMapLayer, registerMapLegend, type LegendContext, type MapContext } from './context'
 import { highlightedRegionIds } from './emphasis'
+import { fillOverMap } from './ink'
 import { TEXT_FILL } from './labels'
 import { drawColorLegend, NO_DATA_FILL, NO_DATA_KEY, NO_DATA_LABEL, type ColorLegendOptions } from './legend'
 import { MATCH_KEYS, matchRegions, type MatchResult } from './match'
@@ -253,7 +254,8 @@ function drawColoredRegions(ctx: MapContext, layer: LayerConfig, regions: Region
     'fill': color ?? noDataFill,
     ...borderOf({ id }),
   }))
-  const fills = regions.map(({ color }) => color ?? noDataFill)
+  const visibleFill = fillOverMap(ctx)
+  const fills = regions.map(({ color }) => visibleFill(color ?? noDataFill))
   const content = REGION_LABELS.find(name => name === layer.props.labels)
   if (!content) {
     drawTileLabels(ctx, fills)

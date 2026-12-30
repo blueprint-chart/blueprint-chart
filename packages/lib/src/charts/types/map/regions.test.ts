@@ -259,6 +259,12 @@ describe('regions layer', () => {
       expect(label('ESP').getAttribute('fill')).toContain('--bc-map-tile-label')
     })
 
+    it('writes over a faint region in the colors that suit the page', () => {
+      renderMap({ ...TWO_BINS, labels: 'name', noDataColor: 'rgba(0,0,0,0.15)' }, EUROPE)
+      expect(label('ESP').getAttribute('fill')).toContain('--bc-map-tile-label')
+      expect(label('ESP').getAttribute('stroke')).toContain('--bc-map-halo')
+    })
+
     it('labels only the region the map is clipped to', () => {
       renderMap({ ...TWO_BINS, labels: 'name' }, { ...EUROPE, clip: 'FRA' })
       expect(labels().map(element => element.textContent)).toEqual(['France'])
