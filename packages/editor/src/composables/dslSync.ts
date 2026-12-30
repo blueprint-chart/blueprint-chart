@@ -1,3 +1,4 @@
+import { keepComments } from '@/utils/dsl/comments'
 import { diffEdit } from '@/utils/dsl/diff'
 
 export type { DslApplyResult } from '@/dsl-lang/diagnostics'
@@ -57,7 +58,9 @@ export function createDslSync(effects: DslSyncEffects): DslSyncController {
   }
 
   function writeExternal(newText: string): void {
-    const edit = diffEdit(effects.getDocText(), newText)
+    const docText = effects.getDocText()
+    const commentedText = keepComments(docText, newText)
+    const edit = diffEdit(docText, commentedText)
     if (!edit) {
       return
     }
