@@ -8,13 +8,13 @@ const TILES_REASON = 'Needs a background map style.'
 const TILES_OPTIONS = getChartOptions(ChartType.Map).find(({ key }) => key === 'tiles')?.choices ?? []
 
 const { currentOptions, setOption } = useChartTypeOptions()
-const { hasRegions } = useMapBasemap()
+const { hasRegions, isMercator } = useMapBasemap()
 
 const tiles = computed(() => currentOptions.value.tiles || 'none')
 const hasTiles = computed(() => tiles.value !== 'none')
 const tilesReason = computed(() => hasTiles.value ? undefined : TILES_REASON)
-/** Without a basemap, the relief shows on its own. */
-const reliefReason = computed(() => hasRegions.value ? tilesReason.value : undefined)
+/** In mercator or without a basemap, the relief shows on its own. */
+const reliefReason = computed(() => isMercator.value || !hasRegions.value ? undefined : tilesReason.value)
 const isReliefDisabled = computed(() => reliefReason.value !== undefined && !currentOptions.value.relief)
 const isBuildingsDisabled = computed(() => !hasTiles.value && !currentOptions.value.buildings)
 </script>

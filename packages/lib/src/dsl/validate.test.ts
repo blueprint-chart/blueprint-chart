@@ -1070,6 +1070,8 @@ describe('map layer value validation', () => {
     ['symbols', 'labels = "value"', 'invalid-choice'],
     ['symbols', 'shape = "blob"', 'invalid-choice'],
     ['symbols', 'callouts = "maybe"', 'invalid-choice'],
+    ['symbols', 'key = "banana"', 'invalid-choice'],
+    ['regions', 'key = "banana"', 'invalid-choice'],
     ['symbols', 'maxSize = "abc"', 'invalid-max-size'],
     ['symbols', 'maxSize = -5', 'invalid-max-size'],
   ])('flags %s { %s } on the chart and on a scene', (kind, property, code) => {
@@ -1091,6 +1093,7 @@ describe('map layer value validation', () => {
     ...['name', 'none', '""'].map(labels => `symbols { labels = ${labels} }`),
     ...['circle', 'square', 'triangle', 'diamond', 'spike', 'arrow', '""'].map(shape => `symbols { shape = ${shape} }`),
     ...['true', 'false', '""'].map(callouts => `symbols { callouts = ${callouts} }`),
+    ...['auto', 'name', 'iso2', 'iso3', 'fips', 'nuts', '""'].flatMap(key => [`symbols { key = ${key} }`, `regions { key = ${key} }`]),
     ...['20', '"20"', '0', '""'].map(maxSize => `symbols { maxSize = ${maxSize} }`),
   ])('accepts %s', (layer) => {
     expect(issuesOf(`chart map { ${layer} }`)).toEqual([])
@@ -1105,6 +1108,11 @@ describe('map layer value validation', () => {
   ])('suggests the closest value for %s', (layer, suggestion) => {
     const [issue] = issuesOf(`chart map { ${layer} }`)
     expect(issue?.suggestion).toBe(suggestion)
+  })
+
+  it('names the values a match key can have', () => {
+    const { errors } = validateChart(parse('chart map { symbols { key = "banana" } }'))
+    expect(errors[0]?.message).toBe('symbols key must be one of: "auto", "iso3", "iso2", "fips", "nuts", "name"; got "banana".')
   })
 
   it('suggests the name that starts with what was typed when two are as close', () => {

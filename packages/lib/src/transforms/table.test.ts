@@ -1,4 +1,5 @@
 import { parseData } from '../charts/parse-data'
+import { parse } from '../dsl/parser'
 import { chartDataToTable, parseBpcData, serializeTableData } from './table'
 
 describe('parseBpcData', () => {
@@ -38,6 +39,14 @@ describe('chartDataToTable', () => {
   it('serializes a text cell back as a quoted string', () => {
     expect(serializeTableData(['label', 'GDP', 'Continent'], [['France', '44000', 'Europe']]))
       .toContain('"France" = 44000,"Europe"')
+  })
+})
+
+describe('serializeTableData with a row that has only a label', () => {
+  it('writes the row as empty, so the chart can be read back', () => {
+    const body = serializeTableData(['Country', '2022', '2023'], [['France', '1', '10'], ['Germany']])
+    expect(() => parse(`chart map {\ndata {\n${body}\n}\n}`)).not.toThrow()
+    expect(parseBpcData(body).rows).toEqual([['France', '1', '10'], ['Germany', '', '']])
   })
 })
 

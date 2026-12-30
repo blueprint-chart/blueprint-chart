@@ -136,7 +136,8 @@ export function serializeTableData(cols: string[], rows: string[][]): string {
   const header = `series = ${seriesNames.map(quoteDslString).join(',')}`
   const lines = rows.map((row) => {
     const label = row[0] ?? ''
-    const values = row.slice(1).map(v => formatValue(v ?? '')).join(',')
+    const cells = row.length > 1 ? row.slice(1) : ['']
+    const values = cells.map(v => formatValue(v ?? '')).join(',')
     return `${quoteDslString(label)} = ${values}`
   })
   return [header, ...lines].join('\n')
