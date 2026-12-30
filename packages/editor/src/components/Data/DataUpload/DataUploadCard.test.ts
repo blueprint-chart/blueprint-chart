@@ -149,6 +149,7 @@ describe('DataUploadCard', () => {
 
   it('shows back button when data is already loaded', () => {
     columnsRef.value = ['Name', 'Value']
+    displayColumnsRef.value = ['Name', 'Value']
     const w = mountCard()
     expect(w.find('.upload-card__back').exists()).toBe(true)
   })
@@ -178,9 +179,16 @@ describe('DataUploadCard', () => {
 
   it('emits cancel when back button is clicked', async () => {
     columnsRef.value = ['Name', 'Value']
+    displayColumnsRef.value = ['Name', 'Value']
     const w = mountCard()
     await w.find('.upload-card__back').trigger('click')
     expect(w.emitted('cancel')).toBeTruthy()
+  })
+
+  it('leads back to the table of a scene when the chart has no data of its own', () => {
+    displayColumnsRef.value = ['label', 'value']
+    const w = mountCard()
+    expect(w.find('.upload-card__back').exists()).toBe(true)
   })
 
   it('offers file and paste tabs only', () => {
