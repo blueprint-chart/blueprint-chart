@@ -37,7 +37,7 @@ const { activeScene, activeIndex, update: updateScene } = useScenes()
 const isSceneMode = computed(() => activeScene.value !== null)
 
 onMounted(() => {
-  if (dataTable.columns.value.length > 0) {
+  if (dataTable.displayColumns.value.length > 0) {
     setDataView('structure')
   }
   else {

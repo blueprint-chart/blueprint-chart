@@ -10,7 +10,7 @@ import { useDslOutput } from '@/composables/useDslOutput'
 import { parseDelimited, type ColumnType } from '@/composables/useDataParser'
 import type { DatasetSource } from '@/utils/datasets'
 import { randomUUID } from '@/utils/uuid'
-import { parse, propertyMap, type ChartSample, toBool } from '@blueprint-chart/lib'
+import { parse, propertyMap, type ChartSample, toBool, unescapeDslString } from '@blueprint-chart/lib'
 import { CATEGORY_COLORS_KEY, CUSTOM_PALETTES_KEY } from '@/stores/storageKeys'
 
 /**
@@ -131,8 +131,8 @@ export function summarizeDsl(dsl: string): DslSummary {
 
 /** A chart that cannot be parsed must still be listed under its name. */
 function summarizeText(dsl: string): DslSummary {
-  const titleMatch = dsl.match(/title\s*=\s*"([^"]*)"/)
-  const descMatch = dsl.match(/description\s*=\s*"([^"]*)"/)
+  const titleMatch = dsl.match(/title\s*=\s*"((?:[^"\\]|\\.)*)"/)
+  const descMatch = dsl.match(/description\s*=\s*"((?:[^"\\]|\\.)*)"/)
   const typeMatch = dsl.match(/^chart\s+(\S+)/)
   const sceneMatches = dsl.match(/\bscene\s+"/g)
   const dataBlock = dsl.match(/data\s*\{([^}]*)\}/)
@@ -141,8 +141,8 @@ function summarizeText(dsl: string): DslSummary {
     : 0
   const darkModeMatch = dsl.match(/allowDarkMode\s*=\s*(true|false)/i)
   return {
-    title: titleMatch?.[1] ?? '',
-    description: descMatch?.[1] ?? '',
+    title: unescapeDslString(titleMatch?.[1] ?? ''),
+    description: unescapeDslString(descMatch?.[1] ?? ''),
     chartType: typeMatch?.[1] ?? '',
     sceneCount: sceneMatches?.length ?? 0,
     rowCount: dataRows,

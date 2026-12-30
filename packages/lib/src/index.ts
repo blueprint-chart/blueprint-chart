@@ -118,7 +118,7 @@ export type { CvdType, CvdIssue } from './charts/colorblind'
 // DSL
 export { parse } from './dsl/parser'
 export { serialize, compactSerialize, compactSerializeDeep } from './dsl/serializer'
-export { quoteDslString } from './dsl/quoting'
+export { quoteDslString, unescapeDslString } from './dsl/quoting'
 export { toBool } from './dsl/converter'
 export { DEFAULT_SCENE_DURATION, SCENE_DURATION_MIN, SCENE_DURATION_MAX, readPlaybackSettings, createPlayback, onceVisible } from './runtime/playback'
 export type { PlaybackSettings, PlaybackOptions, Playback } from './runtime/playback'
