@@ -143,6 +143,16 @@ describe('areas and paths', () => {
       const fill = region('FRA').getAttribute('fill')!
       expect(colorsOf('Here')).toEqual([contrastTextColor(fill), fill])
     })
+
+    it('takes the ink of the highlighted region under it when a marker is highlighted too', async () => {
+      const data = { labels: ['FRA', 'DEU'], values: [1, 9] }
+      const marker = { kind: 'marker', target: 'Bern', props: { at: '7.45,46.95' } }
+      const highlights = [{ target: 'France' }, { target: 'Bern' }]
+      renderLayers([{ kind: 'regions', props: {} }, area({ label: 'Here' }, 'FRA'), marker], { ...FRANCE_VIEW, highlights }, data)
+      await settleMap(container)
+      const fill = region('FRA').getAttribute('fill')!
+      expect(colorsOf('Here')).toEqual([contrastTextColor(fill), fill])
+    })
   })
 
   it('finds the region of an area by name', () => {

@@ -179,7 +179,7 @@ function isOpaqueColor(color: string): boolean {
 }
 
 /** A color that follows the theme cannot be mixed here: the map background, which follows it too, stands for the result. */
-function mixColors(under: string, over: string, opacity: number): string {
+export function mixColors(under: string, over: string, opacity: number): string {
   const alpha = alphaOf(over) * opacity
   if (alpha === 0) {
     return under
