@@ -71,6 +71,7 @@ export function readBaseRenderSnapshot(): RenderSnapshot {
 }
 
 function showPlaceholder(el: HTMLElement, message: string) {
+  keepPlayerFocus(el)
   el.replaceChildren()
   const div = document.createElement('div')
   div.className = 'chart-placeholder text-center text-muted p-5'
