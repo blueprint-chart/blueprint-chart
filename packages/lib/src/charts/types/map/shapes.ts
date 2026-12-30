@@ -47,6 +47,8 @@ const DEFAULT_PATH_STROKE_WIDTH = 2
 const AREA_LABEL_POSITIONS: LabelPosition[] = ['C', ...POSITIONS_AROUND]
 const BESIDE_POSITIONS: LabelPosition[] = ['N', 'S', 'E', 'W', 'NE', 'NW', 'SE', 'SW']
 const CODE_GAP = 2
+/** Half of it goes outside the letters, which leaves some of the gap to the codes. */
+const TIGHT_HALO_WIDTH = 1.5
 /** Where along a path its label may point when the middle is covered, in order of preference. */
 const OTHER_PATH_LABEL_RATIOS = [0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.1, 0.9]
 
@@ -264,7 +266,7 @@ function besideCodes(ctx: MapContext, candidate: LabelCandidate, { features: [ti
   // Between two rows of a small grid, only the letters fit: the blank above and below them goes over the codes.
   const blank = (LABEL_LINE_HEIGHT - CAPITAL_HEIGHT) / 2 * AUTHORED_LABEL.fontSize
   const trim = Math.min(blank, code.height / 2)
-  return withTrim(trim)
+  return { ...withTrim(trim), haloWidth: TIGHT_HALO_WIDTH }
 }
 
 function shapeLabel(ctx: MapContext, shape: Shape): LabelCandidate | undefined {
