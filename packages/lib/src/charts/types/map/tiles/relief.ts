@@ -368,7 +368,10 @@ function snapToPixel(point: [number, number], { config, width, height }: MapCont
   return groundPoint([Math.round(x), Math.round(y)], tilt, [width, height])
 }
 
-/** The image goes on under the next tiles, so that enlarging it smooths across the edge, and is cut there. */
+/**
+ * The image goes on under the next tiles, so that enlarging it smooths across the edge, and is cut there.
+ * Between two pixels of the screen, each image covers a part of the pixel: blended normally, they would let the ground through.
+ */
 function drawImage(group: SVGGElement, ctx: MapContext, { tile, href, overlap }: ShadedTile, index: number): void {
   const { projection, container } = ctx
   const [centerX, centerY] = projection(tileCenter(tile))!
@@ -397,6 +400,7 @@ function drawImage(group: SVGGElement, ctx: MapContext, { tile, href, overlap }:
     .attr('height', height * scale)
     .attr('preserveAspectRatio', 'none')
     .attr('clip-path', `url(#${id})`)
+    .attr('style', 'mix-blend-mode: plus-lighter')
 }
 
 function drawRelief(ctx: MapContext): void {
