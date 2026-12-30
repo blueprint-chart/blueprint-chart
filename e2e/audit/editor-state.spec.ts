@@ -184,6 +184,34 @@ test.describe('G18 editor state, persistence and routing', () => {
     await page.keyboard.insertText('chart nope-o-gram {\n  data {\n    "A" = 1\n  }\n}\n')
 
     await expect(page.locator('.cm-lint-marker-error')).toBeVisible()
+    await expect(page.getByRole('tab', { name: 'Export' })).toBeDisabled()
+    await expect(page.getByRole('tab', { name: 'Visualize' })).toBeEnabled()
+  })
+
+  test('one undo takes back a title typed over another', async ({ page }) => {
+    await page.goto(`/#/copy?bpc64=${urlSafeB64(SEED_BPC)}`)
+    await page.waitForURL(/#\/edit\/[a-zA-Z0-9]{11}\/visualize$/)
+    await page.locator('[aria-label="Text"]').click()
+    const title = page.locator('#prop-title')
+    await title.selectText()
+    await title.pressSequentially('Second')
+    await expect(page.locator('.bc-frame-title')).toHaveText('Second')
+
+    await page.getByRole('button', { name: 'Undo' }).click()
+    await expect(title).toHaveValue('Seed')
+  })
+
+  test('the Data step shows the table of the selected scene when only that scene has data', async ({ page }) => {
+    const code = 'chart bar-vertical { title = "Chart" scene "Second" { data { "Alone" = 3 } } }'
+    await page.goto(`/#/copy?bpc64=${urlSafeB64(code)}`)
+    await page.waitForURL(/#\/edit\/[a-zA-Z0-9]{11}\/visualize$/)
+    await page.locator('.scene-timeline [aria-label="Next scene"]').click()
+    await page.getByRole('tab', { name: 'Data' }).click()
+    await expect(page.locator('.data-check-table')).toContainText('Alone')
+
+    await page.getByRole('button', { name: 'Replace data' }).click()
+    await page.getByRole('button', { name: 'Back to table' }).click()
+    await expect(page.locator('.data-check-table')).toContainText('Alone')
   })
 
   // #70: Replace data reported "saved just now" over data that never reached

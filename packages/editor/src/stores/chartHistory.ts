@@ -2,10 +2,12 @@ import { useChartConfig, type ChartConfig, deepEqual, layoutDefaults } from '@/s
 import { useChartTypeOptions, type ChartTypeOptions } from '@/stores/chartTypeOptions'
 import { useChartSession } from '@/stores/chartSession'
 import { useDataTable } from '@/stores/dataTable'
+import { useDataTransforms } from '@/stores/dataTransforms'
 import { useMapLayers } from '@/stores/mapLayers'
 import { useScenes, type SceneOverride } from '@/stores/scenes'
-import { parseBpcData, resolveChartTypeOptions } from '@blueprint-chart/lib'
-import type { LayerConfig } from '@blueprint-chart/lib'
+import { findEditedField } from '@/utils/editedField'
+import { parseBpcData, resolveChartTypeOptions, serializeTableData } from '@blueprint-chart/lib'
+import type { LayerConfig, TransformStep } from '@blueprint-chart/lib'
 
 /** The transforms of a scene stay out: the data step writes them when it leaves the scene. */
 type SceneEdits = Omit<SceneOverride, 'id' | 'transforms'>
@@ -14,12 +16,14 @@ export interface StateSnapshot {
   /** The chart without its scenes, whatever scene is active. */
   config: ChartConfig
   layers: LayerConfig[]
+  transforms: TransformStep[]
   /** By scene id. */
   scenes: Record<string, SceneEdits>
   typeOptions: Record<string, Partial<ChartTypeOptions>>
 }
 
 const MAX_HISTORY = 100
+const TYPING_PAUSE_MS = 1000
 
 interface SessionHistory {
   undoStack: string[]
@@ -56,6 +60,7 @@ export const useChartHistoryStore = defineStore('chartHistory', () => {
   const canUndo = shallowRef(false)
   const canRedo = shallowRef(false)
   let activeSessionId = ''
+  let lastEdit: { path: string, at: number } | undefined
   let isRestoring = false
   let initialized = false
 
@@ -68,7 +73,7 @@ export const useChartHistoryStore = defineStore('chartHistory', () => {
     return h
   }
 
-  function takeSnapshot(config: ChartConfig, layers: LayerConfig[], scenes: Record<string, SceneEdits>, store: Record<string, Partial<ChartTypeOptions>>): string {
+  function takeSnapshot(config: ChartConfig, layers: LayerConfig[], transforms: TransformStep[], scenes: Record<string, SceneEdits>, store: Record<string, Partial<ChartTypeOptions>>): string {
     const snapshot: StateSnapshot = {
       config: {
         chartType: config.chartType,
@@ -91,6 +96,7 @@ export const useChartHistoryStore = defineStore('chartHistory', () => {
         layout: JSON.parse(JSON.stringify(config.layout ?? layoutDefaults)),
       },
       layers,
+      transforms,
       scenes,
       typeOptions: JSON.parse(JSON.stringify(store)),
     }
@@ -103,13 +109,31 @@ export const useChartHistoryStore = defineStore('chartHistory', () => {
     canRedo.value = h ? h.redoStack.length > 0 : false
   }
 
+  /** Letters typed or deleted one after the other in the same field are a single step. */
+  function continuesTyping(state: string, previousState: string): boolean {
+    const field = findEditedField(JSON.parse(previousState), JSON.parse(state))
+    const previousEdit = lastEdit
+    const now = Date.now()
+    lastEdit = field && { path: field.path, at: now }
+    if (!field?.isLetter || field.path !== previousEdit?.path) {
+      return false
+    }
+    return now - previousEdit.at < TYPING_PAUSE_MS
+  }
+
   function pushState(state: string) {
     const h = getHistory(activeSessionId)
     if (isSameChart(state, h.currentState)) {
       h.currentState = state
       return
     }
-    h.undoStack.push(h.currentState)
+    if (!continuesTyping(state, h.currentState)) {
+      h.undoStack.push(h.currentState)
+    }
+    else if (isSameChart(state, h.undoStack.at(-1) ?? '')) {
+      h.undoStack.pop()
+      lastEdit = undefined
+    }
     if (h.undoStack.length > MAX_HISTORY) {
       h.undoStack.shift()
     }
@@ -121,6 +145,7 @@ export const useChartHistoryStore = defineStore('chartHistory', () => {
   /** Adding or removing a scene is not a step: every state takes the scenes there are now, and drops out if it then repeats the next one. */
   function followScenes(current: Record<string, SceneEdits>, keepsIds = true) {
     const h = getHistory(activeSessionId)
+    lastEdit = undefined
 
     function follow(json: string): string {
       const state: StateSnapshot = JSON.parse(json)
@@ -148,6 +173,7 @@ export const useChartHistoryStore = defineStore('chartHistory', () => {
     const { playing, activeIndex, scenes } = useScenes()
     const { layers, reset: resetLayers } = useMapLayers()
     const dataTable = useDataTable()
+    const { chartSteps, restoreChartSteps } = useDataTransforms()
 
     const sceneEdits = computed<Record<string, SceneEdits>>(() => {
       const entries = scenes.value.map(({ id, transforms: _transforms, ...edits }) => [id, edits])
@@ -175,7 +201,7 @@ export const useChartHistoryStore = defineStore('chartHistory', () => {
         annotations: base.annotations.value,
         seriesOverrides: base.seriesOverrides.value,
         layout: base.layout.value,
-      }, layers.value, sceneEdits.value, store)
+      }, layers.value, chartSteps.value, sceneEdits.value, store)
     }
 
     if (!initialized) {
@@ -194,6 +220,7 @@ export const useChartHistoryStore = defineStore('chartHistory', () => {
         // (useChartSession.load() hydrates config before setting sessionId).
         watch(sessionId, (newId) => {
           isRestoring = true
+          lastEdit = undefined
           activeSessionId = newId
           if (newId) {
             const h = getHistory(newId)
@@ -221,6 +248,7 @@ export const useChartHistoryStore = defineStore('chartHistory', () => {
             base.colorizes, base.highlights, base.areaFills, base.overlays, base.annotations,
             base.layout,
             layers,
+            chartSteps,
             () => JSON.stringify(sceneEdits.value),
             () => JSON.stringify(store),
             sceneIds,
@@ -253,10 +281,16 @@ export const useChartHistoryStore = defineStore('chartHistory', () => {
         dataTable.loadBpc(data)
         return
       }
+      if (data === dataTable.serialize()) {
+        return
+      }
       const { columns, rows } = parseBpcData(data)
-      const isSameTable = columns.length === dataTable.columns.value.length
-      if (isSameTable && data !== dataTable.serialize()) {
+      const hasSameColumns = serializeTableData(columns, rows) === serializeTableData(dataTable.columns.value, rows)
+      if (hasSameColumns) {
         dataTable.rows.value = rows
+      }
+      else {
+        dataTable.loadBpc(data)
       }
     }
 
@@ -273,9 +307,11 @@ export const useChartHistoryStore = defineStore('chartHistory', () => {
 
     function restoreSnapshot(json: string) {
       isRestoring = true
+      lastEdit = undefined
       const state: StateSnapshot = JSON.parse(json)
       hydrateConfig(state.config)
       restoreRows(state.config.data)
+      restoreChartSteps(state.transforms)
       resetLayers(state.layers)
       restoreScenes(state.scenes)
       hydrateOptions(state.typeOptions)
