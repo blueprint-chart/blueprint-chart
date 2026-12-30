@@ -19,7 +19,7 @@ declare module 'vue-router' {
 }
 
 async function loadSession(to: RouteLocationNormalized) {
-  const { sessionId, loadChart, startAutoSave } = useChartSession()
+  const { sessionId, loadChart, loadUnparsed, startAutoSave } = useChartSession()
   const id = to.params.id as string
   // Skip if session is already loaded (navigating between steps)
   if (sessionId.value === id) {
@@ -52,8 +52,16 @@ async function loadSession(to: RouteLocationNormalized) {
         }
       }
     }
+    if (loadUnparsed(id)) {
+      startAutoSave()
+      return
+    }
     // Not owner / not found → read-only render.
     return `/render?id=${id}`
+  }
+  if (loadUnparsed(id)) {
+    startAutoSave()
+    return
   }
   // Accounts off and no local chart → dashboard (unchanged behavior).
   return '/charts'
@@ -121,11 +129,8 @@ const router = createRouter({
         if (!dsl) {
           return '/'
         }
-        const { createFromDsl } = useChartSession()
-        const newId = createFromDsl(dsl)
-        if (!newId) {
-          return '/'
-        }
+        const { createFromDsl, createFromUnparsed } = useChartSession()
+        const newId = createFromDsl(dsl) ?? createFromUnparsed(dsl)
         // Stash the target so the component can swap it in with replace().
         to.meta.copyTarget = `/edit/${newId}/visualize`
       },

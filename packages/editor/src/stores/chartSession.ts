@@ -4,6 +4,7 @@ import { useDataTransforms } from '@/stores/dataTransforms'
 import { useChartTypeOptions } from '@/stores/chartTypeOptions'
 import { useMapLayers } from '@/stores/mapLayers'
 import { readDecimalSeparator, useParseOptions } from '@/stores/parseOptions'
+import { useUnparsedCode } from '@/stores/unparsedCode'
 import { useScenes } from '@/stores/scenes'
 import { useDslSync } from '@/composables/useDslSync'
 import { useDslOutput } from '@/composables/useDslOutput'
@@ -178,6 +179,7 @@ export const useChartSessionStore = defineStore('chartSession', () => {
   const mapLayers = useMapLayers()
   const scenesComposable = useScenes()
   const parseOptions = useParseOptions()
+  const { unparsedCode } = useUnparsedCode()
 
   function restoreDecimalSeparator(stored?: unknown) {
     parseOptions.setOption('decimalSeparator', readDecimalSeparator(stored))
@@ -236,6 +238,7 @@ export const useChartSessionStore = defineStore('chartSession', () => {
       if (!result.success) {
         return false
       }
+      unparsedCode.value = null
       const chartType = chartConfig.chartType.value
       const ownOptions = chartTypeOptions.store[chartType]
       chartTypeOptions.hydrate({ [chartType]: ownOptions })
@@ -284,6 +287,7 @@ export const useChartSessionStore = defineStore('chartSession', () => {
 
   function loadLegacy(id: string, payload: LegacySessionPayload): boolean {
     try {
+      unparsedCode.value = null
       chartTypeOptions.reset()
       chartConfig.hydrate(payload.chartConfig)
       mapLayers.forgetKeptLayers()
@@ -304,6 +308,7 @@ export const useChartSessionStore = defineStore('chartSession', () => {
   function resetAll() {
     deletedElsewhere.value = false
     persistedId.value = ''
+    unparsedCode.value = null
     chartConfig.reset()
     mapLayers.reset()
     mapLayers.forgetKeptLayers()
@@ -416,11 +421,39 @@ export const useChartSessionStore = defineStore('chartSession', () => {
     return sessionId.value
   }
 
+  /** Create a session for code with a syntax error, so that it can be fixed in the code editor. */
+  function createFromUnparsed(code: string): string {
+    prepareNew()
+    unparsedCode.value = code
+    return createSession()
+  }
+
+  /** Open a saved chart whose code has a syntax error. */
+  function loadUnparsed(id: string): boolean {
+    const raw = localStorage.getItem(storageKey(id))
+    if (!raw || isLegacyPayload(raw)) {
+      return false
+    }
+    prepareNew()
+    const meta = readLocalMeta(id) as SessionMeta
+    unparsedCode.value = raw
+    sessionId.value = id
+    persistedId.value = id
+    lastSavedAt.value = meta.savedAt ?? null
+    sheetNumber.value = meta.sheetNumber ?? null
+    sheetId.value = meta.sheetId ?? randomUUID()
+    return true
+  }
+
   // A playback frame moves activeIndex and the scene-aware refs but leaves the saved DSL as is.
   function saveUnlessPlaybackFrame(sources: unknown[], previousSources: unknown[]) {
     const sceneChanged = sources.at(-1) !== previousSources.at(-1)
     if (scenesComposable.playing.value && sceneChanged) {
       return
+    }
+    // New data starts another chart in place of the code.
+    if (dataTable.rows.value.length > 0) {
+      unparsedCode.value = null
     }
     save()
   }
@@ -556,6 +589,8 @@ export const useChartSessionStore = defineStore('chartSession', () => {
     loadSample,
     loadChart,
     createFromDsl,
+    createFromUnparsed,
+    loadUnparsed,
     startAutoSave,
     listSavedCharts,
     deleteChart,
@@ -580,6 +615,8 @@ export function useChartSession() {
     loadSample: store.loadSample,
     loadChart: store.loadChart,
     createFromDsl: store.createFromDsl,
+    createFromUnparsed: store.createFromUnparsed,
+    loadUnparsed: store.loadUnparsed,
     startAutoSave: store.startAutoSave,
     listSavedCharts: store.listSavedCharts,
     deleteChart: store.deleteChart,

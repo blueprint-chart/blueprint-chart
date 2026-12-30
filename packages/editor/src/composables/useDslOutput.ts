@@ -5,6 +5,7 @@ import { useDataTransforms } from './useDataTransforms'
 import { useScenes } from './useScenes'
 import { getChartOptions, DEFAULT_SCENE_DURATION, AnnotationKind, SortDirection, quoteDslString } from '@blueprint-chart/lib'
 import type { AnnotationConfig, LayerConfig, OverlayConfig, RangeAnnotationConfig, FreeAnnotationConfig } from '@blueprint-chart/lib'
+import { useUnparsedCode } from '@/stores/unparsedCode'
 import { useMapLayers } from '@/stores/mapLayers'
 import { serializePosition, serializeMaxWidth } from '@/utils/dsl/output'
 
@@ -80,9 +81,13 @@ export function useDslOutput() {
   const { baseOptions } = useChartTypeOptions()
   const { steps: transformSteps } = useDataTransforms()
   const { scenes } = useScenes()
+  const { unparsedCode } = useUnparsedCode()
   const compact = shallowRef(false)
 
   function generateDsl(): string {
+    if (unparsedCode.value !== null) {
+      return unparsedCode.value
+    }
     let output = `chart ${base.chartType.value} {\n`
 
     if (base.title.value) {

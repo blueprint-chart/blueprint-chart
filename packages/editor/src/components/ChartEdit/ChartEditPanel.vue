@@ -96,6 +96,7 @@ import { useTheme } from '@/stores/theme'
 import { usePanel, usePanelStore } from '@/stores/panel'
 import { useChartConfig } from '@/stores/chartConfig'
 import { useChartSession } from '@/stores/chartSession'
+import { useUnparsedCode } from '@/stores/unparsedCode'
 import { useChartEditSections } from '@/composables/useChartEditSections'
 import ChartCard from '@/components/Chart/ChartCard.vue'
 import FloatingSceneTimeline from '@/components/Scene/FloatingSceneTimeline.vue'
@@ -187,6 +188,16 @@ watch(viewMode, (mode) => {
     panelStore.dock()
   }
 })
+
+const { unparsedCode } = useUnparsedCode()
+const hasUnparsedCode = computed(() => unparsedCode.value !== null)
+
+// There is no chart to show, only the code and its error.
+watch([hasUnparsedCode, sessionId], ([isUnparsed]) => {
+  if (isUnparsed) {
+    setViewMode('dsl')
+  }
+}, { immediate: true })
 
 // Split is a wide-only mode: there is no room for a usable side-by-side or
 // stacked editor+chart on narrow viewports. The toolbar hides the split

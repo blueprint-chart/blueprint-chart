@@ -5,6 +5,7 @@ import { useDataTable } from '@/stores/dataTable'
 import { useDataTransforms } from '@/stores/dataTransforms'
 import { useChartTypeOptions } from '@/stores/chartTypeOptions'
 import { useScenes } from '@/stores/scenes'
+import { useUnparsedCode } from '@/stores/unparsedCode'
 
 const VALID_BPC = `chart donut {
   title = "Pie of the year"
@@ -77,5 +78,51 @@ describe('useChartSession › createFromDsl', () => {
 
     expect(result).toBeNull()
     expect(session.sessionId.value).toBe('')
+  })
+})
+
+describe('useChartSession › code with a syntax error', () => {
+  const BROKEN = 'chart map {\n  title = "Broken map"\n  region { }\n}'
+  const storedCode = (id: string) => localStorage.getItem(`blueprint-chart:${id}`)
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+  })
+
+  it('is stored as it is and opened again', () => {
+    const session = useChartSession()
+    const id = session.createFromUnparsed(BROKEN)
+    session.save()
+    expect(storedCode(id)).toBe(BROKEN)
+
+    const savedSheetId = session.sheetId.value
+    session.prepareNew()
+    expect(useUnparsedCode().unparsedCode.value).toBeNull()
+    expect(session.loadUnparsed(id)).toBe(true)
+    expect(useUnparsedCode().unparsedCode.value).toBe(BROKEN)
+    expect(session.sheetId.value).toBe(savedSheetId)
+  })
+
+  it('does not follow into another chart', () => {
+    const session = useChartSession()
+    const id = session.createFromDsl(VALID_BPC)!
+    session.createFromUnparsed(BROKEN)
+    expect(session.loadChart(id)).toBe(true)
+    session.save()
+    expect(storedCode(id)).toContain('Pie of the year')
+  })
+
+  it('gives way to a chart made from new data', async () => {
+    const session = useChartSession()
+    const id = session.createFromUnparsed(BROKEN)
+    useDataTable().loadBpc('"A" = 1')
+    await nextTick()
+    expect(storedCode(id)).toContain('chart ')
+    expect(storedCode(id)).not.toContain('region {')
+  })
+
+  it('is not found for a missing chart', () => {
+    expect(useChartSession().loadUnparsed('missing')).toBe(false)
   })
 })
