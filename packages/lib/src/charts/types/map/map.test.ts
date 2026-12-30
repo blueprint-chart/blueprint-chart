@@ -484,6 +484,33 @@ describe('map chart', () => {
       }
     })
 
+    describe('crop = data with a marker', () => {
+      const CAYENNE: [number, number] = [-52.33, 4.92]
+
+      function drawWithMarker(at: string, data: ChartData = FRANCE_AND_GERMANY): Promise<MapContext> {
+        const layers = [{ kind: 'regions', props: {} }, { kind: 'marker', target: 'Place', props: { at } }]
+        return draw({ crop: 'data', layers }, data)
+      }
+
+      it('keeps a marker on a distant part of the data in the frame', async () => {
+        const ctx = await drawWithMarker('-52.33,4.92')
+        const [x, y] = ctx.project(CAYENNE)!
+        expect(x).toBeGreaterThan(0)
+        expect(x).toBeLessThan(ctx.width)
+        expect(y).toBeGreaterThan(0)
+        expect(y).toBeLessThan(ctx.height)
+      })
+
+      it.each([
+        ['on the main part of the data', '2.35,48.85', FRANCE_AND_GERMANY],
+        ['on a region without data', '139.69,35.69', FRANCE_AND_GERMANY],
+        ['on a distant part of a region without data', '-52.33,4.92', { labels: ['DEU'], values: [2] }],
+      ])('frames the data alone when the marker is %s', async (_, at, data) => {
+        const ctx = await drawWithMarker(at, data)
+        expectFramed(ctx, data.labels, 0.05)
+      })
+    })
+
     it('crop = data matches the rows with the key of the regions layer', async () => {
       const layers = [{ kind: 'regions', props: { key: 'iso2' } }]
       const data = { labels: ['FRA', 'JP'], values: [1, 2] }
