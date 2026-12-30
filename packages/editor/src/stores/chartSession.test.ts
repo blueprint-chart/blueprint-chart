@@ -1,6 +1,7 @@
 import { ChartType } from '@blueprint-chart/lib'
 import { generateId, useChartSession, summarizeDsl, storageKey, metaKey, readLocalMeta } from './chartSession'
 import { serializeTableData } from '@/stores/dataTable'
+import { parseDelimited } from '@/composables/useDataParser'
 import { useDslOutput } from '@/composables/useDslOutput'
 import { TransformType } from '@/enums'
 import { useChartConfig } from '@/stores/chartConfig'
@@ -383,6 +384,49 @@ describe('decimal separator of the pasted source', () => {
 
     useChartSession().prepareNew()
     expect(useParseOptions().decimalSeparator.value).toBe('.')
+  })
+})
+
+describe('column types of a reopened chart', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+  })
+
+  function reopenPasted(cells: string[]): string {
+    const session = useChartSession()
+    session.newChart()
+    const table = useDataTable()
+    const lines = cells.map((cell, index) => `Row ${index}\t${cell}`)
+    table.rawInput.value = ['Country\tRate', ...lines].join('\n')
+    table.sourceFormat.value = 'delimited'
+    table.loadParsed(parseDelimited(table.rawInput.value))
+    useChartConfig().data.value = table.serialize()
+    session.save()
+    const id = session.sessionId.value
+    setActivePinia(createPinia())
+    useChartSession().load(id)
+    return id
+  }
+
+  it.each([
+    { cells: ['1,234', '7,500', '3,100'], type: 'number' },
+    { cells: ['1,950', '2,010', '1,999'], type: 'number' },
+    { cells: ['1950', '1999', '2010'], type: 'date' },
+  ])('reads $cells as a $type again', ({ cells, type }) => {
+    reopenPasted(cells)
+    expect(useDataTable().columnTypes.value).toEqual(['string', type])
+  })
+
+  it.each([
+    ['a missing type', ['number']],
+    ['an unknown type', ['string', 'money']],
+    ['no list', 'number'],
+  ])('reads the types from the data when the saved ones have %s', (_, columnTypes) => {
+    const id = reopenPasted(['1950', '1999'])
+    localStorage.setItem(metaKey(id), JSON.stringify({ ...readLocalMeta(id), columnTypes }))
+    useChartSession().load(id)
+    expect(useDataTable().columnTypes.value).toEqual(['string', 'date'])
   })
 })
 

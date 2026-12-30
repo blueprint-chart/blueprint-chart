@@ -8,7 +8,7 @@ import { createTooltipPlugin } from '../../plugins/tooltip'
 import type { LayerConfig } from '../../types'
 import type { RegionFeature } from './basemaps'
 import { buildColorScale, colorScaleSpec, type ColorScale } from './color-scale'
-import { columnValues } from './columns'
+import { columnValues, hasUnreadNumbers } from './columns'
 import { layersOf, REGION_LABELS } from './config'
 import { registerMapLayer, registerMapLegend, type LegendContext, type MapContext } from './context'
 import { highlightedRegionIds } from './emphasis'
@@ -102,7 +102,8 @@ export function regionData(source: RegionSource, layer: LayerConfig): RegionLaye
   const { props } = layer
   const features = basemap?.features ?? []
   const match = matchRows(source, layer)
-  const column = columnValues(data, props.value) ?? []
+  const cells = columnValues(data, props.value) ?? []
+  const column = hasUnreadNumbers(cells, layer) ? [] : cells
   const valueOf = ({ properties }: RegionFeature) => {
     const row = match.rowByRegion.get(properties.id)
     return row === undefined ? undefined : column[row]
@@ -371,6 +372,11 @@ function drawRegions(ctx: MapContext, layers: LayerConfig[]): void {
   }
   const { regions, match } = regionData(ctx, layer)
   drawColoredRegions(ctx, layer, regions)
+  const cells = columnValues(ctx.data, layer.props.value) ?? []
+  if (hasUnreadNumbers(cells, layer)) {
+    const name = textProp(layer, 'value') ?? ctx.data.series?.[0]?.name
+    ctx.notice(`Column "${name}" has no numbers`)
+  }
   noticeRows(ctx, match.unmatched, 'not matched')
   if (ctx.options.tooltips) {
     afterJoin(ctx, () => addRegionTooltips(ctx, regions, textProp(layer, 'numberFormat')))

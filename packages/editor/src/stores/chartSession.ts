@@ -7,7 +7,7 @@ import { readDecimalSeparator, useParseOptions } from '@/stores/parseOptions'
 import { useScenes } from '@/stores/scenes'
 import { useDslSync } from '@/composables/useDslSync'
 import { useDslOutput } from '@/composables/useDslOutput'
-import { parseDelimited } from '@/composables/useDataParser'
+import { parseDelimited, type ColumnType } from '@/composables/useDataParser'
 import type { DatasetSource } from '@/utils/datasets'
 import { randomUUID } from '@/utils/uuid'
 import { parse, propertyMap, type ChartSample, toBool } from '@blueprint-chart/lib'
@@ -30,6 +30,7 @@ interface SessionMeta {
   sourceLabel?: string
   sourceFormat?: string
   decimalSeparator?: string
+  columnTypes?: unknown
   sheetNumber?: string | null
   sheetId?: string
   // Legacy fields (ignored on load, not written on save)
@@ -55,6 +56,12 @@ export interface SavedChartSummary {
   allowDarkMode: boolean
   sheetNumber: string | null
   sheetId: string
+}
+
+const COLUMN_TYPES: ReadonlySet<unknown> = new Set<ColumnType>(['string', 'number', 'date'])
+
+function isColumnTypes(stored: unknown, columnCount: number): stored is ColumnType[] {
+  return Array.isArray(stored) && stored.length === columnCount && stored.every(type => COLUMN_TYPES.has(type))
 }
 
 const CHARS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
@@ -196,6 +203,7 @@ export const useChartSessionStore = defineStore('chartSession', () => {
       savedAt: now,
       sheetNumber: sheetNumber.value,
       sheetId: sheetId.value,
+      columnTypes: dataTable.columnTypes.value,
     }
     if (dataTable.sourceFormat.value === 'delimited' && dataTable.rawInput.value) {
       meta.rawInput = dataTable.rawInput.value
@@ -237,6 +245,12 @@ export const useChartSessionStore = defineStore('chartSession', () => {
       // makes it unopenable.
       const loadedMeta = readLocalMeta(id) as SessionMeta
       restoreDecimalSeparator(loadedMeta.decimalSeparator)
+
+      // "1,950" is saved as 1950, which would read as a year.
+      const columnCount = dataTable.columns.value.length
+      if (isColumnTypes(loadedMeta.columnTypes, columnCount)) {
+        dataTable.columnTypes.value = loadedMeta.columnTypes
+      }
 
       if (loadedMeta.sourceFormat === 'delimited' && loadedMeta.rawInput) {
         dataTable.rawInput.value = loadedMeta.rawInput

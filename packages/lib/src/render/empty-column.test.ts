@@ -3,6 +3,7 @@ import { render } from './public-render'
 import { renderBpc } from './render-bpc'
 
 const TYPES = ['pie', 'donut', 'bar-vertical', 'bar-horizontal', 'vertical-bar', 'horizontal-bar', 'line', 'area', 'scatter']
+const SEVERAL_COLUMNS = ['bar-grouped', 'bar-split', 'bar-stacked', 'column-stacked', 'bar-multi', 'line-multi', 'area-stacked', 'dot-plot']
 const TEXT_FIRST = `series = "Notes","Rate"
   "France" = "high",82.5
   "Japan" = "higher",84.8`
@@ -50,6 +51,38 @@ describe('a chart whose column holds no number', () => {
       renderBpc(container, chart(type, data))
       expect(message()).toBeNull()
     })
+  })
+
+  describe.each(SEVERAL_COLUMNS)('%s', (type) => {
+    it('names the first column when none holds a number', () => {
+      const data = `series = "Notes","Mood"
+        "France" = "high","good"
+        "Japan" = "higher","bad"`
+      renderBpc(container, chart(type, data, 'valueLabels = true'))
+      expect(message()?.textContent).toBe(MESSAGE)
+      expect([...container.querySelectorAll('.bc-value-label')].map(label => label.textContent)).toEqual([])
+    })
+
+    it('names a single column of thousands', () => {
+      const data = `series = "Sales, total, net"
+        "x" = "1,234"
+        "y" = "7,500"`
+      renderBpc(container, chart(type, data))
+      expect(message()?.textContent).toBe('Column "Sales, total, net" has no numbers')
+    })
+
+    it('says nothing when another column holds numbers', () => {
+      renderBpc(container, chart(type, TEXT_FIRST))
+      expect(message()).toBeNull()
+    })
+  })
+
+  it('names the column of the grouped bars, not the one of an overlay', () => {
+    const data = `series = "Target","Notes"
+      "France" = 80,"high"
+      "Japan" = 70,"low"`
+    renderBpc(container, `chart bar-grouped { overlay "Target" { }\n data {\n ${data}\n } }`)
+    expect(message()?.textContent).toBe(MESSAGE)
   })
 
   it('names the column of data without a series row', () => {
