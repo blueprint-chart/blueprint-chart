@@ -1,4 +1,4 @@
-import { ChartType, DEFAULT_BASEMAP, findBasemapEntry } from '@blueprint-chart/lib'
+import { ChartType, DEFAULT_BASEMAP, findBasemapEntry, readMapConfig } from '@blueprint-chart/lib'
 import { useChartTypeOptions, type ChartTypeOptions } from '@/stores/chartTypeOptions'
 import { useMapLayers } from '@/stores/mapLayers'
 import { useScenes } from '@/stores/scenes'
@@ -30,7 +30,7 @@ export function useMapBasemap() {
   const projection = computed(() => currentOptions.value.projection ?? '')
   const hasProjection = computed(() => !findBasemapEntry(basemap.value)?.planar)
   const hasRegions = computed(() => basemap.value !== NO_BASEMAP)
-  const drawnProjection = computed(() => projection.value || findBasemapEntry(basemap.value)?.defaultProjection || MERCATOR_PROJECTION)
+  const drawnProjection = computed(() => readMapConfig({ basemap: basemap.value, projection: projection.value }).projection)
   const isMercator = computed(() => hasProjection.value && drawnProjection.value === MERCATOR_PROJECTION)
   /** The other maps always show their whole area, whatever their center and zoom. */
   const hasMovableView = computed(() => hasProjection.value && drawnProjection.value !== US_PROJECTION)
