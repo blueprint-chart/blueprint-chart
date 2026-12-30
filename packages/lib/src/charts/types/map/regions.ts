@@ -160,19 +160,40 @@ function joinRegions<D extends RegionShape>(ctx: MapContext, data: D[], styleOf:
     }),
   })
   followOutlines<D>(ctx, ctx.plane, REGION_SELECTOR, (frame, { feature }) => outlineOf(frame, feature))
+  afterJoin(ctx, () => raiseHighlighted(ctx))
+}
+
+/** The borders of the regions drawn after a highlighted one would cover its outline. */
+function raiseHighlighted(ctx: MapContext): void {
+  const ids = highlightedRegionIds(ctx)
+  const regions = [...ctx.plane.querySelectorAll<SVGElement>(REGION_SELECTOR)]
+  const highlighted = regions.filter(({ dataset }) => ids.has(dataset.regionId!))
+  regions.at(-1)?.after(...highlighted)
 }
 
 function outlineOf(ctx: MapContext, feature: RegionFeature): string {
   return ctx.path(feature) ?? ''
 }
 
+/** Leaves at least half of a small region in the color of its data, unless the borders are wider. */
+function highlightWidth({ path }: MapContext, feature: RegionFeature, borderWidth: number): number {
+  const halfCoverWidth = path.area(feature) / path.measure(feature) || 0
+  const width = Math.min(HIGHLIGHT_WIDTH, halfCoverWidth)
+  return Math.max(width, borderWidth)
+}
+
 /** A pale region would look like the faded ones around it without an outline. */
-function borderStyle(ctx: MapContext, stroke: string, strokeWidth: string | number): (region: { id: string }) => AttrMap {
+function borderStyle(ctx: MapContext, stroke: string, strokeWidth: string | number): (region: RegionShape) => AttrMap {
   const highlighted = highlightedRegionIds(ctx)
-  const outlineWidth = Math.max(HIGHLIGHT_WIDTH, Number(strokeWidth) || 0)
+  const borderWidth = Number(strokeWidth) || 0
   const border = { stroke, 'stroke-width': strokeWidth }
-  const outline = { 'stroke': HIGHLIGHT_STROKE, 'stroke-width': outlineWidth }
-  return ({ id }) => highlighted.has(id) ? outline : border
+  return ({ id, feature }) => {
+    if (!highlighted.has(id)) {
+      return border
+    }
+    const outlineWidth = highlightWidth(ctx, feature, borderWidth)
+    return { 'stroke': HIGHLIGHT_STROKE, 'stroke-width': outlineWidth }
+  }
 }
 
 function drawLand(ctx: MapContext): void {
@@ -252,11 +273,11 @@ function drawColoredRegions(ctx: MapContext, layer: LayerConfig, regions: Region
   const stroke = textProp(layer, 'stroke') ?? BORDER_STROKE
   const strokeWidth = textProp(layer, 'strokeWidth') ?? BORDER_WIDTH
   const borderOf = borderStyle(ctx, stroke, strokeWidth)
-  joinRegions(ctx, marks, ({ id, color, legendKey }) => ({
+  joinRegions(ctx, marks, ({ id, feature, color, legendKey }) => ({
     'class': color === undefined ? 'bc-map__region bc-map__region--no-data' : 'bc-map__region',
     'data-legend-key': legendKey,
     'fill': color ?? noDataFill,
-    ...borderOf({ id }),
+    ...borderOf({ id, feature }),
   }))
   const visibleFill = fillOverMap(ctx)
   const fills = regions.map(({ color }) => visibleFill(color ?? noDataFill))

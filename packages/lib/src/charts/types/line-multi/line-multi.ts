@@ -213,7 +213,7 @@ export function render(
       if (!plottable(s.values[li])) {
         return
       }
-      dotData.push({ label, value: s.values[li], series: s.name, colorIndex: si })
+      dotData.push({ label, value: s.values[li], series: s.name, colorIndex: seriesData[si].colorIndex })
     })
   })
 
@@ -233,7 +233,7 @@ export function render(
 
   const areaFillOn = options.areaFill ?? false
   const areaFillOpacity = options.areaFillOpacity ?? 0.2
-  const seriesColorFor = (d: SeriesDatum) =>
+  const seriesColorFor = (d: Pick<SeriesDatum, 'name' | 'colorIndex'>) =>
     colorOverrides.get(d.name) ?? resolveSeriesColor(d.name, d.colorIndex, colors, overrides)
   const pointsFor = (d: SeriesDatum) => {
     const points = d.values.map((v, i): [number, number] => [i, v])
@@ -321,7 +321,7 @@ export function render(
     .attr('cx', d => xPos(data.labels.indexOf(d.label)))
     .attr('cy', d => y(d.value) as number)
     .attr('r', 3)
-    .attr('fill', d => seriesColorFor({ name: d.series, values: [], colorIndex: d.colorIndex }))
+    .attr('fill', d => seriesColorFor({ name: d.series, colorIndex: d.colorIndex }))
     .attr('fill-opacity', 0)
     .attr('stroke-opacity', 0)
     .attr('pointer-events', 'none')
@@ -368,7 +368,7 @@ export function render(
       .attr('y', pos.y)
       .attr('text-anchor', 'middle')
       .attr('font-size', '11px')
-      .attr('fill', seriesColorFor({ name: dot.series, values: [], colorIndex: dot.colorIndex }))
+      .attr('fill', seriesColorFor({ name: dot.series, colorIndex: dot.colorIndex }))
       .attr('opacity', highlightOpacity(highlightTargets, dot.series, 1))
       .text(text)
   }))
@@ -380,7 +380,7 @@ export function render(
       label: d.label,
       value: d.value,
       series: d.series,
-      color: resolveSeriesColor(d.series, d.colorIndex, colors, overrides),
+      color: seriesColorFor({ name: d.series, colorIndex: d.colorIndex }),
     }))
     setupProximityInteraction(chartArea, {
       width,
@@ -480,8 +480,9 @@ export function render(
     const resolvedYs = spreadWrappedLabels(naturalYs, lineCounts, 0, height)
     directLabelEntries.forEach((entry, i) => {
       const lines = directLinesByName.get(entry.name)!
-      const color = resolveSeriesColor(entry.name, entry.index, colors, overrides)
-      drawDirectLabel(chartArea, { series: entry.name, lines, x: labelX, y: resolvedYs[i], color })
+      const color = seriesColorFor(seriesData[entry.index])
+      const opacity = highlightOpacity(highlightTargets, entry.name)
+      drawDirectLabel(chartArea, { series: entry.name, lines, x: labelX, y: resolvedYs[i], color, opacity })
     })
   }
 
@@ -494,8 +495,8 @@ export function render(
   if (showLegend && legendSeriesNames.length > 0) {
     // Build colors array matching legend series order
     const legendColors = legendSeriesNames.map((name) => {
-      const idx = allSeries.findIndex(s => s.name === name)
-      return resolveSeriesColor(name, idx, colors, overrides)
+      const colorIndex = allSeries.findIndex(s => s.name === name)
+      return seriesColorFor({ name, colorIndex })
     })
 
     let xLegendPos = 0

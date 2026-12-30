@@ -94,6 +94,44 @@ describe('map emphasis', () => {
     expect(france().getAttribute('stroke-width')).toBe('3')
   })
 
+  it('draws the outline of a highlighted region above the borders of its neighbors, from scene to scene', async () => {
+    const scene = (highlights: ChartOptions['highlights'], transition: boolean) => {
+      render(container, DATA, { basemap: 'world-countries', layers: [REGIONS], highlights }, transition)
+    }
+    const lastIds = (count: number) => regions().slice(-count).map(region => region.dataset.regionId).sort()
+    const patterns = () => container.querySelector('.bc-map__patterns')!
+    scene([{ target: 'NER' }, { target: 'France' }], false)
+    expect(lastIds(2)).toEqual(['FRA', 'NER'])
+    expect(patterns().previousElementSibling).toBe(regions().at(-1))
+    scene([{ target: 'MLI' }], true)
+    await new Promise(resolve => setTimeout(resolve, 800))
+    expect(lastIds(1)).toEqual(['MLI'])
+    expect(patterns().previousElementSibling).toBe(regions().at(-1))
+  })
+
+  it('keeps the outline of a region of a few pixels thin, so that its color stays visible', () => {
+    const widthOf = (id: string) => {
+      const region = container.querySelector(`[data-region-id="${id}"]`)!
+      return Number(region.getAttribute('stroke-width'))
+    }
+    const highlights = [{ target: 'LUX' }, { target: 'RUS' }]
+    renderMap({ highlights })
+    expect(widthOf('LUX')).toBeLessThan(1)
+    expect(widthOf('LUX')).toBeGreaterThanOrEqual(0.5)
+    expect(widthOf('RUS')).toBe(1.5)
+    renderMap({ highlights, center: '6.1,49.8', zoom: '7' })
+    expect(widthOf('LUX')).toBe(1.5)
+  })
+
+  it.each(['regions', 'land'])('says that the color of a highlight is not drawn on %s', (kind) => {
+    const layers = kind === 'regions' ? [REGIONS] : []
+    const notice = () => container.querySelector('.bc-map__notice')?.textContent ?? ''
+    renderMap({ layers, colorizes: [{ target: 'FRA', color: '#00aa00' }] })
+    expect(notice()).toBe('1 color not drawn on maps: FRA')
+    renderMap({ layers, highlights: [{ target: 'FRA' }] })
+    expect(notice()).toBe('')
+  })
+
   it('highlight accepts a name as well as a code, and several highlights add up', () => {
     renderMap({ highlights: [{ target: 'FRA' }, { target: 'Germany' }] })
     expect(shownIds()).toEqual(['DEU', 'FRA'])

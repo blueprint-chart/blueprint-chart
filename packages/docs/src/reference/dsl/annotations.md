@@ -72,7 +72,7 @@ highlight "China" {
 }
 ```
 
-Any other body, such as one with only a `label`, also paints the target, in the default red `#e15759`. Maps do not draw these colors: use the short form there.
+Any other body, such as one with only a `label`, also paints the target, in the default red `#e15759`. Maps do not draw these colors, and say so in a message: use the short form there.
 
 ### `area-fill`
 
