@@ -113,6 +113,14 @@ cp node_modules/@blueprint-chart/lib/dist/lib/lib.iife.js public/vendor/
 <script src="/vendor/lib.iife.js"></script>
 ```
 
+Maps also download geometry, and tiles when they show them. To host those files too, set their addresses with the `data-map-sources` attribute:
+
+```html
+<body data-map-sources='{ "assetBase": "https://example.com/geo/" }'>
+```
+
+See [Host them yourself](/guide/maps#in-script-tag-embeds) for every key and the header your server must send.
+
 ## Real-world embeds
 
 Two end-to-end examples drawn straight from the lib's sample library — paste either snippet into an HTML page that already loads `lib.iife.js` and the runtime does the rest.
