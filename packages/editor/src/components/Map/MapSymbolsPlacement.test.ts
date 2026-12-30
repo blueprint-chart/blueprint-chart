@@ -46,4 +46,11 @@ describe('MapSymbolsPlacement', () => {
     expect(optionTexts(wrapper, '#map-symbols-key')).toEqual(['Automatic', 'Name'])
     expect(wrapper.find<HTMLSelectElement>('#map-symbols-key').element.value).toBe('name')
   })
+
+  it.each(['auto', 'banana'])('shows "Automatic" for the key "%s", as the map then picks one', (key) => {
+    openLayer('symbols', { key })
+    const wrapper = mount(MapSymbolsPlacement)
+    const { selectedOptions } = wrapper.find<HTMLSelectElement>('#map-symbols-key').element
+    expect(selectedOptions[0]?.text).toBe('Automatic')
+  })
 })

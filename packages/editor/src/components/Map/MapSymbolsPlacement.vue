@@ -26,11 +26,12 @@ const { basemap } = useMapBasemap()
 const placement = computed(() => textProp('at') || 'region')
 const coordinateOptions = computed(() => columnOptions('Choose a column'))
 const placeOptions = computed(() => columnOptions('Row labels'))
+/** With any other key, the map picks one. */
+const chosenKey = computed(() => MATCH_KEYS.find(key => key === textProp('key')))
 const keyOptions = computed(() => {
   const keys = findBasemapEntry(basemap.value)?.keys ?? GEOMETRY_KEYS
-  const chosenKey = MATCH_KEYS.find(key => key === textProp('key'))
   // The map still matches by a key set for another basemap.
-  const shownKeys = new Set(chosenKey ? [...keys, chosenKey] : keys)
+  const shownKeys = new Set(chosenKey.value ? [...keys, chosenKey.value] : keys)
   const options = [...shownKeys].map(key => ({ value: key, text: MATCH_KEY_LABELS[key] }))
   return [{ value: '', text: 'Automatic' }, ...options]
 })
@@ -69,7 +70,7 @@ function setPlacement(value: string) {
       v-if="placement === 'region'"
       id="map-symbols-key"
       label="Match by"
-      :model-value="textProp('key')"
+      :model-value="chosenKey ?? ''"
       :options="keyOptions"
       @update:model-value="(value) => setProp('key', value)"
     />

@@ -16,7 +16,7 @@ import { dotPlotIssues } from '../charts/types/dot-plot/issues'
 import { geometryName, peekMapBasemap } from '../charts/types/map/basemaps'
 import { columnValues } from '../charts/types/map/columns'
 import { CLUSTER_RANGE, DEFAULT_BASEMAP, INSET_CORNERS, INSET_SIZE_RANGE, layersOf, MARKER_STYLES, parseInRange, parseLonLat, PROJECTION_NAMES, readMapConfig, REGION_LABELS, TILT_RANGE, ZOOM_RANGE } from '../charts/types/map/config'
-import { findRegion } from '../charts/types/map/match'
+import { findRegion, MATCH_KEYS } from '../charts/types/map/match'
 import { SHAPE_NAMES } from '../charts/types/map/symbol-shapes'
 import { TRANSFORM_TYPES } from '../transforms'
 import { SCENE_DURATION_MIN, SCENE_DURATION_MAX } from '../runtime/playback'
@@ -300,8 +300,12 @@ const LAYER_VALUE_RULES = new Map<string, MapViewRule>([
   ['inset.size', rangeRule('invalid-inset-size', INSET_SIZE_RANGE)],
 ])
 
+const MATCH_KEY_CHOICES = ['auto', ...MATCH_KEYS]
+
 const LAYER_CHOICES = new Map<string, readonly string[]>([
+  ['regions.key', MATCH_KEY_CHOICES],
   ['regions.labels', [...REGION_LABELS, 'none']],
+  ['symbols.key', MATCH_KEY_CHOICES],
   ['symbols.labels', ['name', 'none']],
   ['symbols.shape', SHAPE_NAMES],
   ['symbols.callouts', ['true', 'false']],
