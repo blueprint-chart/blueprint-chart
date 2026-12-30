@@ -234,7 +234,7 @@ function measureFrameLayout(rootElement: HTMLElement, svgEl: SVGElement): { layo
       },
       blocks,
       background: resolveBackground(rootElement),
-      color: globalThis.getComputedStyle(rootElement).color || '#333333',
+      color: svgStyle.color || '#333333',
       fontFamily: globalThis.getComputedStyle(rootElement).fontFamily || 'sans-serif',
     },
     plot: inlineThemeColors(serializer.serializeToString(svgClone), colorOf),

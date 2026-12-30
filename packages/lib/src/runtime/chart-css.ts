@@ -133,9 +133,13 @@ export const CHART_CSS = `
   align-items: baseline;
   flex-wrap: wrap;
   gap: 0.25rem 0.75rem;
-  /* Hides the dot of an item that starts a line: it hangs outside the left
+  /* Hides the dot of an item that starts a line: it hangs outside the start
      edge. The 0.25rem left visible keep the focus ring of a link whole. */
   clip-path: inset(-0.25rem -100vw -0.25rem -0.25rem);
+}
+
+[dir="rtl"] .bc-frame-footer-left:not([dir="rtl"] [dir="ltr"] *) {
+  clip-path: inset(-0.25rem -0.25rem -0.25rem -100vw);
 }
 
 .bc-frame-footer-left > :not(:first-child) {
@@ -145,7 +149,7 @@ export const CHART_CSS = `
 .bc-frame-footer-left > :not(:first-child)::before {
   content: "\\00B7";
   position: absolute;
-  left: -0.5rem;
+  inset-inline-start: -0.5rem;
   color: var(--bc-text-color, #888);
 }
 

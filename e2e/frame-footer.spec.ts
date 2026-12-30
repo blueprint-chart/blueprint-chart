@@ -12,8 +12,11 @@ const chart = (source: string) => `chart bar-vertical {
   data { "A" = 10 "B" = 20 }
 }`
 
-const embed = (source: string, sectionTheme = 'dark') => `<!doctype html>
-<html data-bs-theme="dark">
+const DIRECTIONS = ['ltr', 'rtl'] as const
+type Direction = typeof DIRECTIONS[number]
+
+const embed = (source: string, sectionTheme = 'dark', direction: Direction = 'ltr') => `<!doctype html>
+<html data-bs-theme="dark" dir="${direction}">
 <head><style>${CHART_CSS}</style></head>
 <body><div data-bs-theme="${sectionTheme}"><div class="bc-frame bc-theme-blueprint-framed">
   <div class="bc-frame-header"><h3 class="bc-frame-title">Footer</h3></div>
@@ -25,38 +28,50 @@ const embed = (source: string, sectionTheme = 'dark') => `<!doctype html>
   </div>
 </div></div></body></html>`
 
+async function openEditor(page: Page, source: string, direction: Direction) {
+  await gotoRender(page, chart(source))
+  await page.locator('html').evaluate((html, value) => html.setAttribute('dir', value), direction)
+}
+
 const surfaces = [
-  { name: 'editor', open: (page: Page, source: string) => gotoRender(page, chart(source)) },
-  { name: 'embed', open: (page: Page, source: string) => page.setContent(embed(source)) },
+  { name: 'editor', open: openEditor },
+  { name: 'embed', open: (page: Page, source: string, direction: Direction) => page.setContent(embed(source, 'dark', direction)) },
 ]
 
 /** The dot answers to the pointer only where it is painted. */
 function readSeparator(source: Locator) {
   return source.evaluate((item) => {
+    const isRtl = getComputedStyle(item).direction === 'rtl'
     const line = item.parentElement!.getBoundingClientRect()
-    const text = item.querySelector('.bc-frame-source-prefix')!.getBoundingClientRect()
+    const box = item.getBoundingClientRect()
     const byline = item.previousElementSibling!.getBoundingClientRect()
-    const middle = text.top + text.height / 2
+    const middle = box.top + box.height / 2
     const offsets = [5, 6, 7, 8]
-    const isPainted = offsets.some(offset => document.elementFromPoint(text.left - offset, middle) === item)
-    return { isPainted, indent: text.left - line.left, isWrapped: text.top >= byline.bottom }
+    const isPainted = offsets.some((offset) => {
+      const x = isRtl ? box.right + offset : box.left - offset
+      return document.elementFromPoint(x, middle) === item
+    })
+    const indent = isRtl ? line.right - box.right : box.left - line.left
+    return { isPainted, indent, isWrapped: box.top >= byline.bottom }
   })
 }
 
 for (const { name, open } of surfaces) {
-  test(`${name}: a source line that wraps does not start with a dot`, async ({ page }) => {
-    await page.setViewportSize({ width: 260, height: 800 })
-    await open(page, LONG_SOURCE)
-    const separator = await readSeparator(page.locator('.bc-frame-source'))
-    expect(separator).toEqual({ isPainted: false, indent: 0, isWrapped: true })
-  })
+  for (const direction of DIRECTIONS) {
+    test(`${name}, ${direction}: a source line that wraps does not start with a dot`, async ({ page }) => {
+      await page.setViewportSize({ width: 260, height: 800 })
+      await open(page, LONG_SOURCE, direction)
+      const separator = await readSeparator(page.locator('.bc-frame-source'))
+      expect(separator).toEqual({ isPainted: false, indent: 0, isWrapped: true })
+    })
 
-  test(`${name}: a dot separates the byline from a source on the same line`, async ({ page }) => {
-    await page.setViewportSize({ width: 800, height: 800 })
-    await open(page, SHORT_SOURCE)
-    const separator = await readSeparator(page.locator('.bc-frame-source'))
-    expect(separator).toMatchObject({ isPainted: true, isWrapped: false })
-  })
+    test(`${name}, ${direction}: a dot separates the byline from a source on the same line`, async ({ page }) => {
+      await page.setViewportSize({ width: 800, height: 800 })
+      await open(page, SHORT_SOURCE, direction)
+      const separator = await readSeparator(page.locator('.bc-frame-source'))
+      expect(separator).toMatchObject({ isPainted: true, isWrapped: false })
+    })
+  }
 }
 
 test('embed: the framed theme has a dark footer and dark lines in a dark page', async ({ page }) => {
