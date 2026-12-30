@@ -24,13 +24,38 @@ function readData(data: string): ChartData | undefined {
   return data ? parseData(data) : undefined
 }
 
+/** Turning the header into a row, or back, only changes the start of a column. */
+function endsAlike(cells: unknown[] = [], otherCells: unknown[] = []): boolean {
+  const length = Math.min(cells.length, otherCells.length)
+  const end = cells.slice(-length)
+  const otherEnd = otherCells.slice(-length)
+  return length > 0 && end.every((cell, index) => cell === otherEnd[index])
+}
+
+/** The name the new data gives to a column that kept its place and its cells. */
+function renamedColumn(column: string, previousData: ChartData, data: ChartData): string | undefined {
+  const { series: previousSeries = [] } = previousData
+  const { series = [] } = data
+  const index = previousSeries.findIndex(({ name }) => name === column)
+  const name = series[index]?.name
+  if (!name || series.length !== previousSeries.length || !endsAlike(previousData.labels, data.labels)) {
+    return undefined
+  }
+  const previousCells = columnValues(previousData, column)
+  const cells = columnValues(data, name)
+  return endsAlike(previousCells, cells) ? name : undefined
+}
+
 /** The column to show in the new data. One the previous data lacked too may come from a transform, or be a typo, so it stays. */
 function followColumn(column: string, props: LayerProps, previousData?: ChartData, data?: ChartData): string {
   if (!column || !data || columnValues(data, column)) {
     return column
   }
-  const wasThere = !previousData || columnValues(previousData, column) !== undefined
-  return wasThere ? defaultColumn(data, props) : column
+  if (!previousData) {
+    return defaultColumn(data, props)
+  }
+  const wasThere = columnValues(previousData, column) !== undefined
+  return wasThere ? renamedColumn(column, previousData, data) ?? defaultColumn(data, props) : column
 }
 
 /** Points the layers of each frame at another column when the new data no longer has theirs. */

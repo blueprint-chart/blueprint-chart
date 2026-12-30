@@ -280,6 +280,14 @@ describe('mapLayers', () => {
       ])
     })
 
+    it('starts from the data the scene had, not from that of the chart', () => {
+      const own: LayerConfig = { kind: 'regions', props: { value: '2025' } }
+      const map = openDataMap([REGIONS], [{ data: NEW_DATA, layers: [own] }])
+      map.replaceSceneData(0, 'series = "2030","2031"\n"France" = 5,7\n"Spain" = 7,9')
+      expect(map.layers.value).toEqual([REGIONS])
+      expect(map.sceneLayers()).toEqual([[{ kind: 'regions', props: { value: '2030' } }]])
+    })
+
     it('adds no regions to a map that stays without them', () => {
       const marker: LayerConfig = { kind: 'marker', target: 'Paris', props: { at: '2.35,48.85' } }
       const map = openDataMap([marker])
