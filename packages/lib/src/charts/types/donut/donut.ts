@@ -14,7 +14,7 @@ import { createTooltipPlugin } from '../../plugins/tooltip'
 import { createAnnotationPlugin, snapshotAnnotations, type AnnotationSnapshot } from '../../plugins/annotations'
 import { resolveBackgroundColor } from '../../contrast'
 import { renderArcLabels, renderInsideArcLabels, renderAutoArcLabels, estimateArcLabelMargins } from '../../plugins/arc-labels'
-import type { ArcLabelDatum } from '../../plugins/arc-labels'
+import type { ArcLabelDatum, LabelRoom } from '../../plugins/arc-labels'
 import { featureJoin, getSceneTransition } from '../../../transitions'
 import { expandColorsToSeries } from '../../series-helpers'
 import { sortByValue } from '../../sort-helpers'
@@ -193,7 +193,8 @@ export function renderArc(
     marginOverrides.bottom = (marginOverrides.bottom ?? defaultMargin) + arcLabelMargins.bottom
   }
 
-  const { chartArea, width, height, margin } = createCanvas(body, marginOverrides)
+  const { chartArea, width, height, margin, room } = createCanvas(body, marginOverrides)
+  const isConstrained = body.closest('.bc-frame--constrained') !== null
 
   const radius = Math.min(width, height) / 2
   const innerRadius = radius * innerRadiusRatio
@@ -294,7 +295,8 @@ export function renderArc(
     }))
     const labelParent = centerGroup as unknown as d3.Selection<SVGGElement, unknown, null, undefined>
     const bgColor = resolveBackgroundColor(container)
-    const labelOpts = { outerRadius: radius, innerRadius, chartWidth: width, chartHeight: height, bgColor }
+    const labelRoom: LabelRoom = [-height / 2 - room.top, height / 2 + room.bottom]
+    const labelOpts = { outerRadius: radius, innerRadius, chartWidth: width, chartHeight: height, bgColor, room: isConstrained ? labelRoom : undefined }
     if (dlMode === DirectLabelMode.Inside) {
       renderInsideArcLabels(labelParent, arcLabelData, labelOpts)
     }

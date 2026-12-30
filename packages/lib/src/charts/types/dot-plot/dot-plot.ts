@@ -20,6 +20,7 @@ import { setCachedChart, getCachedChart } from '../../transition-cache'
 import { featureJoin, getSceneTransition, tweenPlotFrame, type PlotRect } from '../../../transitions'
 import { ArrowDirection, LabelPosition } from '../../../enums'
 import { CATEGORY_LABEL_HEIGHT, categoryLabelLineHeight, categoryLabelsNeedTheirOwnLine } from '../../category-label-line'
+import { keepLabelsApart } from '../../scale-helpers'
 import { buildScatterScale } from '../scatter/scales'
 import { DEFAULT_COLORS } from '../../palettes'
 import { resolveDotPlotMapping, type DotPlotMode } from './mapping'
@@ -260,7 +261,7 @@ export function render(
 
   if (useCategoryLabelLine) {
     const labelGroup = d3.select(chartArea).append('g').attr('class', 'bc-category-labels')
-    for (const r of rows) {
+    for (const r of keepLabelsApart(rows, row => y(row.name))) {
       labelGroup.append('text')
         .attr('class', 'bc-category-label')
         .attr('x', 2)
