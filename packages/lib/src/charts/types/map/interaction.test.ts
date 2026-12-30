@@ -133,6 +133,67 @@ describe('interactive map', () => {
       expect(y).toBeLessThan(30)
     })
 
+    describe('on a short map', () => {
+      const SIZE = 32
+
+      function drawIn(width: number, height: number, options: ChartOptions = EUROPE): MapContext {
+        container.dataset.bcContentWidth = String(width)
+        container.dataset.bcContentHeight = String(height)
+        return draw({ ...options, frame: null })
+      }
+
+      function offsetOf(element: Element): Point {
+        const [x, y] = element.getAttribute('transform')!.match(/-?[\d.]+/g)!.map(Number)
+        return [x, y]
+      }
+
+      function buttonCorners(): Point[] {
+        const [groupX, groupY] = offsetOf(container.querySelector('.bc-map__controls')!)
+        const buttons = [...container.querySelectorAll('.bc-map__controls [role="button"]')]
+        return buttons.map(offsetOf).map(([x, y]) => [groupX + x, groupY + y])
+      }
+
+      const inset = { kind: 'inset', props: { position: 'top-right' } }
+
+      it.each([
+        [343, 65, {}],
+        [424, 44, {}],
+        [343, 65, { layers: [inset] }],
+      ])('sets the buttons side by side inside a plot of %i x %i px (%o)', (width, height, options) => {
+        const ctx = drawIn(width, height, { ...EUROPE, ...options })
+        expect([ctx.width, ctx.height]).toEqual([width, height])
+        const corners = buttonCorners()
+        expect(corners).toHaveLength(3)
+        for (const [x, y] of corners) {
+          expect(x).toBeGreaterThanOrEqual(0)
+          expect(y).toBeGreaterThanOrEqual(0)
+          expect(x + SIZE).toBeLessThanOrEqual(width)
+          expect(y + SIZE).toBeLessThanOrEqual(height)
+        }
+        for (const [[left], [right]] of d3.pairs(corners)) {
+          expect(right - left).toBeGreaterThanOrEqual(SIZE)
+        }
+      })
+
+      it('keeps the buttons in a column on a taller map', () => {
+        drawIn(343, 300)
+        const lefts = buttonCorners().map(([x]) => x)
+        expect(new Set(lefts).size).toBe(1)
+      })
+
+      it('reaches the three actions with the keyboard', async () => {
+        const authored = viewOf(drawIn(343, 65)).zoom
+        const zooms: number[] = []
+        for (const name of ['zoom-out', 'zoom-in', 'zoom-in', 'reset']) {
+          control(name).focus()
+          press('Enter')
+          await nextFrame()
+          zooms.push(viewOf(latest()).zoom - authored)
+        }
+        expect(zooms.map(Math.round)).toEqual([-1, 0, 1, 0])
+      })
+    })
+
     it('is a group, as assistive technology ignores the buttons of an image', () => {
       const definition = astToDefinition(parse('chart map { title = "Europe" interactive = true }'))
       renderChart(container, definition)
