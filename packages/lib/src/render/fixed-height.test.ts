@@ -11,6 +11,7 @@ const WIDTH = 375
 const LINE_H = 20
 const TITLE_H = 24
 const HEADER_PADDING = 24
+const FRAMED_BORDER = 1
 const FOOTER_PADDING = 32
 const BUTTONS_H = 30
 const CHARS_PER_LINE = 40
@@ -27,6 +28,9 @@ describe('a chart of a fixed height', () => {
   let container: HTMLElement
   let frameHeight: number
   let charsPerLine: number
+  let pageWidth: number
+  let noteHeight: number
+  let creditHeight: number
 
   const find = <T extends Element = HTMLElement>(selector: string) => container.querySelector<T>(selector)!
 
@@ -34,7 +38,7 @@ describe('a chart of a fixed height', () => {
     const text = footer.querySelector('.bc-frame-source')?.textContent ?? ''
     const lineCount = Math.ceil(text.length / charsPerLine)
     const buttons = footer.querySelector('.buttons') ? BUTTONS_H : 0
-    const contentHeight = lineCount * LINE_H + buttons
+    const contentHeight = lineCount * LINE_H + buttons + creditHeight
     const minHeight = parseFloat(footer.style.minHeight) || 0
     return FOOTER_PADDING + Math.max(contentHeight, minHeight)
   }
@@ -49,13 +53,14 @@ describe('a chart of a fixed height', () => {
     }
     if (element.matches('.bc-frame-header')) {
       const title = element.querySelector<HTMLElement>('.bc-frame-title')
-      return HEADER_PADDING + (title && isShown(title) ? TITLE_H : 0)
+      const border = element.closest('.bc-theme-blueprint-framed') ? FRAMED_BORDER : 0
+      return HEADER_PADDING + (title && isShown(title) ? TITLE_H : 0) + border
     }
     if (element.matches('.bc-frame-title')) {
       return isShown(element) ? TITLE_H : 0
     }
     if (element.matches('.bc-frame-note')) {
-      return isShown(element) && element.textContent ? LINE_H : 0
+      return isShown(element) && element.textContent ? noteHeight : 0
     }
     return frameHeight
   }
@@ -97,6 +102,9 @@ describe('a chart of a fixed height', () => {
     setAssetLoader(loadGeoAsset)
     await loadBasemap('world-countries')
     charsPerLine = CHARS_PER_LINE
+    pageWidth = WIDTH
+    noteHeight = LINE_H
+    creditHeight = 0
     const style = document.createElement('style')
     style.textContent = `.bc-frame-title { line-height: ${TITLE_H}px }`
     container = document.createElement('div')
@@ -114,7 +122,7 @@ describe('a chart of a fixed height', () => {
       return style
     })
     vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(() => frameHeight)
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, WIDTH, frameHeight))
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, pageWidth, frameHeight))
   })
 
   afterEach(() => {
@@ -215,5 +223,107 @@ describe('a chart of a fixed height', () => {
     await paint()
     observer.disconnect()
     expect(drawn.size).toBe(2)
+  })
+
+  describe('when it is short', () => {
+    const TWO_LINES = 'A long source name that needs several lines in the footer'
+    const FOUR_VALUES = 'data { "France" = 82.5 "Japan" = 84.8 "Nigeria" = 53.9 "Brazil" = 75.8 }'
+    const CAP_HEIGHT = 8
+    const TICK_LABEL_HEIGHT = 10
+    const ARC_LABEL_ASCENT = 12
+    const ARC_LABEL_DESCENT = 16
+    const ARC_LABEL_HEIGHT = 23
+    const ROUNDING = 0.001
+
+    const findAll = (selector: string) => [...container.querySelectorAll(selector)]
+    const headerBottom = () => layoutHeight(find('.bc-frame-header'))
+    const footerTop = () => frameHeight - painted()
+
+    /** Where the origin of an element is, plus its own y when it is a text. */
+    function topOf(element: Element | null): number {
+      if (!element || element.localName === 'svg') {
+        return 0
+      }
+      const [, top = '0'] = element.getAttribute('transform')?.match(/translate\([^,]+,\s*([^)]+)\)/) ?? []
+      const y = element.getAttribute('y') ?? '0'
+      return Number(top) + Number(y) + topOf(element.parentElement)
+    }
+
+    function smallestGap(tops: number[]): number {
+      const sorted = [...tops].sort((a, b) => a - b)
+      const gaps = sorted.slice(1).map((top, index) => top - sorted[index])
+      return Math.min(Infinity, ...gaps)
+    }
+
+    function drawShort(source: string, height: number): void {
+      frameHeight = height
+      renderBpc(container, source)
+    }
+
+    beforeEach(() => {
+      creditHeight = LINE_H
+    })
+
+    describe('the legend of a map', () => {
+      const legendTops = () => findAll('.bc-map__legend__item').map(topOf)
+      const drawMap = (extra: string) => drawShort(`chart map {
+        title = "A title" heightMode = "fixed" fixedHeight = 270 source = "${TWO_LINES}" ${extra}
+        regions { } ${FOUR_VALUES} }`, 270)
+
+      it('stays whole below the title', () => {
+        drawMap('')
+        const tops = legendTops()
+        expect(new Set(tops).size).toBe(2)
+        expect(Math.min(...tops)).toBeGreaterThanOrEqual(headerBottom())
+      })
+
+      it('is left out when a note takes its room', () => {
+        noteHeight = 3 * LINE_H
+        drawMap('note = "A note"')
+        expect(legendTops()).toEqual([])
+        expect(plotHeight()).toBe(footerTop() - headerBottom())
+      })
+    })
+
+    describe.each([425, 375])('at %i px wide', (width) => {
+      const drawChart = (type: string) => drawShort(`chart ${type} {
+        title = "A title" heightMode = "fixed" fixedHeight = 200 source = "${TWO_LINES}" ${FOUR_VALUES} }`, 200)
+
+      beforeEach(() => {
+        pageWidth = width
+      })
+
+      it('keeps the names of a pie below the title and apart', () => {
+        drawChart('pie')
+        const labels = findAll('.bc-arc-direct-label')
+        expect(labels.length).toBeGreaterThan(0)
+        const tops = labels.map(topOf)
+        expect(Math.min(...tops) - ARC_LABEL_ASCENT).toBeGreaterThanOrEqual(headerBottom() - ROUNDING)
+        expect(Math.max(...tops) + ARC_LABEL_DESCENT).toBeLessThanOrEqual(footerTop() + ROUNDING)
+        for (const anchor of ['start', 'end']) {
+          const side = labels.filter(label => label.getAttribute('text-anchor') === anchor)
+          expect(smallestGap(side.map(topOf))).toBeGreaterThanOrEqual(ARC_LABEL_HEIGHT)
+        }
+      })
+
+      it.each(['line', 'bar-horizontal', 'bar-stacked', 'dot-plot'])('keeps the labels of a %s chart below the title and apart', (type) => {
+        drawChart(type)
+        const ticks = findAll('.bc-axis-vertical .tick').filter(tick => tick.querySelector('text'))
+        const names = findAll('.bc-category-labels text')
+        const tops = [...ticks, ...names].map(topOf)
+        expect(tops.length).toBeGreaterThan(0)
+        expect(Math.min(...tops) - TICK_LABEL_HEIGHT / 2).toBeGreaterThanOrEqual(headerBottom())
+        expect(smallestGap(tops)).toBeGreaterThanOrEqual(TICK_LABEL_HEIGHT)
+      })
+    })
+
+    it('keeps the value above the tallest bar below the line of the framed theme', async () => {
+      drawShort(`chart bar-vertical {
+        title = "Reported cases" theme = "blueprint-framed" heightMode = "fixed" fixedHeight = 320 source = "S"
+        data { "A" = 10 "B" = 20 "C" = 15 } }`, 320)
+      await paint()
+      const tallest = findAll('.bc-value-label').find(label => label.textContent === '20')!
+      expect(topOf(tallest) - CAP_HEIGHT).toBeGreaterThanOrEqual(headerBottom())
+    })
   })
 })

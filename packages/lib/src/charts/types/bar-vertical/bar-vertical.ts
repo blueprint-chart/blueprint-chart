@@ -109,7 +109,7 @@ export function render(
   }
   const keyEntries = overlayKeyEntries(resolved.overlays)
   const keyLayout = overlayKeyLayout(keyEntries, options, containerWidth, lpMargins, useCategoryLabelLine)
-  const { chartArea, width, height, margin } = createCanvas(body, keyLayout.margins)
+  const { chartArea, width, height, margin, room } = createCanvas(body, keyLayout.margins)
   const categoryLabelOffset = useCategoryLabelLine ? categoryLabelLineHeight(height) : 0
   const barAreaHeight = height - categoryLabelOffset
   const marginDelta = computeMarginDelta(priorMargin, margin)
@@ -526,7 +526,7 @@ export function render(
         percent: options.valueLabels === 'percent',
         total: d3.sum(barData, d => d.value),
         formatValue: v => formatValueLabel(v, options.verticalAxis?.numberFormat),
-        bounds: { plotHeight: barAreaHeight, marginTop: margin.top, marginBottom: margin.bottom },
+        bounds: { plotHeight: barAreaHeight, marginTop: room.top, marginBottom: room.bottom },
         edge: d => labelEdge(d.label, y(d.value), d.value < 0 ? 1 : -1),
       })
     }
