@@ -1,3 +1,4 @@
+import * as d3 from 'd3'
 import type { Ink } from '../../plugins/annotations'
 import { columnValues } from './columns'
 import { layersOf } from './config'
@@ -16,8 +17,16 @@ import type { TileStyle } from './tiles/tile-style'
 
 type Point = [number, number]
 
+interface Bounds {
+  left: number
+  right: number
+  top: number
+  bottom: number
+}
+
 interface Ground {
   rings: Point[][]
+  bounds: Bounds
   fill: string
 }
 
@@ -83,8 +92,26 @@ function coloredGrounds(ctx: MapContext): Ground[] {
     const regionFill = color ?? noDataFill
     const fill = visibleFill(regionFill)
     const isVisible = alphaOf(regionFill) > 0 && fill !== MAP_BACKGROUND
-    return isShown && !isFaded && isVisible ? [{ rings: projectedRings(ctx, feature.geometry), fill }] : []
+    if (!isShown || isFaded || !isVisible) {
+      return []
+    }
+    const rings = projectedRings(ctx, feature.geometry)
+    return [{ rings, fill, bounds: boundsOf(rings) }]
   })
+}
+
+function boundsOf(rings: Point[][]): Bounds {
+  const points = rings.flat()
+  const [left = 0, right = 0] = d3.extent(points, ([x]) => x)
+  const [top = 0, bottom = 0] = d3.extent(points, ([, y]) => y)
+  return { left, right, top, bottom }
+}
+
+/** Much faster to rule out a region by its bounds than by its outline. */
+function isOver({ rings, bounds }: Ground, [x, y]: Point): boolean {
+  const { left, right, top, bottom } = bounds
+  const isNearby = x >= left && x <= right && y >= top && y <= bottom
+  return isNearby && contains(rings, [x, y])
 }
 
 /** Finds the colors that suit what is under a point of the overlay. Undefined where those of the page do. */
@@ -96,7 +123,7 @@ export function groundInk(ctx: MapContext): (point: Point) => Ink | undefined {
     grounds ??= coloredGrounds(ctx)
     const authoredPoint = readerTransform.invert(point)
     const place = groundPoint(authoredPoint, config.view.tilt, [width, height])
-    const ground = grounds.find(({ rings }) => contains(rings, place))
+    const ground = grounds.find(candidate => isOver(candidate, place))
     return ground ? { color: labelFill(ground.fill), halo: ground.fill } : defaultInk
   }
 }

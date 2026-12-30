@@ -4,6 +4,7 @@ import type { CompassDirection } from '../../types'
 import { StrokeStyle, AnnotationLineStyle } from '../../../enums'
 import type { AnnotationContext, ConnectorStyle } from './context'
 import { DIRECTION_VECTORS, RECT_ANCHOR } from './direction-helpers'
+import { contrastTextColor, isLostOn } from '../../contrast'
 import { measureMaxTextWidth, wrapToWidth } from '../../text-measure'
 
 // ---------------------------------------------------------------------------
@@ -201,8 +202,14 @@ export function ensureArrowMarker(
   return id
 }
 
-function ensureHaloMarker(svg: SVGElement | null, { halo, markerPrefix }: ConnectorStyle): string {
+export function ensureHaloMarker(svg: SVGElement | null, { halo, markerPrefix }: Pick<ConnectorStyle, 'halo' | 'markerPrefix'>): string {
   return ensureArrowMarker(svg, halo, `${markerPrefix}-halo`, HALO_ARROW_STROKE_WIDTH)
+}
+
+/** Keeps the color of the arrow: the stroke of a line can be a gradient. */
+export function setArrow(line: Element, markerId: string, color: string): void {
+  line.setAttribute('marker-end', `url(#${markerId})`)
+  line.setAttribute('data-arrow-color', color)
 }
 
 /** Also needed by the annotations of the previous scene, which keep their arrow while they leave. */
@@ -216,11 +223,11 @@ export function ensureDefaultMarkers(svg: SVGElement | null, connector?: Connect
 /** The annotations of the previous scene are in a new SVG, which lacks the arrows of the colors they have. */
 export function restoreMarkers(svg: SVGElement, parent: SVGGElement, connector: ConnectorStyle): void {
   for (const line of parent.querySelectorAll('.bc-annotation-line[marker-end]')) {
-    const color = line.getAttribute('stroke')!
+    const color = line.getAttribute('data-arrow-color')!
     ensureArrowMarker(svg, color, connector.markerPrefix)
   }
   for (const outline of parent.querySelectorAll('.bc-annotation-line-halo[marker-end]')) {
-    const halo = outline.getAttribute('stroke')!
+    const halo = outline.getAttribute('data-arrow-color')!
     ensureHaloMarker(svg, { ...connector, halo })
   }
 }
@@ -237,7 +244,7 @@ export function renderConnectorHalo(g: d3.Selection<SVGGElement, unknown, null, 
     outline.removeAttribute('stroke-dasharray')
     if (mark.hasAttribute('marker-end')) {
       const markerId = ensureHaloMarker(group.ownerSVGElement, connector)
-      outline.setAttribute('marker-end', `url(#${markerId})`)
+      setArrow(outline, markerId, connector.halo)
     }
     group.prepend(outline)
   }
@@ -381,7 +388,7 @@ export function renderConnectingLine(
   if (opts.showArrow === true) {
     const svg = g.node()?.ownerSVGElement ?? null
     const markerId = ensureArrowMarker(svg, lineColor, opts.markerPrefix)
-    line.attr('marker-end', `url(#${markerId})`)
+    setArrow(line.node()!, markerId, lineColor)
   }
 }
 
@@ -524,7 +531,10 @@ export function annotationLinePoints(line: Element): [number, number][] {
   }
 }
 
-/** Gives a text the outline that suits what is under it, and the color too unless it has its own. */
+/**
+ * Gives a text the outline that suits what is under it, and the color too unless it has its own.
+ * One too close to what is under it gets an outline that stands out instead.
+ */
 export function inkText(text: SVGTextElement, { inkAt }: Pick<AnnotationContext, 'inkAt'>, ownColor?: string): void {
   const { x, y, width, height } = annotationTextBox(text)
   const ink = inkAt?.([x + width / 2, y + height / 2])
@@ -535,7 +545,9 @@ export function inkText(text: SVGTextElement, { inkAt }: Pick<AnnotationContext,
     text.setAttribute('fill', ink.color)
   }
   if (text.hasAttribute('stroke')) {
-    text.setAttribute('stroke', ink.halo)
+    const isLost = ownColor !== undefined && isLostOn(text, ownColor, ink.halo)
+    const outline = isLost ? contrastTextColor(ownColor) : ink.halo
+    text.setAttribute('stroke', outline)
   }
 }
 

@@ -173,10 +173,11 @@ const targetOptions = computed(() => {
   return targets.map(value => ({ value, text: value }))
 })
 
-/** An arrow needs a line, and so does a text on a map: the chart draws one unless it is turned off. */
+/** An arrow needs a line, and so does a text away from its place on a map: the chart draws one unless it is turned off. */
 const isLineShown = computed(() => {
-  const { text, showLine, showArrow } = annotation.value
-  const isTextLinked = props.isMap && Boolean(text)
+  const { text, showLine, showArrow, textOffsetX, textOffsetY } = annotation.value
+  const isTextOnTarget = textOffsetX === 0 && textOffsetY === 0
+  const isTextLinked = props.isMap && Boolean(text) && !isTextOnTarget
   const isLinked = isTextLinked || showArrow === true
   return showLine ?? isLinked
 })
