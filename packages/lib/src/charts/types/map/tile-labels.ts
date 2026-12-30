@@ -39,7 +39,7 @@ export function tileCodeBox(ctx: MapContext, tile: RegionFeature): LabelBox {
 
 /** Writes its code on each tile of a planar basemap, which it grows with. `fills` follows the order of the features. */
 export function drawTileLabels(ctx: MapContext, fills: string[]): void {
-  if (!ctx.basemap?.entry.planar || ctx.flight) {
+  if (!ctx.basemap?.entry.planar || ctx.flight || ctx.isTurning) {
     return
   }
   d3.select(ctx.overlay)

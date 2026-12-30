@@ -254,7 +254,7 @@ function joinLabels(ctx: MapContext, className: string, placements: Placement[])
 }
 
 function drawMarkerLabels(ctx: MapContext): void {
-  if (ctx.flight) {
+  if (ctx.flight || ctx.isTurning) {
     const groups = ctx.overlay.querySelectorAll(`g.${LABELS_CLASS}, g.${CENTERED_LABELS_CLASS}`)
     groups.forEach(group => group.remove())
     return
