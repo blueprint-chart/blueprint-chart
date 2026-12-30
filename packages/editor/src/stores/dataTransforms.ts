@@ -18,8 +18,24 @@ export const useDataTransformsStore = defineStore('dataTransforms', () => {
   const baseSteps = ref<TransformStep[]>([])
   // Guards enter/exit idempotence: a deferred watcher re-run or a reset that
   // races scene deselection must not re-stash or restore an empty stash.
-  let stashed = false
+  const stashed = shallowRef(false)
   let nextId = 1
+
+  /** The chart-level pipeline, whether or not a scene is being edited. */
+  const chartSteps = computed<TransformStepInput[]>(() => {
+    const source = stashed.value ? baseSteps.value : steps.value
+    return source.map(({ type, config }) => ({ type, config }))
+  })
+
+  function restoreChartSteps(saved: TransformStepInput[]) {
+    const restored = saved.map((step, index) => ({ ...step, id: String(index + 1) }))
+    if (stashed.value) {
+      baseSteps.value = restored
+    }
+    else {
+      hydrate(restored)
+    }
+  }
 
   function addStep(type: TransformType, config: Record<string, string> = {}): string {
     const id = String(nextId++)
@@ -111,9 +127,9 @@ export const useDataTransformsStore = defineStore('dataTransforms', () => {
 
   /** Swap the chart-level pipeline out for a scene's; no-op stash if one is already held. */
   function enterScene(sceneSteps: TransformStep[]) {
-    if (!stashed) {
+    if (!stashed.value) {
       baseSteps.value = snapshot()
-      stashed = true
+      stashed.value = true
     }
     hydrate(sceneSteps)
   }
@@ -122,20 +138,20 @@ export const useDataTransformsStore = defineStore('dataTransforms', () => {
    *  Returns null when nothing is stashed, so a second call cannot wipe the
    *  pipeline or write the base steps into a scene. */
   function exitScene(): TransformStep[] | null {
-    if (!stashed) {
+    if (!stashed.value) {
       return null
     }
     const sceneSteps = snapshot()
     hydrate(baseSteps.value)
     baseSteps.value = []
-    stashed = false
+    stashed.value = false
     return sceneSteps
   }
 
   function reset() {
     steps.value = []
     baseSteps.value = []
-    stashed = false
+    stashed.value = false
     nextId = 1
   }
 
@@ -151,6 +167,8 @@ export const useDataTransformsStore = defineStore('dataTransforms', () => {
   return {
     steps,
     baseSteps,
+    chartSteps,
+    restoreChartSteps,
     enterScene,
     exitScene,
     addStep,
@@ -173,10 +191,12 @@ export const useDataTransformsStore = defineStore('dataTransforms', () => {
  */
 export function useDataTransforms() {
   const store = useDataTransformsStore()
-  const { steps, baseSteps } = storeToRefs(store)
+  const { steps, baseSteps, chartSteps } = storeToRefs(store)
   return {
     steps,
     baseSteps,
+    chartSteps,
+    restoreChartSteps: store.restoreChartSteps,
     enterScene: store.enterScene,
     exitScene: store.exitScene,
     addStep: store.addStep,
