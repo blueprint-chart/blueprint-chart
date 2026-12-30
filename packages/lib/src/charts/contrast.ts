@@ -74,6 +74,36 @@ export function resolveBackgroundColor(el?: Element | null): string {
   return '#fff'
 }
 
+const THEMED_COLOR = /^var\((--[\w-]+),\s*(.+)\)$/
+
+/**
+ * The color a CSS variable has where the element is, or its fallback without a stylesheet.
+ * Goes up the DOM because a headless one does not inherit variables.
+ */
+function resolveThemedColor(el: Element, color: string): string {
+  const [, variable, fallback] = THEMED_COLOR.exec(color) ?? []
+  if (!variable) {
+    return color
+  }
+  for (let node: Element | null = el; node; node = node.parentElement) {
+    const themed = getComputedStyle(node).getPropertyValue(variable).trim()
+    if (themed) {
+      return themed
+    }
+  }
+  return fallback
+}
+
+/** Below this ratio, a text cannot be told from what is under it. */
+const MIN_GROUND_CONTRAST = 3
+
+/** Whether a text of that color is lost on the ground. False when either color cannot be read. */
+export function isLostOn(el: Element, color: string, ground: string): boolean {
+  const groundColor = resolveThemedColor(el, ground)
+  const isReadable = chroma.valid(color) && chroma.valid(groundColor)
+  return isReadable && wcagContrastRatio(color, groundColor) < MIN_GROUND_CONTRAST
+}
+
 /**
  * Ensures `color` is readable against `bg`.
  * Darkens or lightens the colour until the contrast ratio reaches MIN_CONTRAST.
