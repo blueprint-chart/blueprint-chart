@@ -12,6 +12,7 @@ import type { ChartData, ChartOptions } from '../../types'
 import { clearAssets, setAssetLoader } from './asset-store'
 import { loadBasemap } from './basemaps'
 import { registerMapLayer, type MapContext } from './context'
+import { withoutDistantParts } from './distant-parts'
 import { setReaderView } from './interaction'
 import { labelSize } from './labels'
 import { render } from './map'
@@ -459,7 +460,8 @@ describe('map chart', () => {
     }
 
     function expectFramed(ctx: MapContext, ids: string[], padding = 0): void {
-      const features = ctx.basemap!.features.filter(({ properties }) => ids.includes(properties.id))
+      const regions = ctx.basemap!.features.filter(({ properties }) => ids.includes(properties.id))
+      const features = regions.map(withoutDistantParts)
       const path = d3.geoPath(ctx.projection.clipExtent(null))
       const [[x0, y0], [x1, y1]] = path.bounds({ type: 'FeatureCollection', features })
       const insetX = ctx.width * padding
@@ -473,7 +475,7 @@ describe('map chart', () => {
       expect(Math.max(widthRatio, heightRatio)).toBeCloseTo(1, 3)
     }
 
-    it('crop = data frames the matched regions with 5% padding', async () => {
+    it('crop = data frames the matched regions without their distant parts, with 5% padding', async () => {
       const layers = [{ kind: 'regions', props: {} }]
       const ctx = await draw({ crop: 'data', layers }, FRANCE_AND_GERMANY)
       expectFramed(ctx, ['FRA', 'DEU'], 0.05)
