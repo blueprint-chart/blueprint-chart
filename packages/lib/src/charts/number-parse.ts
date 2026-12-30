@@ -22,6 +22,13 @@ function normalizeCell(raw: string): string {
   return stripDigitGroupSpaces(unquoted).replace(/%$/, '').trim()
 }
 
+/** Whether a text is written as a number, even in a way that `parseNumericCell` refuses, such as "$1,234" or "3,14". */
+export function looksLikeNumber(text: string): boolean {
+  const withoutPrefix = text.replace(/^[<>≤≥~]\s*/, '')
+  const digits = stripDigitGroupSpaces(withoutPrefix).replace(/[,%$€£¥₹]/g, '').trim()
+  return digits.length > 0 && !Number.isNaN(Number(digits))
+}
+
 /**
  * Parse a single numeric cell, returning `undefined` for empty/missing/non-finite
  * inputs so consumers can distinguish "no data" from a literal zero.
