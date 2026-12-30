@@ -7,7 +7,7 @@ import { createCanvas, MIN_PLOT_SHARE } from '../../canvas/canvas'
 import { ensureClipPath } from '../../clip-path-helper'
 import { createFrame, keepFooterRoom, updateSourceLine } from '../../frame/frame'
 import { setRenderTransition } from '../../motion'
-import { wrapToWidth } from '../../text-measure'
+import { measureTextWidth, truncateToWidth, wrapToWidth } from '../../text-measure'
 import { getCachedChart, setCachedChart } from '../../transition-cache'
 import { enableKeyboardNavigation, keepMapFocus, mapParts, type MapContainer } from './a11y'
 import { addAnnotationList, ANNOTATION_GROUPS_SELECTOR, annotationRoom, clearAnnotationList, fitAnnotationList, fullListHeight, limitAnnotationList } from './annotations'
@@ -43,8 +43,7 @@ const NOTICE_INSET = 6
 const NOTICE_HALO_WIDTH = 3
 /** Of the height of the plot. */
 const MAX_NOTICE_SHARE = 0.25
-/** One message, and the count of the others. */
-const MIN_NOTICE_LINES = 2
+const MIN_NOTICE_LINES = 1
 const PLANE_MARKS_SELECTOR = `${REGION_SELECTOR}, ${SHAPE_GROUPS_SELECTOR}`
 /** The relief may also be a part of the tiles, which then move it. */
 const GROUND_SELECTOR = [TILES_SELECTOR, RELIEF_SELECTOR].map(name => `.bc-map__plane > ${name}`).join()
@@ -116,25 +115,64 @@ function appendGroup(stage: MapStage, name: string): SVGGElement {
   return group.attr('class', `bc-map__${name}`).node()!
 }
 
-/** Counts the last messages when there are too many to show. The first one is always whole. */
+function shortenLines(lines: string[], lineWidth: number, maxLines: number): string[] {
+  if (lines.length <= maxLines) {
+    return lines
+  }
+  const whole = lines.slice(0, maxLines - 1)
+  const rest = lines.slice(maxLines - 1).join(' ')
+  const cut = truncateToWidth(rest, lineWidth, NOTICE_FONT_PX)
+  return [...whole, cut]
+}
+
+function countMore(hiddenCount: number): string {
+  return hiddenCount === 1 ? 'and 1 more message' : `and ${hiddenCount} more messages`
+}
+
+/** On a single line. */
+function fitFirstMessage([first, ...others]: string[], lineWidth: number): string {
+  const more = ` ${countMore(others.length)}`
+  const room = lineWidth - measureTextWidth(more, NOTICE_FONT_PX)
+  const shortened = truncateToWidth(first, room, NOTICE_FONT_PX)
+  return `${shortened}${more}`
+}
+
+/** Shortens a message that is too long by itself, and counts the last ones when there are too many to show. */
 function fitMessages(messages: string[], lineWidth: number, maxLines: number): string[] {
   const wrap = (message: string) => wrapToWidth(message, lineWidth, NOTICE_FONT_PX)
   const wrapped = messages.map(wrap)
   const lines = wrapped.flat()
-  if (lines.length <= maxLines) {
-    return lines
+  if (lines.length <= maxLines || messages.length === 1) {
+    return shortenLines(lines, lineWidth, maxLines)
+  }
+  if (maxLines === 1) {
+    return [fitFirstMessage(messages, lineWidth)]
   }
   const lineCounts = d3.cumsum(wrapped, ({ length }) => length)
   const fittingCount = d3.bisectRight(lineCounts, maxLines - 1)
   const shownCount = Math.max(fittingCount, 1)
-  const hiddenCount = messages.length - shownCount
-  const more = hiddenCount === 1 ? 'and 1 more message' : `and ${hiddenCount} more messages`
-  const shortened = [...wrapped.slice(0, shownCount).flat(), ...wrap(more)]
-  return shortened.length < lines.length ? shortened : lines
+  const shownLines = wrapped.slice(0, shownCount).flat()
+  const shortened = shortenLines(shownLines, lineWidth, maxLines - 1)
+  const more = countMore(messages.length - shownCount)
+  return [...shortened, ...wrap(more)]
+}
+
+/** Without a map to cover, a message takes all the lines it needs. */
+function maxNoticeLines({ height }: MapStage, hasMap: boolean): number {
+  if (!hasMap) {
+    return Infinity
+  }
+  const roomyLines = Math.floor(height * MAX_NOTICE_SHARE / NOTICE_LINE_PX)
+  return Math.max(roomyLines, MIN_NOTICE_LINES)
+}
+
+/** Room at the bottom of the plot, down to its edge. */
+function noticeRoom({ noticeLines }: Pick<MapStage, 'noticeLines'>): number {
+  return noticeLines.length > 0 ? noticeLines.length * NOTICE_LINE_PX + NOTICE_INSET : 0
 }
 
 /** Added with the first message, so that a map with nothing to report carries no empty notice. */
-function createNotice(stage: MapStage, legend: SVGGElement): MapContext['notice'] {
+function createNotice(stage: MapStage, legend: SVGGElement, maxLines: number): MapContext['notice'] {
   const text = d3.create('svg:text')
     .attr('class', 'bc-map__notice')
     .attr('font-size', `${NOTICE_FONT_PX}px`)
@@ -145,8 +183,6 @@ function createNotice(stage: MapStage, legend: SVGGElement): MapContext['notice'
     .attr('paint-order', 'stroke')
   const bottom = stage.height - NOTICE_INSET
   const lineWidth = stage.width - 2 * NOTICE_INSET
-  const roomyLines = Math.floor(stage.height * MAX_NOTICE_SHARE / NOTICE_LINE_PX)
-  const maxLines = Math.max(roomyLines, MIN_NOTICE_LINES)
   const messages = new Set<string>()
   return (message) => {
     messages.add(message)
@@ -196,7 +232,8 @@ function resetPlot(stage: MapStage, drawnLegend?: SVGGElement): MapPlot {
   const overlay = appendGroup(stage, 'overlay')
   const legend = drawnLegend ?? appendGroup(stage, 'legend')
   chartArea.append(legend)
-  return { plane, overlay, legend, notice: createNotice(stage, legend) }
+  const maxLines = maxNoticeLines(stage, drawnLegend !== undefined)
+  return { plane, overlay, legend, notice: createNotice(stage, legend, maxLines) }
 }
 
 function createProject(path: d3.GeoPath, { config, width, height }: Pick<MapStage, 'config' | 'width' | 'height'>): MapContext['project'] {
@@ -259,19 +296,23 @@ function nameExtent(stage: MapStage, basemap: Basemap): string {
 
 function frameMap(projection: d3.GeoProjection, stage: MapStage, basemap: Basemap, notice: MapContext['notice']): void {
   const { config, width, height } = stage
+  // The codes of the tiles would not read under the messages, which may be taller than a tiny plot.
+  const maxRoom = basemap.entry.planar ? height / 2 : 0
+  const room = Math.min(noticeRoom(stage), maxRoom)
+  const size: [number, number] = [width, height - room]
   const extent = croppedExtent(stage, basemap)
   const view = resolveView(config.view, basemap, extent, notice)
   const target = viewTarget(basemap, view, extent.regionIds, extent.points)
   const subject = framedName(view)
   const isDrawn = target.features.every(feature => canDraw(projection, basemap, feature))
   if (!subject || isDrawn) {
-    applyView(projection, view, [width, height], target)
+    applyView(projection, view, size, target)
     return
   }
   notice(outsideMessage(subject))
   const wholeView: MapView = { ...view, fit: undefined, crop: 'basemap', clip: undefined }
   const wholeBasemap = viewTarget(basemap, wholeView, [], [])
-  applyView(projection, wholeView, [width, height], wholeBasemap)
+  applyView(projection, wholeView, size, wholeBasemap)
 }
 
 /** The projection asked for, unless it cannot draw any region of the basemap. */
@@ -571,7 +612,7 @@ function reserveNotice(ctx: MapContext, lines: string[]): void {
     return
   }
   const { width } = labelSize(lines.join('\n'), NOTICE_FONT_PX)
-  const height = ctx.noticeHeight + NOTICE_INSET
+  const height = noticeRoom({ noticeLines: lines })
   reserveBoxes(ctx, [{ x: NOTICE_INSET, y: ctx.height - height, width, height }])
 }
 
