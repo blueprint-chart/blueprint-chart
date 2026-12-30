@@ -231,6 +231,18 @@ describe('map annotations', () => {
     const strokeOf = (name: string) => q(`.bc-annotation-${name}`).getAttribute('stroke')
     const fillOf = (id: string) => q(`path.bc-map__region[data-region-id="${id}"]`).getAttribute('fill')!
     const arrowOf = (name: string) => q(`.bc-annotation-${name}`).getAttribute('marker-end')!.slice('url('.length, -1)
+    const arrowColorOf = (name: string) => q(`${arrowOf(name)} path`).getAttribute('stroke')
+    const gradientOf = (name: string) => strokeOf(name)!.slice('url('.length, -1)
+
+    /** The colors of a line, from its text to its target. */
+    function colorsAlong(name: string): string[] {
+      const stroke = strokeOf(name)!
+      if (!stroke.startsWith('url(')) {
+        return [stroke]
+      }
+      const colors = all(`${gradientOf(name)} stop`).map(stop => stop.getAttribute('stop-color')!)
+      return colors.filter((color, index) => color !== colors[index - 1])
+    }
 
     function drawSahel(props: Partial<PointAnnotationConfig>, target = 'NER', options: ChartOptions = {}, transition = false): void {
       render(container, SAHEL, { basemap: 'world-countries', ...SAHEL_VIEW, annotations: [annotation(target, props)], ...options }, transition)
@@ -250,8 +262,52 @@ describe('map annotations', () => {
     it('goes by the place of the text, not of the target', () => {
       const overTheSea = { textOffsetX: -50, textOffsetY: 185 }
       drawSahel({ ...ON_TARGET, ...overTheSea })
-      expect(['text', 'line-halo'].map(strokeOf)).toEqual([PAGE_HALO, PAGE_HALO])
-      expect(strokeOf('line')).toBe('currentColor')
+      expect(strokeOf('text')).toBe(PAGE_HALO)
+      expect(colorsAlong('line-halo')[0]).toBe(PAGE_HALO)
+      expect(colorsAlong('line')[0]).toBe('currentColor')
+    })
+
+    describe('when a line crosses regions', () => {
+      const FROM_NIGER = { ...ON_TARGET, textOffsetX: -110 }
+
+      it.each(Object.values(AnnotationLineStyle))('takes the colors of each region in turn (%s)', (lineStyle) => {
+        drawSahel({ ...FROM_NIGER, lineStyle }, 'TCD')
+        const fills = [fillOf('NER'), fillOf('TCD')]
+        expect(colorsAlong('line-halo')).toEqual(fills)
+        expect(colorsAlong('line')).toEqual(fills.map(contrastTextColor))
+      })
+
+      it('changes color at the border', () => {
+        drawSahel(FROM_NIGER, 'TCD')
+        const gradient = q(gradientOf('line-halo'))
+        const [x1, x2] = ['x1', 'x2'].map(name => Number(gradient.getAttribute(name)))
+        const offsets = [...gradient.querySelectorAll('stop')].map(stop => Number(stop.getAttribute('offset')))
+        expect(offsets[1]).toBe(offsets[2])
+        const [lon] = lonLatAt([x1 + (x2 - x1) * offsets[1], lastContext.height / 2]).split(',').map(Number)
+        expect(lon).toBeGreaterThan(13)
+        expect(lon).toBeLessThan(16)
+      })
+
+      it('gives its arrow and circle the colors of the region they are on', () => {
+        drawSahel(FROM_NIGER, 'TCD')
+        const fill = fillOf('TCD')
+        const color = contrastTextColor(fill)
+        expect(['circle', 'circle-halo'].map(strokeOf)).toEqual([color, fill])
+        expect(['line', 'line-halo'].map(arrowColorOf)).toEqual([color, fill])
+      })
+
+      it('keeps the color the author gave to the line', () => {
+        drawSahel({ ...FROM_NIGER, circleColor: '#c00' }, 'TCD')
+        expect(['line', 'circle'].map(strokeOf)).toEqual(['#c00', '#c00'])
+        expect(colorsAlong('line-halo')).toEqual([fillOf('NER'), fillOf('TCD')])
+      })
+
+      it('keeps the colors of a line and its arrow while it leaves', () => {
+        drawSahel({ ...FROM_NIGER, key: 'a' }, 'TCD')
+        const colors = ['line', 'line-halo'].map(name => [colorsAlong(name), arrowColorOf(name)])
+        drawSahel({}, 'NER', { annotations: [] }, true)
+        expect(['line', 'line-halo'].map(name => [colorsAlong(name), arrowColorOf(name)])).toEqual(colors)
+      })
     })
 
     it('outlines a text with a color of its own with the color of the region under it', () => {
@@ -288,10 +344,11 @@ describe('map annotations', () => {
       expect(strokeOf('text')).toBeNull()
     })
 
-    it('keeps the outline of a line with a color of its own', () => {
+    it('outlines a line with a color of its own with the color of the region under it', () => {
       drawSahel({ ...ON_TARGET, circleColor: '#c00' })
-      expect(strokeOf('line')).toBe('#c00')
-      expect(['line-halo', 'circle-halo'].map(strokeOf)).toEqual([PAGE_HALO, PAGE_HALO])
+      const fill = fillOf('NER')
+      expect(['line', 'circle', 'line-halo', 'circle-halo'].map(strokeOf)).toEqual(['#c00', '#c00', fill, fill])
+      expect(['line', 'line-halo'].map(arrowColorOf)).toEqual(['#c00', fill])
     })
 
     it('outlines the text and the line with the color of a region without data, which follows the theme', () => {

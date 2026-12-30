@@ -4,6 +4,7 @@ import type { AnnotationConfig, StrokeStyle } from '../../types'
 import { DIRECTION_VECTORS, computeDirectionOffset } from './direction-helpers'
 import { resolveMaxWidth, DEFAULT_MAX_WIDTH_RATIO } from './position-helpers'
 import type { AnnotationContext } from './context'
+import { inkConnector } from './connector-ink'
 import {
   computeAnchorPoint,
   pointAnchor,
@@ -147,9 +148,7 @@ export function renderPointAnnotation(
   }
 
   const ownLineColor = legacyAnn.circleColor as string | undefined
-  const inkedPoint = showLine ? lineStart : anchor
-  const lineInk = ownLineColor ? undefined : ctx.inkAt?.([inkedPoint.x, inkedPoint.y])
-  const connector = ctx.connector && { ...ctx.connector, ...lineInk }
+  const { connector } = ctx
   const lineColor = ownLineColor ?? connector?.color ?? '#666'
 
   const circleConfig = ann as { showCircle?: boolean, circleSize?: number, circleStyle?: StrokeStyle }
@@ -194,5 +193,8 @@ export function renderPointAnnotation(
 
   if (connector) {
     renderConnectorHalo(annG, connector)
+    if (ctx.inkAt) {
+      inkConnector(annG.node()!, connector, ctx.inkAt, ownLineColor)
+    }
   }
 }
