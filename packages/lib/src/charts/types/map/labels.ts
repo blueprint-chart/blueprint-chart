@@ -1175,7 +1175,7 @@ export function withInk(placement: Placement, inkAt: InkAt): Placement {
 }
 
 export function drawLabels(ctx: MapContext, layerClass: string, candidates: LabelCandidate[], inkAt?: InkAt): PlacedLabel[] {
-  if (ctx.flight) {
+  if (ctx.flight || ctx.isTurning) {
     return []
   }
   const arranged = arrangeInOverlay(ctx, candidates)

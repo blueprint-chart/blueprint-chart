@@ -7,7 +7,7 @@ import { layersOf, MARKER_STYLES, parseInRange, parseLonLat } from './config'
 import { raiseLayerGroup, registerMapLayer, type MapContext } from './context'
 import { isPointCovered } from './cover'
 import { labelInk } from './ink'
-import { arrangeInOverlay, AUTHORED_LABEL, boxMark, drawPlacement, labelSize, MAP_BACKGROUND, POSITIONS_AROUND, reserveBoxes, withInk, type LabelBox, type LabelCandidate, type LabelledMark, type LabelPosition, type Placement } from './labels'
+import { arrangeInOverlay, AUTHORED_LABEL, boxMark, drawPlacement, labelSize, MAP_BACKGROUND, pointToBox, POSITIONS_AROUND, reserveBoxes, withInk, type LabelBox, type LabelCandidate, type LabelledMark, type LabelPosition, type Placement } from './labels'
 import { MARKER_ICONS } from './marker-icons'
 import { addTooltips, afterJoin, textProp } from './regions'
 import { symbolCrossing } from './symbol-gap'
@@ -66,6 +66,8 @@ const MARKERS_ORDER = 60
 const DEFAULT_SIZE = 6
 const DEFAULT_ICON = 'map-pin'
 const OUTLINE_WIDTH = 1.5
+/** The part of the outline outside the shape. */
+const RING = OUTLINE_WIDTH / 2
 const LABEL_GAP = 3
 const FOCUS_GAP = 3
 /** 22 px tall, from its tip. */
@@ -76,7 +78,7 @@ const DISC_RADIUS = 13
 const ICON_BOX = 24
 const ICON_SIZE = 18
 
-/** At the default size. */
+/** At the default size, without the ring. */
 const ROOM: Record<MarkerStyle, MarkerRoom> = {
   dot: { rise: 0, halfWidth: DEFAULT_SIZE, halfHeight: DEFAULT_SIZE },
   pin: { rise: 11, halfWidth: 8, halfHeight: 11 },
@@ -129,7 +131,9 @@ export function markerData(ctx: MapContext): MarkerData {
 function roomOf({ style, size }: MarkerDatum): MarkerRoom {
   const scale = size / DEFAULT_SIZE
   const { rise, halfWidth, halfHeight } = ROOM[style]
-  return { rise: rise * scale, halfWidth: halfWidth * scale, halfHeight: halfHeight * scale }
+  // The gap beside a label has room for the ring of a marker of the default size, not for a larger one.
+  const ringGrowth = style === 'text' ? 0 : Math.max(0, RING * (scale - 1))
+  return { rise: rise * scale, halfWidth: halfWidth * scale + ringGrowth, halfHeight: halfHeight * scale + ringGrowth }
 }
 
 function markerBox(marker: MarkerDatum): LabelBox {
@@ -181,19 +185,38 @@ function markerMark({ style, x, y, size }: MarkerDatum, box: LabelBox): Labelled
   return { ...mark, isCrossedBy: line => crossesHead(line) || stem.isCrossedBy(line) }
 }
 
-function labelPositions({ style, layer }: MarkerDatum): LabelPosition[] {
+/** Without its ring. */
+function plainRadius({ size }: MarkerDatum): number {
+  return size - RING * size / DEFAULT_SIZE
+}
+
+function coversDot(other: MarkerDatum, dot: MarkerDatum): boolean {
+  const { halfWidth } = roomOf(other)
+  const gap = other.style === 'pin'
+    ? pointToBox([dot.x, dot.y], markerBox(other))
+    : Math.hypot(other.x - dot.x, other.y - dot.y) - halfWidth
+  return gap - RING < plainRadius(dot)
+}
+
+/** `above` are the markers drawn over this one. */
+function labelPositions(marker: MarkerDatum, above: MarkerDatum[]): LabelPosition[] {
+  const { style, layer } = marker
   const known: LabelPosition[] = ['C', ...POSITIONS_AROUND]
   const pinned = known.find(position => position === layer.props.labelPosition)
+  const isCenteredOnDot = pinned === 'C' && style === 'dot'
+  if (isCenteredOnDot && (!holdsLabel(marker) || above.some(other => coversDot(other, marker)))) {
+    return POSITIONS_AROUND
+  }
   if (pinned) {
     return [pinned]
   }
   return style === 'text' ? known : POSITIONS_AROUND
 }
 
-function labelCandidate(marker: MarkerDatum, marks: LabelledMark[], markBox?: LabelBox, mark?: LabelledMark): LabelCandidate {
+function labelCandidate(marker: MarkerDatum, above: MarkerDatum[], marks: LabelledMark[], markBox?: LabelBox, mark?: LabelledMark): LabelCandidate {
   const { key, id, label, lonLat, x, y, style, layer, layerIndex } = marker
   const { rise, halfWidth, halfHeight } = roomOf(marker)
-  const positions = labelPositions(marker)
+  const positions = labelPositions(marker, above)
   const callout = String(layer.props.callout)
   const canMoveAway = positions.some(position => position !== 'C')
   const ownColor = style === 'text' ? textProp(layer, 'color') : undefined
@@ -220,9 +243,9 @@ function labelCandidate(marker: MarkerDatum, marks: LabelledMark[], markBox?: La
 
 /** An icon and the hole of a pin leave no plain color to write on. */
 function holdsLabel(marker: MarkerDatum): boolean {
-  const { halfWidth, halfHeight } = roomOf(marker)
   const { width, height } = labelSize(marker.label, AUTHORED_LABEL.fontSize, AUTHORED_LABEL.fontWeight)
-  return marker.style === 'dot' && width <= halfWidth * 2 && height <= halfHeight * 2
+  const diameter = plainRadius(marker) * 2
+  return marker.style === 'dot' && width <= diameter && height <= diameter
 }
 
 function isOnMarker({ candidate, label }: Placement): boolean {
@@ -269,7 +292,7 @@ function joinLabels(ctx: MapContext, className: string, placements: Placement[])
 }
 
 function drawMarkerLabels(ctx: MapContext): void {
-  if (ctx.flight) {
+  if (ctx.flight || ctx.isTurning) {
     const groups = ctx.overlay.querySelectorAll(`g.${LABELS_CLASS}, g.${CENTERED_LABELS_CLASS}`)
     groups.forEach(group => group.remove())
     return
@@ -282,7 +305,10 @@ function drawMarkerLabels(ctx: MapContext): void {
   const markByMarker = new Map(shaped.map(marker => [marker, markerMark(marker, boxes.get(marker)!)]))
   const marks = [...markByMarker.values()]
   const named = shown.filter(({ label }) => label !== '')
-  const candidates = named.map(marker => labelCandidate(marker, marks, boxes.get(marker), markByMarker.get(marker)))
+  const candidates = named.map((marker) => {
+    const above = shaped.slice(shaped.indexOf(marker) + 1)
+    return labelCandidate(marker, above, marks, boxes.get(marker), markByMarker.get(marker))
+  })
   const arranged = arrangeInOverlay(ctx, candidates)
   const inkAt = labelInk(ctx)
   const placements = arranged.map(placement => withInk(placement, inkAt))

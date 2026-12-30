@@ -30,6 +30,8 @@ import { dotPlotAnnotationContext } from './annotations'
 
 export const DEFAULT_COLOR = DEFAULT_COLORS[0]
 export const DOT_RADIUS = 5
+const DOT_STROKE_WIDTH = 1
+const EDGE_ROOM = DOT_RADIUS + DOT_STROKE_WIDTH
 const RANGE_FILL_OPACITY = 0.25
 const LINE_STROKE_OPACITY = 0.4
 const LINE_WIDTH = 2
@@ -129,7 +131,9 @@ export function render(
   const labelPicks = (r: DotPlotRow) => pickDumbbellLabels(r, columns, options.dotLabels, fmt)
   const showValueLabels = options.valueLabels && columns.length > 0
   const labelRoom = showValueLabels ? labelRoomFor(rows, resolved.mode, labelPicks, fmt, width) : 0
-  const x = buildScatterScale(scaleType, allNumbers, options.horizontalAxis?.range).range([isDumbbell ? labelRoom : 0, width - labelRoom])
+  const leftRoom = Math.max(isDumbbell ? labelRoom : 0, EDGE_ROOM)
+  const rightRoom = Math.max(labelRoom, EDGE_ROOM)
+  const x = buildScatterScale(scaleType, allNumbers, options.horizontalAxis?.range).range([leftRoom, width - rightRoom])
 
   axes.attach(chartArea, marginDelta)
   axes.update({
@@ -223,7 +227,7 @@ export function render(
     'r': DOT_RADIUS,
     'fill': colorOverrides.get(d.row) ?? d.color,
     'stroke': stroke,
-    'stroke-width': 1,
+    'stroke-width': DOT_STROKE_WIDTH,
     'opacity': opacityOf(d.row),
   })
   featureJoin<DotDatum>(orch, {

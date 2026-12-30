@@ -88,6 +88,18 @@ describe('markers layer', () => {
     return { left: x - reach, right: x + reach, top: middle - reach, bottom: middle + reach }
   }
 
+  /** From the outer edge of the ring drawn around a dot. */
+  function gapToRing(labelName: string, dotName: string): number {
+    const { left, right, top, bottom } = labelBox(label(labelName))
+    const [x, y] = positionOf(markerNamed(dotName))
+    const circle = markerNamed(dotName).querySelector('circle')!
+    const [scale] = circle.parentElement!.getAttribute('transform')!.match(/[\d.]+/)!
+    const reach = Number(circle.getAttribute('r')) + Number(circle.getAttribute('stroke-width')) / 2
+    const across = Math.max(left - x, 0, x - right)
+    const down = Math.max(top - y, 0, y - bottom)
+    return Math.hypot(across, down) - reach * Number(scale)
+  }
+
   function covers({ left, right, top, bottom }: ReturnType<typeof markerBox>, [x, y]: Point): boolean {
     return x > left && x < right && y > top && y < bottom
   }
@@ -640,8 +652,15 @@ describe('markers layer', () => {
       expect(callouts()).toHaveLength(0)
     })
 
+    it.each([
+      ['E', 40], ['W', 40], ['N', 40], ['S', 40],
+      ['E', 60], ['W', 60], ['N', 60], ['S', 60],
+    ])('on the side %s of a dot of size %i, starts after its ring', (labelPosition, size) => {
+      renderMarkers([marker('Lyon', { at: '0,0', labelPosition, size })])
+      expect(gapToRing('Lyon', 'Lyon')).toBeGreaterThan(0)
+    })
+
     it.each<Props>([
-      { style: 'dot' },
       { style: 'dot', size: 40 },
       { style: 'icon' },
       { style: 'pin' },
@@ -661,7 +680,6 @@ describe('markers layer', () => {
       const isAbove = (upper: Element, lower: Element) => Boolean(lower.compareDocumentPosition(upper) & Node.DOCUMENT_POSITION_FOLLOWING)
 
       it.each<Props>([
-        { style: 'dot' },
         { style: 'dot', size: 40 },
         { style: 'icon' },
         { style: 'pin' },
@@ -676,12 +694,42 @@ describe('markers layer', () => {
       })
 
       it.each<[string, Props]>([
-        ['when the marker is too small to hold it', {}],
         ['over the drawing of an icon', { style: 'icon', size: 40 }],
         ['over the hole of a pin', { style: 'pin', size: 40 }],
       ])('keeps the colors of the page %s', (_, props) => {
         renderMarkers([marker('Paris', { at: '0,0', labelPosition: 'C', color: '#123456', ...props })])
         expect(colorsOf('Paris')).toEqual(PAGE_COLORS)
+      })
+
+      it.each([6, 12])('goes beside a dot too small to hold it (size %i)', (size) => {
+        renderMarkers([marker('Paris', { at: '0,0', labelPosition: 'C', color: '#123456', size })])
+        expect(gapToRing('Paris', 'Paris')).toBeGreaterThan(0)
+        expect(callouts()).toHaveLength(0)
+        expect(colorsOf('Paris')).toEqual(PAGE_COLORS)
+      })
+
+      describe('on a dot of size 50 next to another', () => {
+        function centeredLabels(gap: number): string[] {
+          renderMarkers([])
+          const at = lonLatBeside([0, 0], gap)
+          const props = { labelPosition: 'C', size: 50 }
+          renderMarkers([marker('Red', { at: '0,0', ...props }), marker('Grey', { at, ...props })])
+          return ['Red', 'Grey'].filter((name) => {
+            const [x] = positionOf(markerNamed(name))
+            const { left, right } = labelBox(label(name))
+            return Math.abs((left + right) / 2 - x) < 1 && gapToRing(name, name) < 0
+          })
+        }
+
+        it('goes beside the dot that the other covers in part', () => {
+          expect(centeredLabels(90)).toEqual(['Grey'])
+          expect(gapToRing('Red', 'Red')).toBeGreaterThan(0)
+          expect(gapToRing('Red', 'Grey')).toBeGreaterThan(0)
+        })
+
+        it('stays on dots that only touch', () => {
+          expect(centeredLabels(101)).toEqual(['Red', 'Grey'])
+        })
       })
 
       it('keeps the look of a label beside its marker when it had to move there', () => {

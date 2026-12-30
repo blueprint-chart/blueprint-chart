@@ -181,6 +181,23 @@ test('SVG download keeps a shortened title inside its margins', async ({ page })
   expect(margins.right).toBeGreaterThanOrEqual(margins.left)
 })
 
+test('SVG download with a dark canvas in a light page has light names under the axis', async ({ page }) => {
+  await setTheme(page, 'light')
+  const dsl = 'chart bar-vertical { title = "Bars" data { "A" = 10 "B" = 20 } }'
+  await page.goto(`/#/copy?bpc64=${urlSafeB64Encode(dsl)}`)
+  await page.locator('.navigation-stepper-tabs__step', { hasText: 'Export' }).click()
+  await expect(page).toHaveURL(/\/export$/)
+  await page.getByRole('button', { name: 'View options' }).click()
+  await page.locator('.canvas-view-picker__modes').getByText('Dark').click()
+  await expect(page.locator('.export-panel__canvas')).toHaveAttribute('data-bs-theme', 'dark')
+  const textColor = await page.locator('.bc-frame').evaluate(frame => getComputedStyle(frame).color)
+  const svg = await download(page, 'SVG')
+  await page.route('**/export.svg', route => route.fulfill({ contentType: 'image/svg+xml', body: svg }))
+  await page.goto('/export.svg')
+  const name = page.locator('.tick text', { hasText: 'A' })
+  await expect(name).toHaveCSS('fill', textColor)
+})
+
 test('PNG download is not blank', async ({ page }) => {
   await openExport(page, 'world-life-expectancy')
   const png = await download(page, 'PNG')

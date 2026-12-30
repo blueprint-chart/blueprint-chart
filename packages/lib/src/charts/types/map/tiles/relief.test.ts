@@ -300,6 +300,54 @@ describe('relief layer', () => {
     })
   })
 
+  describe('where the heights are squeezed, along a whole degree of latitude', () => {
+    const TILE_SIDE = 64
+    /** Where 45° north crosses the tiles of the row 736 at zoom 11. */
+    const DEGREE_ROW = 46
+    const RISE = 200
+    /** The heights stall before the line, then jump. */
+    const SHIFTS = new Map([[DEGREE_ROW - 2, -0.3], [DEGREE_ROW - 1, -0.9], [DEGREE_ROW, 0.9], [DEGREE_ROW + 1, 0.3]])
+
+    async function rowShades(isSqueezed: boolean, options: ChartOptions): Promise<number[]> {
+      const heightAt: ElevationAt = (_, y) => {
+        const shift = isSqueezed ? SHIFTS.get(y) ?? 0 : 0
+        return 20000 - Math.round((y + shift) * RISE)
+      }
+      reliefTile = await toBytes(terrain(heightAt, TILE_SIDE))
+      const encoded: Pixels[] = []
+      const encode = (pixels: Pixels) => {
+        encoded.push(pixels)
+        return nodeImageCodec.encode(pixels)
+      }
+      setImageCodec({ ...nodeImageCodec, encode })
+      clearAssets()
+      await draw(options)
+      const [shade] = encoded
+      const column = alphas(shade).filter((_, index) => index % shade.width === shade.width / 2)
+      return column.slice(DEGREE_ROW - 6, DEGREE_ROW + 10)
+    }
+
+    /** Small enough for one row of tiles. */
+    const ON_THE_LINE: ChartOptions = { ...ALPS, center: '6.94,45.02', zoom: '12' }
+
+    beforeEach(() => {
+      container.dataset.bcContentWidth = '200'
+      container.dataset.bcContentHeight = '150'
+    })
+
+    it('is shaded as evenly as the slope around', async () => {
+      const shades = await rowShades(true, ON_THE_LINE)
+      expect(requested).toContain(`${RELIEF_HOST}11/1063/736.png`)
+      expect(requested.filter(url => !url.endsWith('/736.png'))).toEqual([])
+      expect(d3.max(shades)! - d3.min(shades)!).toBeLessThanOrEqual(1)
+    })
+
+    it('keeps an even slope as it is', async () => {
+      const shades = await rowShades(false, ON_THE_LINE)
+      expect(d3.max(shades)! - d3.min(shades)!).toBeLessThanOrEqual(1)
+    })
+  })
+
   it('stands above the fills of the tiles and below their lines', async () => {
     await draw({ ...PARIS, tiles: 'light' })
     const group = relief()!
