@@ -167,7 +167,7 @@ function onSceneChange(scene: number) {
   setActive(scene - 2)
 }
 
-// Observe the container for .bc-frame appearing
+// Observe the container for the frame or the placeholder appearing
 let observer: MutationObserver | null = null
 
 function findFrame() {
@@ -175,7 +175,7 @@ function findFrame() {
   if (!el) {
     return null
   }
-  return el.querySelector<HTMLElement>('.bc-frame-footer')
+  return el.querySelector<HTMLElement>('.bc-frame-footer, .chart-placeholder')
 }
 
 watch(containerRef, (el) => {

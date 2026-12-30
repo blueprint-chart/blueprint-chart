@@ -105,6 +105,8 @@ export interface FrameOptions {
   transparentBackground?: boolean
   getTheData?: boolean
   data?: ChartData
+  /** Whether the chart has scenes, whose buttons stand below the source. */
+  hasScenes?: boolean
 }
 
 export interface AreaFillConfig {

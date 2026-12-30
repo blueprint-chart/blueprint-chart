@@ -118,4 +118,24 @@ describe('RenderPage', () => {
     expect(document.activeElement).toBe(card.querySelector('[data-action="previous"]'))
     wrapper.unmount()
   })
+
+  it('keeps the focus on the scene buttons when a scene with nothing to draw changes size', async () => {
+    query.bpc64 = btoa('chart bar-vertical { title = "Sales" data { "A" = 10 "B" = 20 } scene "No rows" { data { } } scene "Rows" { data { "A" = 5 } } }')
+    const wrapper = mount(RenderPage, { attachTo: document.body, global: { plugins: [createPinia()] } })
+    const card = wrapper.find('.render-page__card').element
+    await flushPromises()
+    const next = card.querySelector<HTMLButtonElement>('[data-action="next"]')!
+    next.focus()
+    next.click()
+    await flushPromises()
+    await new Promise(resolve => requestAnimationFrame(resolve))
+    const placeholder = card.querySelector('.chart-placeholder')
+    expect(placeholder).not.toBeNull()
+
+    resizeCallbacks.forEach(callback => callback([{ target: card }]))
+    await flushPromises()
+    expect(card.querySelector('.chart-placeholder')).not.toBe(placeholder)
+    expect(document.activeElement).toBe(next)
+    wrapper.unmount()
+  })
 })

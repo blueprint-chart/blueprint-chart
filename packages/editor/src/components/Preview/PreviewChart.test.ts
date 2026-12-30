@@ -31,4 +31,27 @@ describe('PreviewChart', () => {
     expect(renderChart).not.toHaveBeenCalled()
     wrapper.unmount()
   })
+
+  it('keeps the scene buttons under the message of a scene with nothing to draw', async () => {
+    setActivePinia(createPinia())
+    renderChart.mockImplementation((container: HTMLElement) => {
+      container.innerHTML = '<div class="bc-frame-footer"></div>'
+    })
+    const { applyDsl } = useDslSync()
+    applyDsl('chart bar-vertical { data { "A" = 10 } scene "No rows" { data { } } scene "Rows" { data { "A" = 5 } } }')
+    const { setActive } = useScenes()
+    setActive(-1)
+    const wrapper = mount(PreviewChart, { attachTo: document.body })
+    const counterIn = (selector: string) => document.querySelector(`${selector} .bc-scene-player__counter`)?.textContent
+    await flushPromises()
+    expect(counterIn('.bc-frame-footer')).toBe('1 / 3')
+    setActive(0)
+    await flushPromises()
+    expect(counterIn('.chart-placeholder')).toBe('2 / 3')
+    setActive(1)
+    await flushPromises()
+    expect(counterIn('.bc-frame-footer')).toBe('3 / 3')
+    wrapper.unmount()
+    renderChart.mockReset()
+  })
 })
