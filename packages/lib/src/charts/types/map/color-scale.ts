@@ -35,6 +35,8 @@ export interface ColorScale {
   domain: [number, number]
   /** Categorical only. */
   categories: { label: string, color: string }[]
+  /** Labels of the categories left without a color of their own, which share the one of "Other". */
+  grouped: string[]
   /** Colors at regular intervals along the domain, for a continuous legend gradient. */
   ramp: string[]
 }
@@ -47,6 +49,10 @@ const NEUTRAL_COLOR = '#f1f1ef'
 const TINT_STRENGTH = 0.12
 const RAMP_STOPS = 11
 const NATURAL_SAMPLE_SIZE = 1000
+export const OTHER_LABEL = 'Other'
+/** The first one stays apart from the default palette and from "No data", also for color blind readers. */
+const OTHER_COLORS = ['#a4a4a4', '#6b6b6b', '#3d3d3d']
+const MIN_OTHER_DELTA_E = 10
 
 function isNumeric(value: Cell): value is number {
   return typeof value === 'number' && Number.isFinite(value)
@@ -232,6 +238,7 @@ function buildNumericScale(values: Cell[], spec: ColorScaleSpec): ColorScale {
     bins,
     domain,
     categories: [],
+    grouped: [],
     ramp: sampleRamp(domain, continuousColor),
   }
 }
@@ -240,17 +247,45 @@ function categoryLabel(value: Cell): string {
   return String(value ?? '')
 }
 
+/** The most common categories get a color. One named "Other" goes with the rest. */
+function splitCategories(labels: string[], colorCount: number): { kept: string[], extra: string[] } {
+  const countByLabel = d3.rollup(labels, rows => rows.length, label => label)
+  const distinct = [...countByLabel.keys()]
+  if (distinct.length <= colorCount) {
+    return { kept: distinct, extra: [] }
+  }
+  const rank = (label: string) => label === OTHER_LABEL ? 0 : countByLabel.get(label)!
+  const ranked = d3.sort(distinct, label => -rank(label))
+  const common = new Set(ranked.slice(0, colorCount))
+  const kept = distinct.filter(label => common.has(label))
+  const extra = distinct.filter(label => !common.has(label))
+  return { kept, extra }
+}
+
+function otherColor(colors: string[]): string {
+  const isApart = (gray: string) => colors.every(color => chroma.deltaE(gray, color) >= MIN_OTHER_DELTA_E)
+  return OTHER_COLORS.find(isApart) ?? OTHER_COLORS[0]
+}
+
 function buildCategoricalScale(values: Cell[], spec: ColorScaleSpec): ColorScale {
-  const labels = new Set(values.map(categoryLabel))
-  labels.delete('')
-  const categories = [...labels].map((label, index) => ({ label, color: spec.colors[index % spec.colors.length] }))
+  const labels = values.map(categoryLabel).filter(label => label !== '')
+  const { kept, extra } = splitCategories(labels, spec.colors.length)
+  const categories = kept.map((label, index) => ({ label, color: spec.colors[index] }))
+  const grouped = extra.length > 1 ? extra : []
   const colorByLabel = new Map(categories.map(({ label, color }) => [label, color]))
+  if (extra.length > 0) {
+    const [label] = grouped.length > 0 ? [OTHER_LABEL] : extra
+    const color = otherColor(spec.colors)
+    categories.push({ label, color })
+    extra.forEach(name => colorByLabel.set(name, color))
+  }
   return {
     kind: spec.kind,
     color: value => colorByLabel.get(categoryLabel(value)),
     bins: [],
     domain: numericDomain(values.filter(isNumeric)),
     categories,
+    grouped,
     ramp: sampleRamp([0, 1], rampInterpolator(spec.colors)),
   }
 }

@@ -127,13 +127,23 @@ describe('buildColorScale', () => {
     expect(scale.categories).toEqual([
       { label: 'a', color: '#111111' },
       { label: 'b', color: '#222222' },
-      { label: 'c', color: '#111111' },
+      { label: 'c', color: '#a4a4a4' },
     ])
     expect(scale.color('a')).toBe('#111111')
     expect(scale.color('unknown')).toBeUndefined()
     expect(scale.color('')).toBeUndefined()
     expect(scale.bins).toEqual([])
     expect(scale.domain).toEqual([0, 0])
+  })
+
+  it('takes another gray for the extra categories when the palette has a similar one', () => {
+    const spec: ColorScaleSpec = { ...seq, kind: 'categorical', colors: ['#a0a0a0'] }
+    const scale = buildColorScale(['a', 'a', 'b', 'c'], spec)
+    expect(scale.categories).toEqual([
+      { label: 'a', color: '#a0a0a0' },
+      { label: 'Other', color: '#6b6b6b' },
+    ])
+    expect(scale.color('c')).toBe('#6b6b6b')
   })
 
   it('returns undefined for missing and non-numeric values in a numeric scale', () => {

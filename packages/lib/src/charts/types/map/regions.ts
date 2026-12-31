@@ -7,7 +7,7 @@ import { DEFAULT_COLORS } from '../../palettes'
 import { createTooltipPlugin } from '../../plugins/tooltip'
 import type { LayerConfig } from '../../types'
 import type { RegionFeature } from './basemaps'
-import { buildColorScale, colorScaleSpec, type ColorScale } from './color-scale'
+import { buildColorScale, colorScaleSpec, OTHER_LABEL, type ColorScale } from './color-scale'
 import { columnValues, hasUnreadNumbers } from './columns'
 import { layersOf, REGION_LABELS } from './config'
 import { registerMapLayer, registerMapLegend, type LegendContext, type MapContext } from './context'
@@ -71,7 +71,8 @@ export function legendKeyOf(scale: ColorScale, value: RegionDatum['value']): str
     return NO_DATA_KEY
   }
   if (scale.kind === 'categorical') {
-    return String(value)
+    const label = String(value)
+    return scale.grouped.includes(label) ? OTHER_LABEL : label
   }
   if (scale.bins.length === 0) {
     return CONTINUOUS_KEY
@@ -318,6 +319,12 @@ export function noticeRows(ctx: MapContext, labels: string[], problem: string, n
   ctx.notice(`${rows} ${problem}: ${listed}${more}`)
 }
 
+/** Says which categories have no color of their own. */
+export function noticeGrouped(ctx: MapContext, { grouped }: ColorScale): void {
+  const labels = grouped.filter(label => label !== OTHER_LABEL)
+  noticeRows(ctx, labels, `grouped as "${OTHER_LABEL}"`, 'value')
+}
+
 /** `color` is undefined for a value the scale knows nothing about. */
 export function formatCell(value: RegionDatum['value'], color: string | undefined, numberFormat = ','): string {
   if (color === undefined) {
@@ -375,7 +382,7 @@ function drawRegions(ctx: MapContext, layers: LayerConfig[]): void {
     drawLand(ctx)
     return
   }
-  const { regions, match } = regionData(ctx, layer)
+  const { regions, match, scale } = regionData(ctx, layer)
   drawColoredRegions(ctx, layer, regions)
   const cells = columnValues(ctx.data, layer.props.value) ?? []
   if (hasUnreadNumbers(cells, layer)) {
@@ -383,6 +390,7 @@ function drawRegions(ctx: MapContext, layers: LayerConfig[]): void {
     ctx.notice(`Column "${name}" has no numbers`)
   }
   noticeRows(ctx, match.unmatched, 'not matched')
+  noticeGrouped(ctx, scale)
   if (ctx.options.tooltips) {
     afterJoin(ctx, () => addRegionTooltips(ctx, regions, textProp(layer, 'numberFormat')))
   }

@@ -18,7 +18,7 @@ import { drawLabels, HALO_WIDTH, labelSize, POSITIONS_AROUND, reserveBoxes, type
 import { drawColorLegend, drawSizeLegend, NO_DATA_FILL } from './legend'
 import type { NamedPlace } from './named-places'
 import { clippedRegion, keepRegionLabelsOff, regionCentre } from './region-labels'
-import { addTooltips, afterJoin, formatCell, legendKeyOf, matchRows, noticeRows, textProp, type RegionSource } from './regions'
+import { addTooltips, afterJoin, formatCell, legendKeyOf, matchRows, noticeGrouped, noticeRows, textProp, type RegionSource } from './regions'
 import { buildSizeScale, sizeLegendValues, type SizeScale } from './size-scale'
 import { outlineReach, symbolCrossing, symbolGap, symbolSlide } from './symbol-gap'
 import { fitMarks, type MarkReach, type ViewFit } from './symbol-room'
@@ -685,6 +685,9 @@ function drawLayer(ctx: MapContext, group: SVGGElement, layer: LayerConfig, inde
     noticeRows(ctx, unmatched, 'not matched')
   }
   noticeRows(ctx, skipped, 'could not be placed')
+  if (colorScale) {
+    noticeGrouped(ctx, colorScale)
+  }
   const colorCells = columnValues(ctx.data, layer.props.color) ?? []
   if (layer.props.color && hasUnreadNumbers(colorCells, layer)) {
     ctx.notice(`Column "${layer.props.color}" has no numbers`)
