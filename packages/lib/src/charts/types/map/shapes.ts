@@ -5,7 +5,7 @@ import { DEFAULT_COLORS } from '../../palettes'
 import { numberRepeatedLabels } from '../../parse-data'
 import type { LayerConfig } from '../../types'
 import { peekInlineBasemap, type Basemap, type RegionFeature } from './basemaps'
-import { layersOf, parseInRange } from './config'
+import { DASH_STYLES, layersOf, parseInRange } from './config'
 import { raiseLayerGroup, registerMapLayer, type MapContext } from './context'
 import { labelInk } from './ink'
 import { AUTHORED_LABEL, drawLabels, isCovered, LABEL_LINE_HEIGHT, placeLabels, POSITIONS_AROUND, type LabelBox, type LabelCandidate, type LabelPosition } from './labels'
@@ -53,10 +53,11 @@ const TIGHT_HALO_WIDTH = 1.5
 const OTHER_PATH_LABEL_RATIOS = [0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.1, 0.9]
 
 /** Dash and gap, relative to the width of the line. */
-const DASHES = new Map<string, [number, number]>([
-  ['dashed', [3, 2]],
-  ['dotted', [1, 2]],
-])
+const DASHES: Record<typeof DASH_STYLES[number], number[]> = {
+  solid: [],
+  dashed: [3, 2],
+  dotted: [1, 2],
+}
 
 function canFill({ geometry }: RegionFeature): boolean {
   return geometryKinds(geometry).every(kind => kind === 'polygons')
@@ -112,8 +113,9 @@ export function shapeIds(ctx: MapContext): string[] {
 }
 
 function dashArray(dash: string | undefined, width: number): string {
-  const lengths = DASHES.get(dash ?? '')
-  return lengths ? lengths.map(length => length * width).join() : 'none'
+  const style = DASH_STYLES.find(name => name === dash) ?? 'solid'
+  const lengths = DASHES[style].map(length => length * width)
+  return lengths.join() || 'none'
 }
 
 function areaStyle(ctx: MapContext, { layer }: Shape): ShapeStyle {
