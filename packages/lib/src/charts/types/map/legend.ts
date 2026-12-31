@@ -9,11 +9,12 @@ import type { ColorBin, ColorScale } from './color-scale'
 import type { LegendContext } from './context'
 import { emphasizeFromLegend } from './emphasis'
 import type { LabelBox } from './labels'
+import { noDataHatch } from './pattern-defs'
 import { symbolExtent, symbolPath, type SymbolExtent, type SymbolShapeName } from './symbol-shapes'
 
 export const NO_DATA_KEY = 'no-data'
 export const NO_DATA_LABEL = 'No data'
-export const NO_DATA_FILL = 'var(--bc-map-no-data, #d9d9d6)'
+export const NO_DATA_FILL = 'var(--bc-map-no-data, #bdbdb9)'
 
 const TEXT_FILL = 'var(--bc-text-color, #555)'
 const BACKGROUND_FILL = 'var(--bc-map-legend-background, #fff)'
@@ -24,6 +25,7 @@ const EDGE_GAP = 5
 const BLOCK_GAP = 8
 /** Below this width, anything but a row above or below would hide or squeeze the map. */
 const NARROW_WIDTH = 480
+const SWATCH_PX = 12
 const TITLE_FONT_PX = 12
 const TITLE_FONT_WEIGHT = 600
 const TITLE_HEIGHT = 20
@@ -51,6 +53,7 @@ export interface LegendEntry {
   key: string
   label: string
   color: string
+  isHatched?: boolean
 }
 
 export interface ColorLegendOptions {
@@ -58,6 +61,8 @@ export interface ColorLegendOptions {
   numberFormat?: string
   noData: boolean
   noDataColor?: string
+  /** Whether the marks without data are hatched. */
+  hatchesNoData?: boolean
   /** Tells the keys of this legend from those of the other layers. */
   keyPrefix?: string
 }
@@ -147,7 +152,12 @@ export function colorLegendEntries(scale: ColorScale, opts: ColorLegendOptions):
     color: bin.color,
   }))
   const categories = scale.categories.map(({ label, color }) => ({ key: label, label, color }))
-  const noData = { key: NO_DATA_KEY, label: NO_DATA_LABEL, color: opts.noDataColor ?? NO_DATA_FILL }
+  const noData = {
+    key: NO_DATA_KEY,
+    label: NO_DATA_LABEL,
+    color: opts.noDataColor ?? NO_DATA_FILL,
+    isHatched: opts.hatchesNoData,
+  }
   const entries = [...bins, ...categories, ...(opts.noData ? [noData] : [])]
   const prefix = opts.keyPrefix ?? ''
   return entries.map(entry => ({ ...entry, key: `${prefix}${entry.key}` }))
@@ -364,16 +374,28 @@ function drawGradient(parent: SVGGElement, scale: ColorScale, x: number, top: nu
   appendText(group, edgeLabel(max, numberFormat), { x: GRADIENT_WIDTH, anchor: Anchor.End }, GRADIENT_LABEL_BASELINE, GRADIENT_FONT_PX)
 }
 
+function hatchSwatch(svg: SVGSVGElement, item: SVGGElement): void {
+  d3.select(item)
+    .insert('rect', 'text')
+    .attr('class', 'bc-map__legend__no-data-hatch')
+    .attr('width', SWATCH_PX)
+    .attr('height', SWATCH_PX)
+    .attr('fill', noDataHatch(svg))
+}
+
 function drawEntries(ctx: LegendContext, parent: SVGGElement, entries: LegendEntry[], anchor: Anchor, top: number): void {
   const labels = entries.map(entry => entry.label)
   const colors = entries.map(entry => entry.color)
   const layout = itemsLayout(positionOf(ctx))
   const items = renderLegend(parent, labels, colors, top, layout, anchor, ctx.width, ctx.height)
-  d3.select(items)
+  const legendItems = d3.select(items)
     .selectAll<SVGGElement, unknown>('.bc-legend-item')
     .classed('bc-map__legend__item', true)
     .attr('data-legend-key', (_, index) => entries[index].key)
     .each((_, index, nodes) => emphasizeFromLegend(ctx, nodes[index], entries[index]))
+  legendItems
+    .filter((_, index) => entries[index].isHatched === true)
+    .each((_, index, nodes) => hatchSwatch(ctx.svg, nodes[index]))
 }
 
 /** Along the plot the anchor moves each row; beside it, it moves the whole stack down. */

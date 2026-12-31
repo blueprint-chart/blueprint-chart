@@ -452,7 +452,7 @@ Layer keys are listed in the [maps reference](/reference/dsl/maps#layers).
 - Coloring regions by totals: large populations always win. Use a rate, or symbols
 - Writing latitude before longitude: Paris is `"2.35,48.85"`
 - Setting `color = "#C94044"` on `symbols`: there, `color` is a column. Use `colors` on the chart
-- Hiding missing data. Regions without data are grey, and the legend says "No data"
+- Hiding missing data. Regions without data are a hatched grey, and the legend says "No data"
 
 ## Related types
 
