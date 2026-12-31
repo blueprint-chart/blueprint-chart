@@ -641,6 +641,7 @@ const mapViewOpts: ChartOptionDef[] = [
   { key: 'fit', type: ChartOptionType.Text, label: 'Fit to region', default: '' },
   { key: 'clip', type: ChartOptionType.Text, label: 'Clip to region', default: '' },
   { key: 'tilt', type: ChartOptionType.Text, label: 'Tilt', default: '0', placeholder: '0' },
+  { key: 'leaveOff', type: ChartOptionType.Text, label: 'Rows left off the map', default: '' },
 ]
 const mapLayerOpts: ChartOptionDef[] = [
   mapTilesOpt,

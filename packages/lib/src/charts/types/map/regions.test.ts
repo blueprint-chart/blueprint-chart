@@ -65,6 +65,23 @@ describe('regions layer', () => {
     expect(fill('FRA')).toMatch(/^#/)
   })
 
+  it.each([
+    ['a repeated name', 'Atlantis', '1 row not matched: "Portland, Oregon"'],
+    ['a name with a comma', '"Portland, Oregon"', '2 rows not matched: Atlantis, Atlantis (2)'],
+    ['every unknown name', 'Atlantis,"Portland, Oregon"', ''],
+  ])('does not count the rows left off the map: %s', (_, leaveOff, expected) => {
+    const labels = ['Atlantis', 'FRA', 'Atlantis (2)', 'Portland, Oregon', 'DEU']
+    renderMap({ steps: 'quantize', classes: 2 }, { leaveOff }, { labels, values: [1, 10, 2, 3, 20] })
+    expect(notice()).toBe(expected)
+    expect(region('FRA').getAttribute('data-legend-key')).toBe('0')
+    expect(region('DEU').getAttribute('data-legend-key')).toBe('1')
+  })
+
+  it('leaves off a row that would match', () => {
+    renderMap(TWO_BINS, { leaveOff: 'DEU' })
+    expect(region('DEU').getAttribute('data-legend-key')).toBe('no-data')
+  })
+
   it('keeps the notice inside the plot that the legend leaves', () => {
     renderMap(TWO_BINS)
     const plotHeight = Number(q('clipPath rect').getAttribute('height'))

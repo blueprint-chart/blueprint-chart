@@ -19,6 +19,7 @@ import { withoutDistantParts } from './distant-parts'
 import { emphasizeHighlights } from './emphasis'
 import { mapInk } from './ink'
 import { labelSize, MAP_BACKGROUND, reserveBoxes } from './labels'
+import { withoutLeftOff } from './left-off'
 import { clearLegends, floatingLegendBox, layoutLegends, raiseLegends } from './legend'
 import { MARKER_GROUPS_SELECTOR, markerBoxes } from './markers'
 import { findRegion } from './match'
@@ -948,7 +949,8 @@ export function render(
   const hasListInside = frame !== null && addAnnotationList(container, body, options.annotations)
   const canvas = createCanvas(body, NO_MARGIN)
   canvas.svg.classList.add('bc-map')
-  const stage: MapStage = { container, ...canvas, data, config, options, drawCount: 0, noticeLines, hasListInside, isFlying: false }
+  const mappedData = withoutLeftOff(data, options.leaveOff)
+  const stage: MapStage = { container, ...canvas, data: mappedData, config, options, drawCount: 0, noticeLines, hasListInside, isFlying: false }
   if (isExplorable(stage)) {
     canvas.svg.setAttribute('role', 'group')
   }
