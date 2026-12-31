@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import * as d3 from 'd3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parse } from '../../../../dsl/parser'
@@ -13,13 +11,11 @@ import type { ChartData, ChartOptions, LayerConfig } from '../../../types'
 import { clearAssets, configureMapSources, mapSources, setAssetLoader } from '../asset-store'
 import { registerMapLayer, type MapContext } from '../context'
 import { render } from '../map'
-import { controlClock } from '../test-helpers'
+import { answerTileFixture, controlClock } from '../test-helpers'
 import { setImageCodec, type Pixels } from './image-codec'
 import { hillshade } from './relief'
 import { tileBounds } from './tile-math'
 
-const FIXTURE_PATH = join(import.meta.dirname, '__fixtures__/14-8299-5634.pbf')
-const VECTOR_TILE = new Uint8Array(readFileSync(FIXTURE_PATH))
 const TILE_JSON_URL = 'https://tiles.openfreemap.org/planet'
 const TILE_JSON = { tiles: ['https://tiles.test/{z}/{x}/{y}.pbf'] }
 const RELIEF_HOST = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/'
@@ -177,7 +173,7 @@ describe('relief layer', () => {
         return Response.json(TILE_JSON)
       }
       if (!url.startsWith(RELIEF_HOST)) {
-        return new Response(VECTOR_TILE)
+        return answerTileFixture(url)
       }
       requested.push(url)
       return answer(requested.length - 1)
