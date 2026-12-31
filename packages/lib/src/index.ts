@@ -89,8 +89,6 @@ export { DEFAULT_BASEMAP, parseInRange, parseLonLat, readMapConfig, ZOOM_RANGE }
 export { getReaderView, setReaderView, MAP_VIEW_EVENT, type MapViewDetail, type ReaderView } from './charts/types/map/interaction'
 export { mapLonLatAt } from './charts/types/map/map'
 export { loadCatalog, searchCatalog, type CatalogEntry } from './charts/types/map/catalog'
-export { loadGazetteer, peekGazetteer, type Gazetteer, type Place } from './charts/types/map/gazetteer'
-export { TILE_STYLES, type TileRule, type TileStyle } from './charts/types/map/tiles/tile-style'
 export { listMarkerIcons, MARKER_ICONS } from './charts/types/map/marker-icons'
 export { importGeometry, geometryFeatures, GeometryImportError, type ImportedGeometry } from './charts/types/map/upload'
 export { OVERLAY_CHART_TYPES, OVERLAY_KEY_CHART_TYPES, OVERLAY_SERIES_CHART_TYPES } from './charts/overlays/overlays'
