@@ -1,0 +1,31 @@
+<script setup lang="ts">
+import { ButtonIcon } from '@blueprint-chart/ui'
+import { useBasemapSuggestion } from '@/composables/useBasemapSuggestion'
+
+const { suggestion, total, accept } = useBasemapSuggestion()
+</script>
+
+<template>
+  <div
+    v-if="suggestion"
+    class="map-basemap-suggestion d-flex flex-column align-items-start gap-2 p-3 rounded bg-body-tertiary"
+    role="status"
+  >
+    <p class="map-basemap-suggestion__message mb-0">
+      {{ suggestion.matched }} of {{ total }} rows match the basemap "{{ suggestion.entry.label }}".
+    </p>
+    <p
+      v-if="suggestion.entry.licenceNote"
+      class="map-basemap-suggestion__licence small text-body-secondary mb-0"
+    >
+      {{ suggestion.entry.licenceNote }}
+    </p>
+    <ButtonIcon
+      class="map-basemap-suggestion__accept"
+      :label="`Use ${suggestion.entry.label}`"
+      variant="outline-secondary"
+      size="sm"
+      @click="accept"
+    />
+  </div>
+</template>

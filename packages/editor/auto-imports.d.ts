@@ -203,6 +203,7 @@ declare global {
   const useAttrs: typeof import('vue').useAttrs
   const useBase64: typeof import('@vueuse/core').useBase64
   const useBasemapCatalog: typeof import('./src/composables/useBasemapCatalog').useBasemapCatalog
+  const useBasemapSuggestion: typeof import('./src/composables/useBasemapSuggestion').useBasemapSuggestion
   const useBattery: typeof import('@vueuse/core').useBattery
   const useBluetooth: typeof import('@vueuse/core').useBluetooth
   const useBreakpoint: typeof import('../ui/src/composables/useBreakpoint').useBreakpoint

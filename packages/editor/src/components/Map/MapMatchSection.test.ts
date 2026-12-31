@@ -1,5 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { ChartType, loadBasemap } from '@blueprint-chart/lib'
+import { ChartType, findBasemapEntry, loadBasemap, suggestBasemap } from '@blueprint-chart/lib'
 import { useChartConfig } from '@/stores/chartConfig'
 import { useChartTypeOptions } from '@/stores/chartTypeOptions'
 import { useDataTable } from '@/stores/dataTable'
@@ -9,7 +9,7 @@ import MapMatchSection from './MapMatchSection.vue'
 
 vi.mock('@blueprint-chart/lib', async (importOriginal) => {
   const lib = await importOriginal<typeof import('@blueprint-chart/lib')>()
-  return { ...lib, loadBasemap: vi.fn() }
+  return { ...lib, loadBasemap: vi.fn(), suggestBasemap: vi.fn() }
 })
 
 const SUMMARY = '.map-match-summary'
@@ -31,6 +31,7 @@ describe('MapMatchSection', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.mocked(loadBasemap).mockReset().mockResolvedValue(WORLD)
+    vi.mocked(suggestBasemap).mockReset().mockResolvedValue(undefined)
     useMapLayers()
     useChartTypeOptions()
     useChartConfig().chartType.value = ChartType.Map
@@ -104,6 +105,12 @@ describe('MapMatchSection', () => {
   it('no rows matched explains the likely cause', async () => {
     const wrapper = await open(['Atlantis', 'Mordor'])
     expect(wrapper.find(SUMMARY).text()).toBe('No row matches this map. Check the basemap, or the "Match by" setting.')
+  })
+
+  it('offers the basemap that fits the rows', async () => {
+    vi.mocked(suggestBasemap).mockResolvedValue({ entry: findBasemapEntry('us-states')!, matched: 2 })
+    const wrapper = await open(['Texas', 'Ohio'])
+    expect(wrapper.find('.map-basemap-suggestion button').text()).toBe('Use US states')
   })
 
   it('shows the raw-counts hint from validation with a link to the handbook page', async () => {

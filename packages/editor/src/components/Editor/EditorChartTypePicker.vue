@@ -14,6 +14,7 @@ const { chartType } = useChartConfig()
 const { recommendations } = useChartRecommendations()
 
 const currentType = computed(() => ALIASES[chartType.value] ?? chartType.value)
+const isMap = computed(() => currentType.value === ChartType.Map)
 
 const bestMatchTypes = computed(() => {
   return recommendations.value.filter(rec => rec.fitness === 'best').map(rec => rec.chartType)
@@ -86,6 +87,10 @@ function cardClassList(choice: ChartTypeChoice) {
         </button>
       </div>
     </fieldset>
+    <MapBasemapSuggestion
+      v-if="isMap"
+      class="mt-3"
+    />
   </div>
 </template>
 

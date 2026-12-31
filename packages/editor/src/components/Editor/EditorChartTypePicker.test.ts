@@ -1,4 +1,4 @@
-import { mount } from '@vue/test-utils'
+import { mount, shallowMount } from '@vue/test-utils'
 import EditorChartTypePicker from './EditorChartTypePicker.vue'
 
 const chartType = ref('bar-vertical')
@@ -58,5 +58,12 @@ describe('EditorChartTypePicker', () => {
     const wrapper = mount(EditorChartTypePicker)
     const tagged = wrapper.findAll('.editor-chart-type-picker__group__list__card--best')
     expect(tagged.map(card => (card.element as HTMLButtonElement).value)).toEqual(['line'])
+  })
+
+  it('offers a basemap that fits the data once a map is chosen', async () => {
+    const wrapper = shallowMount(EditorChartTypePicker)
+    expect(wrapper.find('map-basemap-suggestion-stub').exists()).toBe(false)
+    await wrapper.find('button[value="map"]').trigger('click')
+    expect(wrapper.find('map-basemap-suggestion-stub').exists()).toBe(true)
   })
 })

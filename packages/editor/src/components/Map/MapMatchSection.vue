@@ -52,6 +52,7 @@ function setMatchKey(key: string) {
         :match-key="result?.key"
         :is-clean="isClean"
       />
+      <MapBasemapSuggestion />
       <BFormGroup
         v-if="status === 'ready'"
         class="map-match-section__body__key"
