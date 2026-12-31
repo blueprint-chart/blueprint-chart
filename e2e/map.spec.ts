@@ -586,6 +586,22 @@ test('fix an unmatched row', async ({ page }) => {
   await expect(page.locator(FRANCE)).not.toHaveClass(/bc-map__region--no-data/)
 })
 
+test('leave an unmatched row off the map', async ({ page }) => {
+  await createMap(page, `${TSV}\nAtlantis\t60`)
+  await page.locator('[aria-label="Layers"]').click()
+  const section = page.locator('.map-match-section')
+  const notice = page.locator('.bc-frame-body .bc-map__notice')
+  await expect(notice).toHaveText('1 row not matched: Atlantis')
+
+  await section.getByRole('button', { name: 'Leave Atlantis off the map' }).click()
+  await expect(section).toContainText('All 3 rows matched by name')
+  await expect(notice).toHaveCount(0)
+
+  await page.reload()
+  await expect(page.locator(FRANCE)).toBeVisible()
+  await expect(notice).toHaveCount(0)
+})
+
 test('combine regions and symbols', async ({ page }) => {
   await createMap(page, WIDE_TSV)
   await page.locator('[aria-label="Layers"]').click()
