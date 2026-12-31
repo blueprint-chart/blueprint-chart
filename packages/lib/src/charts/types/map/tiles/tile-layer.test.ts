@@ -21,14 +21,19 @@ import { coveringTiles } from './tile-math'
 import { TILE_STYLES } from './tile-style'
 
 /** Added to those of the fixture, which only holds the suburbs of Paris. */
-const { addedPlaces } = vi.hoisted(() => ({ addedPlaces: [] as GeoJSON.Feature[] }))
+const { addedPlaces, addedLines } = vi.hoisted(() => ({
+  addedPlaces: [] as GeoJSON.Feature[],
+  addedLines: [] as GeoJSON.Feature[],
+}))
 
 vi.mock('./tile-source', async (importOriginal) => {
   const original = await importOriginal<typeof import('./tile-source')>()
   const decodeTile: typeof original.decodeTile = (buffer, tile) => {
     const features = original.decodeTile(buffer, tile)
     const place = [...features.place ?? [], ...addedPlaces]
-    return { ...features, place }
+    const transportation = [...features.transportation ?? [], ...addedLines]
+    const boundary = [...features.boundary ?? [], ...addedLines]
+    return { ...features, place, transportation, boundary }
   }
   return { ...original, decodeTile }
 })
@@ -107,6 +112,7 @@ describe('tiles layer', () => {
 
   beforeEach(() => {
     addedPlaces.length = 0
+    addedLines.length = 0
     clearAssets()
     setAssetLoader(loadGeoAsset)
     stubServer(answerFixture)
@@ -439,6 +445,115 @@ describe('tiles layer', () => {
       expect(region('FRA').getAttribute('fill')).toBe(fill)
     }
     vi.restoreAllMocks()
+  })
+
+  describe('between two scenes with tiles', () => {
+    const DURATION = 500
+
+    /** The shift and the scale of the held tiles. */
+    function heldMove(): number[] {
+      const transform = tiles()!.getAttribute('transform')!
+      return transform.match(/-?[\d.]+(e-?\d+)?/g)!.map(Number)
+    }
+
+    /** Opens a map, then goes to its scenes on the clock of the test. */
+    async function open(body: string) {
+      const source = `chart map { tiles = "light" center = "${CENTER}" ${body} }`
+      const definition = astToDefinition(parse(source))
+      renderChart(container, definition)
+      await settle()
+      const advance = controlClock()
+      const goToScene = (sceneIndex: number) => renderChart(container, definition, { sceneIndex, transition: true })
+      return { goToScene, advance }
+    }
+
+    /** The widths and dashes of the lines, as they are on the screen. */
+    function drawnLines(scale: number): number[][] {
+      return all('g.bc-map__tiles path[stroke]').map((line) => {
+        const dash = line.getAttribute('stroke-dasharray')?.split(',') ?? []
+        const lengths = [line.getAttribute('stroke-width'), ...dash]
+        return lengths.map(length => Number((Number(length) * scale).toFixed(6)))
+      })
+    }
+
+    const backdrops = () => all('.bc-map__plane > rect.bc-map__backdrop')
+
+    function expectWholeBackground(groundTop = 0): void {
+      expect(backdrops()).toHaveLength(1)
+      const [backdrop] = backdrops()
+      const { width, height } = lastContext
+      const [y, drawnWidth, drawnHeight] = ['y', 'width', 'height'].map(name => Number(backdrop.getAttribute(name)))
+      expect(plane().firstElementChild).toBe(backdrop)
+      expect(backdrop.getAttribute('fill')).toBe(TILE_STYLES.light.background)
+      expect(drawnWidth).toBeCloseTo(width)
+      expect(y).toBeCloseTo(groundTop)
+      expect(drawnHeight).toBeCloseTo(height - 2 * groundTop)
+    }
+
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    it('keeps the width of the roads while the camera moves', async () => {
+      const geometry: GeoJSON.LineString = { type: 'LineString', coordinates: [[2, 48], [3, 49]] }
+      addedLines.push({ type: 'Feature', geometry, properties: { class: 'motorway', admin_level: 4 } })
+      const { goToScene, advance } = await open('basemap = "none" zoom = 6 scene "Closer" { zoom = 9 } scene "Closest" { zoom = 10 }')
+      const lines = drawnLines(1)
+      expect(lines).toEqual([[2.5], [0.5, 3, 2]])
+      for (const sceneIndex of [0, 1]) {
+        goToScene(sceneIndex)
+        await advance(DURATION / 2)
+        const [, , scale] = heldMove()
+        expect(scale).toBeGreaterThan(1.5)
+        expect(drawnLines(scale)).toEqual(lines)
+      }
+    })
+
+    it('keeps the background of the tiles over the whole map while the camera moves', async () => {
+      const { goToScene, advance } = await open('basemap = "none" zoom = 9 scene "Wider" { zoom = 7 } scene "Aside" { center = "4,47" zoom = 8 }')
+      for (const sceneIndex of [0, 1]) {
+        goToScene(sceneIndex)
+        await advance(DURATION / 2)
+        expectWholeBackground()
+      }
+      await advance(DURATION * 2)
+      await settle()
+      expect(backdrops()).toHaveLength(0)
+    })
+
+    it('keeps the background of the previous scene when the style changes', async () => {
+      const { goToScene, advance } = await open('basemap = "none" zoom = 9 scene "Dark" { zoom = 7 tiles = "dark" }')
+      goToScene(0)
+      await advance(DURATION / 2)
+      expectWholeBackground()
+    })
+
+    it('keeps the countries between the background and the old tiles', async () => {
+      const { goToScene, advance } = await open('zoom = 5 scene "Wider" { zoom = 4 }')
+      goToScene(0)
+      await advance(DURATION / 2)
+      expectWholeBackground()
+      expect(all('.bc-map__backdrop ~ .bc-map__region ~ .bc-map__tiles')).toHaveLength(1)
+    })
+
+    it('keeps the background over the whole map while it tilts', async () => {
+      const { goToScene, advance } = await open('basemap = "none" zoom = 9 scene "Oblique" { zoom = 7 tilt = 60 }')
+      goToScene(0)
+      await advance(DURATION / 2)
+      const { height } = lastContext
+      const ratio = Number(plane().getAttribute('transform')!.split(',')[3])
+      expect(ratio).toBeLessThan(0.95)
+      const middle = height / 2
+      expectWholeBackground(middle - middle / ratio)
+    })
+
+    it('adds no background on the way to a scene too far for tiles', async () => {
+      const { goToScene, advance } = await open('zoom = 5 scene "Far" { zoom = 2 }')
+      goToScene(0)
+      await advance(DURATION / 2)
+      expect(tiles()).not.toBeNull()
+      expect(backdrops()).toHaveLength(0)
+    })
   })
 
   it('credits the tiles until they leave with the camera', async () => {
