@@ -803,9 +803,13 @@ function lacksBreaks({ props }: LayerConfig): boolean {
 function validateCustomSteps(ast: ChartNode, errors: ValidationIssue[]): void {
   let merged: LayerConfig[] = []
   const blocks = [ast, ...ast.scenes]
-  blocks.forEach(({ layers }, index) => {
+  blocks.forEach(({ layers, properties: blockProperties }, index) => {
     const basePath = index === 0 ? 'chart' : `scene[${index - 1}]`
+    const chartType = propertyMap(blockProperties).get('type') ?? ast.chartType
     merged = mergeLayers(merged, convertLayers(layers))
+    if (chartType !== ChartType.Map) {
+      return
+    }
     for (const layer of layers) {
       const { kind, target, properties } = layer
       const key = CUSTOM_STEPS_KEYS.find(name => properties.some(prop => prop.key === name))
