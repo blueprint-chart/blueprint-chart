@@ -9,7 +9,7 @@ import { applyView, canDraw, createProjection, currentView, viewTarget } from '.
 const DEFAULT_VIEW: MapView = { crop: 'basemap', tilt: 0 }
 const SIZE: [number, number] = [600, 400]
 const WIDE_PROJECTIONS: ProjectionName[] = ['equal-earth', 'natural-earth', 'mercator', 'orthographic']
-const MOVABLE_PROJECTIONS: ProjectionName[] = [...WIDE_PROJECTIONS, 'conic-conformal']
+const MOVABLE_PROJECTIONS: ProjectionName[] = [...WIDE_PROJECTIONS, 'conic-conformal', 'conic-equal-area']
 const TOKYO: [number, number] = [139.7, 35.7]
 const AUSTRALIA: [number, number] = [134, -25]
 const MAX_REPLAY_SHIFT = 6
@@ -19,6 +19,7 @@ const D3_PROJECTIONS: [ProjectionName, () => d3.GeoProjection][] = [
   ['mercator', d3.geoMercator],
   ['albers-usa', d3.geoAlbersUsa],
   ['conic-conformal', d3.geoConicConformal],
+  ['conic-equal-area', d3.geoConicEqualArea],
   ['orthographic', d3.geoOrthographic],
 ]
 
@@ -110,6 +111,7 @@ describe('map projections', () => {
     ['natural-earth', 0],
     ['mercator', 0],
     ['conic-conformal', 0],
+    ['conic-equal-area', 0],
     ['orthographic', -35.7],
   ] as [ProjectionName, number][])('only tilts the globe toward the center (%s)', (name, tilt) => {
     const projection = createProjection(name)
@@ -342,6 +344,10 @@ describe('map projections', () => {
       ['conic-conformal', 'BRA'],
       ['conic-conformal', 'CAN'],
       ['conic-conformal', 'RUS'],
+      ['conic-equal-area', 'AUS'],
+      ['conic-equal-area', 'BRA'],
+      ['conic-equal-area', 'CAN'],
+      ['conic-equal-area', 'RUS'],
       ['orthographic', 'RUS'],
       ['orthographic', 'ATA'],
       ['orthographic', 'CAN'],

@@ -91,6 +91,7 @@ On a choropleth, a region that looks bigger seems to matter more. Use an **equal
 | `albers-usa` | Yes, but Alaska is shrunk | The United States, with Alaska and Hawaii moved close |
 | `natural-earth` | Roughly | A world map with a familiar look |
 | `conic-conformal` | No, but close at the scale of Europe | Europe. The default for its regions |
+| `conic-equal-area` | Yes | A single country. The default for the `gb:` basemaps |
 | `mercator` | No | Cities and streets, where distortion is too small to see |
 | `orthographic` | No | A globe, to show where a place is. Hides half of the world |
 

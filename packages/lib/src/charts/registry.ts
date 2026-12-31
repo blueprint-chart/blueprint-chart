@@ -606,6 +606,7 @@ const mapProjectionOpt: ChartOptionDef = {
     { value: 'mercator', text: 'Mercator' },
     { value: 'albers-usa', text: 'Albers USA' },
     { value: 'conic-conformal', text: 'Conic conformal' },
+    { value: 'conic-equal-area', text: 'Conic equal area' },
     { value: 'orthographic', text: 'Globe' },
   ],
 }

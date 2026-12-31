@@ -5,7 +5,7 @@ import { geometryFeatures, GeometryImportError } from './upload'
 
 const GEOMETRY_PREFIX = 'geometry:'
 
-export type ProjectionName = 'equal-earth' | 'natural-earth' | 'mercator' | 'albers-usa' | 'conic-conformal' | 'orthographic'
+export type ProjectionName = 'equal-earth' | 'natural-earth' | 'mercator' | 'albers-usa' | 'conic-conformal' | 'conic-equal-area' | 'orthographic'
 export type MatchKey = 'name' | 'iso2' | 'iso3' | 'fips' | 'nuts'
 
 export interface RegionProps {
@@ -170,7 +170,7 @@ function hostedEntry(id: string): BasemapEntry | undefined {
     id,
     label: `${iso3} ADM${level}`,
     file: countryTemplate.replaceAll('{level}', level),
-    defaultProjection: 'mercator',
+    defaultProjection: 'conic-equal-area',
     keys: ['name', 'iso3'],
     attribution: 'geoBoundaries',
   }
@@ -184,7 +184,12 @@ export function findBasemapEntry(id: string): BasemapEntry | undefined {
   return CORE_BASEMAPS.find(entry => entry.id === id) ?? hostedEntry(id)
 }
 
-function isHosted(entry: BasemapEntry): boolean {
+/** ISO 3 code of the country that a hosted geography shows. */
+export function hostedCountry(id: string): string | undefined {
+  return HOSTED_ID.exec(id)?.[1]
+}
+
+export function isHosted(entry: BasemapEntry): boolean {
   return HOSTED_ID.test(entry.id)
 }
 

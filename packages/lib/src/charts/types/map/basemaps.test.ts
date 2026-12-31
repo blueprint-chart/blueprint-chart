@@ -289,7 +289,7 @@ describe('hosted basemaps', () => {
     expect(map.features[0].properties).toEqual({ id: 'B1', name: 'Bretagne' })
     expect(map.entry).toMatchObject({
       id: 'gb:FRA-ADM1',
-      defaultProjection: 'mercator',
+      defaultProjection: 'conic-equal-area',
       keys: ['name', 'iso3'],
       attribution: 'geoBoundaries',
     })

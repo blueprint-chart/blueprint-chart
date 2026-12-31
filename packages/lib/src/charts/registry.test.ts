@@ -216,6 +216,6 @@ describe('registry', () => {
     expect(defaults).toMatchObject({ center: '', zoom: '', fit: '', clip: '', tilt: '0' })
     expect(defaults).toMatchObject({ relief: false, buildings: false, scaleBar: false, interactive: false })
     const projection = defs.find(d => d.key === 'projection')!
-    expect(projection.choices!.map(c => c.value)).toEqual(['', 'equal-earth', 'natural-earth', 'mercator', 'albers-usa', 'conic-conformal', 'orthographic'])
+    expect(projection.choices!.map(c => c.value)).toEqual(['', 'equal-earth', 'natural-earth', 'mercator', 'albers-usa', 'conic-conformal', 'conic-equal-area', 'orthographic'])
   })
 })

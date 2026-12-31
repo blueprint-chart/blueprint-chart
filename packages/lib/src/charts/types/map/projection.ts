@@ -33,6 +33,7 @@ const PROJECTIONS: Record<ProjectionName, () => d3.GeoProjection> = {
   'mercator': d3.geoMercator,
   'albers-usa': d3.geoAlbersUsa,
   'conic-conformal': d3.geoConicConformal,
+  'conic-equal-area': d3.geoConicEqualArea,
   'orthographic': d3.geoOrthographic,
 }
 
