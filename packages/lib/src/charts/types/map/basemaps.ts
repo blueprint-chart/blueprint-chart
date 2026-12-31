@@ -26,6 +26,8 @@ export interface BasemapEntry {
   defaultProjection: ProjectionName
   keys: MatchKey[]
   attribution: string
+  /** Limit on the use of the boundaries, to show to whoever picks them. */
+  licenceNote?: string
   planar?: boolean
 }
 
@@ -49,6 +51,8 @@ interface HostedProps {
 }
 
 const HOSTED_ID = /^gb:([A-Z]{3})-ADM([0-2])$/
+
+const NON_COMMERCIAL_NOTE = 'Non-commercial use only'
 
 export const CORE_BASEMAPS: BasemapEntry[] = [
   {
@@ -90,6 +94,7 @@ export const CORE_BASEMAPS: BasemapEntry[] = [
     defaultProjection: 'conic-conformal',
     keys: ['nuts', 'name', 'iso2'],
     attribution: '© EuroGeographics',
+    licenceNote: NON_COMMERCIAL_NOTE,
   },
   {
     id: 'nuts-1',
@@ -98,6 +103,7 @@ export const CORE_BASEMAPS: BasemapEntry[] = [
     defaultProjection: 'conic-conformal',
     keys: ['nuts', 'name'],
     attribution: '© EuroGeographics',
+    licenceNote: NON_COMMERCIAL_NOTE,
   },
   {
     id: 'nuts-2',
@@ -106,6 +112,7 @@ export const CORE_BASEMAPS: BasemapEntry[] = [
     defaultProjection: 'conic-conformal',
     keys: ['nuts', 'name'],
     attribution: '© EuroGeographics',
+    licenceNote: NON_COMMERCIAL_NOTE,
   },
   {
     id: 'us-states-hex',

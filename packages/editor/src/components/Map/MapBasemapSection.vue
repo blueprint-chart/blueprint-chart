@@ -18,6 +18,7 @@ const localLabel = computed(() => {
   const label = findBasemapEntry(basemap.value)?.label
   return geometryName(basemap.value) ?? label ?? basemap.value
 })
+const licenceNote = computed(() => findBasemapEntry(basemap.value)?.licenceNote)
 const label = computed(() => hostedLabel.value ?? localLabel.value)
 
 async function findHostedLabel(id: string): Promise<string | undefined> {
@@ -56,6 +57,12 @@ watch(basemap, async (id) => {
         @click="isBrowsing = true"
       />
     </div>
+    <p
+      v-if="licenceNote"
+      class="map-basemap-section__licence small text-body-secondary mb-0"
+    >
+      {{ licenceNote }}
+    </p>
     <BFormGroup
       v-if="hasProjection"
       class="map-basemap-section__projection"
