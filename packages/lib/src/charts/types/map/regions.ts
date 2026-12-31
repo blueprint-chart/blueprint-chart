@@ -99,7 +99,7 @@ export function matchRows({ data, basemap }: Pick<RegionSource, 'data' | 'basema
 }
 
 export function regionData(source: RegionSource, layer: LayerConfig): RegionLayerData {
-  const { data, options, basemap } = source
+  const { data, options, basemap, config } = source
   const { props } = layer
   const features = basemap?.features ?? []
   const match = matchRows(source, layer)
@@ -111,7 +111,7 @@ export function regionData(source: RegionSource, layer: LayerConfig): RegionLaye
   }
   // A row that is not on the map, such as a "World" total, must not stretch the scale.
   const values = features.map(valueOf)
-  const spec = colorScaleSpec(props, options.colors ?? DEFAULT_COLORS, values)
+  const spec = colorScaleSpec(props, options.colors ?? DEFAULT_COLORS, values, config.isDark)
   const scale = buildColorScale(values, spec)
   const regions = features.map((feature, index) => toDatum(feature, values[index], scale))
   return { regions, match, scale }

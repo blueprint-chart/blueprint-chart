@@ -39,6 +39,8 @@ export interface MapConfig {
   scaleBar: boolean
   interactive: boolean
   layers: LayerConfig[]
+  /** Set by the renderer, which alone knows the ground of the map. */
+  isDark?: boolean
 }
 
 function parseNumber(value: string | number | undefined): number | undefined {

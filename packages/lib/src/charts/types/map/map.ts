@@ -1,10 +1,12 @@
 import * as d3 from 'd3'
+import chroma from 'chroma-js'
 import type { ChartData, ChartOptions, Margin } from '../../types'
 import { needAsset, settleAssets } from '../../../render/assets'
 import { applyChartAccessibility, buildChartAccessibility } from '../../../render/chart-a11y'
 import { getSceneTransition } from '../../../transitions'
 import { createCanvas, MIN_PLOT_SHARE } from '../../canvas/canvas'
 import { ensureClipPath } from '../../clip-path-helper'
+import { resolveThemedColor } from '../../contrast'
 import { createFrame, keepFooterRoom, keepSourceRoom, updateSourceLine } from '../../frame/frame'
 import { setRenderTransition } from '../../motion'
 import { measureTextWidth, truncateToWidth, wrapToWidth } from '../../text-measure'
@@ -897,6 +899,15 @@ function canReaderMove(stage: MapStage): boolean {
   return isInteractive(stage) && !isAuthoring
 }
 
+/** A frameless map does not get the class of its theme, so only its surface tells. */
+function isOnDark(svg: SVGSVGElement, { frame, theme }: ChartOptions): boolean {
+  if (frame !== null && theme === 'dark') {
+    return true
+  }
+  const ground = resolveThemedColor(svg, MAP_BACKGROUND)
+  return chroma.valid(ground) && chroma(ground).luminance() < 0.5
+}
+
 /** A transition leads to another scene, which starts from its own view. */
 function prepareReader(stage: MapStage, transition: boolean): void {
   const { container, svg, config, options } = stage
@@ -948,6 +959,7 @@ export function render(
   const hasListInside = frame !== null && addAnnotationList(container, body, options.annotations)
   const canvas = createCanvas(body, NO_MARGIN)
   canvas.svg.classList.add('bc-map')
+  config.isDark = isOnDark(canvas.svg, options)
   const stage: MapStage = { container, ...canvas, data, config, options, drawCount: 0, noticeLines, hasListInside, isFlying: false }
   if (isExplorable(stage)) {
     canvas.svg.setAttribute('role', 'group')

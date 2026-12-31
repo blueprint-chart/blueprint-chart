@@ -104,6 +104,23 @@ test('the messages of the code editor can be read in dark mode', async ({ page }
   await expect(tooltip).toHaveCSS('background-color', 'rgb(31, 31, 31)')
 })
 
+test('low values recede on a dark page and on a light one', async ({ page }) => {
+  await gotoRender(page, 'chart map { data { "France" = 1 "Spain" = 2 "Brazil" = 3 } regions { } }')
+  const lightness = (id: string) => page.locator(`.bc-frame-body [data-region-id="${id}"]`).evaluate((region) => {
+    const channels = getComputedStyle(region).fill.match(/\d+/g)!
+    return channels.map(Number).reduce((sum, channel) => sum + channel, 0)
+  })
+  const setTheme = async (theme: string) => {
+    await page.evaluate(value => localStorage.setItem('bc-theme', JSON.stringify({ theme: value })), theme)
+    await page.reload()
+    await expect(page.locator(FRANCE)).toBeVisible()
+  }
+  await setTheme('light')
+  expect(await lightness('FRA')).toBeGreaterThan(await lightness('BRA'))
+  await setTheme('dark')
+  expect(await lightness('FRA')).toBeLessThan(await lightness('BRA'))
+})
+
 test('a map with a marker and no data',async ({ page }) => {
   await gotoRender(page, 'chart map { marker "Paris" { at = "2.35,48.85" } }')
   await expect(page.locator('.bc-frame-body g.bc-map__marker')).toHaveCount(1)

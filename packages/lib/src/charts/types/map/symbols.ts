@@ -319,7 +319,7 @@ function sizeRows({ project }: ScaleSource, layer: LayerConfig, rows: SizedRow[]
 }
 
 function scaleLayer(source: ScaleSource, layer: LayerConfig): ScaledLayer {
-  const { data, options } = source
+  const { data, options, config } = source
   const { props } = layer
   const placement = placeRows(source, layer)
   const sizes = columnValues(data, props.size)
@@ -331,7 +331,7 @@ function scaleLayer(source: ScaleSource, layer: LayerConfig): ScaledLayer {
     return { ...placement, ...sized }
   }
   const colorValues = sized.placed.map(({ row }) => colorColumn[row])
-  const spec = colorScaleSpec(props, options.colors ?? DEFAULT_COLORS, colorValues)
+  const spec = colorScaleSpec(props, options.colors ?? DEFAULT_COLORS, colorValues, config.isDark)
   const colorScale = buildColorScale(colorValues, spec)
   return { ...placement, ...sized, colorColumn, colorScale }
 }

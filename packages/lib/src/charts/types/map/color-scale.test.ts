@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import * as d3 from 'd3'
 import chroma from 'chroma-js'
-import { DEFAULT_COLORS, resolvePalette } from '../../palettes'
+import { DEFAULT_COLORS, listPalettes, resolvePalette } from '../../palettes'
 import { buildColorScale, colorScaleSpec } from './color-scale'
 import type { ColorScale, ColorScaleSpec } from './color-scale'
 
@@ -202,6 +202,14 @@ describe('colorScaleSpec', () => {
   it('falls back to the defaults on unknown props', () => {
     const props = { scale: 'nope', steps: 'nope', classes: 0, palette: 'nope' }
     expect(colorScaleSpec(props, DEFAULT_COLORS, v)).toEqual(colorScaleSpec({}, DEFAULT_COLORS, v))
+  })
+
+  it.each(listPalettes().map(({ name, colors }) => [name, colors[0]]))('goes from low to high contrast on a dark ground, with the color of the author as is (%s)', (palette, first) => {
+    const { colors } = colorScaleSpec({ palette }, DEFAULT_COLORS, v, true)
+    const [low, high] = colors.map(color => chroma.contrast(color, '#1c1c1c'))
+    expect(colors).toContain(first)
+    expect(high).toBeGreaterThan(2.5)
+    expect(high / low).toBeGreaterThan(2)
   })
 
   it('completes missing or invalid chart colors', () => {

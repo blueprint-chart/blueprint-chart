@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import chroma from 'chroma-js'
+import { JSDOM } from 'jsdom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearAssets } from '../charts/types/map/asset-store'
 import { nodeImageCodec } from './backends/node-image-codec'
@@ -40,6 +42,25 @@ describe('map export in Node', () => {
     const handle = await render(MAP)
     const png = await handle.toPng()
     expect([...png.slice(0, 4)]).toEqual(PNG_SIGNATURE)
+  })
+
+  it.each([
+    ['toSvg', true],
+    ['toSvg', false],
+    ['toHtml', true],
+  ] as const)('%s() draws low values darker than high ones in dark mode (frame: %s)', async (method, frame) => {
+    const source = 'chart map { data { "FRA" = 1 "DEU" = 2 "ESP" = 3 } regions { } }'
+    const handle = await render(source, { theme: 'dark', frame })
+    const page = new JSDOM(await handle[method]()).window.document
+    const colors = [
+      ...page.querySelectorAll('.bc-map__region:not(.bc-map__region--no-data)'),
+      ...page.querySelectorAll('.bc-map__legend__item [fill]:not(text)'),
+    ].map(mark => mark.getAttribute('fill')!)
+    const fillOf = (id: string) => page.querySelector(`[data-region-id="${id}"]`)!.getAttribute('fill')!
+    const luminanceOf = (id: string) => chroma(fillOf(id)).luminance()
+    expect(luminanceOf('FRA')).toBeLessThan(luminanceOf('DEU'))
+    expect(luminanceOf('DEU')).toBeLessThan(luminanceOf('ESP'))
+    expect(colors.filter(color => color === fillOf('FRA'))).toHaveLength(2)
   })
 
   it('awaits the background tiles in toSvg()', async () => {

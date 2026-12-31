@@ -96,9 +96,11 @@ export async function render(source: string, options: RenderApiOptions = {}): Pr
     const { background, color } = resolveFrameTheme(theme)
     container.style.backgroundColor = background
     container.style.setProperty('--bc-text-color', color)
-    const noDataColor = themeColor('--bc-map-no-data', theme)
-    if (noDataColor) {
-      container.style.setProperty('--bc-map-no-data', noDataColor)
+    for (const variable of ['--bc-map-no-data', '--bc-map-halo']) {
+      const mapColor = themeColor(variable, theme)
+      if (mapColor) {
+        container.style.setProperty(variable, mapColor)
+      }
     }
   }
 
