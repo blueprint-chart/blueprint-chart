@@ -53,6 +53,7 @@
       </div>
     </div>
     <PanelShell
+      v-if="!hasUnparsedCode"
       v-model:drawer-open="drawerOpen"
       :title="panelTitle"
       :container-ref="canvasRef"
@@ -84,7 +85,7 @@
         <PanelStepperFooter />
       </template>
     </PanelShell>
-    <ChartEditIconRail v-if="!isNarrow" />
+    <ChartEditIconRail v-if="railVisible" />
   </div>
 </template>
 
@@ -191,6 +192,7 @@ watch(viewMode, (mode) => {
 
 const { unparsedCode } = useUnparsedCode()
 const hasUnparsedCode = computed(() => unparsedCode.value !== null)
+const railVisible = computed(() => !isNarrow.value && !hasUnparsedCode.value)
 
 // There is no chart to show, only the code and its error.
 watch([hasUnparsedCode, sessionId], ([isUnparsed]) => {

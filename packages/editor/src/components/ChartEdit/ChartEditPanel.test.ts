@@ -1,9 +1,12 @@
 import { enableAutoUnmount, shallowMount } from '@vue/test-utils'
 import ChartEditDsl from './ChartEditDsl.vue'
 import ChartEditPanel from './ChartEditPanel.vue'
+import ChartEditIconRail from './ChartEditIconRail.vue'
 import FloatingSceneTimeline from '@/components/Scene/FloatingSceneTimeline.vue'
+import PanelShell from '@/components/Panel/PanelShell.vue'
 import PreviewChart from '@/components/Preview/PreviewChart.vue'
 import { useEditorPanel } from '@/stores/editorPanel'
+import { useUnparsedCode } from '@/stores/unparsedCode'
 
 const editorPanelState = {
   viewMode: ref('preview'),
@@ -289,6 +292,20 @@ describe('ChartEditPanel view modes', () => {
     isNarrowRef.value = true
     await nextTick()
     expect(panel.setViewMode).toHaveBeenCalledWith('preview')
+  })
+
+  it('has no options while the code has a syntax error', async () => {
+    const wrapper = mountPanel()
+    const { unparsedCode } = useUnparsedCode()
+    unparsedCode.value = 'chart map { region { } }'
+    await nextTick()
+    expect(wrapper.findComponent(PanelShell).exists()).toBe(false)
+    expect(wrapper.findComponent(ChartEditIconRail).exists()).toBe(false)
+
+    unparsedCode.value = null
+    await nextTick()
+    expect(wrapper.findComponent(PanelShell).exists()).toBe(true)
+    expect(wrapper.findComponent(ChartEditIconRail).exists()).toBe(true)
   })
 
   it('hides the divider on narrow', () => {

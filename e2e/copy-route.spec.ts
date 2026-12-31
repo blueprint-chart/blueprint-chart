@@ -69,7 +69,43 @@ test.describe('/#/copy?bpc64= deep-link', () => {
     await expect(editor).toContainText('region { }')
   })
 
-  test('draws the chart once its code is fixed', async ({ page }) => {
+  test('shows and keeps the code of a broken chart opened from the code of another chart', async ({ page }) => {
+    const code = 'chart map {\n  title = "Broken map"\n  region { }\n}'
+    const readStoredCode = (id: string) => page.evaluate(key => localStorage.getItem(key), `blueprint-chart:${id}`)
+    const editor = page.locator('.cm-content')
+    await page.goto(`/#/copy?bpc64=${urlSafeB64Encode(code)}`)
+    await expect(editor).toContainText('region { }')
+    const [, , brokenId] = new URL(page.url()).hash.split('/')
+
+    await page.goto(`/#/copy?bpc64=${urlSafeB64Encode(STOCK_SAMPLE)}`)
+    await expect(editor).toContainText('The US national debt')
+    await page.evaluate((id) => {
+      location.hash = `#/edit/${id}/visualize`
+    }, brokenId)
+    await expect(editor).toContainText('region { }')
+    await expect(page.getByText('Unknown block `region`')).toBeVisible()
+
+    await editor.press('ControlOrMeta+End')
+    await page.keyboard.type(' // more')
+    await expect.poll(() => readStoredCode(brokenId)).toBe(`${code} // more`)
+  })
+
+  test('offers no options while the code does not parse', async ({ page }) => {
+    const code = 'chart map {\n  title = "Broken map"\n  region { }\n}'
+    await page.goto(`/#/copy?bpc64=${urlSafeB64Encode(code)}`)
+    await expect(page.locator('.cm-content')).toContainText('region { }')
+
+    await page.locator('.chart-edit-toolbar [aria-label="View options"]').click()
+    await page.locator('.canvas-view-picker').getByText('Split', { exact: true }).click()
+    await expect(page.locator('.chart-edit-panel__canvas')).toBeVisible()
+    await expect(page.locator('.panel-docked')).toHaveCount(0)
+    await expect(page.locator('.floating-scene-timeline')).toHaveCount(0)
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(page.locator('.panel-open-button')).toBeDisabled()
+  })
+
+  test('draws the chart once its code is fixed',async ({ page }) => {
     const code = 'chart bar-vertical {\n  title = "Fixed chart"\n  data {\n    "A" = 1\n  }\n  serie "x" { }\n}'
     await page.goto(`/#/copy?bpc64=${urlSafeB64Encode(code)}`)
     const editor = page.locator('.cm-content')

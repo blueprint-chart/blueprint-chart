@@ -8,6 +8,7 @@ import { useChartTypeOptions } from '@/stores/chartTypeOptions'
 import { useDataTransforms } from '@/stores/dataTransforms'
 import { useMapLayers } from '@/stores/mapLayers'
 import { useScenes } from '@/stores/scenes'
+import { useUnparsedCode } from '@/stores/unparsedCode'
 import { resolveScene, findDataSourceSceneIndex } from '@/utils/scenes'
 import { BBadge } from 'bootstrap-vue-next'
 import { NavigationStepperTabs, SceneList, LayoutBottomDrawer, useBreakpoint } from '@blueprint-chart/ui'
@@ -42,6 +43,8 @@ const { baseOptions } = useChartTypeOptions()
 const { layers: mapLayers } = useMapLayers()
 const transforms = useDataTransforms()
 const { chartTheme } = useChartTheme()
+const { unparsedCode } = useUnparsedCode()
+const hasUnparsedCode = computed(() => unparsedCode.value !== null)
 
 const savedAtDate = computed<Date | ''>(() => lastSavedAt.value ? new Date(lastSavedAt.value) : '')
 const savedAgo = useTimeAgo(savedAtDate)
@@ -73,6 +76,10 @@ const panelIcon = computed(() => {
 })
 
 const panelDisabled = computed(() => {
+  // Options have no effect on code that does not parse.
+  if (hasUnparsedCode.value) {
+    return true
+  }
   // Data step exposes no panel until rows are parsed. Edit and Export are
   // already gated by `disabledSteps`, so reaching them implies their panels
   // are usable.
@@ -209,7 +216,7 @@ function onTimelineRemove(timelineIndex: number) {
 
 const showTimeline = computed(() => {
   const step = currentStep.value.key
-  if (step === 'export') {
+  if (step === 'export' || hasUnparsedCode.value) {
     return false
   }
   if (step === 'data' && dataView.value === 'upload') {
