@@ -263,6 +263,27 @@ describe('labels of regions', () => {
     expect(covered).toEqual([])
   })
 
+  it('crosses no line with another', () => {
+    const container = draw(EUROPE, PAGE_PLOT_WIDTH)
+    const lines = [...container.querySelectorAll('.bc-map__region-labels line.bc-map__callout')].map(pointsOf)
+    const pairs = d3.cross(lines, lines).filter(([a, b]) => lines.indexOf(a) < lines.indexOf(b))
+    const crossing = pairs.filter(([a, b]) => a.some(([x, y]) => b.some(([bx, by]) => Math.hypot(x - bx, y - by) < 0.5)))
+    expect(crossing).toHaveLength(0)
+  })
+
+  it('keeps the labels of the states inside the map', () => {
+    const container = draw(MARGINS, PAGE_PLOT_WIDTH)
+    expect(cutNamesOf(container)).toEqual([])
+  })
+
+  it('leaves out the label of an island beyond the edge', () => {
+    const container = draw('chart map { basemap = "world-countries" projection = "mercator" center = "18.4,38" zoom = 5 data { "Cyprus" = 4 "Italy" = 9 } regions { labels = "both" } }', PAGE_PLOT_WIDTH)
+    const [x] = lastContext.project([33.2, 35])!
+    expect(x).toBeGreaterThan(PAGE_PLOT_WIDTH)
+    expect(x).toBeLessThan(PAGE_PLOT_WIDTH + 40)
+    expect(calloutIdsOf(container)).toEqual([])
+  })
+
   it('draws no lines on a map with many regions', async () => {
     const { features } = await loadBasemap('world-countries')
     const rows = features.map(({ properties }, index) => `"${properties.id}" = ${index % 40}`)

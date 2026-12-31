@@ -2,7 +2,7 @@ import * as d3 from 'd3'
 import type { RegionFeature } from './basemaps'
 import type { MapContext } from './context'
 import { mapInk } from './ink'
-import { arrangeInOverlay, crosses, overlaps, POSITIONS_AROUND, type LabelBox, type LabelCandidate, type LabelledMark, type Line, type Placement } from './labels'
+import { areCrossing, arrangeInOverlay, crosses, overlaps, POSITIONS_AROUND, type LabelBox, type LabelCandidate, type LabelledMark, type Line, type Placement } from './labels'
 import { contains, projectedRings } from './region-labels'
 import { tiltPoint } from './tilt'
 
@@ -17,21 +17,28 @@ export interface LinkedLabel {
   anchor: Point
 }
 
+interface Ring {
+  points: Point[]
+  /** Much faster to check than the outline of each island. */
+  bounds: LabelBox
+}
+
 /** A region as it is seen in the overlay. */
 interface Outline {
-  rings: Point[][]
+  rings: Ring[]
   bounds: LabelBox
 }
 
 /** With more regions to label than this, the lines would hide the map. */
 const MAX_LABELLED_REGIONS = 60
+/** With more regions on the map than this, looking for clear lines takes too long. */
+const MAX_REGIONS = 1000
 /** In px. A longer line is harder to follow than a short text inside the region. */
 const MAX_LINE_LENGTH = 60
 /** Distance in px between two tries to move a label off its region. */
 const SLIDE_STEP = 2
 
-function boundsOf(rings: Point[][]): LabelBox {
-  const points = rings.flat()
+function boundsOf(points: Point[]): LabelBox {
   const [left = 0, right = 0] = d3.extent(points, ([x]) => x)
   const [top = 0, bottom = 0] = d3.extent(points, ([, y]) => y)
   return { x: left, y: top, width: right - left, height: bottom - top }
@@ -43,38 +50,33 @@ function outlineOf(ctx: MapContext, { geometry }: RegionFeature): Outline {
     const upright = tiltPoint(point, config.view.tilt, [width, height])
     return readerTransform.apply(upright)
   }
-  const rings = projectedRings(ctx, geometry).map(ring => ring.map(toScreen))
-  return { rings, bounds: boundsOf(rings) }
+  const outlines = projectedRings(ctx, geometry).map(ring => ring.map(toScreen))
+  const rings = outlines.map(points => ({ points, bounds: boundsOf(points) }))
+  return { rings, bounds: boundsOf(outlines.flat()) }
 }
 
-function someEdge(rings: Point[][], test: (edge: Line) => boolean): boolean {
-  return rings.some(ring => ring.some((start, index) => {
-    const end = ring[(index + 1) % ring.length]
+function someEdge({ points }: Ring, test: (edge: Line) => boolean): boolean {
+  return points.some((start, index) => {
+    const end = points[(index + 1) % points.length]
     return test([start, end])
-  }))
+  })
 }
 
 function isUnder({ rings, bounds }: Outline, box: LabelBox): boolean {
   if (!overlaps(bounds, box)) {
     return false
   }
-  const isBorderInside = someEdge(rings, edge => crosses(edge, box))
-  return isBorderInside || contains(rings, [box.x, box.y])
-}
-
-/** On which side of a line a point is: positive, negative or zero. */
-function sideOf([[x1, y1], [x2, y2]]: Line, [x, y]: Point): number {
-  return Math.sign((x2 - x1) * (y - y1) - (y2 - y1) * (x - x1))
-}
-
-function areCrossing(a: Line, b: Line): boolean {
-  const isAcrossB = sideOf(b, a[0]) !== sideOf(b, a[1])
-  const isAcrossA = sideOf(a, b[0]) !== sideOf(a, b[1])
-  return isAcrossA && isAcrossB
+  const near = rings.filter(ring => overlaps(ring.bounds, box))
+  const isBorderInside = near.some(ring => someEdge(ring, edge => crosses(edge, box)))
+  return isBorderInside || contains(near.map(({ points }) => points), [box.x, box.y])
 }
 
 function isOnLine({ rings, bounds }: Outline, line: Line): boolean {
-  return crosses(line, bounds) && someEdge(rings, edge => areCrossing(line, edge))
+  if (!crosses(line, bounds)) {
+    return false
+  }
+  const near = rings.filter(ring => crosses(line, ring.bounds))
+  return near.some(ring => someEdge(ring, edge => areCrossing(line, edge)))
 }
 
 function toMark(outline: Outline): LabelledMark {
@@ -96,7 +98,8 @@ function toMark(outline: Outline): LabelledMark {
 
 /** Writes labels off every region, each linked to its own by a line that crosses no other. Leaves out those without room. */
 export function placeRegionCallouts(ctx: MapContext, labels: LinkedLabel[], regions: RegionFeature[], avoid: LabelBox[]): Placement[] {
-  if (labels.length === 0 || labels.length > MAX_LABELLED_REGIONS) {
+  const isTooMany = labels.length > MAX_LABELLED_REGIONS || regions.length > MAX_REGIONS
+  if (labels.length === 0 || isTooMany) {
     return []
   }
   const marks = new Map(regions.map(feature => [feature, toMark(outlineOf(ctx, feature))]))

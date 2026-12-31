@@ -50,7 +50,7 @@ export interface LabelCandidate {
   callout?: boolean
   /** Moves the label away and links it by a line even when there is room beside the anchor. */
   alwaysCallout?: boolean
-  /** Length in px. Leaves the label out rather than have a longer line, or one that crosses something. */
+  /** Length in px. Leaves the label out rather than have a longer line, or one that crosses something, another line included. */
   maxCallout?: number
   /** Always draws the label inside the map: shortened, at another position, or over others when there is no room left. */
   required?: boolean
@@ -282,6 +282,17 @@ export function crosses(line: Line, box: LabelBox, gap = 0): boolean {
   }
   const [enter, leave] = ratiosInside(line, widen(box, gap))
   return enter < leave
+}
+
+/** On which side of a line a point is: positive, negative or zero. */
+function sideOf([[x1, y1], [x2, y2]]: Line, [x, y]: Point): number {
+  return Math.sign((x2 - x1) * (y - y1) - (y2 - y1) * (x - x1))
+}
+
+export function areCrossing(a: Line, b: Line): boolean {
+  const isAcrossB = sideOf(b, a[0]) !== sideOf(b, a[1])
+  const isAcrossA = sideOf(a, b[0]) !== sideOf(a, b[1])
+  return isAcrossA && isAcrossB
 }
 
 /** Where a line has to end to stay out of a box. Undefined when it starts inside. */
@@ -528,14 +539,19 @@ function isMarkCrossed(mark: LabelledMark, line: Line): boolean {
   return mark.isCrossedBy(line) || runsThroughMiddle(line, mark)
 }
 
+function isLineApart(line: Line, maxLength: number, { lines }: Obstacles): boolean {
+  const [[x1, y1], [x2, y2]] = line
+  const isShort = Math.hypot(x2 - x1, y2 - y1) <= maxLength
+  return isShort && !lines.some(other => areCrossing(line, other))
+}
+
 function isLineClear(placement: Placement, obstacles: Obstacles): boolean {
-  const { mark, marks = [], maxCallout = Infinity } = placement.candidate
+  const { mark, marks = [], maxCallout } = placement.candidate
   const { callout } = placement.label
   if (!callout) {
     return true
   }
-  const [start, end] = callout
-  if (Math.hypot(end[0] - start[0], end[1] - start[1]) > maxCallout) {
+  if (maxCallout !== undefined && !isLineApart(callout, maxCallout, obstacles)) {
     return false
   }
   const others = marks.filter(other => other !== mark)
@@ -656,7 +672,8 @@ function isLineOver({ label: { callout } }: Placement, other: Placement): boolea
 
 function isInTheWay(other: Placement, moved: Placement): boolean {
   const { callout } = other.label
-  if (overlaps(moved.box, other.box, neighborGapOf(other)) || isLineOver(moved, other)) {
+  const isLineCrossed = moved.candidate.maxCallout !== undefined && moved.label.callout && callout && areCrossing(moved.label.callout, callout)
+  if (isLineCrossed || overlaps(moved.box, other.box, neighborGapOf(other)) || isLineOver(moved, other)) {
     return true
   }
   return callout !== undefined && crosses(callout, moved.box, lineGapOf(moved))

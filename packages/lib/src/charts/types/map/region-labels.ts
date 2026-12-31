@@ -288,12 +288,16 @@ function placeInside(ctx: MapContext, shapes: LabelledShape[], covers: Projected
   return arrangeInOverlay(ctx, fitting)
 }
 
-/** Undefined when the line would start under a symbol. */
+function isInSight({ width, height }: MapContext, [x, y]: Point): boolean {
+  return x >= 0 && y >= 0 && x <= width && y <= height
+}
+
+/** Undefined when the line would start out of sight or under a symbol. */
 function toLinkedLabel(ctx: MapContext, { label, rings, centroid }: LabelledShape): LinkedLabel | undefined {
   const start = contains(rings, centroid) ? centroid : middleOfLongestSpan(rings, centroid[1])
   const anchor = start && toOverlay(ctx, start)
   const marks = marksByOverlay.get(ctx.overlay) ?? []
-  const isHidden = !anchor || marks.some(mark => pointToBox(anchor, mark) === 0)
+  const isHidden = !anchor || !isInSight(ctx, anchor) || marks.some(mark => pointToBox(anchor, mark) === 0)
   return isHidden ? undefined : { ...label, anchor }
 }
 
