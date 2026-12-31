@@ -3,8 +3,8 @@ import chroma from 'chroma-js'
 import { parseNumericCell } from '../../number-parse'
 import { DEFAULT_COLORS, resolvePalette } from '../../palettes'
 
-const SCALE_KINDS = ['sequential', 'diverging', 'categorical'] as const
-const STEPS_KINDS = ['continuous', 'quantize', 'quantile', 'natural', 'custom'] as const
+export const SCALE_KINDS = ['sequential', 'diverging', 'categorical'] as const
+export const STEPS_KINDS = ['continuous', 'quantize', 'quantile', 'natural', 'custom'] as const
 
 export type ScaleKind = typeof SCALE_KINDS[number]
 export type StepsKind = typeof STEPS_KINDS[number]
