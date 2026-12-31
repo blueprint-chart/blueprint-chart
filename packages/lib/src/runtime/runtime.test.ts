@@ -392,21 +392,31 @@ describe('initBlueprint', () => {
       expect(srcdoc).not.toContain('</script><img>')
     })
 
-    it('configures the frame before the chart is drawn', () => {
-      const calls: string[] = []
+    function runFrame(runtime: Record<string, unknown>) {
       vi.stubGlobal('ResizeObserver', class {
         observe() {}
       })
-      const configure = vi.fn(() => calls.push('configure'))
-      const renderBpc = () => calls.push('render')
-      vi.stubGlobal('BlueprintChart', { configureMapSources: configure, renderBpc })
+      vi.stubGlobal('BlueprintChart', runtime)
       const srcdoc = buildSrcdoc(MAP, 'https://example.com/runtime.js', 'light', SOURCES)
       const page = new DOMParser().parseFromString(srcdoc, 'text/html')
       const script = page.querySelector('script:not([src])')!
       document.body.innerHTML = '<div id="chart"></div>'
       new Function(script.textContent!)()
+    }
+
+    it('configures the frame before the chart is drawn', () => {
+      const calls: string[] = []
+      const configure = vi.fn(() => calls.push('configure'))
+      const renderBpc = () => calls.push('render')
+      runFrame({ configureMapSources: configure, renderBpc })
       expect(configure).toHaveBeenCalledWith(SOURCES)
       expect(calls).toEqual(['configure', 'render'])
+    })
+
+    it('still draws the chart with an older runtime that cannot be configured', () => {
+      const renderBpc = vi.fn()
+      runFrame({ renderBpc })
+      expect(renderBpc).toHaveBeenCalled()
     })
   })
 
