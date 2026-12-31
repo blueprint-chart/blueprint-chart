@@ -567,7 +567,9 @@ test('a basemap that fails to load can be tried again, from the map or from the 
   await expect(failure).toBeVisible()
   await failure.getByRole('button', { name: 'Choose another basemap' }).click()
   await expect(page.locator('.map-basemap-browser')).toBeVisible()
+  await expect(page.locator('.modal:focus, .modal :focus')).toHaveCount(1)
   await page.keyboard.press('Escape')
+  await expect(page.locator('.map-basemap-browser')).toBeHidden()
 
   await page.unroute(WORLD_FILE)
   await map.getByRole('button', { name: 'Try again' }).click()
