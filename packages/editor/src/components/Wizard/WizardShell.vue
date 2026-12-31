@@ -235,24 +235,30 @@ provide(sceneTimelineKey, {
   onPause: stopPlayback,
 })
 
-watch(activeIndex, (newVal, oldVal) => {
-  if (currentStep.value.key !== 'data') {
-    return
+const transformedSceneId = computed(() => currentStep.value.key === 'data' ? activeScene.value?.id : undefined)
+
+function openSceneTransforms() {
+  if (transformedSceneId.value !== undefined) {
+    transforms.enterScene(activeScene.value?.transforms ?? [])
   }
-  if (oldVal === -1 && newVal >= 0) {
-    transforms.enterScene(scenes.value[newVal]?.transforms ?? [])
+}
+
+function closeSceneTransforms(sceneId: string | undefined) {
+  const sceneSteps = transforms.exitScene()
+  const index = scenes.value.findIndex(({ id }) => id === sceneId)
+  // An empty list would drop the transforms inherited from the scenes before.
+  const hasOwnSteps = sceneSteps?.length || scenes.value[index]?.transforms
+  if (sceneSteps && hasOwnSteps) {
+    scenesComposable.update(index, { transforms: sceneSteps })
   }
-  else if (oldVal >= 0 && newVal === -1) {
-    const sceneSteps = transforms.exitScene()
-    if (sceneSteps) {
-      scenesComposable.update(oldVal, { transforms: sceneSteps })
-    }
-  }
-  else if (oldVal >= 0 && newVal >= 0) {
-    scenesComposable.update(oldVal, { transforms: transforms.snapshot() })
-    transforms.hydrate(scenes.value[newVal]?.transforms ?? [])
-  }
-})
+}
+
+watch(transformedSceneId, (_, previousId) => {
+  closeSceneTransforms(previousId)
+  openSceneTransforms()
+}, { immediate: true })
+
+onBeforeUnmount(() => closeSceneTransforms(transformedSceneId.value))
 
 onMounted(() => {
   if (currentStep.value.key === 'edit') {
@@ -261,11 +267,9 @@ onMounted(() => {
 })
 
 function prepareDataForEdit() {
-  if (activeIndex.value >= 0) {
-    const sceneSteps = transforms.exitScene()
-    if (sceneSteps) {
-      scenesComposable.update(activeIndex.value, { transforms: sceneSteps })
-    }
+  const editedIndex = activeIndex.value
+  // A new chart type copies its options into the active scene, and these belong to the chart.
+  if (editedIndex >= 0) {
     scenesComposable.setActive(-1)
   }
   config._base.data.value = dataTable.serialize()
@@ -275,6 +279,9 @@ function prepareDataForEdit() {
     dataTable.columnTypes.value[0] === 'date',
     config._base.overlays.value,
   )
+  if (editedIndex >= 0) {
+    scenesComposable.setActive(editedIndex)
+  }
 }
 
 registerCreateSession(() => {
