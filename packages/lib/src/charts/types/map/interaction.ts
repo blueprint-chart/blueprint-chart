@@ -83,7 +83,8 @@ const MAX_CENTER_LATITUDE = 85
 const PAN_SHARE = 0.15
 const MAX_AIM_TURNS = 20
 const AIM_TOLERANCE_PX = 0.01
-const HINT_TEXT = 'Use ctrl + scroll to zoom'
+const WHEEL_HINT = 'Use ctrl + scroll to zoom'
+const TOUCH_HINT = 'Use two fingers to move the map'
 const HINT_MS = 1500
 const HINT_FONT_PX = 14
 const HINT_PADDING_X = 10
@@ -410,17 +411,31 @@ function isMeantForMap(svg: SVGSVGElement, event: WheelEvent): boolean {
   return event.ctrlKey || event.metaKey || hasFocus(svg)
 }
 
-function acceptsGesture(svg: SVGSVGElement, event: MouseEvent): boolean {
+function isOnControls({ target }: Event): boolean {
+  return (target as Element).closest(`.${CONTROLS_CLASS}`) !== null
+}
+
+function countFingers(svg: SVGSVGElement, { touches }: TouchEvent): number {
+  return [...touches].filter(({ target }) => svg.contains(target as Element)).length
+}
+
+/** One finger scrolls the page, as the wheel does. */
+function acceptsGesture(svg: SVGSVGElement, event: MouseEvent | TouchEvent): boolean {
   if (event.type === 'wheel') {
     return isMeantForMap(svg, event as WheelEvent)
   }
-  const isOnControls = (event.target as Element).closest(`.${CONTROLS_CLASS}`) !== null
-  return !isOnControls && !event.ctrlKey && !event.button
+  if (isOnControls(event)) {
+    return false
+  }
+  if ('touches' in event) {
+    return countFingers(svg, event) > 1
+  }
+  return !event.ctrlKey && !event.button
 }
 
 /** Centred on 0,0. */
-function appendHint(enter: d3.Selection<d3.EnterElement, null, SVGGElement, unknown>) {
-  const text = labelSize(HINT_TEXT, HINT_FONT_PX)
+function appendHint(enter: d3.Selection<d3.EnterElement, string, SVGGElement, unknown>, message: string) {
+  const text = labelSize(message, HINT_FONT_PX)
   const width = text.width + 2 * HINT_PADDING_X
   const height = text.height + 2 * HINT_PADDING_Y
   const hint = enter.append('g')
@@ -441,17 +456,17 @@ function appendHint(enter: d3.Selection<d3.EnterElement, null, SVGGElement, unkn
     .attr('text-anchor', 'middle')
     .attr('font-size', `${HINT_FONT_PX}px`)
     .attr('fill', TEXT_COLOR)
-    .text(HINT_TEXT)
+    .text(message)
   return hint
 }
 
-function showHint(reader: Reader): void {
+function showHint(reader: Reader, message: string): void {
   const { ctx } = reader.drawn!
   clearTimeout(reader.hintTimer)
   const hint = d3.select(ctx.plane.parentNode as SVGGElement)
-    .selectAll<SVGGElement, null>(`g.${HINT_CLASS}`)
-    .data([null])
-    .join(appendHint)
+    .selectAll<SVGGElement, string>(`g.${HINT_CLASS}`)
+    .data([message], text => text)
+    .join(enter => appendHint(enter, message))
   const [x, y] = middleOf(ctx)
   hint.attr('transform', `translate(${x},${y})`)
   reader.hintTimer = setTimeout(() => hint.remove(), HINT_MS)
@@ -534,10 +549,6 @@ function createZoom({ container, width, height }: MapContext): d3.ZoomBehavior<H
     })
     .on('end', () => {
       d3.select(container).property('__zoom', d3.zoomIdentity)
-      const reader = readers.get(container)
-      if (reader) {
-        releaseTouched(reader)
-      }
     })
 }
 
@@ -552,12 +563,23 @@ function listenToReader(ctx: MapContext, reader: Reader): void {
     // Before those of the zoom, which stop the events it handles.
     .on('wheel.reader', (event) => {
       if (!isMeantForMap(svg, event)) {
-        showHint(reader)
+        showHint(reader, WHEEL_HINT)
       }
     })
     .on('touchstart.reader', (event) => {
-      if (acceptsGesture(svg, event)) {
+      if (!isOnControls(event)) {
         reader.touched.push(event.target)
+      }
+    })
+    .on('touchmove.reader', (event) => {
+      const isAlone = reader.touched.length === 1 && countFingers(svg, event) === 1
+      if (isAlone) {
+        showHint(reader, TOUCH_HINT)
+      }
+    })
+    .on('touchend.reader touchcancel.reader', (event) => {
+      if (countFingers(svg, event) === 0) {
+        releaseTouched(reader)
       }
     })
   d3.select(container)

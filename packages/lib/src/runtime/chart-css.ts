@@ -308,6 +308,7 @@ export const CHART_CSS = `
 
 .bc-map--interactive {
   cursor: grab;
+  touch-action: pan-x pan-y;
 }
 
 .bc-map:focus-visible {
