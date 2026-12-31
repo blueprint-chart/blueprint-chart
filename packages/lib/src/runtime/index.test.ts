@@ -2,7 +2,8 @@ import { describe, it, expect, beforeAll, beforeEach } from 'vitest'
 // Importing the runtime entry has a side effect: it calls initBlueprint() on
 // load. Under jsdom document.readyState is 'complete', so it runs immediately,
 // finds no blueprint script tags, and does nothing. That is fine for this test.
-import { renderBpc } from './index'
+import { configureMapSources, renderBpc } from './index'
+import { mapSources } from '../charts/types/map/asset-store'
 
 describe('runtime entry', () => {
   beforeAll(() => {
@@ -17,6 +18,11 @@ describe('runtime entry', () => {
 
   it('re-exports renderBpc so the IIFE global can render inside an iframe', () => {
     expect(typeof renderBpc).toBe('function')
+  })
+
+  it('re-exports configureMapSources so an iframe can read the map files of its host', () => {
+    configureMapSources({ assetBase: 'https://x/geo/' })
+    expect(mapSources().assetBase).toBe('https://x/geo/')
   })
 
   it('renderBpc renders an SVG into a container', () => {

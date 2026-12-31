@@ -83,7 +83,7 @@ jobs:
           # npm auth is via OIDC trusted publishing (id-token: write above) — no NODE_AUTH_TOKEN needed.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NPM_CONFIG_PROVENANCE: 'true'
-      # After Semantic Release: its prepareCmd rebuilds the editor with the bumped version.
+      # After Semantic Release: its prepareCmd rebuilds the lib and the editor with the bumped version.
       - name: Upload package dists
         if: ${{ steps.semantic.outputs.new_release_published == 'true' }}
         uses: actions/upload-artifact@v7
@@ -95,6 +95,32 @@ jobs:
             packages/editor/dist
           if-no-files-found: error
           retention-days: 1
+
+  # A job of its own, so that a slow CDN never blocks the deploys.
+  check-map-files:
+    name: Check the default address of the map files
+    needs: [release]
+    if: ${{ needs.release.outputs.published == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Download package dists
+        uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: packages
+      - name: Check that the runtime holds the released version
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+        run: grep -qF "$VERSION" packages/lib/dist/lib/lib.iife.js
+      # The CDN keeps the 404 of an unknown version for 30 seconds.
+      - name: Ask the CDN for a map file
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          curl --fail --silent --show-error --output /dev/null \
+            --retry 15 --retry-delay 35 --retry-all-errors \
+            "https://cdn.jsdelivr.net/npm/@blueprint-chart/lib@$VERSION/geo/world-countries.json"
 
   deploy-pages:
     name: Deploy editor to blueprintchart.com

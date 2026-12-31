@@ -339,6 +339,29 @@ describe('initBlueprint', () => {
     })
   })
 
+  describe('address of the map files', () => {
+    const MAP = 'chart map { basemap = "world-countries" }'
+    const RUNTIME = 'https://example.com/blueprint-runtime.js'
+
+    it('is set before the first render', () => {
+      const srcdoc = buildSrcdoc(MAP, RUNTIME, 'light', 'https://example.com/geo/')
+      const configureAt = srcdoc.indexOf('BlueprintChart.configureMapSources({ assetBase: "https://example.com/geo/" });')
+      const firstRenderAt = srcdoc.indexOf('BlueprintChart.renderBpc(chart, __BPC_SRC__);')
+      expect(configureAt).toBeGreaterThan(-1)
+      expect(configureAt).toBeLessThan(firstRenderAt)
+    })
+
+    it('cannot break out of the script', () => {
+      const srcdoc = buildSrcdoc(MAP, RUNTIME, 'light', '</script><img>')
+      expect(srcdoc).toContain('\\u003cimg>')
+      expect(srcdoc).not.toContain('<img>')
+    })
+
+    it('stays the default one when the host gives none', () => {
+      expect(buildSrcdoc(MAP, RUNTIME)).not.toContain('configureMapSources')
+    })
+  })
+
   // ── Empty runtime URL hardening ──────────────────────────────────
 
   it('does not emit an empty-src script tag when runtimeUrl is empty', () => {

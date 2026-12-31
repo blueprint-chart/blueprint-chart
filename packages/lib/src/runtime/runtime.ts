@@ -166,7 +166,8 @@ function readPlayerConfig(ast: ChartNode, properties: ReturnType<typeof property
   return { type, position, total: ast.scenes.length + 1, ...settings }
 }
 
-export function buildSrcdoc(dsl: string, runtimeUrl: string, theme?: EmbedTheme): string {
+/** `assetBase` is the absolute address of the map files, when the host serves them itself. */
+export function buildSrcdoc(dsl: string, runtimeUrl: string, theme?: EmbedTheme, assetBase?: string): string {
   const runtimeScriptTag = runtimeUrl
     ? `<script src="${escapeAttr(runtimeUrl)}"></script>`
     : ''
@@ -177,6 +178,10 @@ export function buildSrcdoc(dsl: string, runtimeUrl: string, theme?: EmbedTheme)
   const { allowDarkMode, player } = readEmbedSettings(dsl)
   const isDark = theme === 'dark' && allowDarkMode
   const htmlOpenTag = isDark ? '<html data-bs-theme="dark">' : '<html>'
+
+  const configureMaps = assetBase
+    ? `  window.BlueprintChart.configureMapSources({ assetBase: ${serializeForScript(assetBase)} });`
+    : ''
 
   const bootstrap = runtimeUrl
     ? [
@@ -215,6 +220,7 @@ export function buildSrcdoc(dsl: string, runtimeUrl: string, theme?: EmbedTheme)
         '  requestAnimationFrame(followWidth);',
         '}).observe(document.body);',
         'try {',
+        configureMaps,
         '  window.BlueprintChart.renderBpc(chart, __BPC_SRC__);',
         '  if (__BPC_PLAYER__) {',
         '    window.BlueprintChart.mountScenePlayer(chart, __BPC_PLAYER__, function (step) {',
