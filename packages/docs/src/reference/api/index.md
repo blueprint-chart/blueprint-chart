@@ -81,7 +81,7 @@ Authoritative list of enum exports (from `./enums`):
 
 ### Visual configuration
 
-`ColorizeConfig` · `HighlightConfig` · `AxisOptions` · `FrameOptions` · `AreaFillConfig` · `LineSymbolConfig` · `SeriesOverride`
+`ColorizeConfig` · `HighlightConfig` · `AxisOptions` · `FrameOptions` · `AreaFillConfig` · `LayerConfig` · `LineSymbolConfig` · `SeriesOverride`
 
 ### Annotations
 
@@ -188,15 +188,247 @@ console.log(updated)
 
 The `parse → mutate → serialize` cycle is **round-trip safe**: re-parsing the output yields a structurally equal AST. Use `compactSerialize(ast)` instead of `serialize(ast)` when emitting BPC for embedding in HTML attributes or one-line URLs.
 
+### Validation
+
+`validateChart` finds the values that a chart would ignore or replace without a word, such as an unknown chart type or a number out of range. It reads the AST, so syntax errors come from `parse` first.
+
+```ts
+function validateChart(ast: ChartNode): ValidationResult
+
+interface ValidationResult {
+  /** True when there are no errors. Warnings do not count. */
+  valid: boolean
+  errors: ValidationIssue[]
+  warnings: ValidationIssue[]
+}
+
+interface ValidationIssue {
+  /** Stable name of the problem, such as `unknown-chart-type`. */
+  code: string
+  /** Where it is in the chart, such as `chartType`. */
+  path: string
+  message: string
+  /** The nearest known value, if there is one. */
+  suggestion?: string
+  /** Line in the source, counted from 1, when it is known. */
+  line?: number
+}
+```
+
+```ts
+import { parse, validateChart } from '@blueprint-chart/lib'
+
+const ast = parse(source)
+const { valid, errors } = validateChart(ast)
+if (!valid) {
+  errors.forEach(({ line, message }) => console.error(line, message))
+}
+```
+
 ### Converters
 
-`propertyMap` · `extractChartTypeOptions` · `dataEntriesToString` · `extractSceneOverrides` · `convertColorizes` · `convertHighlights` · `convertAreaFills` · `convertAnnotations` · `convertSeriesOverrides`
+`propertyMap` · `extractChartTypeOptions` · `dataEntriesToString` · `extractSceneOverrides` · `convertColorizes` · `convertHighlights` · `convertAreaFills` · `convertLayers` · `convertAnnotations` · `convertSeriesOverrides`
 
 ### AST node types
 
-`ChartNode` · `DataNode` · `PropertyNode` · `SeriesNode` · `SceneNode` · `TransformNode` · `ColorizeNode` · `HighlightNode` · `AreaFillNode` · `AnnotationNode` · `PointAnnotationNode` · `RangeAnnotationNode` · `FreeAnnotationNode` · `AnnotationVisibilityNode`
+`ChartNode` · `DataNode` · `PropertyNode` · `SeriesNode` · `SceneNode` · `TransformNode` · `ColorizeNode` · `HighlightNode` · `AreaFillNode` · `LayerNode` · `AnnotationNode` · `PointAnnotationNode` · `RangeAnnotationNode` · `FreeAnnotationNode` · `AnnotationVisibilityNode`
 
 See [the DSL spec](/reference/dsl/) for the corresponding source-level grammar.
+
+## Maps
+
+A map renders with [`render()`](#rendering-a-chart), like any other chart. The functions below are for pages that host the map files, follow the reader, or build tools around maps. For a walkthrough, see [Maps in your site](/guide/maps).
+
+### Sources
+
+```ts
+function configureMapSources(overrides: Partial<MapSources>): void
+
+interface MapSources {
+  /** Folder of the geometry files, with a final slash. */
+  assetBase: string
+  /** Hosted geographies. `{iso3}` and `{level}` are replaced. */
+  catalogTemplate: string
+  tileJsonUrl: string
+  /** Who to credit for the tiles of `tileJsonUrl`. */
+  tileAttribution: string
+  /** Elevation tiles. `{z}`, `{x}` and `{y}` are replaced. */
+  reliefTemplate: string
+  /** Who to credit for the tiles of `reliefTemplate`. */
+  reliefAttribution: string
+}
+```
+
+Call it once, before the first render. Keys you leave out keep their value. See [Host them yourself](/guide/maps#host-them-yourself) for the formats.
+
+### Basemaps
+
+```ts
+const CORE_BASEMAPS: BasemapEntry[]
+
+function findBasemapEntry(id: string): BasemapEntry | undefined
+function loadBasemap(id: string): Promise<Basemap>
+
+interface BasemapEntry {
+  id: string
+  label: string
+  /** File name in `assetBase`, or a full address. */
+  file: string
+  defaultProjection: 'equal-earth' | 'natural-earth' | 'mercator' | 'albers-usa' | 'conic-conformal' | 'orthographic'
+  /** What data labels can be matched with. */
+  keys: MatchKey[]
+  attribution: string
+  /** True for tile grids, which have no longitudes and latitudes. */
+  planar?: boolean
+}
+
+interface Basemap {
+  entry: BasemapEntry
+  /** GeoJSON features. Their properties hold `id`, `name` and codes such as `iso3`. */
+  features: GeoJSON.Feature[]
+}
+
+type MatchKey = 'name' | 'iso2' | 'iso3' | 'fips' | 'nuts'
+```
+
+`CORE_BASEMAPS` lists the basemaps that come with the package. The two functions also take the id of a hosted geography, such as `gb:FRA-ADM1`, and `none`. `loadBasemap` rejects when the id is unknown or the file cannot be loaded.
+
+### Hosted geographies
+
+```ts
+function loadCatalog(): Promise<CatalogEntry[]>
+function searchCatalog(entries: CatalogEntry[], query: string, limit?: number): CatalogEntry[]
+
+interface CatalogEntry {
+  /** To use as `basemap`, such as `gb:FRA-ADM1`. */
+  id: string
+  label: string
+  country: string
+  iso3: string
+  level: 0 | 1 | 2
+}
+```
+
+`searchCatalog` returns 20 entries at most, unless you set `limit`.
+
+### Region matching
+
+```ts
+function matchRegions(labels: string[], features: Basemap['features'], key?: MatchKey | 'auto'): MatchResult
+function suggestRegions(label: string, features: Basemap['features'], key: MatchKey, limit?: number): RegionSuggestion[]
+
+interface MatchResult {
+  /** The key used, once `auto` is resolved. */
+  key: MatchKey
+  /** One region per label, in the same order. */
+  rows: (Basemap['features'][number] | undefined)[]
+  /** Region id to index of the label. */
+  rowByRegion: Map<string, number>
+  /** Labels with no region, or with several to choose from. */
+  unmatched: string[]
+  /** Labels matched despite a different spelling. */
+  fuzzy: { label: string, region: string }[]
+  /** Labels of a region that another label already took. */
+  duplicates: string[]
+}
+
+interface RegionSuggestion {
+  id: string
+  name: string
+  /** What the label must be to match this region. */
+  value: string
+}
+```
+
+Use them to check data before you publish it:
+
+```ts
+import { loadBasemap, matchRegions, suggestRegions } from '@blueprint-chart/lib'
+
+const { features } = await loadBasemap('world-countries')
+const { key, unmatched } = matchRegions(['Mali', 'Nigr'], features)
+unmatched.forEach(label => console.log(label, suggestRegions(label, features, key)))
+```
+
+`key` is `auto` by default: it picks the key that matches the most labels. `suggestRegions` returns the 5 nearest regions, unless you set `limit`.
+
+### Uploaded geometry
+
+```ts
+function importGeometry(text: string, options?: { maxBytes?: number, nameProperty?: string }): ImportedGeometry
+
+interface ImportedGeometry {
+  /** Text for the `topojson` key of a `geometry` block. */
+  topojson: string
+  featureCount: number
+  kind: 'polygons' | 'lines' | 'points' | 'mixed'
+  /** Property of the file that names the regions. */
+  nameProperty?: string
+  bytes: number
+  /** What was left out or simplified, in plain words. */
+  warnings: string[]
+}
+
+class GeometryImportError extends Error {}
+```
+
+`importGeometry` reads GeoJSON or TopoJSON text and simplifies it to fit in `maxBytes` (200,000 by default). It throws a `GeometryImportError` when it cannot.
+
+### Reader view
+
+```ts
+const MAP_VIEW_EVENT = 'bc:mapview'
+
+function getReaderView(container: HTMLElement): ReaderView | undefined
+function setReaderView(container: HTMLElement, view: ReaderView | undefined): void
+function mapLonLatAt(container: HTMLElement, clientX: number, clientY: number): [number, number] | undefined
+
+interface ReaderView {
+  /** Longitude, then latitude. */
+  center: [number, number]
+  zoom: number
+}
+
+interface MapViewDetail extends ReaderView {
+  source: 'reader' | 'reset'
+}
+```
+
+`container` is the element the chart is mounted on, not one inside it.
+
+- **`MAP_VIEW_EVENT`** is sent from the container each time the view changes. Its `detail` is a `MapViewDetail`.
+- **`getReaderView`** returns `undefined` until the reader moves the map.
+- **`setReaderView`** moves a map that has `interactive = true`, and does nothing on others. Pass `undefined` to go back to the view of the chart.
+- **`mapLonLatAt`** gives the place under a point of the window, such as the `clientX` and `clientY` of a click. It returns `undefined` outside the map, over its inset, on tile grids, and during a scene change that moves the map.
+
+### Marker icons
+
+```ts
+function listMarkerIcons(): string[]
+```
+
+The names that the `icon` key of a [marker](/reference/dsl/maps#marker) accepts.
+
+### Internal
+
+The editor needs these exports. They are not part of the public API and can change in any release, so do not build on them.
+
+| Symbol | Purpose |
+| --- | --- |
+| `readMapConfig` | Reads the options of a map, with their defaults. |
+| `DEFAULT_BASEMAP` | Basemap of a map that names none. |
+| `ZOOM_RANGE` | Lowest and highest `zoom` a chart can set. |
+| `parseInRange` | Reads a number, if it is in a range. |
+| `parseLonLat` | Reads a "longitude, latitude" text. |
+| `columnValues` | Reads a data column by name. |
+| `matchRows` | Matches the data of a chart to its basemap. |
+| `geometryName` | Name of the block that `basemap = "geometry:name"` refers to. |
+| `inlineBasemap` | Basemap made from a `geometry` block. |
+| `geometryFeatures` | Reads the shapes of a `geometry` block. |
+| `MARKER_ICONS` | Outlines of the marker icons. |
+| `LAYER_KINDS` | Names of the layer blocks. |
+| `LAYER_KEYS` | Keys that each layer block accepts. |
+| `settleAssets` | Waits for the files a drawn chart needs. The exports of `render()` already do. |
 
 ## Samples
 
