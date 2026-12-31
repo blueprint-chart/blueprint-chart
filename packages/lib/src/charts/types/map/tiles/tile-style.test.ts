@@ -1,6 +1,6 @@
 import * as d3 from 'd3'
 import { describe, expect, it } from 'vitest'
-import { TILE_STYLES, type TileStyle } from './tile-style'
+import { lineStyle, TILE_STYLES, type TileStyle } from './tile-style'
 
 const NAMES = ['light', 'dark', 'minimal', 'terrain'] as const
 const COLOR = /^var\(--bc-map-tiles-[a-z-]+, #[0-9a-f]{6}\)$/
@@ -13,6 +13,11 @@ function lightness(color: string): number {
 
 function covers({ rules }: TileStyle, layer: string, properties: Record<string, unknown>): boolean {
   return rules.some(rule => rule.layer === layer && (rule.filter?.(properties) ?? true))
+}
+
+function roadStyle({ rules }: TileStyle, road: string, zoom: number) {
+  const rule = rules.find(({ layer, filter }) => layer === 'transportation' && filter?.({ class: road }))!
+  return lineStyle(rule, zoom)
 }
 
 function labelsOf({ rules }: TileStyle) {
@@ -77,5 +82,38 @@ describe('tile styles', () => {
   it('leaves out the boundaries at sea and the footpaths', () => {
     expect(covers(TILE_STYLES.light, 'boundary', { admin_level: 2, maritime: 1 })).toBe(false)
     expect(covers(TILE_STYLES.light, 'transportation', { class: 'path' })).toBe(false)
+  })
+
+  it.each(NAMES)('%s draws the main roads as pale hairlines at country scale', (name) => {
+    for (const zoom of [5, 5.6, 6.5]) {
+      const { width, opacity } = roadStyle(TILE_STYLES[name], 'motorway', zoom)
+      expect(width).toBeLessThanOrEqual(0.5)
+      expect(opacity).toBeLessThanOrEqual(0.5)
+    }
+  })
+
+  it.each(NAMES)('%s widens and darkens the main roads with the zoom, up to city scale', (name) => {
+    const style = TILE_STYLES[name]
+    for (const [road, cityWidth] of [['motorway', 2.5], ['trunk', 2], ['primary', 1.5]] as const) {
+      const looks = [6.5, 7.5, 8.5, 10].map(zoom => roadStyle(style, road, zoom))
+      for (const [before, after] of d3.pairs(looks)) {
+        expect(after.width).toBeGreaterThan(before.width)
+        expect(after.opacity).toBeGreaterThan(before.opacity!)
+      }
+      expect(looks.at(-1)).toEqual({ width: cityWidth, opacity: 1 })
+      expect(roadStyle(style, road, 16)).toEqual({ width: cityWidth, opacity: 1 })
+    }
+  })
+
+  it('never draws a road wider than a more important one', () => {
+    for (const zoom of [5, 7, 9, 12]) {
+      const widths = ['motorway', 'trunk', 'primary'].map(road => roadStyle(TILE_STYLES.light, road, zoom).width)
+      expect(widths).toEqual(d3.sort(widths, d3.descending))
+    }
+  })
+
+  it('leaves the other lines as they are at every zoom', () => {
+    const boundary = TILE_STYLES.light.rules.find(({ layer }) => layer === 'boundary')!
+    expect(lineStyle(boundary, 5)).toEqual({ width: boundary.width })
   })
 })

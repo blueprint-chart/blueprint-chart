@@ -7,13 +7,13 @@ import { labelInk } from '../ink'
 import { authoredZoom } from '../interaction'
 import { drawLabels, namedPlaces, type LabelCandidate } from '../labels'
 import { placeMatcher } from '../named-places'
-import { isMovable, reachesZoom } from '../projection'
+import { isMovable, reachesZoom, zoomOf } from '../projection'
 import { clippedRegion } from '../region-labels'
 import { groundRect } from '../tilt'
 import { groundAnchor } from '../view-tween'
 import { coveringTiles, tileZoom, type LonLatBounds, type TileId } from './tile-math'
 import { decodeTile, loadTileSource, sourceMaxZoom, tileUrl, type TileFeatures } from './tile-source'
-import { TILE_STYLES, type TileLabelStyle, type TileRule, type TileStyle } from './tile-style'
+import { lineStyle, TILE_STYLES, type TileLabelStyle, type TileRule, type TileStyle } from './tile-style'
 
 type Point = [number, number]
 
@@ -213,16 +213,19 @@ function drawTiles(ctx: MapContext): void {
     .attr('height', ground.height)
     .attr('fill', style.background)
   const path = d3.geoPath(projection).digits(PATH_DIGITS)
+  const zoom = zoomOf(projection)
   for (const rule of style.rules.filter(({ label }) => !label)) {
     // Some layers also hold the points their areas are named at.
     const features = featuresOf(rule, drawn).filter(({ geometry }) => !geometry.type.endsWith('Point'))
     const outline = path({ type: 'FeatureCollection', features })
+    const line = rule.stroke ? lineStyle(rule, zoom) : undefined
     if (outline) {
       group.append('path')
         .attr('d', outline)
         .attr('fill', rule.fill ?? 'none')
         .attr('stroke', rule.stroke ?? null)
-        .attr('stroke-width', rule.width ?? null)
+        .attr('stroke-width', line?.width ?? null)
+        .attr('stroke-opacity', line?.opacity ?? null)
         .attr('stroke-dasharray', rule.dash ?? null)
         .attr('stroke-linejoin', rule.stroke ? 'round' : null)
     }

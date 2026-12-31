@@ -21,14 +21,18 @@ import { coveringTiles } from './tile-math'
 import { TILE_STYLES } from './tile-style'
 
 /** Added to those of the fixture, which only holds the suburbs of Paris. */
-const { addedPlaces } = vi.hoisted(() => ({ addedPlaces: [] as GeoJSON.Feature[] }))
+const { addedPlaces, addedRoads } = vi.hoisted(() => ({
+  addedPlaces: [] as GeoJSON.Feature[],
+  addedRoads: [] as GeoJSON.Feature[],
+}))
 
 vi.mock('./tile-source', async (importOriginal) => {
   const original = await importOriginal<typeof import('./tile-source')>()
   const decodeTile: typeof original.decodeTile = (buffer, tile) => {
     const features = original.decodeTile(buffer, tile)
     const place = [...features.place ?? [], ...addedPlaces]
-    return { ...features, place }
+    const transportation = [...features.transportation ?? [], ...addedRoads]
+    return { ...features, place, transportation }
   }
   return { ...original, decodeTile }
 })
@@ -107,6 +111,7 @@ describe('tiles layer', () => {
 
   beforeEach(() => {
     addedPlaces.length = 0
+    addedRoads.length = 0
     clearAssets()
     setAssetLoader(loadGeoAsset)
     stubServer(answerFixture)
@@ -148,6 +153,21 @@ describe('tiles layer', () => {
     expect(paths().length).toBeGreaterThan(5)
     expect(paths().length).toBeLessThanOrEqual(TILE_STYLES.light.rules.length)
     expect(all('g.bc-map__tiles')).toHaveLength(1)
+  })
+
+  it('draws motorways thinner and paler over a country than over a city', async () => {
+    const [lon, lat] = MIDDLE
+    const coordinates = [[lon - 0.1, lat - 0.1], MIDDLE, [lon + 0.1, lat + 0.1]]
+    const geometry: GeoJSON.LineString = { type: 'LineString', coordinates }
+    addedRoads.push({ type: 'Feature', properties: { class: 'motorway' }, geometry })
+    // The fixture shares its decoded tiles between tests, without this road.
+    stubServer(() => new Response(TILE_FIXTURE))
+    const motorway = () => all('g.bc-map__tiles path[stroke*="road-major"]').at(-1)!
+    const lookOf = (path: Element) => ['stroke-width', 'stroke-opacity'].map(name => path.getAttribute(name))
+    await draw({ ...PARIS, zoom: '5.6' })
+    expect(lookOf(motorway())).toEqual(['0.5', '0.5'])
+    await draw(PARIS)
+    expect(lookOf(motorway())).toEqual(['2.5', '1'])
   })
 
   it('does not draw the points that name an area, such as a park', async () => {
