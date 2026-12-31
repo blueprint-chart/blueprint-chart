@@ -139,6 +139,8 @@ Terms change, and this table is a summary, not legal advice. Follow the links fo
 | [AWS terrain tiles](https://registry.opendata.aws/terrain-tiles/) | `relief` | Several open sources, each with its own credit |
 | [Photon](https://photon.komoot.io/), with OpenStreetMap data | Place search in the editor | ODbL for the data. The public server is for fair use only |
 
+The package has the same list for its own files, in `geo/LICENSE.md`. The editor also shows "Non-commercial use only" on the `nuts-` basemaps.
+
 ### Host them yourself
 
 ```ts

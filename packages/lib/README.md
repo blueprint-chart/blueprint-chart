@@ -123,6 +123,10 @@ pnpm --filter @blueprint-chart/lib run generate:parser
 
 This also runs automatically before `build` and `test` via `prebuild`/`pretest` hooks.
 
+## Map data
+
+The MIT license covers the code. The files in `geo` have their own terms, listed in [geo/LICENSE.md](https://github.com/blueprint-chart/blueprint-chart/blob/main/packages/lib/geo/LICENSE.md). In particular, the NUTS boundaries (© EuroGeographics) are for **non-commercial use only**, and the city names (GeoNames) are under CC BY 4.0, which requires credit.
+
 ## Color Palettes
 
 The built-in color palettes are curated from [pypalettes](https://github.com/y-sunflower/pypalettes) by Joseph Music, a collection of 2700+ color palettes for data visualization. Licensed under MIT.
