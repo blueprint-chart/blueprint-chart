@@ -148,10 +148,10 @@ describe('map samples', () => {
   it('keeps the ids of two maps on one page apart', async () => {
     const idsOf = (svg: string) => [...svg.matchAll(/ id="([^"]+)"/g)].map(([, id]) => id)
     const europe = idsOf(await svgOf('europe-combined'))
-    const counties = idsOf(await svgOf('us-county-unemployment'))
+    const world = idsOf(await svgOf('world-life-expectancy'))
     expect(europe).not.toEqual([])
-    expect(counties).not.toEqual([])
-    expect(europe.filter(id => counties.includes(id))).toEqual([])
+    expect(world).not.toEqual([])
+    expect(europe.filter(id => world.includes(id))).toEqual([])
   })
 
   it.each(CORE_SAMPLE_IDS)('offline, %s renders fully from its core basemap', async (id) => {

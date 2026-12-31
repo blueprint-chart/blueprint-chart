@@ -468,7 +468,7 @@ describe('markers layer', () => {
       })
 
       // How many crossings each map had before the labels kept off the other markers.
-      it.each([
+      describe.each([
         ['dot', 4, 'Arcueil', [5, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]],
         ['dot', 4, 'Vanves', [5, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]],
         ['dot', 5, 'Arcueil', [16, 13, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0]],
@@ -481,14 +481,13 @@ describe('markers layer', () => {
         ['icon', 4, 'Vanves', [10, 5, 5, 6, 6, 5, 5, 5, 5, 0, 0, 0, 0]],
         ['icon', 5, 'Arcueil', [37, 17, 15, 17, 11, 12, 12, 10, 9, 2, 1, 0, 0]],
         ['icon', 5, 'Vanves', [38, 17, 17, 15, 14, 15, 11, 10, 12, 2, 2, 0, 0]],
-      ])('never has more crossings than it had, from 24 to 48 px apart (%s, %i by row, from %s)', (style, side, first, before) => {
-        const worse = before.flatMap((count, index) => {
-          const gap = 24 + index * 2
+      ])('never has more crossings than it had (%s, %i by row, from %s)', (style, side, first, before) => {
+        const countsByGap = before.map((count, index) => [24 + index * 2, count])
+
+        it.each(countsByGap)('%i px apart', (gap, count) => {
           renderTownGrid(style, side, gap, first)
-          const { length } = crossings(...ROOM[style])
-          return length > count ? [`${gap} px apart: ${length} instead of ${count}`] : []
+          expect(crossings(...ROOM[style]).length).toBeLessThanOrEqual(count)
         })
-        expect(worse).toEqual([])
       })
     })
 
