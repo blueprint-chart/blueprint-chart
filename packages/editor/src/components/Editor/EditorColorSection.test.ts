@@ -22,6 +22,22 @@ function setup() {
   return { wrapper, id: customPalettes.palettes.value[0].id, options: useChartTypeOptions() }
 }
 
+describe('EditorColorSection colorblind badge', () => {
+  it('does not call a red and a green safe when they look alike without green vision', async () => {
+    const { wrapper, options } = setup()
+    options.setOption('colorPalette', '')
+    options.setOption('colors', ['#C94044', '#2D8659'])
+    await flushPromises()
+    expect(wrapper.find('.editor-color-section__cvd-badge--safe').exists()).toBe(false)
+    expect(wrapper.find('.editor-color-section__cvd-badge--warn').text()).toContain('Deutan')
+  })
+
+  it('calls the default palette safe', () => {
+    const { wrapper } = setup()
+    expect(wrapper.find('.editor-color-section__cvd-badge--safe').exists()).toBe(true)
+  })
+})
+
 describe('EditorColorSection custom palettes', () => {
   beforeEach(() => localStorage.clear())
 

@@ -80,6 +80,14 @@ describe('checkCvdColors', () => {
     expect(types.some(t => t === 'protanopia' || t === 'deuteranopia')).toBe(true)
   })
 
+  it.each([
+    ['deuteranopia', '#C94044', '#2D8659'],
+    ['tritanopia', '#2563A0', '#2D8659'],
+  ])('reports under %s the pair %s and %s, which only differ slightly', (type, a, b) => {
+    const types = checkCvdColors([a, b]).map(issue => issue.type)
+    expect(types).toContain(type)
+  })
+
   it('does not throw when one entry is unparseable', () => {
     expect(() => checkCvdColors(['notacolor', '#2a9d8f'])).not.toThrow()
   })

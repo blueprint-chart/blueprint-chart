@@ -89,12 +89,17 @@ export function simulateCvdColor(hex: string, type: CvdType): string {
   return chroma(clamp(sr), clamp(sg), clamp(sb)).hex()
 }
 
-/** Minimum deltaE between simulated colors to consider them distinguishable. */
-const MIN_CVD_DELTA_E = 10
+/**
+ * Minimum OKLab distance, on a 0 to 100 scale, between simulated colors to
+ * consider them distinguishable. CIEDE2000 puts some reds and greens that look
+ * alike as far apart as colors that do not.
+ */
+const MIN_CVD_DISTANCE = 8
 
 export interface CvdIssue {
   type: CvdType
   label: string
+  /** `deltaE` is the OKLab distance once simulated, on a 0 to 100 scale. */
   pairs: Array<{ a: string, b: string, deltaE: number }>
 }
 
@@ -114,8 +119,8 @@ export function checkCvdColors(colors: string[]): CvdIssue[] {
     const pairs: CvdIssue['pairs'] = []
     for (let i = 0; i < simulated.length; i++) {
       for (let j = i + 1; j < simulated.length; j++) {
-        const de = chroma.deltaE(simulated[i], simulated[j])
-        if (de < MIN_CVD_DELTA_E) {
+        const de = 100 * chroma.distance(simulated[i], simulated[j], 'oklab')
+        if (de < MIN_CVD_DISTANCE) {
           pairs.push({ a: colors[i], b: colors[j], deltaE: de })
         }
       }

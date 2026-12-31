@@ -28,7 +28,7 @@ wcagLevel(ratio) // 'AA' — 4.5 ≤ ratio < 7
 const palette = resolvePalette('Egypt')!
 const issues = checkCvdColors(palette)
 // issues is empty if every pair stays distinguishable under
-// protanopia / deuteranopia / tritanopia (ΔE ≥ 10)
+// protanopia / deuteranopia / tritanopia (OKLab distance ≥ 8)
 ```
 
 In the editor, the CVD toggle in the toolbar swaps in an SVG filter so authors can preview their chart through each dichromacy live. No layout shift; the chart stays interactive.
@@ -41,7 +41,7 @@ Two toolkits ship from `packages/lib/src/charts/`:
 
 - **`colorblind.ts`** — Three Viénot dichromacy matrices (`protanopia`, `deuteranopia`, `tritanopia`) applied two ways: programmatically by `simulateCvdColor(hex, type)` (linearise sRGB → matrix multiply → companding) and at render time via `createCvdSvgFilter(type)`, which builds an `<feColorMatrix>` filter you apply through CSS `filter: url(#bc-cvd-deuteranopia)`. Both paths share the same matrices, so on-screen preview matches programmatic checks.
 
-`checkCvdColors(palette)` runs `simulateCvdColor` over every pair, for every dichromacy, and reports any pair whose simulated colours collapse below ΔE 10 — the threshold where chart marks start to read as "the same colour".
+`checkCvdColors(palette)` runs `simulateCvdColor` over every pair, for every dichromacy, and reports any pair whose simulated colours are less than 8 apart in OKLab, on a 0 to 100 scale. Below that, chart marks start to read as "the same colour".
 
 > [!warning]
 > The `CvdType` union covers the three dichromacies only — `'protanopia' | 'deuteranopia' | 'tritanopia'`. The editor's UI toggle includes an "off" state, but the typed surface in `colorblind.ts` has three values.
@@ -193,7 +193,7 @@ Exported from `@blueprint-chart/lib`:
 | `simulateCvdColor(hex, type)` | Returns the perceived hex under a given dichromacy. |
 | `createCvdSvgFilter(type)` | Builds an `<feColorMatrix>` filter element, applied via CSS `filter: url(#…)`. |
 | `getCvdFilterId(type)` | Deterministic filter id, e.g. `'bc-cvd-deuteranopia'`. |
-| `checkCvdColors(colors)` | Returns `CvdIssue[]` for every dichromacy where any pair collapses (ΔE < 10). |
+| `checkCvdColors(colors)` | Returns `CvdIssue[]` for every dichromacy where any pair collapses (OKLab distance < 8). |
 | `CvdType` (type) | `'protanopia' \| 'deuteranopia' \| 'tritanopia'`. |
 | `CvdIssue` (type) | `{ type, label, pairs: { a, b, deltaE }[] }`. |
 

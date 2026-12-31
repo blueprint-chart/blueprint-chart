@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest'
+import * as d3 from 'd3'
 import chroma from 'chroma-js'
 import { resolvePalette, listPalettes, DEFAULT_COLORS } from './palettes'
-import { checkCvdColors } from './colorblind'
+import { checkCvdColors, simulateCvdColor } from './colorblind'
 import { wcagContrastRatio } from './contrast'
 
 /**
@@ -90,12 +91,20 @@ describe('palettes', () => {
         expect(minDE).toBeGreaterThanOrEqual(MIN_CVD_DELTA_E)
       })
     }
+
+    it.each(['protanopia', 'deuteranopia', 'tritanopia'] as const)('keeps every pair apart in OKLab under %s', (type) => {
+      const simulated = colors.map(color => simulateCvdColor(color, type))
+      const pairs = d3.cross(simulated, simulated).filter(([a, b]) => a < b)
+      const distances = pairs.map(([a, b]) => 100 * chroma.distance(a, b, 'oklab'))
+      expect(pairs).toHaveLength(15)
+      expect(Math.min(...distances)).toBeGreaterThanOrEqual(9)
+    })
   })
 
   describe('BlueprintBold palette', () => {
     it('resolves BlueprintBold by name with chartreuse second', () => {
       const colors = resolvePalette('BlueprintBold')
-      expect(colors).toEqual(['#2563A0', '#DDF247', '#C94044', '#2D8659', '#D4A63A', '#163A65'])
+      expect(colors).toEqual(['#2563A0', '#DDF247', '#D1362E', '#0F9075', '#D4A63A', '#163A65'])
     })
 
     it('is listed in the catalogue with a human label', () => {
@@ -127,16 +136,25 @@ describe('palettes', () => {
 
 describe('every shipped palette passes the library colourblind check (#63)', () => {
   /**
-   * Palettes that are an analogous ramp rather than a categorical set: their
-   * neighbouring entries are meant to read as steps of one progression, and no
-   * edit that keeps each entry inside dE 8 of its published value reaches the
-   * deltaE 10 threshold. The best a search found is pinned as a floor so they
-   * cannot silently get worse.
+   * Palettes with a pair that some readers cannot tell apart, which the editor
+   * reports. Their closest pair is pinned as a floor so they cannot silently
+   * get worse.
    */
-  const RAMPS_THAT_CANNOT_REACH_THE_THRESHOLD: Record<string, number> = {
-    JosefAlbers: 4.4,
-    AgSunset: 5.8,
-    Sunset: 5.7,
+  const REPORTED_PALETTES: Record<string, number> = {
+    JosefAlbers: 4.2,
+    Cancri: 5.1,
+    X10: 6.9,
+    ElectronicNight: 6.8,
+    LutjanusSebae: 7.7,
+    AgSunset: 5.2,
+    Klimt: 6.0,
+    Lover: 3.7,
+    ClaesOldenburg: 7.1,
+    X115: 5.4,
+    Sunset: 5.8,
+    Sunset3: 6.7,
+    Pal9: 7.3,
+    FrancescoXanto: 5.9,
   }
 
   function worstPairDeltaE(colors: string[]): number {
@@ -145,10 +163,10 @@ describe('every shipped palette passes the library colourblind check (#63)', () 
       .reduce((min, de) => Math.min(min, de), Infinity)
   }
 
-  it('checkCvdColors is clean for every palette that is not an analogous ramp', () => {
+  it('checkCvdColors is clean for every other palette', () => {
     const offenders: string[] = []
     for (const palette of listPalettes()) {
-      if (palette.name in RAMPS_THAT_CANNOT_REACH_THE_THRESHOLD) {
+      if (palette.name in REPORTED_PALETTES) {
         continue
       }
       const issues = checkCvdColors([...palette.colors])
@@ -160,8 +178,8 @@ describe('every shipped palette passes the library colourblind check (#63)', () 
     expect(offenders).toEqual([])
   })
 
-  it('keeps the analogous ramps no worse than they are today', () => {
-    for (const [name, floor] of Object.entries(RAMPS_THAT_CANNOT_REACH_THE_THRESHOLD)) {
+  it('keeps the reported palettes no worse than they are today', () => {
+    for (const [name, floor] of Object.entries(REPORTED_PALETTES)) {
       expect(worstPairDeltaE([...resolvePalette(name)!])).toBeGreaterThanOrEqual(floor)
     }
   })
