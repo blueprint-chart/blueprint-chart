@@ -1,5 +1,6 @@
 import * as d3 from 'd3'
 import { describe, expect, it } from 'vitest'
+import { wcagContrastRatio } from '../../../contrast'
 import { TILE_STYLES, type TileStyle } from './tile-style'
 
 const NAMES = ['light', 'dark', 'minimal', 'terrain'] as const
@@ -17,6 +18,11 @@ function covers({ rules }: TileStyle, layer: string, properties: Record<string, 
 
 function labelsOf({ rules }: TileStyle) {
   return rules.map(({ label }) => label).filter(label => label !== undefined)
+}
+
+function placeLabel({ rules }: TileStyle, name: string) {
+  const rule = rules.find(({ layer, filter }) => layer === 'place' && filter?.({ class: name }))
+  return rule!.label!
 }
 
 describe('tile styles', () => {
@@ -60,6 +66,28 @@ describe('tile styles', () => {
     const contrast = Math.abs(lightness(style.labelColor) - lightness(style.background))
     expect(labelsOf(style).length).toBeGreaterThan(2)
     expect(contrast).toBeGreaterThan(40)
+  })
+
+  it.each(NAMES)('%s tells countries, regions and cities apart', (name) => {
+    const style = TILE_STYLES[name]
+    const [country, city, region] = ['country', 'city', 'state'].map(kind => placeLabel(style, kind))
+    expect(country.isUppercase).toBe(true)
+    expect(country.letterSpacing).toBeGreaterThan(0)
+    expect(city.fontWeight).toBe(600)
+    expect(city.isUppercase).toBeUndefined()
+    expect(region.fontWeight).toBeUndefined()
+    expect(region.color).toMatch(COLOR)
+    expect(region.color).not.toBe(style.labelColor)
+  })
+
+  it.each(NAMES)('%s writes the regions in a lighter tone that still reads', (name) => {
+    const style = TILE_STYLES[name]
+    const { color } = placeLabel(style, 'state')
+    const [tone] = color!.match(/#[0-9a-f]+/i)!
+    const [usual] = style.labelColor.match(/#[0-9a-f]+/i)!
+    const contrast = wcagContrastRatio(tone, style.ground)
+    expect(contrast).toBeGreaterThanOrEqual(4.5)
+    expect(contrast).toBeLessThan(wcagContrastRatio(usual, style.ground))
   })
 
   it('draws the streets darker than the buildings they run between', () => {

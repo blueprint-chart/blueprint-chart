@@ -33,6 +33,13 @@ describe('placeLabels', () => {
     expect(label.callout).toBeUndefined()
   })
 
+  it('makes room for the space between letters', () => {
+    const spaced = candidate({ text: 'Al\nAlpha', letterSpacing: 2 })
+    const { width } = labelSize('Alpha')
+    expect(labelSize(spaced.text, undefined, undefined, 2).width).toBeCloseTo(width + 10)
+    expect(placeLabels([spaced], { width: width + 9, height: 100 })).toEqual([])
+  })
+
   it('keeps a label off the other marks, unless it is in the center', () => {
     const gapTo = ({ x, width }: LabelBox) => Math.max(110 - x - width, 0)
     const marks = [{ x: 110, y: 50, reach: 0, gapTo, slideOff: () => 0, isCrossedBy: () => false }]

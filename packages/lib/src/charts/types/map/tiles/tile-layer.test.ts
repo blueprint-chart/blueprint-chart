@@ -672,7 +672,8 @@ describe('tiles layer', () => {
       const ITALY: ChartOptions = { ...EUROPE, center: '12,43', zoom: '6' }
       const CLOSE_TO_PARIS: ChartOptions = { ...PARIS, center: '2.35,48.85', zoom: '12' }
 
-      const names = () => places().map(place => place.textContent)
+      const names = () => places().map(place => place.getAttribute('data-label-id'))
+      const placeNamed = (name: string) => places().find(place => place.getAttribute('data-label-id') === name)!
       const regionNames = () => all('.bc-map__region-labels text').map(label => label.textContent)
 
       function addPlace(coordinates: [number, number], properties: Record<string, string>): void {
@@ -691,6 +692,31 @@ describe('tiles layer', () => {
         addPlace([13.398, 52.516], { 'class': 'city', 'name': 'Berlin', 'name:latin': 'Berlin' })
         addPlace([12.673, 42.638], { 'class': 'country', 'iso_a2': 'IT', 'name': 'Italia', 'name:latin': 'Italia' })
         addPlace([10.333, 55.671], { 'class': 'country', 'iso_a2': 'DK', 'name': 'Danmark', 'name:latin': 'Danmark' })
+      })
+
+      describe('with a hierarchy', () => {
+        beforeEach(() => {
+          addPlace([12.5, 41.9], { class: 'city', name: 'Roma' })
+          addPlace([12.4, 43.3], { class: 'state', name: 'Umbria' })
+        })
+
+        it('writes countries in spaced capitals, cities in bold and regions in a lighter tone', async () => {
+          await draw(ITALY)
+          const [country, city, region] = ['Italia', 'Roma', 'Umbria'].map(placeNamed)
+          expect([country, city, region].map(({ textContent }) => textContent)).toEqual(['ITALIA', 'Roma', 'Umbria'])
+          expect(parseFloat(country.getAttribute('letter-spacing')!)).toBeGreaterThan(0)
+          expect(city.getAttribute('letter-spacing')).toBeNull()
+          expect([country, city, region].map(place => place.getAttribute('font-weight'))).toEqual([null, '600', null])
+          expect(city.getAttribute('fill')).toBe(TILE_STYLES.light.labelColor)
+          expect(region.getAttribute('fill')).toContain('--bc-map-tiles-label-muted')
+        })
+
+        it('writes a region over a colored country in the ink of that country', async () => {
+          addPlace([8, 45], { class: 'state', name: 'Piemonte' })
+          await drawRegions('value', ITALY)
+          const fill = region('ITA').getAttribute('fill')!
+          expect(placeNamed('Piemonte').getAttribute('fill')).toBe(contrastTextColor(fill))
+        })
       })
 
       it('leaves out the name of a place under a symbol', async () => {

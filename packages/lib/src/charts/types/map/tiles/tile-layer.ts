@@ -231,15 +231,17 @@ function drawTiles(ctx: MapContext): void {
 
 function placeCandidate(ctx: MapContext, place: GeoJSON.Feature, label: TileLabelStyle): LabelCandidate | undefined {
   const properties = place.properties ?? {}
-  const text = String(properties[label.field] ?? properties[FALLBACK_FIELD] ?? '')
+  const name = String(properties[label.field] ?? properties[FALLBACK_FIELD] ?? '')
   const { coordinates } = place.geometry as GeoJSON.Point
   const anchor = ctx.project(coordinates as Point)
-  if (!text || !anchor) {
+  if (!name || !anchor) {
     return undefined
   }
   const rank = Number(properties.rank ?? 0)
   const priority = label.priority * PRIORITY_STEP - rank
-  return { id: text, text, anchor, priority, fontSize: label.size, haloWidth: HALO_WIDTH }
+  const { size: fontSize, fontWeight, letterSpacing, isUppercase, color: tileColor } = label
+  const text = isUppercase ? name.toUpperCase() : name
+  return { id: name, text, anchor, priority, fontSize, fontWeight, letterSpacing, tileColor, haloWidth: HALO_WIDTH }
 }
 
 function drawPlaces(ctx: MapContext): void {
@@ -263,7 +265,12 @@ function drawPlaces(ctx: MapContext): void {
   })
   const named = candidates.filter(candidate => candidate !== undefined)
   const inkAt = labelInk(ctx)
-  drawLabels(ctx, PLACES_CLASS, named, inkAt)
+  const placeInkAt = (point: Point, { tileColor }: LabelCandidate) => {
+    const ink = inkAt(point)
+    const isOnTiles = ink.color === style.labelColor
+    return isOnTiles && tileColor ? { ...ink, color: tileColor } : ink
+  }
+  drawLabels(ctx, PLACES_CLASS, named, placeInkAt)
   const group = d3.select(ctx.overlay).select(`g.${PLACES_CLASS}`)
   group.lower()
   d3.select(ctx.overlay).select(`g.${BUILDINGS_CLASS}`).lower()
