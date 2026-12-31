@@ -158,6 +158,13 @@ describe('regions layer', () => {
     expect(texts).toEqual(['Cases', '10', '20', 'No data'])
   })
 
+  it('gives the ends of a gradient legend the same decimals', () => {
+    const data = { labels: ['FRA', 'DEU', 'ESP'], values: [10, 12.5, 20] }
+    renderMap({ steps: 'continuous' }, {}, data)
+    const texts = [...container.querySelectorAll('.bc-map__legend text')].map(text => text.textContent)
+    expect(texts).toEqual(['10.0', '20.0', 'No data'])
+  })
+
   it('hides the legend when legend = false', () => {
     renderMap(TWO_BINS, { legend: false })
     expect(q('.bc-map__legend').childElementCount).toBe(0)
