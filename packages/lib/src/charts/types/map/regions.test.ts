@@ -65,6 +65,12 @@ describe('regions layer', () => {
     expect(fill('FRA')).toMatch(/^#/)
   })
 
+  it('leaves out the legend and the unmatched rows without a basemap', () => {
+    renderMap(TWO_BINS, { basemap: 'none' })
+    expect(notice()).toBe('')
+    expect(legendItems()).toEqual([])
+  })
+
   it('keeps the notice inside the plot that the legend leaves', () => {
     renderMap(TWO_BINS)
     const plotHeight = Number(q('clipPath rect').getAttribute('height'))

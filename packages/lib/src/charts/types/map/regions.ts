@@ -121,6 +121,11 @@ export function textProp(layer: LayerConfig, key: string): string | undefined {
   return String(layer.props[key] ?? '') || undefined
 }
 
+/** Whether the basemap is `none`, which leaves nothing to color. */
+function hasNoRegions({ basemap }: RegionSource): boolean {
+  return basemap?.features.length === 0
+}
+
 function hasColumn(source: RegionSource, layer: LayerConfig): boolean {
   return columnValues(source.data, layer.props.value) !== undefined
 }
@@ -135,7 +140,7 @@ function legendOptions(layer: LayerConfig, regions: RegionDatum[]): ColorLegendO
 }
 
 function drawRegionsLegend(ctx: LegendContext, [layer]: LayerConfig[]): void {
-  if (!hasColumn(ctx, layer)) {
+  if (hasNoRegions(ctx) || !hasColumn(ctx, layer)) {
     return
   }
   const { regions, scale } = regionData(ctx, layer)
@@ -366,7 +371,7 @@ export function afterJoin({ container }: Pick<MapContext, 'container'>, work: ()
 function drawRegions(ctx: MapContext, layers: LayerConfig[]): void {
   removeTooltips(ctx.container)
   const [layer] = layers
-  if (!layer) {
+  if (!layer || hasNoRegions(ctx)) {
     drawLand(ctx)
     return
   }
