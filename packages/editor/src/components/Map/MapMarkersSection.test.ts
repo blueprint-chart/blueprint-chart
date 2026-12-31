@@ -43,6 +43,50 @@ describe('MapMarkersSection', () => {
     wrapper.unmount()
   })
 
+  describe('the first place found on a map without data', () => {
+    async function pickParis() {
+      const wrapper = await openSearch()
+      wrapper.findComponent(MapPlaceSearch).vm.$emit('pick', PARIS)
+      await nextTick()
+      wrapper.unmount()
+      return map.options.currentOptions.value
+    }
+
+    beforeEach(() => {
+      useChartConfig().data.value = ''
+      map.reset()
+    })
+
+    it('zooms the map to it, on its streets, as a single step to undo', async () => {
+      const { undo } = useChartHistory()
+      useChartSession().createSession()
+      await nextTick()
+      expect(await pickParis()).toMatchObject({ center: '2.3515,48.85661', zoom: '14', tiles: 'light' })
+      undo()
+      expect(markers()).toEqual([])
+      expect(map.options.currentOptions.value.center).toBeFalsy()
+    })
+
+    it('keeps the background style already chosen', async () => {
+      map.options.setOption('tiles', 'dark')
+      expect(await pickParis()).toMatchObject({ zoom: '14', tiles: 'dark' })
+    })
+
+    it.each<[string, () => void]>([
+      ['has a view', () => map.options.setOption('zoom', '4')],
+      ['fits a region', () => map.options.setOption('fit', 'FRA')],
+      ['has another marker', () => map.addLayer('marker', 'Rome', { at: '12,41' })],
+      ['has a line', () => map.addLayer('path')],
+      ['colors regions', () => map.addLayer('regions')],
+      ['has a projection that ignores the view', () => map.options.setOption('basemap', 'us-states')],
+    ])('leaves the view of a map that %s', async (_, change) => {
+      change()
+      const { center, tiles = 'none' } = await pickParis()
+      expect(center).toBeFalsy()
+      expect(tiles).toBe('none')
+    })
+  })
+
   it('"Place on map" waits for a click, out of the way of the map on a narrow screen', async () => {
     const { activeTab, selectTab } = useEditorPanel()
     const placement = useMarkerPlacementStore()

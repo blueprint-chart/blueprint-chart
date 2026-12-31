@@ -14,7 +14,7 @@ import IPhPlus from '~icons/ph/plus'
 const { layers, selectLayer, removeLayerAt, setLayerPropAt } = useMapLayers()
 const { markerRows, selectedIndex } = useListedLayers()
 const { hasProjection } = useMapBasemap()
-const { canPlace, addMarker } = useMapMarkers()
+const { canPlace, addPlace } = useMapMarkers()
 const { startPlacing } = useMarkerPlacementStore()
 const { selectTab } = useEditorPanel()
 const { mode: panelMode } = usePanel()
@@ -37,7 +37,8 @@ async function focusRow(position: number) {
 }
 
 function pick({ label, lonLat }: PlaceResult) {
-  addMarker(label, formatLonLat(lonLat))
+  const at = formatLonLat(lonLat)
+  addPlace(label, at)
   isSearching.value = false
   focusRow(rows.value.length - 1)
 }

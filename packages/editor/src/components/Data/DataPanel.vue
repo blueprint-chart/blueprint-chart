@@ -8,6 +8,7 @@
       @loaded="onLoaded"
       @bpc="onBpcLoaded"
       @sample="onSampleLoaded"
+      @map="onMapStarted"
       @cancel="setDataView('structure')"
     />
     <DataStructurePanel v-else />
@@ -24,6 +25,8 @@ import { useParseOptions } from '@/stores/parseOptions'
 import { useMapLayers } from '@/stores/mapLayers'
 import { useScenes } from '@/stores/scenes'
 import type { ChartSample } from '@blueprint-chart/lib'
+
+const DATALESS_MAP = 'chart map { projection = "mercator" tiles = "light" }'
 
 const editorPanel = useEditorPanel()
 const { dataView } = editorPanel
@@ -97,6 +100,11 @@ function onSampleLoaded(sample: ChartSample) {
     return
   }
   loadSample(sample)
+  next()
+}
+
+function onMapStarted() {
+  applyDsl(DATALESS_MAP)
   next()
 }
 
