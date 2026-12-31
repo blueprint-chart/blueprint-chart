@@ -88,7 +88,7 @@ function regionCollection(features: GeoJSON.Feature[]): GeoJSON.FeatureCollectio
   return { type: 'FeatureCollection', features }
 }
 
-function pointArea(lonLat: [number, number]): GeoJSON.Feature {
+export function pointArea(lonLat: [number, number]): GeoJSON.Feature {
   const circle = d3.geoCircle().center(lonLat).radius(POINT_RADIUS_DEGREES)
   return { type: 'Feature', properties: {}, geometry: circle() }
 }

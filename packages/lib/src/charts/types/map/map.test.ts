@@ -603,6 +603,75 @@ describe('map chart', () => {
       expect(ctx.projection.scale()).toBe(expected.projection.scale())
     })
 
+    describe('without a view', () => {
+      const REGIONS = { kind: 'regions', props: {} }
+      const FRANCE: ChartData = { labels: ['FRA'], values: [1] }
+      const LONGYEARBYEN: [number, number] = [15.65, 78.22]
+      const FUNCHAL: [number, number] = [-16.92, 32.65]
+      const markerAt = (at: string) => ({ kind: 'marker', target: 'Place', props: { at } })
+
+      function isInPlot(ctx: MapContext, place: [number, number]): boolean {
+        const [x, y] = ctx.projection(place)!
+        return x >= 0 && x <= ctx.width && y >= 0 && y <= ctx.height
+      }
+
+      async function drawEurope(basemap: string, options: ChartOptions = {}, data = NO_DATA): Promise<MapContext> {
+        await loadBasemap(basemap)
+        return draw({ basemap, layers: [REGIONS], ...options }, data)
+      }
+
+      it.each([
+        ['world-countries', 'ATA', 'FRA'],
+        ['continents', 'antarctica', 'europe'],
+      ])('leaves out Antarctica when it has no data (%s)', async (basemap, antarctica, other) => {
+        await loadBasemap(basemap)
+        await draw({ basemap, layers: [REGIONS] }, { labels: [other], values: [1] })
+        expect(region(other)).not.toBeNull()
+        expect(region(antarctica)).toBeNull()
+      })
+
+      it.each([
+        ['its own row', {}, { labels: ['Antarctica'], values: [1] }],
+        ['a marker', { layers: [markerAt('0,-85')] }, FRANCE],
+        ['a highlight', { highlights: [{ target: 'Antarctica' }] }, FRANCE],
+        ['a region to fit', { fit: 'ATA' }, FRANCE],
+        ['a center', { center: '0,-80' }, FRANCE],
+        ['a globe', { projection: 'orthographic' }, FRANCE],
+      ] as [string, ChartOptions, ChartData][])('keeps Antarctica with %s', async (_, options, data) => {
+        await draw({ layers: [REGIONS], ...options }, data)
+        expect(region('ATA')).not.toBeNull()
+        expect(notice()).toBe('')
+      })
+
+      it('makes room for Antarctica when it has data', async () => {
+        const ctx = await draw({ layers: [REGIONS] }, { labels: ['Antarctica'], values: [1] })
+        expect(isInPlot(ctx, [0, -80])).toBe(true)
+      })
+
+      it.each(['nuts-0', 'nuts-1', 'nuts-2'])('frames Europe without Svalbard and the Atlantic islands (%s)', async (basemap) => {
+        const ctx = await drawEurope(basemap)
+        const [, northCape] = ctx.projection([25.7, 71])!
+        const [, crete] = ctx.projection([25, 35])!
+        expect(crete - northCape).toBeGreaterThan(ctx.height * 0.85)
+        expect(isInPlot(ctx, [-9.14, 38.72])).toBe(true)
+        expect(isInPlot(ctx, LONGYEARBYEN)).toBe(false)
+      })
+
+      it('leaves out the distant parts of a country with data', async () => {
+        const ctx = await drawEurope('nuts-0', {}, { labels: ['NO', 'PT'], values: [1, 2] })
+        expect(isInPlot(ctx, LONGYEARBYEN)).toBe(false)
+      })
+
+      it.each([
+        ['its own row', {}, { labels: ['NO0B'], values: [1] }, LONGYEARBYEN],
+        ['a marker', { layers: [markerAt('-16.92,32.65')] }, NO_DATA, FUNCHAL],
+        ['an annotation', { annotations: [{ kind: 'point', target: 'PT30', text: 'Madeira' }] }, NO_DATA, FUNCHAL],
+      ] as [string, ChartOptions, ChartData, [number, number]][])('keeps a distant place with %s in the frame', async (_, options, data, place) => {
+        const ctx = await drawEurope('nuts-2', options, data)
+        expect(isInPlot(ctx, place)).toBe(true)
+      })
+    })
+
     it('albers-usa only reports the clip region it does not know', async () => {
       await draw({ projection: 'albers-usa', clip: 'Atlantis' })
       expect(notice()).toBe('Region "Atlantis" not found')

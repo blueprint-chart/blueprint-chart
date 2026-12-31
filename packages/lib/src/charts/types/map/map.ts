@@ -20,6 +20,7 @@ import { emphasizeHighlights } from './emphasis'
 import { mapInk } from './ink'
 import { labelSize, MAP_BACKGROUND, reserveBoxes } from './labels'
 import { clearLegends, floatingLegendBox, layoutLegends, raiseLegends } from './legend'
+import { mainLand, namedPlaces, withoutAntarctica, type DataExtent } from './main-land'
 import { MARKER_GROUPS_SELECTOR, markerBoxes } from './markers'
 import { findRegion } from './match'
 import { toPlanarConfig } from './planar'
@@ -95,11 +96,6 @@ interface PriorMarks {
   shot?: Shot
 }
 
-interface DataExtent {
-  regionIds: string[]
-  points: [number, number][]
-}
-
 /** The map last drawn in a container, with the origin of its plot in the SVG. */
 interface DrawnPlot {
   ctx: MapContext
@@ -107,6 +103,7 @@ interface DrawnPlot {
   stage: MapStage
 }
 
+const NO_EXTENT: DataExtent = { regionIds: [], points: [] }
 const NO_PRIOR_MARKS: PriorMarks = { plane: [], overlay: [], ground: [] }
 
 const drawnPlots = new WeakMap<HTMLElement, DrawnPlot>()
@@ -289,12 +286,8 @@ function distantMarkers(config: MapConfig, { features }: Basemap, regionIds: str
   return positions.filter(lonLat => lonLat !== undefined).filter(isLeftOut)
 }
 
-/** What `crop = "data"` frames. */
-function croppedExtent(stage: MapStage, basemap: Basemap): DataExtent {
+function dataExtent(stage: MapStage, basemap: Basemap): DataExtent {
   const { config } = stage
-  if (config.view.crop !== 'data') {
-    return { regionIds: [], points: [] }
-  }
   const source = { ...stage, basemap }
   const symbolLayers = layersOf(config, 'symbols')
   const points = symbolLayers.flatMap(layer => symbolPoints(source, layer))
@@ -307,6 +300,34 @@ function croppedExtent(stage: MapStage, basemap: Basemap): DataExtent {
   const regionIds = [...rowByRegion.keys()]
   const markers = distantMarkers(config, basemap, regionIds)
   return { regionIds, points: [...points, ...markers] }
+}
+
+/** What `crop = "data"` frames. */
+function croppedExtent(stage: MapStage, basemap: Basemap): DataExtent {
+  return stage.config.view.crop === 'data' ? dataExtent(stage, basemap) : NO_EXTENT
+}
+
+/** The places with something of their own, which stay on the map however far they are. */
+function ownPlaces(stage: MapStage, basemap: Basemap): DataExtent {
+  const data = dataExtent(stage, basemap)
+  const named = namedPlaces(stage.config, stage.options, basemap)
+  return { regionIds: [...data.regionIds, ...named.regionIds], points: [...data.points, ...named.points] }
+}
+
+/** A globe shows a whole side of the world. */
+function hasMainLand({ config }: MapStage, { entry }: Basemap): boolean {
+  return entry.mainBox !== undefined && config.projection !== 'orthographic'
+}
+
+/** An author who sets the view chooses what it shows. */
+function shownBasemap(stage: MapStage, basemap: Basemap): Basemap {
+  const { view } = stage.config
+  const hasOwnView = [view.fit, view.clip, view.center, view.zoom].some(value => value !== undefined)
+  if (hasOwnView || !hasMainLand(stage, basemap)) {
+    return basemap
+  }
+  const places = ownPlaces(stage, basemap)
+  return withoutAntarctica(basemap, places)
 }
 
 /** The same for the same places, in any order. */
@@ -324,8 +345,10 @@ function frameMap(projection: d3.GeoProjection, stage: MapStage, basemap: Basema
   const size: [number, number] = [width, height - room]
   const extent = croppedExtent(stage, basemap)
   const view = resolveView(config.view, basemap, extent, notice)
-  const target = viewTarget(basemap, view, extent.regionIds, extent.points)
   const subject = framedName(view)
+  const target = subject || !hasMainLand(stage, basemap)
+    ? viewTarget(basemap, view, extent.regionIds, extent.points)
+    : mainLand(basemap, ownPlaces(stage, basemap))
   const isDrawn = target.features.every(feature => canDraw(projection, basemap, feature))
   if (!subject || isDrawn) {
     applyView(projection, view, size, target)
@@ -742,12 +765,13 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
     notice('Loading map…')
     return
   }
-  const roomyStage = makeRoomForList(stage, state.value)
-  const { stage: plotStage, legendContext, inset, hasLegendRoom, notices } = layOutPlot(roomyStage, state.value)
+  const basemap = shownBasemap(stage, state.value)
+  const roomyStage = makeRoomForList(stage, basemap)
+  const { stage: plotStage, legendContext, inset, hasLegendRoom, notices } = layOutPlot(roomyStage, basemap)
   const plot = resetPlot(plotStage, legendContext.legend)
   notices.forEach(plot.notice)
-  const ctx = createContext(plotStage, plot, state.value, transition)
-  moveToReader(ctx, plotStage, state.value)
+  const ctx = createContext(plotStage, plot, basemap, transition)
+  moveToReader(ctx, plotStage, basemap)
   drawnPlots.set(stage.container, { ctx, margin: plotStage.margin, stage })
   redrawClusterLegends({ ...legendContext, project: ctx.project }, inset)
   const listHeight = stage.height - roomyStage.height
@@ -764,7 +788,7 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
   rememberShot(ctx, start ?? shot)
   ctx.plane.append(...prior.plane)
   ctx.overlay.append(...prior.overlay)
-  clipPlane(ctx, state.value)
+  clipPlane(ctx, basemap)
   clipPlaneToPlot(ctx)
   if (hasLegendRoom || isPartOfMap(ctx)) {
     clipOverlayToPlot(ctx)
@@ -785,7 +809,7 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
   })
   if (start) {
     // Last, once every mark has entered and started its own tween.
-    afterJoin(ctx, () => flyFrom(start, shot, stage, ctx, state.value, ground))
+    afterJoin(ctx, () => flyFrom(start, shot, stage, ctx, basemap, ground))
   }
 }
 
