@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import * as d3 from 'd3'
 import chroma from 'chroma-js'
+import { checkCvdColors } from '../../colorblind'
 import { DEFAULT_COLORS, resolvePalette } from '../../palettes'
 import { buildColorScale, colorScaleSpec } from './color-scale'
 import type { ColorScale, ColorScaleSpec } from './color-scale'
 
 const NEUTRAL = '#f1f1ef'
+const DARK_NO_DATA = '#5a5a5a'
 const v = [1, 2, 3, 4, 5, 6, 7, 8, 9, 100]
 const seq: ColorScaleSpec = { kind: 'sequential', steps: 'quantile', classes: 5, colors: ['#eee', '#00f'] }
 const div: ColorScaleSpec = { ...seq, kind: 'diverging', midpoint: 0, colors: ['#b2182b', NEUTRAL, '#2166ac'] }
@@ -136,14 +138,28 @@ describe('buildColorScale', () => {
     expect(scale.domain).toEqual([0, 0])
   })
 
-  it('takes another gray for the extra categories when the palette has a similar one', () => {
-    const spec: ColorScaleSpec = { ...seq, kind: 'categorical', colors: ['#a0a0a0'] }
+  it.each(['#a0a0a0', '#c79f9f'])('takes another gray for the extra categories when the palette has %s', (color) => {
+    const spec: ColorScaleSpec = { ...seq, kind: 'categorical', colors: [color] }
     const scale = buildColorScale(['a', 'a', 'b', 'c'], spec)
-    expect(scale.categories).toEqual([
-      { label: 'a', color: '#a0a0a0' },
-      { label: 'Other', color: '#6b6b6b' },
-    ])
-    expect(scale.color('c')).toBe('#6b6b6b')
+    const [, other] = scale.categories
+    expect(other.label).toBe('Other')
+    expect(scale.color('c')).toBe(other.color)
+    expect(checkCvdColors([color, other.color])).toEqual([])
+    expect(checkCvdColors([DARK_NO_DATA, other.color])).toEqual([])
+  })
+
+  it('takes the least similar gray when the palette is close to all of them', () => {
+    const spec: ColorScaleSpec = { ...seq, kind: 'categorical', colors: ['#a4a4a4', '#7c7c7c', '#454545'] }
+    const scale = buildColorScale(['a', 'b', 'c', 'd', 'e'], spec)
+    expect(scale.color('e')).toBe('#3d3d3d')
+  })
+
+  it.each(['Other', 'other', 'OTHER'])('puts a common category named "%s" in the group', (name) => {
+    const spec: ColorScaleSpec = { ...seq, kind: 'categorical', colors: ['#111111', '#dd2222'] }
+    const scale = buildColorScale([name, name, name, 'a', 'b', 'c'], spec)
+    const labels = scale.categories.map(category => category.label)
+    expect(labels).toEqual(['a', 'b', 'Other'])
+    expect(scale.grouped).toEqual([name, 'c'])
   })
 
   it('returns undefined for missing and non-numeric values in a numeric scale', () => {

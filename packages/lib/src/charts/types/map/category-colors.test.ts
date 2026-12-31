@@ -74,6 +74,12 @@ describe('colors of the categories of a map', () => {
     expect(notice()).toBe('1 value grouped as "Other": Pink')
   })
 
+  it('leaves a category named "other" out of the notice', () => {
+    draw({ ...EIGHT_PARTIES, Alabama: 'other', Kansas: 'other', Oregon: 'other', Texas: 'other' })
+    expect(legend()).not.toContain('other')
+    expect(notice()).toBe('1 value grouped as "Other": Pink')
+  })
+
   it('gives a single extra category its own color and name', () => {
     draw({ ...EIGHT_PARTIES, Illinois: 'Orange', Ohio: 'Orange' })
     expect(legend()).toContain('Brown')

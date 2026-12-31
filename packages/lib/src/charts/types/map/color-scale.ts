@@ -1,5 +1,6 @@
 import * as d3 from 'd3'
 import chroma from 'chroma-js'
+import { checkCvdColors } from '../../colorblind'
 import { parseNumericCell } from '../../number-parse'
 import { DEFAULT_COLORS, resolvePalette } from '../../palettes'
 
@@ -50,9 +51,8 @@ const TINT_STRENGTH = 0.12
 const RAMP_STOPS = 11
 const NATURAL_SAMPLE_SIZE = 1000
 export const OTHER_LABEL = 'Other'
-/** The first one stays apart from the default palette and from "No data", also for color blind readers. */
-const OTHER_COLORS = ['#a4a4a4', '#6b6b6b', '#3d3d3d']
-const MIN_OTHER_DELTA_E = 10
+/** All stay apart from "No data" in both themes, and the first one from the default palette. */
+const OTHER_COLORS = ['#a4a4a4', '#7c7c7c', '#3d3d3d']
 
 function isNumeric(value: Cell): value is number {
   return typeof value === 'number' && Number.isFinite(value)
@@ -247,6 +247,10 @@ function categoryLabel(value: Cell): string {
   return String(value ?? '')
 }
 
+export function isOtherLabel(label: string): boolean {
+  return label.toLowerCase() === OTHER_LABEL.toLowerCase()
+}
+
 /** The most common categories get a color. One named "Other" goes with the rest. */
 function splitCategories(labels: string[], colorCount: number): { kept: string[], extra: string[] } {
   const countByLabel = d3.rollup(labels, rows => rows.length, label => label)
@@ -254,7 +258,7 @@ function splitCategories(labels: string[], colorCount: number): { kept: string[]
   if (distinct.length <= colorCount) {
     return { kept: distinct, extra: [] }
   }
-  const rank = (label: string) => label === OTHER_LABEL ? 0 : countByLabel.get(label)!
+  const rank = (label: string) => isOtherLabel(label) ? 0 : countByLabel.get(label)!
   const ranked = d3.sort(distinct, label => -rank(label))
   const common = new Set(ranked.slice(0, colorCount))
   const kept = distinct.filter(label => common.has(label))
@@ -262,9 +266,16 @@ function splitCategories(labels: string[], colorCount: number): { kept: string[]
   return { kept, extra }
 }
 
+/** Infinity when color blind readers can tell the gray from every color. */
+function closestDistance(gray: string, colors: string[]): number {
+  const issues = colors.flatMap(color => checkCvdColors([gray, color]))
+  const pairs = issues.flatMap(issue => issue.pairs)
+  return d3.min(pairs, pair => pair.distance) ?? Infinity
+}
+
 function otherColor(colors: string[]): string {
-  const isApart = (gray: string) => colors.every(color => chroma.deltaE(gray, color) >= MIN_OTHER_DELTA_E)
-  return OTHER_COLORS.find(isApart) ?? OTHER_COLORS[0]
+  const [first] = OTHER_COLORS
+  return d3.greatest(OTHER_COLORS, gray => closestDistance(gray, colors)) ?? first
 }
 
 function buildCategoricalScale(values: Cell[], spec: ColorScaleSpec): ColorScale {

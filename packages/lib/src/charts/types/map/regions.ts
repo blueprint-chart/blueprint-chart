@@ -7,7 +7,7 @@ import { DEFAULT_COLORS } from '../../palettes'
 import { createTooltipPlugin } from '../../plugins/tooltip'
 import type { LayerConfig } from '../../types'
 import type { RegionFeature } from './basemaps'
-import { buildColorScale, colorScaleSpec, OTHER_LABEL, type ColorScale } from './color-scale'
+import { buildColorScale, colorScaleSpec, isOtherLabel, OTHER_LABEL, type ColorScale } from './color-scale'
 import { columnValues, hasUnreadNumbers } from './columns'
 import { layersOf, REGION_LABELS } from './config'
 import { registerMapLayer, registerMapLegend, type LegendContext, type MapContext } from './context'
@@ -321,7 +321,7 @@ export function noticeRows(ctx: MapContext, labels: string[], problem: string, n
 
 /** Says which categories have no color of their own. */
 export function noticeGrouped(ctx: MapContext, { grouped }: ColorScale): void {
-  const labels = grouped.filter(label => label !== OTHER_LABEL)
+  const labels = grouped.filter(label => !isOtherLabel(label))
   noticeRows(ctx, labels, `grouped as "${OTHER_LABEL}"`, 'value')
 }
 
