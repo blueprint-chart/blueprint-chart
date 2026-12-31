@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ButtonIcon, FormControlSliderInput, FormControlTextInput } from '@blueprint-chart/ui'
+import { ButtonIcon, FormControlCheckbox, FormControlSliderInput, FormControlTextInput } from '@blueprint-chart/ui'
 import { parseInRange, parseLonLat, ZOOM_RANGE } from '@blueprint-chart/lib'
 import { useMapBasemap } from '@/composables/useMapBasemap'
 import { useMapView } from '@/composables/useMapView'
@@ -11,7 +11,7 @@ import { isNumberText, toNumberProp } from '@/utils/map/layers'
 const MAX_TILT = 60
 const [MIN_ZOOM, MAX_ZOOM] = ZOOM_RANGE
 
-const { center, zoom, tilt, setView, setCenter, setZoom } = useMapViewOptions()
+const { center, zoom, tilt, isZoomedToData, setView, setCenter, setZoom } = useMapViewOptions()
 const { hasMovableView } = useMapBasemap()
 const { activeIndex } = useScenes()
 const { containerRef } = usePreviewContainer()
@@ -66,11 +66,24 @@ function clear() {
   dropDrafts()
   clearView()
 }
+
+/** A center or a zoom would win over the data. */
+function zoomToData(isOn: boolean) {
+  if (isOn) {
+    clear()
+  }
+  setView({ crop: isOn ? 'data' : 'basemap' })
+}
 </script>
 
 <template>
   <div class="map-view-fields d-flex flex-column gap-3">
     <template v-if="hasMovableView">
+      <FormControlCheckbox
+        label="Zoom to data"
+        :model-value="isZoomedToData"
+        @update:model-value="zoomToData"
+      />
       <FormControlTextInput
         id="map-view-center"
         label="Center"

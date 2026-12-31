@@ -1,7 +1,8 @@
 import { mount } from '@vue/test-utils'
+import { useDslOutput } from '@/composables/useDslOutput'
 import { useDslSync } from '@/composables/useDslSync'
 import { useScenes } from '@/stores/scenes'
-import { findButton, openMap } from '@/utils/map/testMap'
+import { findButton, findCheckbox, openMap } from '@/utils/map/testMap'
 import MapViewFields from './MapViewFields.vue'
 
 describe('MapViewFields', () => {
@@ -95,6 +96,30 @@ describe('MapViewFields', () => {
     await findButton(wrapper, 'Fit automatically').trigger('click')
     expect(options.currentOptions.value.center).toBe('')
     expect(wrapper.find('.map-view-fields__clear').exists()).toBe(false)
+  })
+
+  it('zooms to the data, whatever the view was', async () => {
+    const { wrapper, options, type } = open()
+    await type('center', '2,48')
+    await type('zoom', '5')
+    await findCheckbox(wrapper, 'Zoom to data').setValue(true)
+    expect(options.currentOptions.value).toMatchObject({ crop: 'data', center: '', zoom: '' })
+    expect(useDslOutput().generateDsl()).toContain('crop = "data"')
+    await findCheckbox(wrapper, 'Zoom to data').setValue(false)
+    expect(useDslOutput().generateDsl()).not.toContain('crop = "data"')
+  })
+
+  it('shows the whole map in a scene of a map zoomed to its data', async () => {
+    const { wrapper, options } = open()
+    options.setOption('crop', 'data')
+    useScenes().add()
+    useScenes().setActive(0)
+    await nextTick()
+    const checkbox = findCheckbox(wrapper, 'Zoom to data')
+    expect(checkbox.element.checked).toBe(true)
+    await checkbox.setValue(false)
+    expect(useScenes().scenes.value[0].chartTypeOptions).toEqual({ crop: 'basemap' })
+    expect(options.baseOptions.value.crop).toBe('data')
   })
 
   it('keeps the tilt only for a map with a fixed view', async () => {
