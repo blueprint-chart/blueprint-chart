@@ -167,7 +167,7 @@ Try at least two methods. If the story changes, it depends on your cuts, not on 
 
 ## Show missing data
 
-A region without data is not a region with zero. Blueprint Chart colors it grey and adds "No data" to the legend. Keep both.
+A region without data is not a region with zero. Blueprint Chart colors it in a hatched grey and adds "No data" to the legend. Keep both.
 
 - Do not use a pale shade of your scale as `noDataColor`: it would read as "low".
 - Say why the data is missing in the `note`: not collected, not published, not reliable.
