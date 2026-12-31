@@ -137,7 +137,7 @@ describe('map annotations', () => {
     ['at its usual place', {}, [-42, -42]],
     ['where the author put it', { textOffsetX: 50, textOffsetY: 30 }, [50, 30]],
   ])('links the text to its place with a line, %s', (_, props, [offsetX, offsetY]) => {
-    draw([annotation('FRA', props)])
+    draw([annotation('FRA', props)], { frame: null })
     const [x, y] = annotationAnchor(lastContext, 'FRA')!
     expectNear(positionOf(texts()[0]), [x + offsetX, y - 2 + offsetY - 4])
     const line = q('.bc-annotation-line')

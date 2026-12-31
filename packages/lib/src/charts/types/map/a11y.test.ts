@@ -335,7 +335,7 @@ describe('map accessibility', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }))
     const later = `projection = "mercator" center = "10,48" zoom = 3 tilt = 30 ${DATA} regions { value = "Rate" palette = "reds" } symbols { size = "Rate" maxSize = 12 } highlight "France"`
     const shapes = () => [...container.querySelectorAll('.bc-map__region, .bc-map__symbol, .bc-map__symbol__shape')].map(element =>
-      ['d', 'fill', 'transform', 'opacity'].map(name => element.getAttribute(name)))
+      ['data-region-id', 'd', 'fill', 'transform', 'opacity'].map(name => element.getAttribute(name))).sort()
     draw(later)
     const expected = shapes()
     draw(`${DATA} ${REGIONS} symbols { size = "Rate" }`)

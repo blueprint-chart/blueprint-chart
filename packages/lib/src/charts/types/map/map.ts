@@ -3,7 +3,7 @@ import type { ChartData, ChartOptions, Margin } from '../../types'
 import { needAsset, settleAssets } from '../../../render/assets'
 import { applyChartAccessibility, buildChartAccessibility } from '../../../render/chart-a11y'
 import { getSceneTransition } from '../../../transitions'
-import { createCanvas, MIN_PLOT_SHARE } from '../../canvas/canvas'
+import { contentSize, createCanvas, DEFAULT_HEIGHT, MIN_PLOT_SHARE } from '../../canvas/canvas'
 import { ensureClipPath } from '../../clip-path-helper'
 import { createFrame, keepFooterRoom, keepSourceRoom, updateSourceLine } from '../../frame/frame'
 import { setRenderTransition } from '../../motion'
@@ -19,12 +19,12 @@ import { withoutDistantParts } from './distant-parts'
 import { emphasizeHighlights } from './emphasis'
 import { mapInk } from './ink'
 import { labelSize, MAP_BACKGROUND, reserveBoxes } from './labels'
-import { clearLegends, floatingLegendBox, layoutLegends, raiseLegends } from './legend'
+import { clearLegends, floatingLegendBox, layoutLegends, minLegendHeight, raiseLegends } from './legend'
 import { mainLand, namedPlaces, withoutAntarctica, type DataExtent } from './main-land'
 import { MARKER_GROUPS_SELECTOR, markerBoxes } from './markers'
 import { findRegion } from './match'
 import { toPlanarConfig } from './planar'
-import { applyView, canDraw, createProjection, hasFixedView, isMovable, shrinkView, viewTarget, zoomOf } from './projection'
+import { applyView, canDraw, createProjection, framedHeight, hasFixedView, isMovable, shrinkView, viewTarget, zoomOf } from './projection'
 import { applyReaderView, forgetReader, getReaderView, placeControls, readerTransform, trackReader } from './interaction'
 import { afterJoin, matchRows, noticeRows, REGION_SELECTOR } from './regions'
 import { SHAPE_GROUPS_SELECTOR } from './shapes'
@@ -72,6 +72,8 @@ interface MapStage {
   noticeLines: string[]
   /** Whether the list of annotations takes its room from the map. */
   hasListInside: boolean
+  /** Whether the height follows the shape of the map. */
+  hasFreeHeight: boolean
   /** While a scene change moves the view or the plot. The map is drawn again when it lands. */
   isFlying: boolean
 }
@@ -94,6 +96,12 @@ interface PriorMarks {
   /** Tiles and relief, only held while the view moves. */
   ground: Element[]
   shot?: Shot
+}
+
+/** What a projection was fitted to. */
+interface FramedMap {
+  view: MapView
+  target: GeoJSON.FeatureCollection
 }
 
 /** The map last drawn in a container, with the origin of its plot in the SVG. */
@@ -337,7 +345,7 @@ function nameExtent(stage: MapStage, basemap: Basemap): string {
   return JSON.stringify(places.sort())
 }
 
-function frameMap(projection: d3.GeoProjection, stage: MapStage, basemap: Basemap, notice: MapContext['notice']): void {
+function frameMap(projection: d3.GeoProjection, stage: MapStage, basemap: Basemap, notice: MapContext['notice']): FramedMap {
   const { config, width, height } = stage
   // The codes of the tiles would not read under the messages, which may be taller than a tiny plot.
   const maxRoom = basemap.entry.planar ? height / 2 : 0
@@ -352,12 +360,13 @@ function frameMap(projection: d3.GeoProjection, stage: MapStage, basemap: Basema
   const isDrawn = target.features.every(feature => canDraw(projection, basemap, feature))
   if (!subject || isDrawn) {
     applyView(projection, view, size, target)
-    return
+    return { view, target }
   }
   notice(outsideMessage(subject))
   const wholeView: MapView = { ...view, fit: undefined, crop: 'basemap', clip: undefined }
   const wholeBasemap = viewTarget(basemap, wholeView, [], [])
   applyView(projection, wholeView, size, wholeBasemap)
+  return { view: wholeView, target: wholeBasemap }
 }
 
 /** The projection asked for, unless it cannot draw any region of the basemap. */
@@ -506,6 +515,25 @@ function layOutPlot(stage: MapStage, basemap: Basemap): PlotLayout {
   const plotStage = makeRoomForLegends(placeableStage, inset)
   const hasLegendRoom = plotStage.width < stage.width || plotStage.height < stage.height
   return { stage: plotStage, legendContext, inset, hasLegendRoom, notices }
+}
+
+/** Leaves no room above and below a map wider than its frame. Measured in the tallest frame, or each draw would shorten the last one. */
+function fitHeight(stage: MapStage, basemap: Basemap): void {
+  if (!stage.hasFreeHeight) {
+    return
+  }
+  const { stage: plotStage, legendContext, inset } = layOutPlot({ ...stage, height: DEFAULT_HEIGHT }, basemap)
+  legendContext.legend.remove()
+  const ignore = () => {}
+  const projection = chooseProjection(plotStage.config, basemap, ignore)
+  const { view, target } = frameMap(projection, plotStage, basemap, ignore)
+  const messagesHeight = basemap.entry.planar ? noticeRoom(stage) : 0
+  const mapHeight = framedHeight(projection, view, target) + messagesHeight
+  const plotHeight = Math.min(mapHeight, plotStage.height)
+  const minHeight = Math.max(minLegendHeight(legendContext), DEFAULT_HEIGHT * MIN_PLOT_SHARE)
+  const height = Math.max(inset.top + plotHeight + inset.bottom, minHeight)
+  stage.height = Math.ceil(height)
+  stage.svg.setAttribute('height', String(stage.height))
 }
 
 /** The map as it would be framed, without drawing it. */
@@ -766,6 +794,7 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
     return
   }
   const basemap = shownBasemap(stage, state.value)
+  fitHeight(stage, basemap)
   const roomyStage = makeRoomForList(stage, basemap)
   const { stage: plotStage, legendContext, inset, hasLegendRoom, notices } = layOutPlot(roomyStage, basemap)
   const plot = resetPlot(plotStage, legendContext.legend)
@@ -955,6 +984,17 @@ export function mapLonLatAt(container: HTMLElement, clientX: number, clientY: nu
   return toLonLat(projection, ground)
 }
 
+/**
+ * Not when the page or the author sets a height, nor when the map fills its frame
+ * whatever its shape. Scenes share one height, or the page would jump between them.
+ */
+function canFollowShape(body: HTMLElement, { frame }: ChartOptions, { view, tiles }: MapConfig): boolean {
+  const isConstrained = body.closest('.bc-frame--constrained') !== null
+  const hasPageHeight = isConstrained || contentSize(body).height > 0
+  const fillsFrame = view.center !== undefined || view.zoom !== undefined || view.tilt > 0 || tiles !== 'none'
+  return frame !== null && !frame?.hasScenes && !hasPageHeight && !fillsFrame
+}
+
 export function render(
   container: MapContainer,
   data: ChartData,
@@ -970,9 +1010,10 @@ export function render(
   const { body } = createFrame(container, frame)
   container.bcMapCredit = frame?.mapCredit
   const hasListInside = frame !== null && addAnnotationList(container, body, options.annotations)
+  const hasFreeHeight = canFollowShape(body, options, config)
   const canvas = createCanvas(body, NO_MARGIN)
   canvas.svg.classList.add('bc-map')
-  const stage: MapStage = { container, ...canvas, data, config, options, drawCount: 0, noticeLines, hasListInside, isFlying: false }
+  const stage: MapStage = { container, ...canvas, data, config, options, drawCount: 0, noticeLines, hasListInside, hasFreeHeight, isFlying: false }
   if (isExplorable(stage)) {
     canvas.svg.setAttribute('role', 'group')
   }

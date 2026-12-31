@@ -255,12 +255,26 @@ function drawBackground({ legend }: LegendContext, { x, y, width, height }: Labe
     .attr('fill', BACKGROUND_FILL)
 }
 
+function marginsOf(position: MapLegendPosition): number {
+  return isCorner(position) ? 2 * (PLOT_GAP + BACKGROUND_PADDING) : 0
+}
+
 function hasRoomFor(ctx: LegendContext, { height }: Size, position: MapLegendPosition, inset: Margin): boolean {
   if (isRow(position)) {
     return height + PLOT_GAP <= inset[position]
   }
-  const margins = isCorner(position) ? 2 * (PLOT_GAP + BACKGROUND_PADDING) : 0
-  return height + margins <= ctx.height
+  return height + marginsOf(position) <= ctx.height
+}
+
+/** The least height of a canvas that keeps its legends. */
+export function minLegendHeight(ctx: LegendContext): number {
+  const blocks = blocksByLegend.get(ctx.legend) ?? []
+  if (blocks.length === 0) {
+    return 0
+  }
+  const position = positionOf(ctx)
+  const { height } = stackSize(blocks)
+  return isRow(position) ? (height + PLOT_GAP + EDGE_GAP) / MAX_INSET_SHARE : height + marginsOf(position)
 }
 
 /** Stacks every legend block registered during a render (color, size) at the position, and returns the plot inset it needs. Leaves them out when they would run under the title or the footer. */

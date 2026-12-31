@@ -448,6 +448,93 @@ describe('map chart', () => {
     })
   })
 
+  describe('height', () => {
+    const NARROW = 343
+    const WIDE = 600
+    const DATA = 'data { "France" = 1 "Japan" = 2 "Brazil" = 3 }'
+    const MAP = `regions { } legend = false ${DATA}`
+
+    /** A page without a height of its own, unless one is given. */
+    async function draw(source: string, width = NARROW, pageHeight = 0): Promise<MapContext> {
+      await loadBasemap('world-countries')
+      const contexts: MapContext[] = []
+      registerMapLayer('test-height', ctx => contexts.push(ctx), 5, true)
+      const rect = new DOMRect(0, 0, width, pageHeight)
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rect)
+      renderChart(container, astToDefinition(parse(`chart map { ${source} }`)))
+      return contexts.at(-1)!
+    }
+
+    const svgHeight = () => Number(container.querySelector('svg.bc-map')!.getAttribute('height'))
+
+    function landSize({ projection, basemap }: MapContext): [number, number] {
+      const land: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: basemap!.features }
+      const [[left, top], [right, bottom]] = d3.geoPath(projection).bounds(land)
+      return [right - left, bottom - top]
+    }
+
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    it('follows the shape of a world map on a narrow page', async () => {
+      const ctx = await draw(MAP)
+      const [landWidth, landHeight] = landSize(ctx)
+      expect(landWidth).toBeGreaterThan(NARROW - 2)
+      expect(ctx.height - landHeight).toBeLessThan(2)
+      expect(svgHeight()).toBe(ctx.height)
+    })
+
+    it('follows the shape of the data with the space around it', async () => {
+      const ctx = await draw(`crop = "data" ${MAP}`)
+      const [left] = ctx.path.bounds(ctx.basemap!.features.find(({ properties }) => properties.id === 'BRA')!)
+      expect(ctx.height).toBeLessThan(300)
+      expect(left[0]).toBeCloseTo(NARROW * 0.05, 0)
+    })
+
+    it('stays the same when the map is drawn again', async () => {
+      const { height } = await draw(`interactive = true ${MAP}`)
+      setReaderView(container, { center: [2.35, 48.86], zoom: 5 })
+      await new Promise(resolve => setTimeout(resolve, 100))
+      expect(svgHeight()).toBe(height)
+    })
+
+    it('is never more than the default', async () => {
+      await draw(MAP, 1400)
+      expect(svgHeight()).toBe(400)
+    })
+
+    it.each([
+      ['above', NARROW, 'top'],
+      ['beside', WIDE, 'right'],
+      ['over', WIDE, 'top-left'],
+    ])('leaves room for a long legend %s the map', async (_, width, position) => {
+      const ids = ['FRA', 'JPN', 'BRA', 'DEU', 'ITA', 'ESP', 'CHN', 'IND', 'CAN', 'USA', 'MEX', 'ARG']
+      const rows = ids.map((id, index) => `"${id}" = 1,"Category number ${index}"`).join(' ')
+      await draw(`legendPosition = "${position}" regions { value = "Kind" } data { series = "Rate","Kind" ${rows} }`, width)
+      expect(container.querySelectorAll('.bc-map__legend__item').length).toBeGreaterThanOrEqual(12)
+    })
+
+    it.each([
+      ['a fixed height', `heightMode = "fixed" fixedHeight = 320 ${MAP}`, 320],
+      ['a page with a height', MAP, 500],
+    ])('holds with %s', async (_, source, pageHeight) => {
+      const { svg } = await draw(source, NARROW, pageHeight)
+      const [, , , boxHeight] = (svg.getAttribute('viewBox') ?? '').split(' ').map(Number)
+      expect(boxHeight ?? svgHeight()).toBe(pageHeight)
+    })
+
+    it.each([
+      ['a center and a zoom', `center = "2,48" zoom = 3 ${MAP}`],
+      ['a tilt', `tilt = 40 ${MAP}`],
+      ['background tiles', `tiles = "light" ${MAP}`],
+      ['scenes', `${MAP} scene "One" { fit = "France" }`],
+    ])('keeps the default with %s', async (_, source) => {
+      await draw(source)
+      expect(svgHeight()).toBe(400)
+    })
+  })
+
   describe('framing', () => {
     const FRANCE_AND_GERMANY: ChartData = { labels: ['FRA', 'DEU'], values: [1, 2] }
 

@@ -282,13 +282,23 @@ export function applyView(projection: d3.GeoProjection, view: MapView, size: [nu
   moveDown(projection, y)
 }
 
+function paddingOf(view: MapView): number {
+  const framesData = view.crop === 'data' && !view.fit
+  return framesData ? DATA_PADDING : 0
+}
+
+/** What a framed target takes of the height of the plot, with its padding. */
+export function framedHeight(projection: d3.GeoProjection, view: MapView, target: GeoJSON.FeatureCollection): number {
+  const [[, top], [, bottom]] = d3.geoPath(projection).bounds(target)
+  return (bottom - top) / (1 - 2 * paddingOf(view))
+}
+
 function frameView(projection: d3.GeoProjection, view: MapView, size: [number, number], fitTo: GeoJSON.GeoJsonObject): void {
   const movable = isMovable(projection)
   if (movable) {
     orientTo(projection, fitTo)
   }
-  const framesData = view.crop === 'data' && !view.fit
-  const padding = framesData ? DATA_PADDING : 0
+  const padding = paddingOf(view)
   const target = drawableTarget(projection, fitTo)
   fitWithin(projection, size, padding, target)
   if (!movable) {
