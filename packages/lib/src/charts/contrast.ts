@@ -80,7 +80,7 @@ const THEMED_COLOR = /^var\((--[\w-]+),\s*(.+)\)$/
  * The color a CSS variable has where the element is, or its fallback without a stylesheet.
  * Goes up the DOM because a headless one does not inherit variables.
  */
-export function resolveThemedColor(el: Element, color: string): string {
+function resolveThemedColor(el: Element, color: string): string {
   const [, variable, fallback] = THEMED_COLOR.exec(color) ?? []
   if (!variable) {
     return color

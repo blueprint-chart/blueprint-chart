@@ -212,6 +212,15 @@ describe('colorScaleSpec', () => {
     expect(high / low).toBeGreaterThan(2)
   })
 
+  it.each(listPalettes().map(({ name }) => name))('keeps both sides of a diverging scale apart from its middle on a dark ground (%s)', (palette) => {
+    const props = { palette, scale: 'diverging' }
+    const { colors } = colorScaleSpec(props, DEFAULT_COLORS, v, true)
+    const [low, middle, high] = colors
+    const isLight = middle === NEUTRAL
+    const contrasts = [low, high].map(color => chroma.contrast(color, middle))
+    expect(isLight || Math.min(...contrasts) > 2).toBe(true)
+  })
+
   it('completes missing or invalid chart colors', () => {
     const diverging = colorScaleSpec({}, [DEFAULT_COLORS[0]], [-5, 3])
     expect(diverging.colors).toEqual([DEFAULT_COLORS[0], NEUTRAL, DEFAULT_COLORS[1]])

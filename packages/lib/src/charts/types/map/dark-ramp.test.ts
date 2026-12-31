@@ -4,6 +4,7 @@ import { parse } from '../../../dsl/parser'
 import { astToDefinition } from '../../../render/ast-to-definition'
 import { loadGeoAsset } from '../../../render/backends/geo-loader'
 import { themeColor } from '../../../render/frame-svg'
+import { render } from '../../../render/public-render'
 import { renderChart } from '../../../render/render-chart'
 import type { RenderOptions } from '../../../render/types'
 import { contrastTextColor, wcagContrastRatio } from '../../contrast'
@@ -53,13 +54,22 @@ describe('color ramps in dark mode', () => {
   })
 
   it('goes by the surface of the page when the chart has no theme', () => {
-    container.style.setProperty('--bc-map-halo', GROUND)
+    container.style.backgroundColor = GROUND
     draw(mapOf('regions { }'), {})
     expect(isRising(fills())).toBe(true)
   })
 
   it('keeps the pale ramp in light mode', () => {
     draw(mapOf('regions { }'), {})
+    expect(chroma(fill('FRA')).luminance()).toBeGreaterThan(0.8)
+  })
+
+  it('keeps the pale ramp of a light export made from a dark page', async () => {
+    const style = document.createElement('style')
+    style.textContent = `.bc-map { --bc-map-halo: ${GROUND} }`
+    document.body.append(style)
+    const handle = await render(mapOf('regions { }'), { theme: 'light' })
+    container.innerHTML = await handle.toSvg()
     expect(chroma(fill('FRA')).luminance()).toBeGreaterThan(0.8)
   })
 

@@ -291,14 +291,17 @@ function parseBreaks(prop: string | number): number[] {
   return cells.map(parseNumericCell).filter(isNumeric)
 }
 
+function standsOutOnDark(color: string): boolean {
+  return chroma.contrast(color, DARK_GROUND.color) >= MIN_HIGH_CONTRAST
+}
+
 /** From the color that recedes into the ground to the one that stands out. */
 function sequentialColors(color: string, isDark: boolean): string[] {
   const tintOn = (ground: typeof LIGHT_GROUND) => chroma.mix(ground.color, color, ground.tintStrength, 'lab').hex()
   if (!isDark) {
     return [tintOn(LIGHT_GROUND), color]
   }
-  const standsOut = chroma.contrast(color, DARK_GROUND.color) >= MIN_HIGH_CONTRAST
-  return standsOut ? [tintOn(DARK_GROUND), color] : [color, tintOn(LIGHT_GROUND)]
+  return standsOutOnDark(color) ? [tintOn(DARK_GROUND), color] : [color, tintOn(LIGHT_GROUND)]
 }
 
 function specColors(kind: ScaleKind, candidates: string[], isDark: boolean): string[] {
@@ -312,7 +315,10 @@ function specColors(kind: ScaleKind, candidates: string[], isDark: boolean): str
     return sequentialColors(first, isDark)
   }
   const second = colors[1] ?? DEFAULT_COLORS.find(color => color !== first)
-  const { neutral } = isDark ? DARK_GROUND : LIGHT_GROUND
+  const ends = [first, second]
+  // A dark end would be lost beside a dark middle.
+  const hasDarkMiddle = isDark && ends.every(standsOutOnDark)
+  const { neutral } = hasDarkMiddle ? DARK_GROUND : LIGHT_GROUND
   return [first, neutral, second]
 }
 

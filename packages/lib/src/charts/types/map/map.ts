@@ -6,7 +6,7 @@ import { applyChartAccessibility, buildChartAccessibility } from '../../../rende
 import { getSceneTransition } from '../../../transitions'
 import { createCanvas, MIN_PLOT_SHARE } from '../../canvas/canvas'
 import { ensureClipPath } from '../../clip-path-helper'
-import { resolveThemedColor } from '../../contrast'
+import { resolveBackgroundColor } from '../../contrast'
 import { createFrame, keepFooterRoom, keepSourceRoom, updateSourceLine } from '../../frame/frame'
 import { setRenderTransition } from '../../motion'
 import { measureTextWidth, truncateToWidth, wrapToWidth } from '../../text-measure'
@@ -899,12 +899,12 @@ function canReaderMove(stage: MapStage): boolean {
   return isInteractive(stage) && !isAuthoring
 }
 
-/** A frameless map does not get the class of its theme, so only its surface tells. */
+/** Ignores the theme of a frameless map, which does not get its class: only the surface tells. */
 function isOnDark(svg: SVGSVGElement, { frame, theme }: ChartOptions): boolean {
   if (frame !== null && theme === 'dark') {
     return true
   }
-  const ground = resolveThemedColor(svg, MAP_BACKGROUND)
+  const ground = resolveBackgroundColor(svg)
   return chroma.valid(ground) && chroma(ground).luminance() < 0.5
 }
 
