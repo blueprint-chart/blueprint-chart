@@ -4,6 +4,7 @@ import { parse } from '../../../../dsl/parser'
 import { settleAssets } from '../../../../render/assets'
 import { astToDefinition } from '../../../../render/ast-to-definition'
 import { loadGeoAsset } from '../../../../render/backends/geo-loader'
+import { themeColor } from '../../../../render/frame-svg'
 import { render as renderSource } from '../../../../render/public-render'
 import { renderChart } from '../../../../render/render-chart'
 import { getSceneTransition } from '../../../../transitions'
@@ -465,6 +466,68 @@ describe('tiles layer', () => {
     expect(svg).toContain('bc-map__tiles')
     expect(svg).toContain(TILE_STYLES.dark.background)
     expect(svg).toContain(CREDIT)
+  })
+
+  describe('tone', () => {
+    const PIN: LayerConfig = { kind: 'marker', target: 'Station', props: { at: CENTER, style: 'pin' } }
+    const DOT: LayerConfig = { kind: 'marker', target: 'Stop', props: { at: '2.365,48.884', style: 'dot' } }
+    const LAYERS: LayerConfig[] = [{ kind: 'inset', props: {} }, PIN, DOT]
+    const STYLES = ['light', 'dark', 'minimal', 'terrain'] as const
+    const PAGES = ['light', 'dark'] as const
+    const CASES = d3.cross(STYLES, PAGES)
+    const PARTS: [string, string][] = [
+      ['.bc-map__inset__frame', 'fill'],
+      ['.bc-map__inset__land', 'fill'],
+      ['.bc-map__inset__land', 'stroke'],
+      ['.bc-map__marker path', 'stroke'],
+      ['.bc-map__marker path + circle', 'fill'],
+      ['.bc-map__marker circle:only-child', 'stroke'],
+    ]
+
+    /** What a page of a theme paints: jsdom does not resolve variables. */
+    function paint(color: string, theme: string): string {
+      const [, variable, fallback] = color.match(/^var\((--[\w-]+), (.+)\)$/) ?? []
+      return variable ? themeColor(variable, theme) ?? fallback : color
+    }
+
+    function toneOf(root: ParentNode, selector: string, attribute: string, theme: string): string {
+      const color = root.querySelector(selector)!.getAttribute(attribute)!
+      const painted = paint(color, theme)
+      return d3.lab(painted).l < 50 ? 'dark' : 'light'
+    }
+
+    function tonesOf(root: ParentNode, theme: string): string[] {
+      return PARTS.map(([selector, attribute]) => toneOf(root, selector, attribute, theme))
+    }
+
+    it.each(CASES)('draws the inset and the markers in the tone of %s tiles on a %s page', async (style, page) => {
+      await draw({ ...PARIS, tiles: style }, LAYERS)
+      const tone = toneOf(container, '.bc-map__tiles rect', 'fill', page)
+      expect(tone).toBe(style === 'dark' ? 'dark' : 'light')
+      expect(tonesOf(container, page)).toEqual(PARTS.map(() => tone))
+    })
+
+    it.each(CASES)('exports %s tiles in one tone from a %s page', async (style, page) => {
+      const layers = `inset {} marker "Station" { at = "${CENTER}" style = "pin" } marker "Stop" { at = "2.365,48.884" style = "dot" }`
+      const chart = `chart map { basemap = "none" tiles = "${style}" center = "${CENTER}" zoom = 15 ${layers} }`
+      const handle = await renderSource(chart, { theme: page })
+      const picture = document.createElement('div')
+      picture.innerHTML = await handle.toSvg()
+      const tone = toneOf(picture, '.bc-map__tiles rect', 'fill', page)
+      expect(tonesOf(picture, page)).toEqual(PARTS.map(() => tone))
+    })
+
+    it('keeps dark tiles in one tone when the chart does not allow dark mode', async () => {
+      await draw({ ...PARIS, tiles: 'dark', allowDarkMode: false }, LAYERS)
+      expect(tonesOf(container, 'light')).toEqual(PARTS.map(() => 'dark'))
+    })
+
+    it.each(PAGES)('follows a %s page when the tiles cannot be drawn', async (page) => {
+      vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')))
+      await draw(PARIS, LAYERS)
+      expect(tiles()).toBeNull()
+      expect(tonesOf(container, page)).toEqual(PARTS.map(() => page))
+    })
   })
 
   describe('places', () => {

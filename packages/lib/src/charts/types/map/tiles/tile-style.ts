@@ -32,6 +32,9 @@ export interface TileStyle {
   /** Of the buildings in 3D. */
   roof: string
   wall: string
+  /** Of the inset. */
+  land: string
+  frame: string
   /** From the lowest to the highest. */
   rules: TileRule[]
 }
@@ -198,8 +201,18 @@ function createStyle(name: TileStyleName, palette: Palette, isDetailed = true): 
     ...boundaryRules(colors),
     ...placeRules(),
   ]
-  const { background, label, roof, wall } = colors
-  return { name, background, ground: palette.background, labelColor: label, roof, wall, rules }
+  const { background, label, roof, wall, boundary } = colors
+  return {
+    name,
+    background,
+    ground: palette.background,
+    labelColor: label,
+    roof,
+    wall,
+    land: roof,
+    frame: boundary,
+    rules,
+  }
 }
 
 export const TILE_STYLES: Record<TileStyleName, TileStyle> = {
