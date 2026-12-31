@@ -562,6 +562,18 @@ test('start a map without data, then pin a place to see its streets', async ({ p
   await expect(code).not.toContainText('data {')
 })
 
+test('a map without data keeps its markers when it is started again from the data step', async ({ page }) => {
+  const marker = page.locator('.bc-frame-body g.bc-map__marker')
+  const encoded = urlSafeB64Encode('chart map { marker "Paris" { at = "2.35,48.85" } }')
+  await page.goto(`/#/copy?bpc64=${encoded}`)
+  await expect(marker).toHaveCount(1)
+  await page.locator('.navigation-stepper-tabs__step', { hasText: 'Data' }).click()
+  await page.getByRole('button', { name: 'Start a map without data' }).click()
+  await expect(page).toHaveURL(/\/visualize$/)
+  await expect(page.locator(FRANCE)).toBeVisible()
+  await expect(marker).toHaveCount(1)
+})
+
 test('switch to US states and to a searched country',async ({ page }) => {
   await createMap(page, TSV)
   await page.locator('[aria-label="Layers"]').click()
