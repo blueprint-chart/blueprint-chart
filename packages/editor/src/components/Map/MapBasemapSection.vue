@@ -2,6 +2,7 @@
 import { ButtonIcon } from '@blueprint-chart/ui'
 import { ChartType, findBasemapEntry, geometryName, getChartOptions, loadCatalog } from '@blueprint-chart/lib'
 import { useMapBasemap } from '@/composables/useMapBasemap'
+import { useLoadedBasemap } from '@/composables/useRegionMatch'
 
 const projectionChoices = getChartOptions(ChartType.Map).find(({ key }) => key === 'projection')?.choices ?? []
 const PROJECTION_OPTIONS = [
@@ -10,6 +11,7 @@ const PROJECTION_OPTIONS = [
 ]
 
 const { basemap, projection, hasProjection, setProjection } = useMapBasemap()
+const { status } = useLoadedBasemap()
 
 const isBrowsing = shallowRef(false)
 const hostedLabel = shallowRef<string>()
@@ -56,6 +58,10 @@ watch(basemap, async (id) => {
         @click="isBrowsing = true"
       />
     </div>
+    <MapBasemapFailure
+      v-if="status === 'error'"
+      @change="isBrowsing = true"
+    />
     <BFormGroup
       v-if="hasProjection"
       class="map-basemap-section__projection"

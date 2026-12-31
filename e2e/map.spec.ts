@@ -504,7 +504,7 @@ test('every step stays open for a map of background tiles only', async ({ page }
   await page.route('https://tiles.openfreemap.org/**', route => route.abort())
   const encoded = urlSafeB64Encode('chart map { basemap = "none" tiles = "light" center = "2.355,48.88" zoom = 14 }')
   await page.goto(`/#/copy?bpc64=${encoded}`)
-  await expect(page.locator('.bc-frame-body .bc-map__notice')).toHaveText('Detailed basemap unavailable')
+  await expect(page.locator('.bc-frame-body .bc-map__notice')).toHaveText('Detailed basemap unavailable. Reload the page to try again')
   await step('Export').click()
   await expect(page).toHaveURL(/\/export$/)
 })
@@ -549,6 +549,30 @@ test('switch to US states and to a searched country',async ({ page }) => {
   const region = page.locator('.bc-frame-body path.bc-map__region').first()
   const notice = page.locator('.bc-frame-body .bc-map__notice').filter({ hasText: 'Could not load' })
   await expect(region.or(notice).first()).toBeVisible({ timeout: 30_000 })
+})
+
+test('a basemap that fails to load can be tried again, from the map or from the panel', async ({ page }) => {
+  const WORLD_FILE = '**/world-countries.json'
+  const map = page.locator('.bc-frame-body')
+  const failure = page.locator('.map-basemap-failure')
+  const thumbnail = page.locator('.scene-timeline-item, .scene-list-item').locator('path[data-region-id="FRA"]').first()
+  await page.route(WORLD_FILE, route => route.abort())
+  await page.goto(`/#/copy?bpc64=${urlSafeB64Encode('chart map { regions { value = "Rate" } data { "Country" "Rate" "France" 1 "Japan" 2 } }')}`)
+  await expect(map.locator('.bc-map__notice')).toHaveText('Could not load the map "World countries"')
+  await page.locator('[aria-label="Layers"]').click()
+  await expect(failure).toBeVisible()
+
+  await failure.getByRole('button', { name: 'Try again' }).click()
+  await expect(failure).toBeVisible()
+  await failure.getByRole('button', { name: 'Choose another basemap' }).click()
+  await expect(page.locator('.map-basemap-browser')).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  await page.unroute(WORLD_FILE)
+  await map.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.locator(FRANCE)).toBeVisible()
+  await expect(failure).toHaveCount(0)
+  await expect(thumbnail).toBeAttached()
 })
 
 test('upload a basemap and keep it after a reload', async ({ page }) => {

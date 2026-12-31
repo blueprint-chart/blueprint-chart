@@ -1,4 +1,4 @@
-import { geometryName, inlineBasemap, loadBasemap, matchRows, parse, quoteDslString, serializeTableData, suggestRegions, validateChart } from '@blueprint-chart/lib'
+import { geometryName, inlineBasemap, loadBasemap, MAP_RETRY_EVENT, matchRows, parse, quoteDslString, serializeTableData, suggestRegions, validateChart } from '@blueprint-chart/lib'
 import type { Basemap, MatchKey, MatchResult, RegionSuggestion } from '@blueprint-chart/lib'
 import { parseBpcData } from '@/composables/useDataParser'
 import { readRenderSnapshot } from '@/composables/useChartPreview'
@@ -34,6 +34,7 @@ export function useLoadedBasemap() {
   const { layers, getLayer } = useMapLayers()
   const status = shallowRef<MatchStatus>('loading')
   const basemap = shallowRef<Basemap>()
+  const retryCount = shallowRef(0)
   const topojson = computed(() => getLayer('geometry', geometryName(basemapId.value))?.props.topojson)
 
   async function load(id: string): Promise<Basemap> {
@@ -48,7 +49,13 @@ export function useLoadedBasemap() {
     return inline
   }
 
-  watch([basemapId, topojson], async ([id], _previous, onCleanup) => {
+  useEventListener(document, MAP_RETRY_EVENT, () => {
+    if (status.value === 'error') {
+      retryCount.value += 1
+    }
+  })
+
+  watch([basemapId, topojson, retryCount], async ([id], _previous, onCleanup) => {
     let isStale = false
     onCleanup(() => {
       isStale = true

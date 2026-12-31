@@ -42,6 +42,21 @@ describe('an interactive map', () => {
     vi.unstubAllGlobals()
     container.remove()
   })
+
+  it('is exported without its button when its basemap failed to load', async () => {
+    vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')))
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    renderBpc(container, 'chart map { basemap = "continents" }')
+    await vi.waitFor(() => expect(container.querySelector('[aria-label="Try again"]')).not.toBeNull())
+
+    const { markup } = buildFrameSvgFromDom(container.querySelector('.bc-frame')!)!
+
+    expect(markup).toContain('Could not load the map')
+    expect(markup).not.toContain('Try again')
+    vi.unstubAllGlobals()
+    container.remove()
+  })
 })
 
 describe('a map with marks to explore', () => {

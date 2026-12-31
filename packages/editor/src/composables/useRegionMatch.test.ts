@@ -1,5 +1,5 @@
 import { flushPromises } from '@vue/test-utils'
-import { ChartType, loadBasemap } from '@blueprint-chart/lib'
+import { ChartType, loadBasemap, MAP_RETRY_EVENT } from '@blueprint-chart/lib'
 import type { Basemap } from '@blueprint-chart/lib'
 import { useChartConfig } from '@/stores/chartConfig'
 import { useChartHistory } from '@/stores/chartHistory'
@@ -64,6 +64,16 @@ describe('useRegionMatch', () => {
     const { status, result } = await matchRows([['France', '1']])
     expect(status.value).toBe('error')
     expect(result.value).toBeUndefined()
+  })
+
+  it('loads the basemap that failed again when the map does', async () => {
+    vi.mocked(loadBasemap).mockRejectedValueOnce(new Error('offline'))
+    const { status, matchedCount } = await matchRows([['France', '1']])
+    expect(status.value).toBe('error')
+    document.body.dispatchEvent(new CustomEvent(MAP_RETRY_EVENT, { bubbles: true }))
+    await flushPromises()
+    expect(status.value).toBe('ready')
+    expect(matchedCount.value).toBe(1)
   })
 
   it('ignores a basemap that loads after another one was picked', async () => {
