@@ -2,6 +2,7 @@ import * as d3 from 'd3'
 import type { Margin } from '../../types'
 import type { MapContext } from './context'
 import { currentView, isMovable, moveView, zoomOf } from './projection'
+import type { TileRule } from './tiles/tile-style'
 import { groundPoint, tiltPoint } from './tilt'
 
 type Point = [number, number]
@@ -41,6 +42,9 @@ interface GroundAnchor {
   point: Point
   scale: number
 }
+
+/** Of a line of the tiles, on the screen. */
+type LineStyle = Pick<TileRule, 'width' | 'dash'>
 
 const TILE_SIZE = 256
 /** Mercator sends the poles to infinity. */
@@ -237,6 +241,19 @@ export function groundAnchor({ projection, width, height }: MapContext): GroundA
   return { lonLat, point, scale: projection.scale() }
 }
 
+function scaleDash(dash: string, ratio: number): string {
+  const lengths = dash.split(',').map(length => Number(length) / ratio)
+  return lengths.join()
+}
+
+/** Lines keep their width and dashes on the screen, whatever the scale of their group. */
+function holdLines(group: Element, ratio: number): void {
+  d3.select(group)
+    .selectAll<SVGPathElement, LineStyle>('path[stroke]')
+    .attr('stroke-width', ({ width }) => width === undefined ? null : width / ratio)
+    .attr('stroke-dasharray', ({ dash }) => dash === undefined ? null : scaleDash(dash, ratio))
+}
+
 /** Moves and scales the tiles of the previous scene, which only a new drawing would put exactly on their place. */
 export function holdGround({ projection }: MapContext, groups: Element[]): void {
   for (const group of groups) {
@@ -244,5 +261,6 @@ export function holdGround({ projection }: MapContext, groups: Element[]): void 
     const [x, y] = projection(lonLat)!
     const ratio = projection.scale() / scale
     group.setAttribute('transform', `translate(${x - ratio * point[0]},${y - ratio * point[1]}) scale(${ratio})`)
+    holdLines(group, ratio)
   }
 }
