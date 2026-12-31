@@ -45,7 +45,6 @@ test.describe('/#/copy?bpc64= deep-link', () => {
     const editor = page.locator('.cm-content')
     await expect(editor).toContainText('region { }')
     await expect(page.getByText(error)).toBeVisible()
-    await page.screenshot({ path: 'test-results/copy-unparsed-423.png' })
 
     await page.reload()
     await expect(editor).toContainText('region { }')
