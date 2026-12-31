@@ -1,12 +1,11 @@
 import * as d3 from 'd3'
 import type { LayerConfig } from '../../types'
-import type { RegionFeature } from './basemaps'
 import { columnValues } from './columns'
 import { layersOf, PATTERN_TYPES } from './config'
 import { registerMapLayer, type MapContext } from './context'
 import { NO_DATA_FILL } from './legend'
 import { findRegion } from './match'
-import { matchRows, regionData, textProp } from './regions'
+import { matchRows, noDataFillOf, outlineOf, regionData, textProp, type RegionShape } from './regions'
 import { labelFill } from './tile-labels'
 import { followOutlines } from './view-tween'
 
@@ -116,13 +115,9 @@ export function regionPatterns(ctx: MapContext): Map<string, RegionPattern> {
   return patterns
 }
 
-function regionFills(ctx: MapContext, layer: LayerConfig | undefined): Map<string, string> {
-  if (!layer) {
-    return new Map()
-  }
-  const noDataFill = textProp(layer, 'noDataColor') ?? NO_DATA_FILL
-  const { regions } = regionData(ctx, layer)
-  return new Map(regions.map(({ id, color }) => [id, color ?? noDataFill]))
+function regionColors(ctx: MapContext, layer: LayerConfig | undefined): Map<string, string | undefined> {
+  const regions = layer ? regionData(ctx, layer).regions : []
+  return new Map(regions.map(({ id, color }) => [id, color]))
 }
 
 function drawPatterns(ctx: MapContext): void {
@@ -136,23 +131,28 @@ function drawPatterns(ctx: MapContext): void {
     return
   }
   const features = ctx.basemap?.features ?? []
-  const patterned = features.filter(({ properties }) => patterns.has(properties.id))
-  const fills = regionFills(ctx, regionsLayer)
-  const patternFill = ({ properties }: RegionFeature) => {
-    const { type, color } = patterns.get(properties.id)!
-    const regionFill = fills.get(properties.id) ?? NO_DATA_FILL
-    const id = ensurePattern(ctx.svg, type, color ?? labelFill(regionFill))
-    return `url(#${id})`
+  const colors = regionColors(ctx, regionsLayer)
+  const shapes = features.map((feature): RegionShape => {
+    const { id } = feature.properties
+    return { id, feature, color: colors.get(id) }
+  })
+  const patterned = shapes.filter(({ id }) => patterns.has(id))
+  const noDataFill = regionsLayer ? noDataFillOf(regionsLayer) : NO_DATA_FILL
+  const patternFill = ({ id, color: regionColor }: RegionShape) => {
+    const { type, color } = patterns.get(id)!
+    const regionFill = regionColor ?? noDataFill
+    const patternId = ensurePattern(ctx.svg, type, color ?? labelFill(regionFill))
+    return `url(#${patternId})`
   }
   group.selectAll('path')
     .data(patterned)
     .join('path')
     .attr('class', 'bc-map__region-pattern')
-    .attr('data-region-id', ({ properties }) => properties.id)
-    .attr('data-emphasis-id', ({ properties }) => properties.id)
-    .attr('d', feature => ctx.flight ? null : ctx.path(feature))
+    .attr('data-region-id', ({ id }) => id)
+    .attr('data-emphasis-id', ({ id }) => id)
+    .attr('d', shape => ctx.flight ? null : outlineOf(ctx, shape))
     .attr('fill', patternFill)
-  followOutlines<RegionFeature>(ctx, group.node()!, 'path', (frame, feature) => frame.path(feature) ?? '')
+  followOutlines<RegionShape>(ctx, group.node()!, 'path', outlineOf)
 }
 
 registerMapLayer('pattern', drawPatterns, PATTERN_ORDER, true)

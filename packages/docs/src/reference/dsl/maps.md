@@ -99,7 +99,7 @@ The corner positions (`top-left` and so on) float over the map. The others take 
 
 | Value | What it shows | Match rows by | Default projection |
 | --- | --- | --- | --- |
-| `world-countries` | 177 countries | Name, ISO 2, ISO 3 | `equal-earth` |
+| `world-countries` | 207 countries and territories | Name, ISO 2, ISO 3 | `equal-earth` |
 | `continents` | 7 continents | Name | `equal-earth` |
 | `us-states` | 50 states and DC | Name, postal code, FIPS | `albers-usa` |
 | `us-counties` | 3,142 counties | FIPS, name | `albers-usa` |
@@ -114,6 +114,7 @@ The corner positions (`top-left` and so on) float over the map. The others take 
 | `none` | No regions, for a map of tiles or markers | Nothing | `mercator` |
 
 - The levels of a `gb:` basemap go from the whole country (`ADM0`) to small districts (`ADM2`). Not every country has all three.
+- On `world-countries`, a small state with data, such as Singapore or Malta, is drawn as a dot until its shape is large enough to be seen.
 - European names are local ones: write `Deutschland` or `DE`, not `Germany`.
 - The three **tile grids** are drawings, not geography. They leave out tiles, relief, buildings, tilt, markers, paths, insets, and anything placed by coordinates or by city name.
 

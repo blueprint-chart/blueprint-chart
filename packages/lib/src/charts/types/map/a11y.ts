@@ -1,5 +1,6 @@
 import * as d3 from 'd3'
 import { formatValueLabel } from '../../format-helpers'
+import type { RegionFeature } from './basemaps'
 import { layersOf } from './config'
 import type { MapContext } from './context'
 import { hasDimmedMarks, isDimmed } from './emphasis'
@@ -7,6 +8,7 @@ import { isMarkerCovered, MARKER_SELECTOR, markerData, markerName, markerOutline
 import { regionPatterns } from './patterns'
 import { clippedRegion } from './region-labels'
 import { REGION_SELECTOR, regionData, regionText, textProp, type RegionDatum } from './regions'
+import { regionDot } from './small-regions'
 import { isInView, layerIssue, SYMBOL_GROUP_SELECTOR, SYMBOL_SELECTOR, symbolData, symbolOutline, symbolText, type SymbolDatum } from './symbols'
 import { groundPoint, tiltPoint } from './tilt'
 
@@ -166,13 +168,14 @@ export function mapParts(ctx: MapContext): MapParts {
 }
 
 /** Undefined when no part of the region is in sight. */
-function regionPosition({ path, config, width, height, readerTransform }: MapContext, feature: GeoJSON.Feature): Point | undefined {
+function regionPosition(ctx: MapContext, feature: RegionFeature): Point | undefined {
+  const { path, config, width, height, readerTransform } = ctx
   const { tilt } = config.view
   const [[west, north], [east, south]] = path.bounds(feature)
   const [left, top] = groundPoint(readerTransform.invert([0, 0]), tilt, [width, height])
   const [right, bottom] = groundPoint(readerTransform.invert([width, height]), tilt, [width, height])
   const isShown = west <= right && east >= left && north <= bottom && south >= top
-  const [x, y] = path.centroid(feature)
+  const [x, y] = regionDot(ctx, feature) ?? path.centroid(feature)
   if (!isShown || !Number.isFinite(x) || !Number.isFinite(y)) {
     return undefined
   }
