@@ -141,7 +141,7 @@ Colors each region by a value. This is a choropleth.
 | `breaks` | numbers | (unset) | Limits between colors, with `steps = "custom"` | `breaks = "10,20,50"` |
 | `midpoint` | number | `0`, or the middle of the data | Neutral value of a diverging scale | `midpoint = 50` |
 | `palette` | text | Chart colors | The name of a [palette](/guide/palettes) | `palette = "Egypt"` |
-| `noDataColor` | color | Light grey | Any CSS color | `noDataColor = "#eeeeee"` |
+| `noDataColor` | color | Hatched grey | Any CSS color | `noDataColor = "#eeeeee"` |
 | `stroke` | color | White | Color of the borders | `stroke = "#333333"` |
 | `strokeWidth` | number | `0.5` | Pixels, 0 or more | `strokeWidth = 1` |
 | `labels` | text | `none` | `none`, `name`, `value`, `both` | `labels = "name"` |
@@ -151,6 +151,7 @@ Colors each region by a value. This is a choropleth.
 | `visible` | boolean | `true` | `true`, `false` | `visible = false` |
 
 - **Default scale.** Text gives a categorical scale. Numbers on both sides of zero give a diverging one. Other numbers give a sequential one.
+- **Limit at the midpoint.** With `quantile`, `quantize` and `natural`, a diverging scale of 2 classes or more always has a limit at its midpoint, so a fall and a rise never share a color. Custom breaks stay as you write them.
 - **Which colors are used.** A sequential scale goes from a pale tint to the *first* color. A diverging scale goes from the first color to the second, through a neutral one. A categorical scale uses them in order.
 - **Labels** that do not fit inside their region are left out.
 - **Hatched cells.** Empty, `0`, `false` and `no` mean no. Anything else means yes.
