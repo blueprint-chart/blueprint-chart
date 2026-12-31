@@ -1,4 +1,4 @@
-import { statSync } from 'node:fs'
+import { readdirSync, statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { geoArea, geoBounds, geoContains, geoPath, polygonArea, polygonCentroid } from 'd3'
@@ -38,6 +38,28 @@ function hostedTopology(shapes: GeoJSON.GeoJsonProperties[]): unknown {
   })
   return topology({ FRAADM1gbOpen: { type: 'FeatureCollection', features } })
 }
+
+describe('licences', () => {
+  it('names every geo file in the notice shipped with them', async () => {
+    const notice = await readFile(join(GEO_DIR, 'LICENSE.md'), 'utf8')
+    const dataFiles = readdirSync(GEO_DIR).filter(name => name !== 'LICENSE.md')
+    const unnamed = dataFiles.filter(name => !notice.includes(`\`${name}\``))
+    expect(unnamed).toEqual([])
+  })
+
+  it('ships the geo folder and points to its notice from the README', async () => {
+    const manifest = await readFile(join(GEO_DIR, '../package.json'), 'utf8')
+    const readme = await readFile(join(GEO_DIR, '../README.md'), 'utf8')
+    expect(JSON.parse(manifest).files).toContain('geo')
+    expect(readme).toContain('geo/LICENSE.md')
+  })
+
+  it('marks only the NUTS basemaps as non-commercial', () => {
+    const restricted = CORE_BASEMAPS.filter(({ licenceNote }) => licenceNote)
+    expect(restricted.map(({ id }) => id)).toEqual(['nuts-0', 'nuts-1', 'nuts-2'])
+    expect(restricted.every(({ licenceNote }) => licenceNote?.includes('Non-commercial use only'))).toBe(true)
+  })
+})
 
 describe('basemaps', () => {
   beforeEach(() => {

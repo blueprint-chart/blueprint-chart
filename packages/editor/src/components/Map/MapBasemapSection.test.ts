@@ -54,6 +54,14 @@ describe('MapBasemapSection', () => {
     expect(wrapper.find(NAME).text()).toBe('KEN ADM1')
   })
 
+  it('says that a NUTS basemap is for non-commercial use, and nothing for an open one', async () => {
+    const wrapper = open()
+    expect(wrapper.text()).not.toContain('Non-commercial use only')
+    useChartTypeOptions().setOption('basemap', 'nuts-2')
+    await nextTick()
+    expect(wrapper.text()).toContain('Non-commercial use only')
+  })
+
   it('opens the browser', async () => {
     const wrapper = open()
     await wrapper.find('button').trigger('click')
