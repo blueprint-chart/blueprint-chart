@@ -865,6 +865,13 @@ describe('map chart', () => {
       expect(regions()).toHaveLength(0)
     })
 
+    it('shows a notice when neither the basemap nor the geometry has a name', () => {
+      const { topojson } = importGeometry(collection)
+      render(container, NO_DATA, { basemap: 'geometry:', layers: [{ kind: 'geometry', props: { topojson } }] })
+      expect(notice()).toBe('Geometry "" is not defined')
+      expect(regions()).toHaveLength(0)
+    })
+
     it.each(['{oops', '{"a":1}', ''])('shows a notice when the geometry is corrupt: %s', (corrupt) => {
       renderChart(container, astToDefinition(parse(mapSource(corrupt))))
       expect(notice()).toBe('Geometry "districts" could not be read')

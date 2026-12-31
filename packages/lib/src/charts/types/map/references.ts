@@ -9,13 +9,15 @@ export interface ReferenceIssue {
   /** The property at fault. */
   key: string
   message: string
+  /** A name to write instead. */
   suggestion?: string
+  /** What to do when there is no name to replace. Too long for the notice on the map. */
+  hint?: string
 }
 
-/** What the map says about an issue. Only a misspelled name has another one to propose. */
-export function noticeText({ code, message, suggestion }: ReferenceIssue): string {
-  const isMisspelled = code.startsWith('unknown-') && suggestion
-  return isMisspelled ? `${message}. Did you mean "${suggestion}"?` : message
+/** What the map says about an issue. */
+export function noticeText({ message, suggestion }: ReferenceIssue): string {
+  return suggestion ? `${message}. Did you mean "${suggestion}"?` : message
 }
 
 export function columnIssue(data: ChartData, { props }: LayerConfig, key: string): ReferenceIssue | undefined {
@@ -29,7 +31,7 @@ export function columnIssue(data: ChartData, { props }: LayerConfig, key: string
 
 export function geometryNames(layers: LayerConfig[]): string[] {
   const geometries = layers.filter(({ kind }) => kind === 'geometry')
-  return geometries.map(({ target }) => target ?? '')
+  return geometries.flatMap(({ target }) => target ? [target] : [])
 }
 
 export function geometryIssue(layers: LayerConfig[], name: string): ReferenceIssue | undefined {

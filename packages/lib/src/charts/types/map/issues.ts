@@ -45,7 +45,8 @@ export function requiredColumnIssue(data: ChartData, layer: LayerConfig): Refere
 function colorColumnIssue(data: ChartData, layer: LayerConfig): ReferenceIssue | undefined {
   const issue = columnIssue(data, layer, 'color')
   const color = String(layer.props.color)
-  if (!issue || !d3.color(color)) {
+  const isMisspelled = issue?.suggestion && !color.startsWith('#')
+  if (!issue || isMisspelled || !d3.color(color)) {
     return issue
   }
   const message = `"${color}" is a color, but the color of symbols is a column. To set the color, use colors on the chart`
@@ -69,8 +70,8 @@ export function shapeIssue(layers: LayerConfig[], { kind, target, props }: Layer
   }
   const message = isPath ? 'A path needs a geometry' : 'An area needs a region or a geometry'
   const [defined] = geometryNames(layers)
-  const suggestion = defined && `geometry = "${defined}"`
-  return { code: 'missing-geometry', key: 'geometry', message, suggestion }
+  const hint = defined && `Add geometry = "${defined}"`
+  return { code: 'missing-geometry', key: 'geometry', message, hint }
 }
 
 /** A position that cannot be read is reported with the other values of the marker. */
@@ -79,7 +80,7 @@ function positionIssue({ target = '', props }: LayerConfig): ReferenceIssue | un
   if (position) {
     return undefined
   }
-  return { code: 'missing-position', key: 'at', message: noPositionMessage(target), suggestion: 'at = "longitude,latitude"' }
+  return { code: 'missing-position', key: 'at', message: noPositionMessage(target), hint: 'Add at = "longitude,latitude"' }
 }
 
 function layerIssues({ data, layers }: IssueSource, layer: LayerConfig): (ReferenceIssue | undefined)[] {

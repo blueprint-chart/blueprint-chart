@@ -38,9 +38,10 @@ function layerOrigins(layers: LayerNode[], basePath: string, block: number): Lay
   })
 }
 
-function toIssue({ code, message, suggestion }: MapIssue, { path, line, block }: Origin, index: number): ValidationIssue {
+function toIssue({ code, message, suggestion, hint }: MapIssue, { path, line, block }: Origin, index: number): ValidationIssue {
   const context = index > block ? `In scene ${index}: ` : ''
-  return { code, path, message: `${context}${message}.`, ...(suggestion && { suggestion }), line }
+  const advice = hint ? ` ${hint}.` : ''
+  return { code, path, message: `${context}${message}.${advice}`, ...(suggestion && { suggestion }), line }
 }
 
 function stateIssues({ chartType, options, layers, data }: ResolvedChartState): MapIssue[] {

@@ -119,6 +119,15 @@ describe('buildDiagnostics on semantic errors the parser accepts', () => {
     expect(diagnostic.message).toContain(message)
   })
 
+  it.each([
+    ['marker "A" { style = "pin" }', 'Marker "A" has no valid position. Add at = "longitude,latitude".'],
+    ['geometry "route" { topojson = "{}" }\npath { stroke = "red" }', 'A path needs a geometry. Add geometry = "route".'],
+  ])('says what to add to %j', (body, message) => {
+    const [diagnostic] = buildDiagnostics({ success: true }, docOf(`chart map {\n${body}\n}\n`))
+
+    expect(diagnostic.message).toBe(message)
+  })
+
   it('stays quiet on a chart with nothing wrong with it', () => {
     expect(buildDiagnostics({ success: true }, docOf(VALID))).toEqual([])
   })

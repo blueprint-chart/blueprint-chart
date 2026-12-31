@@ -1190,17 +1190,23 @@ describe('map reference validation', () => {
   })
 
   it.each([
-    ['marker "A" { style = "pin" }', 'missing-position', 'marker[0]', 'at = "longitude,latitude"'],
-    ['marker "A" { at = "" }', 'missing-position', 'marker[0].at', 'at = "longitude,latitude"'],
-    ['path { stroke = "red" }', 'missing-geometry', 'path[0]', 'geometry = "route"'],
-    ['area { fill = "red" }', 'missing-geometry', 'area[0]', 'geometry = "route"'],
-    ['symbols { at = "lonlat" size = "Rate" lat = "Latitude" }', 'missing-column', 'symbols[0]', undefined],
-  ])('flags what %j lacks at the line of the block', (source, code, path, suggestion) => {
+    ['marker "A" { style = "pin" }', 'missing-position', 'marker[0]', 'Marker "A" has no valid position. Add at = "longitude,latitude".'],
+    ['marker "A" { at = "" }', 'missing-position', 'marker[0].at', 'Marker "A" has no valid position. Add at = "longitude,latitude".'],
+    ['path { stroke = "red" }', 'missing-geometry', 'path[0]', 'A path needs a geometry. Add geometry = "route".'],
+    ['area { fill = "red" }', 'missing-geometry', 'area[0]', 'An area needs a region or a geometry. Add geometry = "route".'],
+    ['symbols { at = "lonlat" size = "Rate" lat = "Latitude" }', 'missing-column', 'symbols[0]', 'Symbols need a lon column.'],
+  ])('flags what %j lacks at the line of the block', (source, code, path, message) => {
     const body = `${GEOMETRY}\n${DATA}\n${source}`
     const line = body.split('\n').length + 1
     const errors = errorsOf(body)
-    expect(errors).toEqual([expect.objectContaining({ code, path: `chart.${path}`, line })])
-    expect(errors[0].suggestion).toBe(suggestion)
+    expect(errors).toEqual([{ code, path: `chart.${path}`, line, message }])
+  })
+
+  it('reports a basemap that points to a geometry without a name', () => {
+    const errors = errorsOf('basemap = "geometry:"\ngeometry { topojson = "{}" }')
+    const found = errors.map(({ code, path }) => ({ code, path }))
+    expect(found).toContainEqual({ code: 'unknown-geometry', path: 'chart.basemap' })
+    expect(found).toContainEqual(expect.objectContaining({ code: 'layer-needs-target' }))
   })
 
   it.each([
@@ -1223,6 +1229,16 @@ describe('map reference validation', () => {
       line: 7,
       message: `"${color}" is a color, but the color of symbols is a column. To set the color, use colors on the chart.`,
     }])
+  })
+
+  it.each([
+    ['gold', 'unknown-column', 'Gold'],
+    ['#202020', 'color-not-a-column', undefined],
+  ])('tells a misspelled column from a color when the color of symbols is %s', (color, code, suggestion) => {
+    const data = 'data {\nseries = "Gold","2020"\n"FRA" = 1,2 }'
+    const [error] = errorsOf(`${data}\nsymbols { color = "${color}" }`)
+    expect(error.code).toBe(code)
+    expect(error.suggestion).toBe(suggestion)
   })
 
   it('reports a wrong name once, although every scene inherits it', () => {
