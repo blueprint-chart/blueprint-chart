@@ -192,6 +192,15 @@ describe('buildings layer', () => {
     expect(lightness(roofs()[0])).toBeLessThan(lightRoof)
   })
 
+  it.each(['light', 'dark', 'terrain'] as const)('sets the walls apart with a thin edge (%s)', async (tiles) => {
+    await draw({ ...TILTED, tiles })
+    const roofFill = roofs()[0].getAttribute('fill')
+    for (const wall of walls()) {
+      expect(wall.getAttribute('stroke')).toBe(roofFill)
+      expect(Number(wall.getAttribute('stroke-width'))).toBeLessThanOrEqual(0.5)
+    }
+  })
+
   it('leaves out the buildings outside the clip region', async () => {
     const world = { ...TILTED, basemap: 'world-countries' }
     await draw({ ...world, clip: 'FRA' })
@@ -236,7 +245,7 @@ describe('buildings layer', () => {
       const [block] = buildingBlocks([building([ring])], lastContext)
       const [, south] = lastContext.project(NEAR_CENTER[2])!
       expect(block.walls).toHaveLength(1)
-      expect(d3.max(block.walls[0], ([, y]) => y)).toBeCloseTo(south)
+      expect(d3.max(block.walls[0].flat(), ([, y]) => y)).toBeCloseTo(south)
       expect(block.depth).toBeCloseTo(south)
     })
 
@@ -248,6 +257,25 @@ describe('buildings layer', () => {
       const area = (ring: Point[]) => Math.abs(d3.polygonArea(ring))
       expect(open.walls).toHaveLength(2)
       expect(area(open.roof)).toBeLessThan(area(solid.roof))
+    })
+
+    it('keeps the walls that stand side by side together', async () => {
+      await draw(TILTED)
+      const [west, , , south] = NEAR_CENTER
+      const middle: Point = [west[0] + SIDE / 2, south[1] - SIDE / 2]
+      const corner = [...NEAR_CENTER.slice(0, 3), middle, ...NEAR_CENTER.slice(3)]
+      const [block] = buildingBlocks([building([corner])], lastContext)
+      expect(block.walls).toHaveLength(1)
+      expect(block.walls[0]).toHaveLength(2)
+    })
+
+    it('paints the walls of a building far to near, so that no edge shows through', async () => {
+      await draw(TILTED)
+      const courtyard = squareRing(0.0001, -0.0001, SIDE - 0.0002).reverse()
+      const [block] = buildingBlocks([building([NEAR_CENTER, courtyard], { render_height: 60 })], lastContext)
+      const bottoms = block.walls.map(faces => d3.max(faces.flat(), ([, y]) => y)!)
+      expect(bottoms).toHaveLength(2)
+      expect(bottoms[0]).toBeLessThan(bottoms[1])
     })
 
     it('blocks are painted far to near', async () => {

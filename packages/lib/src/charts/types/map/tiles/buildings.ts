@@ -7,11 +7,13 @@ import { extrusion, tiltPoint } from '../tilt'
 import { BUILDINGS_CLASS, BUILDINGS_MIN_ZOOM, BUILDINGS_TILE_ZOOM, readTiles, tileStyle } from './tile-layer'
 
 type Point = [number, number]
+type Edge = [Point, Point]
 
 export interface Block {
   /** The rings of courtyards follow the outer one, to be filled with the even-odd rule. */
   roof: Point[]
-  walls: Point[][]
+  /** Far to near, grouped by those that stand side by side. */
+  walls: Point[][][]
   /** How far down the screen it reaches. */
   depth: number
 }
@@ -20,6 +22,7 @@ const BUILDINGS_ORDER = 30
 const MAX_BUILDINGS = 4000
 const DEFAULT_HEIGHT = 8
 const OUTLINE_DIGITS = 1
+const EDGE_WIDTH = 0.5
 
 function polygonsOf({ geometry }: GeoJSON.Feature): Point[][][] {
   switch (geometry.type) {
@@ -34,18 +37,46 @@ function lift(ring: Point[], rise: number): Point[] {
 }
 
 /** The edges with the building behind them, whichever way the ring turns. */
-function frontEdges(ring: Point[], isCourtyard: boolean): [Point, Point][] {
+function frontEdges(ring: Point[], isCourtyard: boolean): Edge[] {
   const turn = Math.sign(d3.polygonArea(ring))
   const direction = isCourtyard ? -turn : turn
   return d3.pairs(ring).filter(([start, end]) => (end[0] - start[0]) * direction > 0)
 }
 
-function raiseWalls(footprint: Point[][], rise: number): Point[][] {
+/** Groups the edges that follow one another: side by side on the screen, they never hide each other. */
+function chainEdges(edges: Edge[]): Edge[][] {
+  const chains: Edge[][] = []
+  for (const edge of edges) {
+    const chain = chains.at(-1)
+    const previousEnd = chain?.at(-1)?.[1]
+    if (chain && previousEnd === edge[0]) {
+      chain.push(edge)
+    }
+    else {
+      chains.push([edge])
+    }
+  }
+  return chains
+}
+
+function chainDepth(chain: Edge[]): number {
+  return d3.max(chain.flat(), ([, y]) => y)!
+}
+
+function raiseWall([start, end]: Edge, rise: number): Point[] {
+  return [start, end, ...lift([end, start], rise), start]
+}
+
+function raiseWalls(footprint: Point[][], rise: number): Point[][][] {
   if (rise === 0) {
     return []
   }
-  const edges = footprint.flatMap((ring, index) => frontEdges(ring, index > 0))
-  return edges.map(([start, end]) => [start, end, ...lift([end, start], rise), start])
+  const chains = footprint.flatMap((ring, index) => {
+    const edges = frontEdges(ring, index > 0)
+    return chainEdges(edges)
+  })
+  const farToNear = d3.sort(chains, chainDepth)
+  return farToNear.map(chain => chain.map(edge => raiseWall(edge, rise)))
 }
 
 /** A single ring, that goes back to its start between two courtyards. */
@@ -125,11 +156,14 @@ function drawBuildings(ctx: MapContext): void {
     .attr('class', BUILDINGS_CLASS)
     .attr('pointer-events', 'none')
   for (const { roof, walls } of buildingBlocks(features, ctx)) {
-    if (walls.length > 0) {
+    for (const faces of walls) {
       group.append('path')
         .attr('class', 'bc-map__building__wall')
-        .attr('d', outlineOf(walls))
+        .attr('d', outlineOf(faces))
         .attr('fill', style.wall)
+        .attr('stroke', style.roof)
+        .attr('stroke-width', EDGE_WIDTH)
+        .attr('stroke-linejoin', 'round')
     }
     group.append('path')
       .attr('class', 'bc-map__building__roof')
