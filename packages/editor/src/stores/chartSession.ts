@@ -431,7 +431,7 @@ export const useChartSessionStore = defineStore('chartSession', () => {
   /** Open a saved chart whose code has a syntax error. */
   function loadUnparsed(id: string): boolean {
     const raw = localStorage.getItem(storageKey(id))
-    if (!raw || isLegacyPayload(raw)) {
+    if (raw === null || isLegacyPayload(raw)) {
       return false
     }
     prepareNew()
@@ -508,7 +508,7 @@ export const useChartSessionStore = defineStore('chartSession', () => {
         continue
       }
       const raw = localStorage.getItem(key)
-      if (!raw) {
+      if (raw === null) {
         continue
       }
       try {

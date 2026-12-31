@@ -122,6 +122,19 @@ describe('useChartSession › code with a syntax error', () => {
     expect(storedCode(id)).not.toContain('region {')
   })
 
+  it('is still listed and opened once emptied', () => {
+    const session = useChartSession()
+    const id = session.createFromUnparsed(BROKEN)
+    useUnparsedCode().unparsedCode.value = ''
+    session.save()
+
+    session.prepareNew()
+    const listedIds = session.listSavedCharts().map(chart => chart.id)
+    expect(listedIds).toEqual([id])
+    expect(session.loadUnparsed(id)).toBe(true)
+    expect(useUnparsedCode().unparsedCode.value).toBe('')
+  })
+
   it('is not found for a missing chart', () => {
     expect(useChartSession().loadUnparsed('missing')).toBe(false)
   })
