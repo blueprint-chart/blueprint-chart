@@ -43,7 +43,7 @@ type Cell = number | string | undefined
 type Interpolator = (position: number) => string
 
 const DEFAULT_CLASSES = 5
-const NEUTRAL_COLOR = '#f1f1ef'
+const NEUTRAL_COLOR = '#dededa'
 const TINT_STRENGTH = 0.12
 const RAMP_STOPS = 11
 const NATURAL_SAMPLE_SIZE = 1000
@@ -139,11 +139,27 @@ function computedThresholds(numbers: number[], spec: ColorScaleSpec): number[] {
   return quantileThresholds(numbers, classes)
 }
 
+/** Moves the threshold that the fewest values separate from the midpoint, which keeps the number of classes and leaves none empty. */
+function breakAtMidpoint(thresholds: number[], numbers: number[], midpoint: number): number[] {
+  const distance = (threshold: number) => Math.abs(threshold - midpoint)
+  const valuesBetween = (threshold: number) => {
+    const [low, high] = d3.extent([threshold, midpoint]) as [number, number]
+    return numbers.filter(value => value >= low && value < high).length
+  }
+  const [closest] = d3.sort(thresholds, valuesBetween, distance)
+  return thresholds.map(threshold => threshold === closest ? midpoint : threshold)
+}
+
 function computedEdges(numbers: number[], spec: ColorScaleSpec): number[] {
   const [min, max] = numericDomain(numbers)
   const thresholds = computedThresholds(numbers, spec)
   const reachable = thresholds.filter(threshold => threshold > min && threshold <= max)
-  return [min, ...new Set(reachable), max]
+  const midpoint = spec.midpoint ?? 0
+  const hasBothSides = min < midpoint && midpoint < max
+  const inner = spec.kind === 'diverging' && hasBothSides
+    ? breakAtMidpoint(reachable, numbers, midpoint)
+    : reachable
+  return [min, ...new Set(inner), max]
 }
 
 /** Every break makes an edge, even beyond the data, so that the colors hold when the data changes. */

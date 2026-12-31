@@ -121,7 +121,7 @@ export function textProp(layer: LayerConfig, key: string): string | undefined {
   return String(layer.props[key] ?? '') || undefined
 }
 
-function hasColumn(source: RegionSource, layer: LayerConfig): boolean {
+export function hasColumn(source: RegionSource, layer: LayerConfig): boolean {
   return columnValues(source.data, layer.props.value) !== undefined
 }
 
@@ -131,6 +131,7 @@ function legendOptions(layer: LayerConfig, regions: RegionDatum[]): ColorLegendO
     numberFormat: textProp(layer, 'numberFormat'),
     noData: regions.some(region => region.color === undefined),
     noDataColor: textProp(layer, 'noDataColor'),
+    hatchesNoData: !textProp(layer, 'noDataColor'),
   }
 }
 
