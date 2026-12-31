@@ -1313,6 +1313,30 @@ describe('map area distortion', () => {
     expect(warnings).toEqual([])
   })
 
+  const MERCATOR_CANADA = 'basemap = "gb:CAN-ADM1" projection = "mercator"'
+
+  it.each([
+    ['as a whole', MERCATOR_CANADA],
+    ['cropped to its data', `${MERCATOR_CANADA} crop = "data"`],
+    ['with a saved view', `${MERCATOR_CANADA} center = "-96,62" zoom = 3.5`],
+    ['over street tiles', 'basemap = "gb:CAN-ADM1" tiles = "light"'],
+  ])('warns when a choropleth of a large or northern country uses mercator (%s)', (_, properties) => {
+    expect(distortionIssues(`${properties}\n  regions { }`)).toEqual([{
+      code: 'map-area-distortion',
+      path: 'chart.projection',
+      message: 'Mercator inflates areas far from the equator. Use an equal-area projection such as conic-equal-area for a choropleth of this country.',
+    }])
+  })
+
+  it.each([
+    ['the default projection', 'basemap = "gb:CAN-ADM1"'],
+    ['a small country', 'basemap = "gb:KEN-ADM1" projection = "mercator"'],
+    ['a country framed on a region', `${MERCATOR_CANADA} fit = "Ontario"`],
+    ['a country zoomed on a city', `${MERCATOR_CANADA} center = "-79,43" zoom = 8`],
+  ])('does not warn for a hosted map with %s', (_, properties) => {
+    expect(distortionIssues(`${properties}\n  regions { }`)).toEqual([])
+  })
+
   it('points at the scene that switches to mercator, once', () => {
     const scenes = 'scene "a" { projection = "mercator" }\n  scene "b" { title = "B" }'
     const paths = distortionIssues(`regions { }\n  ${scenes}`).map(issue => issue.path)
