@@ -62,8 +62,8 @@ interface Reader {
   drawn?: DrawnMap
   isWaitingForFrame: boolean
   isDragging: boolean
-  /** Whether the map was moved since it was drawn. */
-  hasSlid: boolean
+  /** Whether the map was moved since it was drawn, or drawn wider than its plot, which the end of the drag puts right. */
+  isUnsettled: boolean
   /** Touch events go to the element first touched, even once a redraw has replaced it. */
   touched: Element[]
   hintTimer?: ReturnType<typeof setTimeout>
@@ -142,7 +142,7 @@ export function trackReader(container: HTMLElement, svg: SVGSVGElement, authored
   const kept = previous?.authoredKey === authoredKey ? previous : undefined
   const touched = previous?.touched ?? []
   const isDragging = previous?.isDragging ?? false
-  readers.set(container, { svg, authoredKey, drawing, view: kept?.view, framedData: kept?.framedData, isWaitingForFrame: false, isDragging, hasSlid: false, touched })
+  readers.set(container, { svg, authoredKey, drawing, view: kept?.view, framedData: kept?.framedData, isWaitingForFrame: false, isDragging, isUnsettled: false, touched })
 }
 
 export function forgetReader(container: HTMLElement): void {
@@ -178,7 +178,7 @@ function redrawNow(reader: Reader): void {
   const { svg } = reader.drawn!.ctx
   const hadFocus = hasFocus(svg)
   reader.isWaitingForFrame = false
-  reader.hasSlid = false
+  reader.isUnsettled = false
   reader.drawing.redraw()
   if (hadFocus && !hasFocus(svg)) {
     svg.focus({ preventScroll: true })
@@ -231,7 +231,7 @@ function slide({ drawn, view, drawing }: Reader): boolean {
 function showView(reader: Reader): void {
   if (reader.isDragging && slide(reader)) {
     reader.isWaitingForFrame = false
-    reader.hasSlid = true
+    reader.isUnsettled = true
     return
   }
   redrawNow(reader)
@@ -240,7 +240,7 @@ function showView(reader: Reader): void {
 /** Draws the map where the drag left it. The event tells that its elements are new. */
 function settle(container: HTMLElement): void {
   const reader = currentReader(container)
-  if (reader?.hasSlid && reader.view) {
+  if (reader?.isUnsettled && reader.view) {
     redrawNow(reader)
     notify(container, reader.view, 'reader')
   }
@@ -395,7 +395,9 @@ export function applyReaderView(ctx: MapContext, { origin, fitZoom, framedData }
   if (reader.view) {
     const { center, zoom } = reader.view
     reader.view = { center, zoom: clampZoom(drawn, zoom) }
-    followView(ctx, reader.view, groundPad(ctx, reader))
+    const pad = groundPad(ctx, reader)
+    followView(ctx, reader.view, pad)
+    reader.isUnsettled ||= pad > OFF_SCREEN_PAD
     drawn.shown = readDrawnView(ctx, reader.view)
   }
 }

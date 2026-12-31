@@ -60,6 +60,9 @@ interface AnnotationData {
 
 const TEXTS_CLASS = 'bc-annotations'
 const PLACED_CLASS = 'bc-map__placed-annotation'
+/** Placed on the plot rather than on the map. */
+const FREE_CLASS = 'bc-map__free-annotation'
+export const FREE_ANNOTATION_SELECTOR = `g.${FREE_CLASS}`
 const REFS_CLASS = 'bc-map__annotation-refs'
 export const ANNOTATION_GROUPS_SELECTOR = `g.${TEXTS_CLASS}, g.${REFS_CLASS}`
 const REF_SELECTOR = 'g.bc-map__annotation-refs__item'
@@ -282,6 +285,10 @@ function drawTexts(ctx: MapContext, annotations: AnnotationConfig[]): void {
     if (isPlaced) {
       item.classList.add(PLACED_CLASS)
     }
+  })
+  group?.querySelectorAll('g[data-annotation-index]').forEach((item) => {
+    const annotation = annotations[Number(item.getAttribute('data-annotation-index'))]
+    item.classList.toggle(FREE_CLASS, annotation?.kind === AnnotationKind.Free)
   })
 }
 

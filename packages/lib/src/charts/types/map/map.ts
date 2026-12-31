@@ -10,7 +10,7 @@ import { setRenderTransition } from '../../motion'
 import { measureTextWidth, truncateToWidth, wrapToWidth } from '../../text-measure'
 import { getCachedChart, setCachedChart } from '../../transition-cache'
 import { enableKeyboardNavigation, keepMapFocus, mapParts, type MapContainer } from './a11y'
-import { addAnnotationList, ANNOTATION_GROUPS_SELECTOR, annotationRoom, clearAnnotationList, fitAnnotationList, fullListHeight, limitAnnotationList } from './annotations'
+import { addAnnotationList, ANNOTATION_GROUPS_SELECTOR, annotationRoom, clearAnnotationList, fitAnnotationList, FREE_ANNOTATION_SELECTOR, fullListHeight, limitAnnotationList } from './annotations'
 import { creditFrame, mapCreditOf } from './attribution'
 import { loadBasemap, peekMapBasemap, type Basemap } from './basemaps'
 import { layersOf, parseLonLat, readMapConfig, type MapConfig, type MapView } from './config'
@@ -48,8 +48,9 @@ const MIN_NOTICE_LINES = 1
 const PLANE_MARKS_SELECTOR = `${REGION_SELECTOR}, ${SHAPE_GROUPS_SELECTOR}`
 /** The relief may also be a part of the tiles, which then move it. */
 const GROUND_SELECTOR = [TILES_SELECTOR, RELIEF_SELECTOR].map(name => `.bc-map__plane > ${name}`).join()
+const INSET_SELECTOR = '.bc-map__inset'
 /** What the overlay holds that does not move with the ground. */
-const PINNED_SELECTOR = '.bc-map__inset, .bc-map__scale-bar'
+const FIXED_SELECTOR = `${INSET_SELECTOR}, .bc-map__scale-bar`
 const OVERLAY_MARKS_SELECTOR = `${SYMBOL_GROUP_SELECTOR}, ${MARKER_GROUPS_SELECTOR}, ${ANNOTATION_GROUPS_SELECTOR}`
 /** On a very small map, cut symbols are better than hardly any map. */
 const MIN_SYMBOL_FIT_RATIO = 0.5
@@ -681,8 +682,8 @@ function createFrameContext(ctx: MapContext, projection: d3.GeoProjection, view:
 }
 
 /** Out of the overlay, which moves with the plot or the ground. */
-function pinFixedParts({ overlay }: MapContext): void {
-  const parts = overlay.querySelectorAll(PINNED_SELECTOR)
+function pin({ overlay }: MapContext, selector: string): void {
+  const parts = overlay.querySelectorAll(selector)
   overlay.after(...parts)
 }
 
@@ -721,7 +722,7 @@ function flyFrom(from: Shot, to: Shot, stage: MapStage, ctx: MapContext, basemap
     land(stage)
     return
   }
-  pinFixedParts(ctx)
+  pin(ctx, INSET_SELECTOR)
   showFrame(0)
   d3.select(svg)
     .transition(activeTransition)
@@ -890,9 +891,10 @@ function slideForReader({ container, isFlying }: MapStage, [x, y]: [number, numb
   const corners = plotCorners(ctx).map(([left, top]): [number, number] => [left - x, top - y])
   // The marks move away from under the pointer without a mouseleave.
   removeTooltips(container)
-  pinFixedParts(ctx)
+  pin(ctx, FIXED_SELECTOR)
   ctx.plane.setAttribute('transform', `translate(${x},${y}) ${planeTransform}`)
   ctx.overlay.setAttribute('transform', `translate(${x},${y})`)
+  ctx.overlay.querySelectorAll(FREE_ANNOTATION_SELECTOR).forEach(text => text.setAttribute('transform', `translate(${-x},${-y})`))
   clipGround(ctx, corners)
   clipOverlayToPlot(ctx, corners)
   return true

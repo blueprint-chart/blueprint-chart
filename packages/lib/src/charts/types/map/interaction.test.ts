@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parse } from '../../../dsl/parser'
 import { astToDefinition } from '../../../render/ast-to-definition'
 import { needAsset, settleAssets } from '../../../render/assets'
+import { AnnotationKind } from '../../../enums'
 import { loadGeoAsset } from '../../../render/backends/geo-loader'
 import { render as renderSource } from '../../../render/public-render'
 import { renderChart } from '../../../render/render-chart'
@@ -342,8 +343,8 @@ describe('interactive map', () => {
       mouse('mousemove', window, [250, 180])
       mouse('mousemove', window, [300, 220])
       await nextFrame()
-      mouse('mouseup', window, [300, 220])
       expect(contexts).toHaveLength(drawCount + 1)
+      mouse('mouseup', window, [300, 220])
       expectAt(latest(), place, [300, 220])
     })
 
@@ -494,6 +495,40 @@ describe('interactive map', () => {
       expect(events).toHaveLength(eventCount + 1)
       expect(events.at(-1)).toEqual({ ...getReaderView(container)!, source: 'reader' })
       expect(drawnAtEvent).toBe(drawCount + 1)
+    })
+
+    it('keeps the texts placed on the plot where they are', async () => {
+      const free = { kind: AnnotationKind.Free, text: 'Note', x: 100, y: 80 }
+      const point = { kind: AnnotationKind.Point, target: '2.35,48.85', text: 'Paris' }
+      draw({ ...EUROPE, annotations: [free, point] as ChartOptions['annotations'] })
+      mouse('mousedown', svg(), START)
+      await moveTo([START[0] + 10, START[1] + 5])
+      const groups = [...container.querySelectorAll(`${OVERLAY} g[data-annotation-index]`)]
+      const transforms = groups.map(group => [group.textContent, group.getAttribute('transform')])
+      expect(transforms).toHaveLength(2)
+      expect(Object.fromEntries(transforms)).toEqual({ Note: expect.stringMatching(/^translate\(-(10|9\.9+\d*),-(5|4\.9+\d*)/), Paris: null })
+    })
+
+    it('leaves nothing of the drag in the map drawn after a pinch', async () => {
+      vi.stubGlobal('navigator', { ...navigator, maxTouchPoints: 5 })
+      draw()
+      const target = svg()
+      const pinch = (type: string, reach: number) => {
+        const event = new Event(type, { bubbles: true, cancelable: true })
+        const fingers = [-reach, reach].map((shift, identifier) => ({ identifier, target, clientX: START[0] + shift, clientY: START[1] }))
+        Object.assign(event, { touches: type === 'touchend' ? [] : fingers, changedTouches: fingers })
+        target.dispatchEvent(event)
+      }
+      pinch('touchstart', 20)
+      pinch('touchmove', 40)
+      await nextFrame()
+      pinch('touchend', 40)
+      const outline = regionOutline('RUS')
+      const { zoom } = getReaderView(container)!
+      expect(zoom).toBeCloseTo(5)
+      draw()
+      expect(getReaderView(container)!.zoom).toBe(zoom)
+      expect(outline).toBe(regionOutline('RUS'))
     })
 
     it('hides the tooltip of a region that moves away', async () => {
