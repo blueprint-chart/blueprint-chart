@@ -79,6 +79,24 @@ export function visibleBounds(ctx: MapContext): LonLatBounds | undefined {
   return coordinates.length > 0 ? d3.geoBounds({ type: 'MultiPoint', coordinates }) : undefined
 }
 
+function hasTilesOf(bounds: LonLatBounds, drawn: TileId[]): boolean {
+  if (drawn.length === 0) {
+    return true
+  }
+  const needed = coveringTiles(bounds, drawn[0].z, Infinity)
+  return needed.every(({ x, y }) => drawn.some(tile => tile.x === x && tile.y === y))
+}
+
+/** Whether the tiles and the relief already drawn are enough for where the projection has moved since. */
+export function coversMovedView(ctx: MapContext): boolean {
+  const { tileIds = [], reliefTileIds = [] } = ctx
+  if (tileIds.length === 0 && reliefTileIds.length === 0) {
+    return true
+  }
+  const bounds = visibleBounds(ctx)
+  return bounds !== undefined && [tileIds, reliefTileIds].every(drawn => hasTilesOf(bounds, drawn))
+}
+
 function reportUnknownStyle({ options, notice }: MapContext): void {
   const { tiles } = options
   const isKnown = MAP_TILES.some(name => name === tiles)
@@ -165,7 +183,9 @@ function readTile(ctx: MapContext, tile: TileId): TileFeatures | undefined {
 
 /** The tiles in view that are ready. Asks for the others. */
 export function readTiles(ctx: MapContext): DrawnTiles {
-  const [first, ...others] = visibleTiles(ctx)
+  const tileIds = visibleTiles(ctx)
+  ctx.tileIds = tileIds
+  const [first, ...others] = tileIds
   if (!first) {
     return NO_TILES
   }

@@ -30,7 +30,7 @@ import { SHAPE_GROUPS_SELECTOR } from './shapes'
 import { clusterTolerance, fitSymbols, isPlacedByCoordinates, limitSymbolSizes, SYMBOL_GROUP_SELECTOR, symbolPoints } from './symbols'
 import { groundPoint, tiltMatrix, tiltPoint } from './tilt'
 import { RELIEF_SELECTOR } from './tiles/relief'
-import { TILES_SELECTOR } from './tiles/tile-layer'
+import { coversMovedView, TILES_SELECTOR } from './tiles/tile-layer'
 import { aimProjection, holdGround, interpolateView, isLinked, isSameInset, isSameView, lastShot, rememberShot, viewOf, type Shot, type ShotView } from './view-tween'
 import { isInsetShown, isOverInset, placeInset, toLonLat, type PlacedInset } from './inset'
 import './patterns'
@@ -882,12 +882,16 @@ function redrawForReader(stage: MapStage): void {
 }
 
 /** Moves the drawn map in its plot, much faster than a redraw with thousands of regions. Not during a scene change, which a redraw stops. */
-function slideForReader({ container, isFlying }: MapStage, [x, y]: [number, number]): boolean {
+function slideForReader(stage: MapStage, [x, y]: [number, number]): boolean {
+  const { container, isFlying } = stage
   const drawn = drawnPlots.get(container)
-  if (!drawn || isFlying || getSceneTransition(container).state !== 'idle') {
+  if (drawn?.stage !== stage || isFlying || getSceneTransition(container).state !== 'idle') {
     return false
   }
   const { ctx, planeTransform } = drawn
+  if (!coversMovedView(ctx)) {
+    return false
+  }
   const corners = plotCorners(ctx).map(([left, top]): [number, number] => [left - x, top - y])
   // The marks move away from under the pointer without a mouseleave.
   removeTooltips(container)

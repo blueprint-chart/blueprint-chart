@@ -495,6 +495,18 @@ describe('interactive map', () => {
       expect(drawnAtEvent).toBe(drawCount + 1)
     })
 
+    it('leaves a map drawn before the next frame where it was drawn', async () => {
+      draw()
+      mouse('mousedown', svg(), START)
+      mouse('mousemove', window, [START[0] + 10, START[1]])
+      draw()
+      const drawnAt = transformOf(PLANE)
+      await nextFrame()
+      expect(transformOf(PLANE)).toBe(drawnAt)
+      expect(transformOf(OVERLAY)).toBe('')
+      mouse('mouseup', window, [START[0] + 10, START[1]])
+    })
+
     it('keeps the texts placed on the plot where they are', async () => {
       const free = { kind: AnnotationKind.Free, text: 'Note', x: 100, y: 80 }
       const point = { kind: AnnotationKind.Point, target: '2.35,48.85', text: 'Paris' }

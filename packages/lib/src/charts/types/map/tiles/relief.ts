@@ -408,6 +408,7 @@ function drawRelief(ctx: MapContext): void {
     return
   }
   const tiles = visibleTiles(ctx)
+  ctx.reliefTileIds = tiles
   const read = tiles.map(tile => readTile(ctx, tile, sharedSides(tile, tiles)))
   const shaded = read.filter(tile => tile !== undefined)
   if (shaded.length === 0 || ctx.flight) {
