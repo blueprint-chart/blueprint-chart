@@ -51,6 +51,11 @@
         />
         <FloatingSceneTimeline :data-bs-theme="resolvedTheme" />
       </div>
+      <!-- The chart card scrolls out of sight on narrow, so the hint is pinned to the frame. -->
+      <PreviewPlacingHint
+        v-if="placing && isNarrow"
+        @cancel="cancel"
+      />
     </div>
     <PanelShell
       v-model:drawer-open="drawerOpen"
@@ -96,8 +101,10 @@ import { useTheme } from '@/stores/theme'
 import { usePanel, usePanelStore } from '@/stores/panel'
 import { useChartConfig } from '@/stores/chartConfig'
 import { useChartSession } from '@/stores/chartSession'
+import { useMarkerPlacementStore } from '@/stores/markerPlacement'
 import { useChartEditSections } from '@/composables/useChartEditSections'
 import ChartCard from '@/components/Chart/ChartCard.vue'
+import PreviewPlacingHint from '@/components/Preview/PreviewPlacingHint.vue'
 import FloatingSceneTimeline from '@/components/Scene/FloatingSceneTimeline.vue'
 import { useScenes } from '@/composables/useScenes'
 
@@ -109,6 +116,9 @@ const { selectTab, setLastNarrowEditTab, setViewMode } = editorPanel
 const { mode: panelMode } = usePanel()
 const panelStore = usePanelStore()
 const { isNarrow } = useBreakpoint()
+const markerPlacement = useMarkerPlacementStore()
+const { placing } = storeToRefs(markerPlacement)
+const { cancel } = markerPlacement
 
 const { layout } = useChartConfig()
 const { sessionId } = useChartSession()
@@ -285,6 +295,7 @@ const cardRef = useTemplateRef<InstanceType<typeof ChartCard>>('cardRef')
     position: relative; // positioning context for the pinned view toolbar
     flex: 1;
     min-width: 0;
+    min-height: 0; // stacked on narrow: the canvas scrolls instead of growing under the bottom bar
     display: flex;
     // Shared edge inset so the floating timeline and the pinned view toolbar
     // sit the same distance from the canvas edge.
