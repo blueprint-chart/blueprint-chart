@@ -557,7 +557,7 @@ test('start a map without data, then pin a place to see its streets', async ({ p
   await page.locator('.canvas-view-picker').getByText('BPC', { exact: true }).click()
   const code = page.locator('.cm-content')
   await expect(code).toContainText('center = "35.5189,33.9033"')
-  await expect(code).toContainText('zoom = 14')
+  await expect(code).toContainText('zoom = "14"')
   await expect(code).not.toContainText('regions')
   await expect(code).not.toContainText('data {')
 })
