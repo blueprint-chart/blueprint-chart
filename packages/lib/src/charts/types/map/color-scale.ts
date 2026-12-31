@@ -43,7 +43,7 @@ type Cell = number | string | undefined
 type Interpolator = (position: number) => string
 
 const DEFAULT_CLASSES = 5
-const NEUTRAL_COLOR = '#f1f1ef'
+const NEUTRAL_COLOR = '#dededa'
 const TINT_STRENGTH = 0.12
 const RAMP_STOPS = 11
 const NATURAL_SAMPLE_SIZE = 1000
