@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { getChartOptions } from '../../lib/src/charts/registry'
-import { LAYER_KEYS, LAYER_KINDS } from '../../lib/src/dsl/layer-keys'
+import { listMarkerIcons } from '../../lib/src/charts/types/map/marker-icons'
+import { LAYER_KEY_SPECS, LAYER_KEYS, LAYER_KINDS, type LayerKeySpec } from '../../lib/src/dsl/layer-keys'
 import { parse } from '../../lib/src/dsl/parser'
 import { validateChart } from '../../lib/src/dsl/validate'
 
@@ -41,6 +42,33 @@ function documentedKeys(section: string): string[] {
   return [...rows].map(([, key]) => key)
 }
 
+interface DocumentedKey {
+  key: string
+  type: string
+  values: string
+}
+
+function documentedRows(section: string): DocumentedKey[] {
+  const rows = section.matchAll(/^\| `(\w+)` \| (\w+) \| [^|]* \| ([^|]*) \|/gm)
+  return [...rows].map(([, key, type, values]) => ({ key, type, values }))
+}
+
+function codeWords(text: string): string[] {
+  const words = [...text.matchAll(/`([\w-]+)`/g)].map(([, word]) => word)
+  return [...new Set(words)].sort()
+}
+
+/** Such as "0 to 1" or "1 or more". */
+function documentedRange(values: string): [number, number] | undefined {
+  const [, min, max] = values.match(/(\d+) (?:to (\d+)|or more)/) ?? []
+  return min === undefined ? undefined : [Number(min), Number(max ?? Infinity)]
+}
+
+/** The icons and the palettes are listed elsewhere. */
+function hasListedChoices(key: string, { type, choices }: LayerKeySpec): boolean {
+  return choices !== undefined && type !== 'boolean' && !['icon', 'palette'].includes(key)
+}
+
 describe('maps reference', () => {
   it('documents every chart option of a map, and no other', () => {
     const section = sectionOf(readPage(REFERENCE_PAGE), '## Chart options')
@@ -52,6 +80,25 @@ describe('maps reference', () => {
     const section = sectionOf(readPage(REFERENCE_PAGE), `### \`${kind}\``)
     const keys = [...LAYER_KEYS[kind]]
     expect(documentedKeys(section).sort()).toEqual(keys.sort())
+  })
+
+  it.each(LAYER_KINDS)('gives the keys of the %s layer the type, values and range that validation expects', (kind) => {
+    const section = sectionOf(readPage(REFERENCE_PAGE), `### \`${kind}\``)
+    const rows = documentedRows(section)
+    expect(rows).toHaveLength(LAYER_KEYS[kind].size)
+    for (const { key, type, values } of rows) {
+      const spec = LAYER_KEY_SPECS[kind][key]
+      expect(type, key).toBe(spec.type)
+      expect(documentedRange(values), key).toEqual(spec.range)
+      if (hasListedChoices(key, spec)) {
+        expect(codeWords(values), key).toEqual([...spec.choices ?? []].sort())
+      }
+    }
+  })
+
+  it('lists every marker icon', () => {
+    const section = sectionOf(readPage(REFERENCE_PAGE), '#### Marker icons')
+    expect(codeWords(section)).toEqual(listMarkerIcons().sort())
   })
 })
 
