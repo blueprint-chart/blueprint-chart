@@ -11,23 +11,37 @@ import { parseLonLat } from './config'
 import { raiseLayerGroup, registerMapLayer, type MapContext } from './context'
 import { coveringBoxes, isBoxCovered, isPointCovered } from './cover'
 import { groundInk } from './ink'
-import { endBefore, MAP_BACKGROUND, reserveBoxes, type LabelBox, type Line } from './labels'
+import { endBefore, MAP_BACKGROUND, overlaps, reserveBoxes, type LabelBox, type Line } from './labels'
 import { findRegion } from './match'
-import { clippedRegion, regionCentre } from './region-labels'
+import { clippedRegion, contains, isPlaceInRegion, regionCentre, regionOutline } from './region-labels'
 import { afterJoin } from './regions'
-import { isInView } from './symbols'
+import { endBeforeMark, endBeforeSymbols, gapToSymbol } from './symbol-gap'
+import { allSymbols, isInView, type SymbolDatum } from './symbols'
 import { tileCodeBox } from './tile-labels'
 
 type Point = [number, number]
 
-/** The dot that stands for an annotation whose text is in the list below the map. */
-interface AnnotationRef {
-  annotation: AnnotationConfig
+/** An annotation of the list whose place is in view. */
+interface ListedAnnotation {
+  annotation: PointAnnotationConfig
   key: string
-  number: number
   text: string
+  anchor: Point
+}
+
+/** The dot that stands for an annotation whose text is in the list below the map. */
+interface AnnotationRef extends ListedAnnotation {
+  number: number
   x: number
   y: number
+  /** Where the line from a dot beside its place ends. */
+  lineEnd?: Point
+}
+
+/** What a dot beside its place stays off. */
+interface DotObstacles {
+  boxes: LabelBox[]
+  symbols: SymbolDatum[]
 }
 
 /** What a narrow map of a fixed height has room for. */
@@ -68,11 +82,22 @@ const LIST_CLASS = 'bc-map__annotation-list'
 const ANNOTATION_BOXES_ORDER = 1
 const ANNOTATIONS_ORDER = 70
 const LIST_BELOW_WIDTH = 480
-/** Between the end of a line and the code of a tile. The outline of the line takes a part of it. */
-const LINE_CODE_GAP = 4
+/** Between the end of a line and a symbol or the code of a tile. The outline of the line takes a part of it. */
+const LINE_GAP = 4
+/** Two points nearer than this are the same place. */
+const SAME_PLACE_DISTANCE = 2.5
 const REF_RADIUS = 9
 const REF_FONT_PX = 11
 const REF_FILL = 'var(--bc-text-color, #555)'
+const REF_LINE_WIDTH = 1.5
+const REF_LINE_HALO_WIDTH = 3.5
+/** A dot would hide most of a region that is not wider or higher than this. */
+const SMALL_REGION_SIZE = 3 * REF_RADIUS
+/** Between a dot and the region it is beside. */
+const REF_GAP = 6
+/** Extra distances to try, once every side of the region is taken. */
+const REF_DISPLACEMENTS = [0, 6, 12, 18, 24]
+const REF_SIDES: Point[] = [[1, 0], [-1, 0], [0, -1], [0, 1], [1, -1], [-1, -1], [1, 1], [-1, 1]]
 
 /** A planar basemap has no longitude or latitude. */
 function coordinatesOf({ basemap }: Pick<MapContext, 'basemap'>, target: string): Point | undefined {
@@ -139,9 +164,96 @@ function keepDotInPlot({ width, height }: MapContext, [x, y]: Point): Pick<Annot
   return { x: dotX, y: dotY }
 }
 
+/** Those that stand for the target: a symbol of a neighbor may cover it too. */
+function targetSymbols(ctx: MapContext, target: string, symbols: SymbolDatum[]): SymbolDatum[] {
+  if (coordinatesOf(ctx, target)) {
+    const [x, y] = annotationAnchor(ctx, target) ?? [NaN, NaN]
+    return symbols.filter(symbol => Math.hypot(symbol.x - x, symbol.y - y) <= SAME_PLACE_DISTANCE)
+  }
+  const region = targetRegion(ctx, target)
+  if (!region) {
+    return []
+  }
+  const { id } = region.properties
+  return symbols.filter(({ memberIds, lonLat }) => memberIds.includes(id) || isPlaceInRegion(region, lonLat))
+}
+
+function dotBox({ x, y }: Pick<AnnotationRef, 'x' | 'y'>): LabelBox {
+  return { x: x - REF_RADIUS, y: y - REF_RADIUS, width: 2 * REF_RADIUS, height: 2 * REF_RADIUS }
+}
+
+function isDotClear(ctx: MapContext, dot: Point, { boxes, symbols }: DotObstacles): boolean {
+  const [x, y] = dot
+  const inPlot = keepDotInPlot(ctx, dot)
+  const isWhole = inPlot.x === x && inPlot.y === y
+  const box = dotBox({ x, y })
+  const isOnBox = boxes.some(other => overlaps(box, other))
+  const isOnSymbol = symbols.some(symbol => gapToSymbol(dot, symbol) < REF_RADIUS + REF_GAP)
+  return isWhole && !isOnBox && !isOnSymbol && !isBoxCovered(ctx, box)
+}
+
+/** Around the region, nearest first. */
+function dotsBeside([[left, top], [right, bottom]]: [Point, Point]): Point[] {
+  const middle: Point = [(left + right) / 2, (top + bottom) / 2]
+  const reachX = (right - left) / 2 + REF_GAP + REF_RADIUS
+  const reachY = (bottom - top) / 2 + REF_GAP + REF_RADIUS
+  return REF_DISPLACEMENTS.flatMap(extra => REF_SIDES.map(([sideX, sideY]): Point => [
+    middle[0] + sideX * (reachX + extra),
+    middle[1] + sideY * (reachY + extra),
+  ]))
+}
+
+function boundsOf(outline: Point[][]): [Point, Point] {
+  const points = outline.flat()
+  const xs = points.map(([x]) => x)
+  const ys = points.map(([, y]) => y)
+  return [[d3.min(xs)!, d3.min(ys)!], [d3.max(xs)!, d3.max(ys)!]]
+}
+
+/** On its place, or beside a region it would hide when there is room for it. */
+function placeDot(ctx: MapContext, { annotation, anchor }: ListedAnnotation, obstacles: DotObstacles): Pick<AnnotationRef, 'x' | 'y' | 'lineEnd'> {
+  const { target } = annotation
+  const onPlace = keepDotInPlot(ctx, anchor)
+  const region = coordinatesOf(ctx, target) ? undefined : targetRegion(ctx, target)
+  const outline = region ? regionOutline(ctx, region) : []
+  if (outline.length === 0) {
+    return onPlace
+  }
+  const bounds = boundsOf(outline)
+  const [[left, top], [right, bottom]] = bounds
+  if (Math.max(right - left, bottom - top) > SMALL_REGION_SIZE) {
+    return onPlace
+  }
+  const symbols = targetSymbols(ctx, target, obstacles.symbols)
+  const dot = dotsBeside(bounds).find(point => isDotClear(ctx, point, { ...obstacles, symbols }))
+  if (!dot) {
+    return onPlace
+  }
+  const isOnMark = (point: Point) => contains(outline, point) || symbols.some(symbol => gapToSymbol(point, symbol) <= REF_LINE_WIDTH)
+  const lineEnd = endBeforeMark([dot, anchor], isOnMark)
+  return { x: dot[0], y: dot[1], lineEnd }
+}
+
+function placeRefs(ctx: MapContext, listed: ListedAnnotation[]): AnnotationRef[] {
+  const refs: AnnotationRef[] = []
+  const symbols = listed.length > 0 ? allSymbols(ctx) : []
+  for (const item of listed) {
+    const others = listed.filter(other => other !== item)
+    const otherPlaces = others.map(other => dotBox(keepDotInPlot(ctx, other.anchor)))
+    const boxes = [...refs.map(dotBox), ...otherPlaces]
+    const place = placeDot(ctx, item, { boxes, symbols })
+    if (isBoxCovered(ctx, dotBox(place)) || isPointCovered(ctx, item.anchor)) {
+      continue
+    }
+    refs.push({ ...item, number: refs.length + 1, ...place })
+  }
+  return refs
+}
+
 function annotationData(ctx: MapContext): AnnotationData {
   const hasList = findList(ctx.container) !== null
   const data: AnnotationData = { drawn: [], refs: [], notices: [] }
+  const listed: ListedAnnotation[] = []
   const annotations = ctx.options.annotations ?? []
   annotations.forEach((annotation, index) => {
     if (annotation.kind === AnnotationKind.Free) {
@@ -165,33 +277,36 @@ function annotationData(ctx: MapContext): AnnotationData {
       return
     }
     if (hasList && text) {
-      const place = keepDotInPlot(ctx, anchor)
-      const ref = { annotation, key, number: data.refs.length + 1, text, ...place }
-      if (!isBoxCovered(ctx, refBox(ref))) {
-        data.refs.push(ref)
-      }
+      listed.push({ annotation, key, text, anchor })
       return
     }
     data.drawn.push(annotation)
   })
   data.drawn = withoutCovered(ctx, data.drawn)
+  data.refs = placeRefs(ctx, listed)
   return data
 }
 
 /** The outline of a line would erase the code of the tile it points to. */
-function lineEnd(ctx: MapContext, target: string, line: Line): Point | undefined {
+function endBeforeTileCode(ctx: MapContext, target: string, line: Line): Point | undefined {
   const tile = ctx.basemap?.entry.planar ? targetRegion(ctx, target) : undefined
   if (!tile) {
     return line[1]
   }
   const { x, y, width, height } = tileCodeBox(ctx, tile)
   const room = {
-    x: x - LINE_CODE_GAP,
-    y: y - LINE_CODE_GAP,
-    width: width + 2 * LINE_CODE_GAP,
-    height: height + 2 * LINE_CODE_GAP,
+    x: x - LINE_GAP,
+    y: y - LINE_GAP,
+    width: width + 2 * LINE_GAP,
+    height: height + 2 * LINE_GAP,
   }
   return endBefore(line, room)
+}
+
+function lineEnd(ctx: MapContext, target: string, line: Line, symbols: SymbolDatum[]): Point | undefined {
+  const ownSymbols = targetSymbols(ctx, target, symbols)
+  const end = endBeforeSymbols(line, ownSymbols, LINE_GAP)
+  return end && endBeforeTileCode(ctx, target, [line[0], end])
 }
 
 function pluginContext(ctx: MapContext, transition: boolean): AnnotationContext {
@@ -199,6 +314,7 @@ function pluginContext(ctx: MapContext, transition: boolean): AnnotationContext 
   const background = resolveBackgroundColor(ctx.container)
   // An export has no stylesheet, so the fallback has to suit its theme.
   const halo = `var(--bc-map-halo, ${background})`
+  const symbols = allSymbols(ctx)
   const markerPrefix = containerId(ctx.container, 'map-arrow', 'bc-arrow')
   return {
     // Every anchor comes from the map: a mark has no place on an axis.
@@ -215,13 +331,13 @@ function pluginContext(ctx: MapContext, transition: boolean): AnnotationContext 
     connector: { color: 'currentColor', halo, markerPrefix },
     confined: true,
     linked: true,
-    lineEnd: (target, line) => lineEnd(ctx, target, line),
+    lineEnd: (target, line) => lineEnd(ctx, target, line, symbols),
     transition,
   }
 }
 
-function refBox({ x, y }: AnnotationRef): LabelBox {
-  return { x: x - REF_RADIUS, y: y - REF_RADIUS, width: 2 * REF_RADIUS, height: 2 * REF_RADIUS }
+function refLines(refs: AnnotationRef[]): Line[] {
+  return refs.flatMap(({ x, y, lineEnd: end }): Line[] => end ? [[[x, y], end]] : [])
 }
 
 /** Only known once the plugin has wrapped and placed the texts, hence a draft. */
@@ -251,17 +367,20 @@ function draftAnnotations(ctx: MapContext, annotations: AnnotationConfig[]): Dra
 
 export function annotationRoom(ctx: MapContext): AnnotationRoom {
   const { drawn, refs } = annotationData(ctx)
-  const anchors = drawn.filter(isPoint).map(({ target }) => annotationAnchor(ctx, target)!)
+  const drawnAnchors = drawn.filter(isPoint).map(({ target }) => annotationAnchor(ctx, target)!)
+  const listedAnchors = refs.map(({ anchor }) => anchor)
+  const anchors = [...drawnAnchors, ...listedAnchors]
   const anchorBoxes = anchors.map(([x, y]) => ({ x, y, width: 0, height: 0 }))
   const { texts, lines } = draftAnnotations(ctx, drawn)
-  const boxes = [...texts.values(), ...anchorBoxes, ...refs.map(refBox)]
-  return { boxes, lines }
+  const boxes = [...texts.values(), ...anchorBoxes, ...refs.map(dotBox)]
+  return { boxes, lines: [...lines, ...refLines(refs)] }
 }
 
 function reserveAnnotations(ctx: MapContext): void {
   const { drawn, refs } = annotationData(ctx)
   const { texts } = draftAnnotations(ctx, drawn)
-  reserveBoxes(ctx, [...texts.values(), ...refs.map(refBox)])
+  const boxes = [...texts.values(), ...refs.map(dotBox)]
+  reserveBoxes(ctx, boxes, refLines(refs))
 }
 
 /** Also called without an annotation, so that those of the previous scene leave. */
@@ -292,6 +411,14 @@ function removePlaced(overlay: SVGGElement): void {
 
 function insertRef(enter: d3.Selection<d3.EnterElement, AnnotationRef, SVGElement, unknown>) {
   const entered = enter.append('g').attr('class', 'bc-map__annotation-refs__item')
+  entered.append('path')
+    .attr('class', 'bc-map__annotation-ref-line-halo')
+    .attr('stroke', MAP_BACKGROUND)
+    .attr('stroke-width', REF_LINE_HALO_WIDTH)
+  entered.append('path')
+    .attr('class', 'bc-map__annotation-ref-line')
+    .attr('stroke', REF_FILL)
+    .attr('stroke-width', REF_LINE_WIDTH)
   entered.append('circle')
     .attr('class', 'bc-map__annotation-ref')
     .attr('r', REF_RADIUS)
@@ -304,6 +431,11 @@ function insertRef(enter: d3.Selection<d3.EnterElement, AnnotationRef, SVGElemen
     .attr('font-weight', 600)
     .attr('fill', MAP_BACKGROUND)
   return entered
+}
+
+/** From the middle of the dot, which is drawn over it. */
+function refLinePath({ x, y, lineEnd: end }: AnnotationRef): string | null {
+  return end ? `M0,0L${end[0] - x},${end[1] - y}` : null
 }
 
 function drawRefs(ctx: MapContext, refs: AnnotationRef[]): void {
@@ -323,10 +455,10 @@ function drawRefs(ctx: MapContext, refs: AnnotationRef[]): void {
     enterFrom: () => ({ opacity: 0 }),
   })
   afterJoin(ctx, () => {
-    d3.select(group)
-      .selectAll<SVGGElement, AnnotationRef>(REF_SELECTOR)
-      .select('text')
-      .text(({ number }) => number)
+    const items = d3.select(group).selectAll<SVGGElement, AnnotationRef>(REF_SELECTOR)
+    items.select('text').text(({ number }) => number)
+    items.select('.bc-map__annotation-ref-line-halo').attr('d', refLinePath)
+    items.select('.bc-map__annotation-ref-line').attr('d', refLinePath)
   })
 }
 
@@ -408,7 +540,7 @@ export function fitAnnotationList(
     const texts = listableTexts(listed)
     return measureList(container, texts)
   }
-  const shownAbove = (listHeight: number) => {
+  const shownAbove = (listHeight: number): AnnotationConfig[] => {
     const frame = frameAbove({ annotations, listHeight })
     const { refs } = annotationData(frame)
     return refs.map(({ annotation }) => annotation)
