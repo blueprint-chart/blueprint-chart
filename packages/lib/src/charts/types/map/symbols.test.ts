@@ -1,5 +1,5 @@
 import * as d3 from 'd3'
-import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { parse } from '../../../dsl/parser'
 import { settleAssets } from '../../../render/assets'
 import { astToDefinition } from '../../../render/ast-to-definition'
@@ -17,7 +17,7 @@ import { LABEL_FONT_PX, MAP_BACKGROUND, TEXT_FILL } from './labels'
 import { render } from './map'
 import { symbolExtent, symbolPath } from './symbol-shapes'
 import type { SymbolDatum } from './symbols'
-import { settleMap, stubTileServer } from './test-helpers'
+import { controlClock, settleMap, stubTileServer } from './test-helpers'
 import { TILE_STYLES } from './tiles/tile-style'
 
 type Props = LayerConfig['props']
@@ -1388,7 +1388,16 @@ describe('symbols layer', () => {
   })
 
   describe('between scenes', () => {
-    const settleTween = () => new Promise(resolve => setTimeout(resolve, 800))
+    let advance: (ms: number) => Promise<void>
+    const settleTween = () => advance(800)
+
+    beforeEach(() => {
+      advance = controlClock()
+    })
+
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
 
     function renderScenes(scene: string, shapeName = 'circle'): () => void {
       const source = `chart map {
@@ -1427,10 +1436,9 @@ describe('symbols layer', () => {
       const goToScene = renderScenes(`symbols { size = "B" shape = "${name}" }`, name)
       goToScene()
       const [entering, leaving] = [outline('ITA'), outline('ESP')]
-      await vi.waitFor(() => {
-        expect(outline('ITA')).not.toBe(entering)
-        expect(outline('ESP')).not.toBe(leaving)
-      }, { timeout: 250, interval: 10 })
+      await advance(100)
+      expect(outline('ITA')).not.toBe(entering)
+      expect(outline('ESP')).not.toBe(leaving)
       await settleTween()
       expect(symbol('ESP')).toBeNull()
     })

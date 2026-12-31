@@ -347,15 +347,13 @@ describe('interactive map', () => {
       expectAt(latest(), place, [300, 220])
     })
 
-    it('never breaks the map, wherever it is dragged', async () => {
-      for (const projection of MOVABLE_PROJECTIONS) {
-        draw({ ...EUROPE, projection, center: undefined, zoom: undefined })
-        await drag([5, 5], [590, 390], [300, 5000], [-4000, -3000], [300, 200])
-        const { center } = getReaderView(container)!
-        expect(center.every(Number.isFinite), projection).toBe(true)
-        expect(/NaN|Infinity/.test(container.innerHTML), projection).toBe(false)
-      }
-    }, 60_000)
+    it.each(MOVABLE_PROJECTIONS)('never breaks the map, wherever it is dragged (%s)', async (projection) => {
+      draw({ ...EUROPE, projection, center: undefined, zoom: undefined })
+      await drag([5, 5], [590, 390], [300, 5000], [-4000, -3000], [300, 200])
+      const { center } = getReaderView(container)!
+      expect(center.every(Number.isFinite)).toBe(true)
+      expect(/NaN|Infinity/.test(container.innerHTML)).toBe(false)
+    })
 
     it('does not drag the map from its controls', async () => {
       draw()
