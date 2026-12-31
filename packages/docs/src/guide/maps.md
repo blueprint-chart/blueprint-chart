@@ -207,5 +207,6 @@ setReaderView(container, undefined) // back to the view of the chart
 ## See also
 
 - [Maps reference](/reference/dsl/maps)
+- [Map functions in the API reference](/reference/api/#maps)
 - [Rendering in code](/guide/rendering)
 - [Embedding charts](/guide/embed)
