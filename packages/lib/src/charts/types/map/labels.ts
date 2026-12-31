@@ -50,6 +50,8 @@ export interface LabelCandidate {
   callout?: boolean
   /** Moves the label away and links it by a line even when there is room beside the anchor. */
   alwaysCallout?: boolean
+  /** Length in px. Leaves the label out rather than have a longer line, or one that crosses something. */
+  maxCallout?: number
   /** Always draws the label inside the map: shortened, at another position, or over others when there is no room left. */
   required?: boolean
   /** What the label names, for the background tiles not to name it again. */
@@ -527,10 +529,14 @@ function isMarkCrossed(mark: LabelledMark, line: Line): boolean {
 }
 
 function isLineClear(placement: Placement, obstacles: Obstacles): boolean {
-  const { mark, marks = [] } = placement.candidate
+  const { mark, marks = [], maxCallout = Infinity } = placement.candidate
   const { callout } = placement.label
   if (!callout) {
     return true
+  }
+  const [start, end] = callout
+  if (Math.hypot(end[0] - start[0], end[1] - start[1]) > maxCallout) {
+    return false
   }
   const others = marks.filter(other => other !== mark)
   return !isLineOverBox(placement, obstacles) && !others.some(other => isMarkCrossed(other, callout))
@@ -563,7 +569,7 @@ function findPlacement(candidate: LabelCandidate, bounds: Bounds, obstacles: Obs
       continue
     }
     const isUncrossed = isClearOfLines(placement, obstacles)
-    const isUseful = isUncrossed || !crossing
+    const isUseful = isUncrossed || (!crossing && candidate.maxCallout === undefined)
     if (!isUseful || !isClearOfMarks(placement)) {
       continue
     }
@@ -1244,11 +1250,15 @@ export function drawLabels(ctx: MapContext, layerClass: string, candidates: Labe
   }
   const arranged = arrangeInOverlay(ctx, candidates)
   const placements = inkAt ? arranged.map(placement => withInk(placement, inkAt)) : arranged
-  const group = d3.select(ctx.overlay)
+  drawPlacements(ctx, layerClass, placements)
+  return placements.map(({ label }) => label)
+}
+
+export function drawPlacements({ overlay }: Pick<MapContext, 'overlay'>, layerClass: string, placements: Placement[]): void {
+  const group = d3.select(overlay)
     .append('g')
     .attr('class', layerClass)
     .attr('pointer-events', 'none')
     .node()!
   placements.forEach(placement => drawPlacement(group, placement))
-  return placements.map(({ label }) => label)
 }

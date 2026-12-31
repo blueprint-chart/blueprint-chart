@@ -2,20 +2,34 @@ import chroma from 'chroma-js'
 import * as d3 from 'd3'
 import type { RegionFeature } from './basemaps'
 import type { MapContext } from './context'
-import { drawLabels, labelSize, MAP_BACKGROUND, overlaps, type LabelBox, type LabelCandidate } from './labels'
+import { arrangeInOverlay, drawPlacements, LABEL_FONT_PX, labelSize, MAP_BACKGROUND, overlaps, pointToBox, type LabelBox, type LabelCandidate, type Placement } from './labels'
 import { findRegion } from './match'
-import { labelFill } from './tile-labels'
+import { placeRegionCallouts, type LinkedLabel } from './region-callouts'
+import { CAPITAL_HEIGHT, labelFill } from './tile-labels'
 import { groundPoint, groundRect, tiltPoint } from './tilt'
 
 type Point = [number, number]
+type Span = [number, number]
+type LabelSize = Pick<LabelBox, 'width' | 'height'>
 
 export interface RegionLabel {
   feature: RegionFeature
   text: string
   /** Whether the text holds the name of the region. */
   hasName: boolean
+  /** The regions with data are labelled first. */
+  hasData: boolean
+  /** What to write where the text has no room, in order of preference. */
+  shortTexts: string[]
   /** Color of the region under the label. */
   fill: string
+}
+
+/** A label with the largest part of its region, as projected. */
+interface LabelledShape {
+  label: RegionLabel
+  rings: Point[][]
+  centroid: Point
 }
 
 /** A color drawn over regions, or over a part of them. */
@@ -84,12 +98,20 @@ function crossings(ring: Point[], y: number): number[] {
   })
 }
 
-function middleOfLongestSpan(rings: Point[][], y: number): Point | undefined {
+function spansAt(rings: Point[][], y: number): Span[] {
   const xs = rings.flatMap(ring => crossings(ring, y))
   const sorted = d3.sort(xs)
-  const spans = d3.pairs(sorted).filter((_, index) => index % 2 === 0)
+  return d3.pairs(sorted).filter((_, index) => index % 2 === 0)
+}
+
+function middleOfLongest(spans: Span[], y: number): Point | undefined {
   const longest = d3.greatest(spans, ([start, end]) => end - start)
   return longest && [d3.mean(longest)!, y]
+}
+
+function middleOfLongestSpan(rings: Point[][], y: number): Point | undefined {
+  const spans = spansAt(rings, y)
+  return middleOfLongest(spans, y)
 }
 
 /** A point inside the largest part of the region, in its own coordinates: it stays put when the view moves. */
@@ -104,29 +126,57 @@ export function regionCentre(feature: RegionFeature): Point | undefined {
   return contains(rings, centroid) ? centroid : middleOfLongestSpan(rings, centroid[1])
 }
 
-function holdsLabel({ config, readerTransform }: MapContext, rings: Point[][], centre: Point, text: string): boolean {
-  const [x, y] = centre
-  const label = labelSize(text)
+/** The digits and capitals of a short text are not as tall as a line. */
+function shortTextSize(text: string): LabelSize {
+  const { width } = labelSize(text)
+  return { width, height: LABEL_FONT_PX * CAPITAL_HEIGHT }
+}
+
+/** The room a label takes on the ground. */
+function groundSize({ config, readerTransform }: MapContext, label: LabelSize): LabelSize {
   const { k } = readerTransform
-  const { width, height } = groundRect(config.view.tilt, [label.width / k, label.height / k])
+  return groundRect(config.view.tilt, [label.width / k, label.height / k])
+}
+
+function holdsLabel(rings: Point[][], centre: Point, { width, height }: LabelSize): boolean {
+  const [x, y] = centre
   const sides = [x - width / 2, x + width / 2]
   const edges = [y - height / 2, y + height / 2]
   const corners = d3.cross(sides, edges)
   return [centre, ...corners].every(point => contains(rings, point))
 }
 
+/** The middle of the widest room that the top and the bottom of a label share on this row. */
+function middleOfRow(rings: Point[][], y: number, height: number): Point | undefined {
+  const above = spansAt(rings, y - height / 2)
+  const below = spansAt(rings, y + height / 2)
+  const shared = d3.cross(above, below, ([start, end], [otherStart, otherEnd]): Span => {
+    return [Math.max(start, otherStart), Math.min(end, otherEnd)]
+  })
+  return middleOfLongest(shared, y)
+}
+
 /** The widest place of each row of pixels of the region in sight, nearest to the centroid first. */
-function rowCentres({ config, width, height, readerTransform }: MapContext, rings: Point[][], [, middle]: Point): Point[] {
+function* rowCentres(ctx: MapContext, { rings, centroid }: LabelledShape, size: LabelSize): Generator<Point> {
+  const { config, width, height, readerTransform } = ctx
   const { tilt } = config.view
+  const points = rings.flat()
+  const [left = 0, right = 0] = d3.extent(points, ([x]) => x)
+  const [first = 0, last = 0] = d3.extent(points, ([, y]) => y)
+  if (right - left < size.width) {
+    return
+  }
   const [, sightTop] = groundPoint(readerTransform.invert([0, 0]), tilt, [width, height])
   const [, sightBottom] = groundPoint(readerTransform.invert([width, height]), tilt, [width, height])
-  const ys = rings.flat().map(([, y]) => y)
-  const top = Math.max(d3.min(ys)!, sightTop)
-  const bottom = Math.min(d3.max(ys)!, sightBottom)
+  const top = Math.max(first, sightTop) + size.height / 2
+  const bottom = Math.min(last, sightBottom) - size.height / 2
   const rows = d3.range(top, bottom, 1 / readerTransform.k)
-  const nearestRows = d3.sort(rows, y => Math.abs(y - middle))
-  const centres = nearestRows.map(y => middleOfLongestSpan(rings, y))
-  return centres.filter(centre => centre !== undefined)
+  for (const y of d3.sort(rows, row => Math.abs(row - centroid[1]))) {
+    const centre = middleOfRow(rings, y, size.height)
+    if (centre) {
+      yield centre
+    }
+  }
 }
 
 function isClearOfMarks({ overlay, config, width, height, readerTransform }: MapContext, centre: Point, text: string): boolean {
@@ -138,25 +188,22 @@ function isClearOfMarks({ overlay, config, width, height, readerTransform }: Map
   return !marks.some(mark => overlaps(box, mark))
 }
 
-/**
- * The centroid, or the widest place beside it. Undefined when the label sticks out of both.
- * When marks cover them, the nearest row of the region with room for the label.
- */
-function findCentre(ctx: MapContext, polygon: GeoJSON.Polygon, text: string, rings: Point[][]): Point | undefined {
-  const holds = (centre: Point) => holdsLabel(ctx, rings, centre, text)
-  const isClear = (centre: Point) => isClearOfMarks(ctx, centre, text)
-  const centroid = ctx.path.centroid(polygon)
+/** The centroid, the widest place beside it, or else the nearest row of the region with room for the label. */
+function findCentre(ctx: MapContext, shape: LabelledShape, label: LabelSize, isClear: (centre: Point) => boolean = () => true): Point | undefined {
+  const { rings, centroid } = shape
+  const size = groundSize(ctx, label)
+  const isFree = (centre: Point) => isClear(centre) && holdsLabel(rings, centre, size)
   const widest = middleOfLongestSpan(rings, centroid[1]) ?? centroid
-  const usual = [centroid, widest].filter(holds)
-  if (usual.length === 0) {
-    return undefined
+  const usual = [centroid, widest].find(isFree)
+  if (usual) {
+    return usual
   }
-  const clear = usual.find(isClear)
-  if (clear) {
-    return clear
+  for (const centre of rowCentres(ctx, shape, size)) {
+    if (isFree(centre)) {
+      return centre
+    }
   }
-  const others = rowCentres(ctx, rings, centroid)
-  return others.find(centre => isClear(centre) && holds(centre))
+  return undefined
 }
 
 function projectCovers(ctx: MapContext): ProjectedCover[] {
@@ -204,22 +251,59 @@ function toOverlay({ projection, project }: MapContext, point: Point): Point | n
   return lonLat ? project(lonLat) : null
 }
 
-/** Undefined when the label does not fit inside its region: its color would not suit the neighbors. */
-function toCandidate(ctx: MapContext, { feature, text, hasName, fill }: RegionLabel, covers: ProjectedCover[]): LabelCandidate | undefined {
-  const polygon = largestPolygon(ctx, feature)
+function toShape(ctx: MapContext, label: RegionLabel): LabelledShape | undefined {
+  const polygon = largestPolygon(ctx, label.feature)
   if (!polygon) {
     return undefined
   }
   const rings = projectedRings(ctx, polygon)
-  const centre = findCentre(ctx, polygon, text, rings)
+  const centroid = ctx.path.centroid(polygon)
+  return { label, rings, centroid }
+}
+
+/** Undefined when the text does not fit inside its region: its color would not suit the neighbors. */
+function toCandidate(ctx: MapContext, shape: LabelledShape, text: string, covers: ProjectedCover[]): LabelCandidate | undefined {
+  const { label: { feature, hasName, fill, text: fullText } } = shape
+  const isShort = text !== fullText
+  const size = isShort ? shortTextSize(text) : labelSize(text)
+  const centre = findCentre(ctx, shape, size, point => isClearOfMarks(ctx, point, text))
   const anchor = centre && toOverlay(ctx, centre)
   if (!anchor) {
     return undefined
   }
   const priority = ctx.path.area(feature)
-  const place = hasName ? feature : undefined
+  const place = hasName && !isShort ? feature : undefined
   const ground = groundColor(fill, covers, centre)
   return { id: feature.properties.id, text, anchor, priority, place, color: labelFill(ground), halo: ground }
+}
+
+/** Writes the first of the texts that fits inside each region. */
+function placeInside(ctx: MapContext, shapes: LabelledShape[], covers: ProjectedCover[], textsOf: (label: RegionLabel) => string[]): Placement[] {
+  const candidates = shapes.map((shape) => {
+    const texts = textsOf(shape.label)
+    const possible = texts.map(text => toCandidate(ctx, shape, text, covers))
+    return possible.find(candidate => candidate !== undefined)
+  })
+  const fitting = candidates.filter(candidate => candidate !== undefined)
+  return arrangeInOverlay(ctx, fitting)
+}
+
+/** Undefined when the line would start under a symbol. */
+function toLinkedLabel(ctx: MapContext, { label, rings, centroid }: LabelledShape): LinkedLabel | undefined {
+  const start = contains(rings, centroid) ? centroid : middleOfLongestSpan(rings, centroid[1])
+  const anchor = start && toOverlay(ctx, start)
+  const marks = marksByOverlay.get(ctx.overlay) ?? []
+  const isHidden = !anchor || marks.some(mark => pointToBox(anchor, mark) === 0)
+  return isHidden ? undefined : { ...label, anchor }
+}
+
+/** Links to their regions the labels that are too large for them. */
+function placeBeside(ctx: MapContext, shapes: LabelledShape[], clipRegion?: RegionFeature): Placement[] {
+  const regions = clipRegion ? [clipRegion] : ctx.basemap?.features ?? []
+  const marks = marksByOverlay.get(ctx.overlay) ?? []
+  const labels = shapes.map(shape => toLinkedLabel(ctx, shape))
+  const visible = labels.filter(label => label !== undefined)
+  return placeRegionCallouts(ctx, visible, regions, marks)
 }
 
 /** On a map clipped to one region, the others are out of sight. */
@@ -229,10 +313,22 @@ export function clippedRegion({ basemap, config }: Pick<MapContext, 'basemap' | 
 }
 
 export function drawRegionLabels(ctx: MapContext, labels: RegionLabel[]): void {
+  if (ctx.flight || ctx.isTurning) {
+    return
+  }
   const clipRegion = clippedRegion(ctx)
   const shown = labels.filter(({ feature }) => !clipRegion || feature === clipRegion)
   const covers = projectCovers(ctx)
-  const candidates = shown.map(label => toCandidate(ctx, label, covers))
-  const fitting = candidates.filter(candidate => candidate !== undefined)
-  drawLabels(ctx, 'bc-map__region-labels', fitting)
+  const shapes = shown.map(label => toShape(ctx, label)).filter(shape => shape !== undefined)
+  const withData = shapes.filter(({ label }) => label.hasData)
+  const withoutData = shapes.filter(({ label }) => !label.hasData)
+  const inside = placeInside(ctx, withData, covers, ({ text }) => [text])
+  // The labels of a tile basemap are codes already.
+  const cramped = ctx.basemap?.entry.planar ? [] : withData.filter(shape => !findCentre(ctx, shape, labelSize(shape.label.text)))
+  const beside = placeBeside(ctx, cramped, clipRegion)
+  const linkedIds = new Set(beside.map(({ candidate }) => candidate.id))
+  const unlinked = cramped.filter(({ label }) => !linkedIds.has(label.feature.properties.id))
+  const shortened = placeInside(ctx, unlinked, covers, ({ shortTexts }) => shortTexts)
+  const others = placeInside(ctx, withoutData, covers, ({ text }) => [text])
+  drawPlacements(ctx, 'bc-map__region-labels', [...inside, ...beside, ...shortened, ...others])
 }

@@ -152,7 +152,7 @@ Colors each region by a value. This is a choropleth.
 
 - **Default scale.** Text gives a categorical scale. Numbers on both sides of zero give a diverging one. Other numbers give a sequential one.
 - **Which colors are used.** A sequential scale goes from a pale tint to the *first* color. A diverging scale goes from the first color to the second, through a neutral one. A categorical scale uses them in order.
-- **Labels** that do not fit inside their region are left out.
+- **Labels** go where their region has room for them, regions with data first. When the label of a region with data does not fit, it moves off the map, linked by a line. On a map with more than 60 of these, or without room beside it, `both` shows the value alone, or else the code. Other labels that do not fit are left out.
 - **Hatched cells.** Empty, `0`, `false` and `no` mean no. Anything else means yes.
 - **Names or codes, not both.** With `key = "auto"`, the map picks the one kind that matches the most rows and uses it for all of them. If most rows are names, a row such as `"TCD"` matches nothing.
 - **Spelling.** Common variants match (`Ivory Coast`, `Türkiye`, `DRC`), and so does a name with a single typo. Rows that match nothing are named in a notice on the map.

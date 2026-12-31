@@ -998,15 +998,18 @@ describe('interactive map', () => {
       expect(drawnScale('.bc-map__symbol__shape')).toBe(1)
     })
 
-    it('region labels that no longer fit leave as the map zooms out', async () => {
+    it('region labels that no longer fit leave their region as the map zooms out', async () => {
       const options = { ...FLAT[0][1], layers: [{ kind: 'regions', props: { labels: 'name' } }] }
       draw(options, { labels: ['Texas', 'Ohio'], values: [1, 2] })
       const labels = () => [...container.querySelectorAll('.bc-map__region-labels text')].map(text => text.textContent)
-      expect(labels()).toContain('Texas')
+      const lineCount = () => container.querySelectorAll('.bc-map__region-labels line').length
+      expect(labels()).toEqual(expect.arrayContaining(['Texas', 'Montana']))
+      expect(lineCount()).toBe(0)
       click('zoom-out')
       click('zoom-out')
       await nextFrame()
-      expect(labels()).toEqual([])
+      expect(labels()).toEqual(['Texas', 'Ohio'])
+      expect(lineCount()).toBe(2)
     })
 
     it.each(FLAT.slice(0, 2))('region labels keep off the symbols as the map zooms in on %s', async (_, options) => {
