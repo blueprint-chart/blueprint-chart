@@ -320,6 +320,7 @@
     "useIntervalFn": true,
     "useKeyModifier": true,
     "useLastChanged": true,
+    "useLatLonDraft": true,
     "useLazyTooltip": true,
     "useListedLayers": true,
     "useLoadedBasemap": true,
