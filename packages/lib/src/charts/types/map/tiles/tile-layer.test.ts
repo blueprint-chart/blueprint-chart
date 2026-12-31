@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import * as d3 from 'd3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parse } from '../../../../dsl/parser'
@@ -18,7 +16,7 @@ import { getReaderView, setReaderView } from '../interaction'
 import { render } from '../map'
 import { zoomOf } from '../projection'
 import { BORDER_STROKE, LAND_FILL } from '../regions'
-import { controlClock } from '../test-helpers'
+import { answerTileFixture, controlClock, TILE_FIXTURE } from '../test-helpers'
 import { coveringTiles } from './tile-math'
 import { TILE_STYLES } from './tile-style'
 
@@ -35,8 +33,6 @@ vi.mock('./tile-source', async (importOriginal) => {
   return { ...original, decodeTile }
 })
 
-const FIXTURE_PATH = join(import.meta.dirname, '__fixtures__/14-8299-5634.pbf')
-const FIXTURE = new Uint8Array(readFileSync(FIXTURE_PATH))
 const NO_DATA: ChartData = { labels: [], values: [] }
 /** The middle of the tile of the fixture. */
 const MIDDLE: [number, number] = [2.362, 48.883]
@@ -68,7 +64,7 @@ describe('tiles layer', () => {
   const notice = () => all('.bc-map__notice tspan').map(line => line.textContent).join(' ')
   const source = () => container.querySelector('.bc-frame-source')?.textContent ?? ''
 
-  const answerFixture = () => new Response(FIXTURE)
+  const answerFixture = () => answerTileFixture(requested.at(-1)!)
   const answerNothing = () => new Response('')
 
   /** Answers the TileJSON, then each tile. */
@@ -181,7 +177,7 @@ describe('tiles layer', () => {
 
   it('a tile that cannot be read counts as one that failed to load', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const corrupt = () => new Response(FIXTURE.slice(0, 5000))
+    const corrupt = () => new Response(TILE_FIXTURE.slice(0, 5000))
     stubServer(index => index === 0 ? corrupt() : answerFixture())
     await draw(PARIS)
     await draw(PARIS)

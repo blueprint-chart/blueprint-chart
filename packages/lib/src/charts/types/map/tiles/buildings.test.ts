@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import * as d3 from 'd3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { settleAssets } from '../../../../render/assets'
@@ -10,13 +8,14 @@ import { clearAssets, setAssetLoader } from '../asset-store'
 import { registerMapLayer, type MapContext } from '../context'
 import { render } from '../map'
 import { scaleBarSpec } from '../scale-bar'
+import { answerTileFixture } from '../test-helpers'
 import { extrusion, tiltMatrix } from '../tilt'
 import { buildingBlocks } from './buildings'
 
 type Point = [number, number]
 
-const FIXTURE_PATH = join(import.meta.dirname, '__fixtures__/14-8299-5634.pbf')
-const FIXTURE = new Uint8Array(readFileSync(FIXTURE_PATH))
+/** The tile of the fixture and the one around it. The others are left empty, to draw less. */
+const BUILT_TILES = ['/14/8299/5634.', '/13/4149/2817.']
 const TILE_JSON_URL = 'https://tiles.openfreemap.org/planet'
 const TILE_JSON = { tiles: ['https://tiles.test/{z}/{x}/{y}.pbf'] }
 const NO_DATA: ChartData = { labels: [], values: [] }
@@ -34,6 +33,11 @@ function squareRing(west: number, north: number, side: number): Point[] {
   const left = lon + west
   const top = lat + north
   return [[left, top], [left + side, top], [left + side, top - side], [left, top - side], [left, top]]
+}
+
+function answerTile(url: string): Response {
+  const isBuilt = BUILT_TILES.some(tile => url.includes(tile))
+  return isBuilt ? answerTileFixture(url) : new Response('')
 }
 
 function building(rings: Point[][], properties: GeoJSON.GeoJsonProperties = {}): GeoJSON.Feature {
@@ -69,7 +73,7 @@ describe('buildings layer', () => {
     clearAssets()
     setAssetLoader(loadGeoAsset)
     vi.stubGlobal('fetch', async (url: string) => {
-      return url === TILE_JSON_URL ? Response.json(TILE_JSON) : new Response(FIXTURE)
+      return url === TILE_JSON_URL ? Response.json(TILE_JSON) : answerTile(url)
     })
     registerMapLayer('test-buildings', (ctx) => {
       lastContext = ctx
@@ -119,7 +123,7 @@ describe('buildings layer', () => {
     const LARGE: ChartOptions = { ...FLAT, center: '2.3553,48.8809', zoom: '14', tilt: '60' }
     let requested: string[]
 
-    /** As on the real server, only the tiles from zoom 13 hold buildings. One of them is enough. */
+    /** As on the real server, only the tiles from zoom 13 hold buildings. */
     function stubLargeServer(): void {
       requested = []
       vi.stubGlobal('fetch', async (url: string) => {
@@ -127,7 +131,7 @@ describe('buildings layer', () => {
           return Response.json(TILE_JSON)
         }
         requested.push(url)
-        return new Response(url.includes('/13/4149/2817.') ? FIXTURE : '')
+        return answerTile(url)
       })
     }
 
