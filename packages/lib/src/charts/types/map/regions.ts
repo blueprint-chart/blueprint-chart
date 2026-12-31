@@ -16,6 +16,7 @@ import { fillOverMap } from './ink'
 import { TEXT_FILL } from './labels'
 import { drawColorLegend, NO_DATA_FILL, NO_DATA_KEY, NO_DATA_LABEL, type ColorLegendOptions } from './legend'
 import { MATCH_KEYS, matchRegions, type MatchResult } from './match'
+import { columnIssue, noticeText } from './references'
 import { clippedRegion, drawRegionLabels, type RegionLabel } from './region-labels'
 import { drawTileLabels, tileCode } from './tile-labels'
 import { RELIEF_SELECTOR } from './tiles/relief'
@@ -370,8 +371,9 @@ function drawRegions(ctx: MapContext, layers: LayerConfig[]): void {
     drawLand(ctx)
     return
   }
-  if (!hasColumn(ctx, layer)) {
-    ctx.notice(`Column "${layer.props.value}" not found`)
+  const issue = columnIssue(ctx.data, layer, 'value')
+  if (issue) {
+    ctx.notice(noticeText(issue))
     drawLand(ctx)
     return
   }

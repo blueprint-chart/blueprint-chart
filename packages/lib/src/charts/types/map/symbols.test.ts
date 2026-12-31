@@ -238,6 +238,7 @@ describe('symbols layer', () => {
     it.each<[string, Props]>([
       ['Column "Nope" not found', { size: 'Nope' }],
       ['Column "Nope" not found', { ...BY_LONLAT, lat: 'Nope' }],
+      ['Column "Magnitud" not found. Did you mean "Magnitude"?', { ...BY_LONLAT, size: 'Magnitud' }],
       ['Symbols need a lon column', { at: 'lonlat', lat: 'Lat', size: 'Magnitude' }],
       ['Symbols need a size column', { at: 'lonlat', lon: 'Lon', lat: 'Lat' }],
     ])('says "%s" for %o', (message, props) => {
@@ -413,6 +414,19 @@ describe('symbols layer', () => {
       expect(notice()).toBe('Column "Growth" has no numbers')
       expect(symbols()).toHaveLength(3)
       expect(all('.bc-map__legend__item')).toHaveLength(0)
+    })
+
+    it.each(['#C94044', 'red', 'rgb(201, 64, 68)'])('explains that color is a column when it is given %s', (color) => {
+      renderSymbols({ ...BY_POPULATION, color })
+      const lines = all('.bc-map__notice tspan').map(line => line.textContent)
+      expect(lines.join(' ')).toBe(`"${color}" is a color, but the color of symbols is a column. To set the color, use colors on the chart`)
+      expect(symbols()).toHaveLength(3)
+    })
+
+    it('colors by a column that has the name of a color', () => {
+      const series = [...COUNTRIES.series!, { name: 'Red', values: [1, 2, 3] }]
+      renderSymbols({ ...BY_POPULATION, color: 'Red' }, { ...COUNTRIES, series })
+      expect(notice()).toBe('')
     })
 
     it('keeps a single color when the color column does not exist', () => {

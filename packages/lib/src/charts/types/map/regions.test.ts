@@ -99,6 +99,12 @@ describe('regions layer', () => {
     expect(legendItems()).toHaveLength(0)
   })
 
+  it('suggests the nearest value column', () => {
+    const series = [{ name: 'Rate', values: [1] }, { name: 'Total', values: [2] }]
+    renderMap({ value: 'Rat' }, {}, { labels: ['FRA'], values: [1], series })
+    expect(notice()).toBe('Column "Rat" not found. Did you mean "Rate"?')
+  })
+
   it('draws a legend with one item per bin plus No data', () => {
     renderMap(TWO_BINS)
     const keys = legendItems().map(item => item.getAttribute('data-legend-key'))

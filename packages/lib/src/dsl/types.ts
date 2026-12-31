@@ -141,6 +141,8 @@ export interface LayerNode {
   kind: string
   target: string | null
   properties: PropertyNode[]
+  /** Line of the source the block starts on, as in `PropertyNode`. */
+  line?: number
   /** `//` comment lines authored immediately above this node, text only (no `//`). */
   leadingComments?: string[]
   /** `//` comment authored at the end of this node's own line, text only (no `//`). */

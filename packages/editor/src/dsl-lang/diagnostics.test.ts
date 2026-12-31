@@ -107,6 +107,8 @@ describe('buildDiagnostics on semantic errors the parser accepts', () => {
     ['a bad value in a symbols layer', 'symbols {\n    cluster = 20\n    shape = "sqare"\n  }', '    shape = "sqare"', 'Did you mean "square"?'],
     ['an unknown key in a scene', 'scene "a" {\n    zoom = 3\n    subtitel = "A"\n  }', '    subtitel = "A"', 'subtitel'],
     ['a chart option', 'zoom = 40', '  zoom = 40', 'zoom must be a number from 0 to 20; got "40".'],
+    ['an unknown basemap', 'basemap = "world-country"', '  basemap = "world-country"', 'Unknown basemap "world-country". Did you mean "world-countries"?'],
+    ['a marker without a position', 'marker "A" {\n    style = "pin"\n  }', '  marker "A" {', 'Marker "A" has no valid position'],
     ['an undefined geometry', 'basemap = "geometry:zone"', '  basemap = "geometry:zone"', 'Geometry "zone" is not defined'],
   ])('marks the line of %s', (_, body, markedLine, message) => {
     const doc = docOf(`chart map {\n  title = "A"\n\n  ${body}\n}\n`)

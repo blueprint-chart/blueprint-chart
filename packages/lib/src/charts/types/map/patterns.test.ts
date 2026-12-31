@@ -77,6 +77,11 @@ describe('pattern layer', () => {
     expect(colors.sort()).toEqual(['#333', '#fff', 'var(--bc-map-tile-label, #333)'])
   })
 
+  it('suggests the nearest pattern column', () => {
+    renderLayers(regions({ pattern: 'Estimate' }))
+    expect(notice()).toBe('Column "Estimate" not found. Did you mean "Estimated"?')
+  })
+
   it('reports an unknown column or region', () => {
     renderLayers(regions({ pattern: 'Nope' }), pattern('Atlantis'))
     expect(notice()).toContain('Column "Nope" not found')

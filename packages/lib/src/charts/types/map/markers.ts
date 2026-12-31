@@ -7,6 +7,7 @@ import { layersOf, MARKER_STYLES, parseInRange, parseLonLat } from './config'
 import { raiseLayerGroup, registerMapLayer, type MapContext } from './context'
 import { isPointCovered } from './cover'
 import { labelInk } from './ink'
+import { noPositionMessage } from './issues'
 import { arrangeInOverlay, AUTHORED_LABEL, boxMark, drawPlacement, labelSize, MAP_BACKGROUND, pointToBox, POSITIONS_AROUND, reserveBoxes, withInk, type LabelBox, type LabelCandidate, type LabelledMark, type LabelPosition, type Placement } from './labels'
 import { MARKER_ICONS } from './marker-icons'
 import { addTooltips, afterJoin, textProp } from './regions'
@@ -420,7 +421,7 @@ function hideCovered(ctx: MapContext, group: SVGGElement, markers: MarkerDatum[]
 
 function drawMarkers(ctx: MapContext): void {
   const { markers, skipped, outside } = markerData(ctx)
-  skipped.forEach(id => ctx.notice(`Marker "${id}" has no valid position`))
+  skipped.forEach(id => ctx.notice(noPositionMessage(id)))
   outside.forEach(id => ctx.notice(`Marker "${id}" is outside this view`))
   raiseLayerGroup(ctx.overlay, LABELS_CLASS, true)
   const group = raiseLayerGroup(ctx.overlay, GROUP_CLASS, markers.length === 0)

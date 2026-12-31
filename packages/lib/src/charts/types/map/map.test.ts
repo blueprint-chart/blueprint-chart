@@ -187,6 +187,11 @@ describe('map chart', () => {
     expect(notice()).toBe('Unknown basemap "nope"')
   })
 
+  it('suggests the nearest basemap in the notice', () => {
+    render(container, NO_DATA, { basemap: 'world-country' })
+    expect(notice()).toBe('Unknown basemap "world-country". Did you mean "world-countries"?')
+  })
+
   describe('in a narrow plot', () => {
     const WIDTH = 200
     const HEIGHT = 300

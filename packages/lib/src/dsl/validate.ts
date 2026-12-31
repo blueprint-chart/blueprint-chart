@@ -5,6 +5,7 @@ import { listThemes } from '../charts/themes'
 import { ChartOptionType, ChartType, DotStyle, ScaleType, AnnotationKind, ANNOTATION_KIND_KEYWORD } from '../enums'
 import { nearest } from './suggest'
 import { LAYER_KEYS, LAYERS_NEEDING_TARGET, type LayerKind } from './layer-keys'
+import { mapReferenceIssues } from './map-references'
 import { convertOverlays, dataEntriesToString, propertyMap } from './converter'
 import { parseData } from '../charts/parse-data'
 import { scatterIssues } from '../charts/types/scatter/issues'
@@ -13,7 +14,7 @@ import { astToDefinition } from '../render/ast-to-definition'
 import { resolveScene, resolveScenes, sceneOverlays } from '../render/resolve-scene'
 import type { ResolvedChartState } from '../render/types'
 import { dotPlotIssues } from '../charts/types/dot-plot/issues'
-import { geometryName, peekMapBasemap } from '../charts/types/map/basemaps'
+import { peekMapBasemap } from '../charts/types/map/basemaps'
 import { columnValues } from '../charts/types/map/columns'
 import { CLUSTER_RANGE, DEFAULT_BASEMAP, INSET_CORNERS, INSET_SIZE_RANGE, layersOf, MARKER_STYLES, parseInRange, parseLonLat, PROJECTION_NAMES, readMapConfig, REGION_LABELS, TILT_RANGE, ZOOM_RANGE } from '../charts/types/map/config'
 import { findRegion, MATCH_KEYS } from '../charts/types/map/match'
@@ -537,7 +538,7 @@ function validateLayerValues(kind: LayerKind, properties: PropertyNode[], basePa
   }
 }
 
-/** A missing position is fine here: a scene inherits it from the chart. */
+/** A missing position is reported with the other references: a scene may inherit it. */
 function validateMarker(properties: PropertyNode[], basePath: string, errors: ValidationIssue[]): void {
   const position = properties.find(prop => prop.key === 'at')
   if (position) {
@@ -809,39 +810,16 @@ export function validateChart(ast: ChartNode): ValidationResult {
 
   validateOverlays(ast, warnings)
   validateRegions(ast, warnings)
-  validateGeometryBasemaps(ast, errors)
+  validateMapReferences(ast, errors)
 
   return { valid: errors.length === 0, errors, warnings }
 }
 
-function geometryBasemapIssue(basemap: string, defined: Set<string>, path: string): ValidationIssue | undefined {
-  const name = geometryName(basemap)
-  if (name === undefined || defined.has(name)) {
-    return undefined
+function validateMapReferences(ast: ChartNode, errors: ValidationIssue[]): void {
+  const types = [ast.chartType, ...ast.scenes.map(({ properties }) => propertyMap(properties).get('type'))]
+  if (types.includes(ChartType.Map)) {
+    errors.push(...mapReferenceIssues(ast))
   }
-  const closest = nearest(name, defined)
-  const suggestion = closest && `geometry:${closest}`
-  const message = `Geometry "${name}" is not defined in this chart.`
-  return toValidationIssue({ code: 'unknown-geometry', message, suggestion }, path)
-}
-
-/** Scenes inherit layers, so each one sees the geometry blocks of the chart and of the scenes before it. */
-function validateGeometryBasemaps(ast: ChartNode, errors: ValidationIssue[]): void {
-  const defined = new Set<string>()
-  const blocks = [ast, ...ast.scenes]
-  blocks.forEach(({ layers, properties }, index) => {
-    for (const { kind, target } of layers) {
-      if (kind === 'geometry' && target) {
-        defined.add(target)
-      }
-    }
-    const basemap = String(propertyMap(properties).get('basemap') ?? '')
-    const basePath = index === 0 ? 'chart' : `scene[${index - 1}]`
-    const issue = geometryBasemapIssue(basemap, defined, `${basePath}.basemap`)
-    if (issue) {
-      errors.push({ ...issue, line: propertyLine(properties, 'basemap') })
-    }
-  })
 }
 
 const COUNT_THRESHOLD = 1000
