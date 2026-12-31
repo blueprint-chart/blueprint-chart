@@ -10,6 +10,9 @@ import { validateChart } from '../../lib/src/dsl/validate'
 const REFERENCE_PAGE = 'reference/dsl/maps.md'
 const PAGES = ['charts/map.md', 'handbook/maps.md', 'guide/maps.md', REFERENCE_PAGE]
 const SHARED_PAGES = ['guide/scenes.md', 'reference/dsl/annotations.md', 'reference/dsl/scenes-and-transforms.md']
+const API_PAGE = 'reference/api/index.md'
+const LIB_INDEX = join(__dirname, '../../lib/src/index.ts')
+const MAP_MODULE = /^\.\/(charts\/types\/map\/|dsl\/layer-keys$|render\/assets$)/
 const BPC_FENCE = /^```bpc[^\n]*\n([\s\S]*?)^```/gm
 
 function readPage(page: string): string {
@@ -68,6 +71,41 @@ function documentedRange(values: string): [number, number] | undefined {
 function hasListedChoices(key: string, { type, choices }: LayerKeySpec): boolean {
   return choices !== undefined && type !== 'boolean' && !['icon', 'palette'].includes(key)
 }
+
+/** Of the modules that only serve maps. */
+function mapExports(): string[] {
+  const index = readFileSync(LIB_INDEX, 'utf-8')
+  const statements = [...index.matchAll(/^export (?:type )?\{([^}]*)\} from '([^']+)'/gm)]
+  const ofMaps = statements.filter(([, , path]) => MAP_MODULE.test(path))
+  return ofMaps.flatMap(([, names]) => [...names.matchAll(/(?:type )?(\w+)/g)].map(([, name]) => name))
+}
+
+/** Names with a signature in a code block, such as `function render(`. */
+function declaredNames(section: string): string[] {
+  const declarations = section.matchAll(/^(?:function|const|interface|type|class) (\w+)/gm)
+  return [...declarations].map(([, name]) => name)
+}
+
+describe('api reference', () => {
+  it('documents every map export of the package root, and no other', () => {
+    const section = sectionOf(readPage(API_PAGE), '## Maps')
+    const documented = [...declaredNames(section), ...documentedKeys(section)]
+    expect(documented.sort()).toEqual(mapExports().sort())
+  })
+
+  it('documents validateChart and what it returns', () => {
+    const section = sectionOf(readPage(API_PAGE), '### Validation')
+    const names = ['validateChart', 'ValidationResult', 'ValidationIssue']
+    expect(declaredNames(section)).toEqual(expect.arrayContaining(names))
+  })
+
+  it('lists the layers of a map with the other types and converters', () => {
+    const page = readPage(API_PAGE)
+    const names = ['LayerConfig', 'LayerNode', 'convertLayers']
+    const missing = names.filter(name => !page.includes(`\`${name}\``))
+    expect(missing).toEqual([])
+  })
+})
 
 describe('maps reference', () => {
   it('documents every chart option of a map, and no other', () => {
