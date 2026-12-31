@@ -735,6 +735,21 @@ describe('map annotations', () => {
         expect(distance(endOfLine(), [x, y])).toBeGreaterThan(radius)
       })
 
+      it('keeps the dot off the symbol of another place', () => {
+        drawAfrica(['NGA'])
+        const usual = positionOfRef(refs()[0])
+        const [lon, lat] = lonLatAt(usual).split(',').map(Number)
+        const series = [{ name: 'lon', values: [lon] }, { name: 'lat', values: [lat] }, { name: 'size', values: [3] }]
+        const data = { labels: ['Elsewhere'], values: [lon], series }
+        const layers = [{ kind: 'symbols', props: { at: 'lonlat', lon: 'lon', lat: 'lat', size: 'size', maxSize: '8' } }]
+        render(container, data, { basemap: 'world-countries', crop: 'basemap', annotations: [annotation('NGA')], layers })
+        const symbol = q('g.bc-map__symbol')
+        const [x, y] = numbersIn(symbol.getAttribute('transform'))
+        const [radius] = numbersIn(symbol.querySelector('path')!.getAttribute('d'))
+        expect(lines()).toHaveLength(1)
+        expect(distance(positionOfRef(refs()[0]), [x, y])).toBeGreaterThan(RADIUS + radius)
+      })
+
       it('puts the dot back on the region once it is large enough', () => {
         const annotations = [annotation('NGA', { key: 'a' })]
         draw(annotations)

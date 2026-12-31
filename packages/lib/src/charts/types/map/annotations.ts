@@ -225,7 +225,10 @@ function placeDot(ctx: MapContext, { annotation, anchor }: ListedAnnotation, obs
     return onPlace
   }
   const symbols = targetSymbols(ctx, target, obstacles.symbols)
-  const dot = dotsBeside(bounds).find(point => isDotClear(ctx, point, { ...obstacles, symbols }))
+  const dots = dotsBeside(bounds)
+  const clearOfAll = dots.find(point => isDotClear(ctx, point, obstacles))
+  // On a crowded map, better over the symbol of another place than over its own region.
+  const dot = clearOfAll ?? dots.find(point => isDotClear(ctx, point, { ...obstacles, symbols }))
   if (!dot) {
     return onPlace
   }
