@@ -11,6 +11,8 @@ export type MatchKey = 'name' | 'iso2' | 'iso3' | 'fips' | 'nuts'
 export interface RegionProps {
   id: string
   name: string
+  /** Of a country whose name is a local one. */
+  nameEn?: string
   iso2?: string
   iso3?: string
   fips?: string
@@ -92,7 +94,7 @@ export const CORE_BASEMAPS: BasemapEntry[] = [
     label: 'Europe, countries (NUTS 0)',
     file: 'nuts-0.json',
     defaultProjection: 'conic-conformal',
-    keys: ['nuts', 'name', 'iso2'],
+    keys: ['nuts', 'name', 'iso2', 'iso3'],
     attribution: '© EuroGeographics',
     licenceNote: NON_COMMERCIAL_NOTE,
   },
