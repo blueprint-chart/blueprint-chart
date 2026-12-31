@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { configureMapSources, mapSources, type MapSources } from '../charts/types/map/asset-store'
 import { initBlueprint, teardownBlueprint, buildSrcdoc } from './runtime'
 import { PLAYER_CSS } from './player-css'
 
@@ -336,6 +337,86 @@ describe('initBlueprint', () => {
       goToStep(3)
       resizeTo(343)
       expect(renderBpc).toHaveBeenLastCalledWith(expect.anything(), SCENES, { sceneIndex: 1 })
+    })
+  })
+
+  describe('map sources', () => {
+    const MAP = 'chart map { basemap = "world-countries" }'
+    const SOURCES = { assetBase: 'https://maps.test/geo/' }
+    const ATTRIBUTE = `data-map-sources='${JSON.stringify(SOURCES)}'`
+    const SCRIPT = `<script type="application/blueprint-chart">${MAP}</script>`
+    const defaults = mapSources()
+
+    afterEach(() => {
+      configureMapSources(defaults)
+      vi.unstubAllGlobals()
+      vi.restoreAllMocks()
+    })
+
+    function sentSources(): Array<Partial<MapSources>> {
+      const iframes = document.querySelectorAll<HTMLIFrameElement>('.blueprint-chart-iframe')
+      return [...iframes].map(({ srcdoc }) => {
+        const [, json] = /var __BPC_MAP_SOURCES__ = (.*);/.exec(srcdoc) ?? []
+        return JSON.parse(json ?? '{}')
+      })
+    }
+
+    it.each([
+      ['the script tag', SCRIPT.replace('<script', `<script ${ATTRIBUTE}`)],
+      ['the page', `<main ${ATTRIBUTE}>${SCRIPT}</main>`],
+      ['the page with a theme', `<main data-bs-theme="dark" ${ATTRIBUTE}>${SCRIPT}</main>`],
+    ])('sends the sources set on %s to the frame', (_, html) => {
+      document.body.innerHTML = html
+      initBlueprint()
+      expect(sentSources()).toEqual([{ ...defaults, ...SOURCES }])
+    })
+
+    it('sends the sources set with configureMapSources to the frame', () => {
+      configureMapSources(SOURCES)
+      document.body.innerHTML = SCRIPT
+      initBlueprint()
+      expect(sentSources()).toEqual([{ ...defaults, ...SOURCES }])
+    })
+
+    it('warns about sources that are not JSON and still shows every chart', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      document.body.innerHTML = `<div data-map-sources="{oops">${SCRIPT}</div>${SCRIPT}`
+      initBlueprint()
+      expect(sentSources()).toEqual([defaults, defaults])
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('data-map-sources'), expect.anything())
+    })
+
+    it('keeps markup in a source from closing the script of the frame', () => {
+      const srcdoc = buildSrcdoc(MAP, 'https://example.com/runtime.js', 'light', { assetBase: '</script><img>' })
+      expect(srcdoc).toContain('\\u003c/script>\\u003cimg>')
+      expect(srcdoc).not.toContain('</script><img>')
+    })
+
+    function runFrame(runtime: Record<string, unknown>) {
+      vi.stubGlobal('ResizeObserver', class {
+        observe() {}
+      })
+      vi.stubGlobal('BlueprintChart', runtime)
+      const srcdoc = buildSrcdoc(MAP, 'https://example.com/runtime.js', 'light', SOURCES)
+      const page = new DOMParser().parseFromString(srcdoc, 'text/html')
+      const script = page.querySelector('script:not([src])')!
+      document.body.innerHTML = '<div id="chart"></div>'
+      new Function(script.textContent!)()
+    }
+
+    it('configures the frame before the chart is drawn', () => {
+      const calls: string[] = []
+      const configure = vi.fn(() => calls.push('configure'))
+      const renderBpc = () => calls.push('render')
+      runFrame({ configureMapSources: configure, renderBpc })
+      expect(configure).toHaveBeenCalledWith(SOURCES)
+      expect(calls).toEqual(['configure', 'render'])
+    })
+
+    it('still draws the chart with an older runtime that cannot be configured', () => {
+      const renderBpc = vi.fn()
+      runFrame({ renderBpc })
+      expect(renderBpc).toHaveBeenCalled()
     })
   })
 

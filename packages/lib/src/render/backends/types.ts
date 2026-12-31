@@ -1,9 +1,12 @@
+import type { MapSources } from '../../charts/types/map/asset-store'
 import type { ChartDefinition } from '../types'
 
 export interface BackendRenderOptions {
   sceneIndex?: number
   thumbnail?: boolean
   theme?: string
+  /** The built Node backend bundles its own copy of the asset store, which `configureMapSources` cannot reach. */
+  mapSources?: MapSources
 }
 
 /**
