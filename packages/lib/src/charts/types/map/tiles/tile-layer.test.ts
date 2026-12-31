@@ -346,12 +346,13 @@ describe('tiles layer', () => {
     expect(tiles()).not.toBeNull()
   })
 
-  it('covers the plot when the ground is tilted', async () => {
+  it('covers the plot, and what a drag brings into view, when the ground is tilted', async () => {
     await draw({ ...PARIS, zoom: '16', tilt: '60' })
     const background = tiles()!.querySelector('rect')!
     const { height } = lastContext
-    expect(Number(background.getAttribute('y'))).toBeCloseTo(-height / 2)
-    expect(Number(background.getAttribute('height'))).toBeCloseTo(2 * height)
+    const pad = 50
+    expect(Number(background.getAttribute('y'))).toBeCloseTo(-height / 2 - pad)
+    expect(Number(background.getAttribute('height'))).toBeCloseTo(2 * height + 2 * pad)
     const corner = lastContext.projection.invert!([1, 1 - height / 2])!
     const [{ z, x, y }] = coveringTiles([corner, corner], 14)
     expect(requested).toContain(`https://tiles.test/${z}/${x}/${y}.pbf`)

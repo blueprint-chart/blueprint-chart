@@ -7,7 +7,7 @@ import { labelInk } from '../ink'
 import { authoredZoom } from '../interaction'
 import { drawLabels, namedPlaces, type LabelCandidate } from '../labels'
 import { placeMatcher } from '../named-places'
-import { isMovable, reachesZoom } from '../projection'
+import { isMovable, paddedGround, reachesZoom } from '../projection'
 import { clippedRegion } from '../region-labels'
 import { groundRect } from '../tilt'
 import { groundAnchor } from '../view-tween'
@@ -200,7 +200,7 @@ function drawTiles(ctx: MapContext): void {
     return
   }
   const { plane, projection, width, height, config } = ctx
-  const ground = groundRect(config.view.tilt, [width, height])
+  const ground = paddedGround(config.view.tilt, [width, height])
   // The regions of the previous scene may already be there.
   const group = d3.select(plane)
     .insert('g', ':first-child')
@@ -208,6 +208,7 @@ function drawTiles(ctx: MapContext): void {
     .attr('class', TILES_CLASS)
     .attr('pointer-events', 'none')
   group.append('rect')
+    .attr('x', ground.x)
     .attr('y', ground.y)
     .attr('width', ground.width)
     .attr('height', ground.height)

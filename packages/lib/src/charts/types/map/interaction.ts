@@ -2,9 +2,9 @@ import * as d3 from 'd3'
 import { registerMapLayer, type MapContext } from './context'
 import { continuousProjection, reachFrom, toLonLat, type Corner } from './inset'
 import { labelSize, reserveBoxes, type LabelBox } from './labels'
-import { currentView, isMovable, moveView, zoomOf } from './projection'
+import { currentView, isMovable, moveView, OFF_SCREEN_PAD, zoomOf } from './projection'
 import { takenCorners } from './scale-bar'
-import { groundPoint, tiltPoint } from './tilt'
+import { groundPoint, groundRect, tiltPoint } from './tilt'
 
 type Point = [number, number]
 
@@ -27,11 +27,28 @@ export interface AuthoredFrame {
   framedData: () => string
 }
 
+/** How to show the view the reader moved to. */
+export interface ReaderDrawing {
+  redraw: () => void
+  /** Moves what is drawn by so many pixels. False when only a redraw will do. */
+  slide: (shift: Point) => boolean
+}
+
+/** What the map showed when it was drawn, as the projection then follows the reader. */
+interface DrawnView {
+  view: ReaderView
+  /** Of the center, on the ground. */
+  point: Point
+  /** The ground that was drawn. Undefined for the whole of it. */
+  extent?: [Point, Point]
+}
+
 interface DrawnMap {
   ctx: MapContext
   origin: Point
   authored: ReaderView
   fittedZoom: number
+  shown: DrawnView
 }
 
 interface Reader {
@@ -40,10 +57,13 @@ interface Reader {
   authoredKey: string
   /** Completes the key, once the map has been drawn. */
   framedData?: string
-  redraw: () => void
+  drawing: ReaderDrawing
   view?: ReaderView
   drawn?: DrawnMap
   isWaitingForFrame: boolean
+  isDragging: boolean
+  /** Whether the map was moved since it was drawn. */
+  hasSlid: boolean
   /** Touch events go to the element first touched, even once a redraw has replaced it. */
   touched: Element[]
   hintTimer?: ReturnType<typeof setTimeout>
@@ -117,11 +137,12 @@ function middleOf({ width, height }: MapContext): Point {
 }
 
 /** Starts to follow the reader of a container. The view they moved to is kept as long as the authored one stays the same. */
-export function trackReader(container: HTMLElement, svg: SVGSVGElement, authoredKey: string, redraw: () => void): void {
+export function trackReader(container: HTMLElement, svg: SVGSVGElement, authoredKey: string, drawing: ReaderDrawing): void {
   const previous = readers.get(container)
   const kept = previous?.authoredKey === authoredKey ? previous : undefined
   const touched = previous?.touched ?? []
-  readers.set(container, { svg, authoredKey, redraw, view: kept?.view, framedData: kept?.framedData, isWaitingForFrame: false, touched })
+  const isDragging = previous?.isDragging ?? false
+  readers.set(container, { svg, authoredKey, drawing, view: kept?.view, framedData: kept?.framedData, isWaitingForFrame: false, isDragging, hasSlid: false, touched })
 }
 
 export function forgetReader(container: HTMLElement): void {
@@ -157,20 +178,89 @@ function redrawNow(reader: Reader): void {
   const { svg } = reader.drawn!.ctx
   const hadFocus = hasFocus(svg)
   reader.isWaitingForFrame = false
-  reader.redraw()
+  reader.hasSlid = false
+  reader.drawing.redraw()
   if (hadFocus && !hasFocus(svg)) {
     svg.focus({ preventScroll: true })
   }
 }
 
-function redrawNextFrame(reader: Reader): void {
+/** Only mercator slides as a whole when its center moves: the other projections turn. */
+function slidesAsWhole({ config }: MapContext): boolean {
+  return config.projection === 'mercator'
+}
+
+function coversPlot([[left, top], [right, bottom]]: [Point, Point], [x, y]: Point, { config, width, height }: MapContext): boolean {
+  const ground = groundRect(config.view.tilt, [width, height])
+  const coversWidth = left + x <= 0 && right + x >= width
+  const coversHeight = top + y <= ground.y && bottom + y >= ground.y + ground.height
+  return coversWidth && coversHeight
+}
+
+/** How far the view is from the drawn one, in pixels. Undefined when what is drawn cannot show it. */
+function shiftTo(drawn: DrawnMap, view: ReaderView): Point | undefined {
+  const { ctx, shown } = drawn
+  const { projection, config, width, height, readerTransform } = ctx
+  if (view.zoom !== shown.view.zoom) {
+    return undefined
+  }
+  if (!isMovable(projection)) {
+    const { x, y } = flatZoom(drawn, view)
+    return [x - readerTransform.x, y - readerTransform.y]
+  }
+  if (!slidesAsWhole(ctx)) {
+    return undefined
+  }
+  const point = projection(shown.view.center)!
+  const groundShift: Point = [point[0] - shown.point[0], point[1] - shown.point[1]]
+  if (!shown.extent || !coversPlot(shown.extent, groundShift, ctx)) {
+    return undefined
+  }
+  const { tilt } = config.view
+  const [fromX, fromY] = tiltPoint(shown.point, tilt, [width, height])
+  const [toX, toY] = tiltPoint(point, tilt, [width, height])
+  return [toX - fromX, toY - fromY]
+}
+
+function slide({ drawn, view, drawing }: Reader): boolean {
+  const shift = drawn && view && shiftTo(drawn, view)
+  return shift !== undefined && drawing.slide(shift)
+}
+
+/** During a drag, moving what is drawn is enough until the end. */
+function showView(reader: Reader): void {
+  if (reader.isDragging && slide(reader)) {
+    reader.isWaitingForFrame = false
+    reader.hasSlid = true
+    return
+  }
+  redrawNow(reader)
+}
+
+/** Draws the map where the drag left it. The event tells that its elements are new. */
+function settle(container: HTMLElement): void {
+  const reader = currentReader(container)
+  if (reader?.hasSlid && reader.view) {
+    redrawNow(reader)
+    notify(container, reader.view, 'reader')
+  }
+}
+
+function setDragging(container: HTMLElement, isDragging: boolean): void {
+  const reader = readers.get(container)
+  if (reader) {
+    reader.isDragging = isDragging
+  }
+}
+
+function showNextFrame(reader: Reader): void {
   if (reader.isWaitingForFrame) {
     return
   }
   reader.isWaitingForFrame = true
   requestAnimationFrame(() => {
     if (reader.isWaitingForFrame) {
-      redrawNow(reader)
+      showView(reader)
     }
   })
 }
@@ -225,14 +315,27 @@ export function setReaderView(container: HTMLElement, view: ReaderView | undefin
   reader.view = next
   followView(drawn.ctx, next)
   notify(container, next, 'reader')
-  redrawNextFrame(reader)
+  showNextFrame(reader)
 }
 
 /** Keeps the projection up to date for the moves made before the next frame. */
-function followView({ projection, config, width, height }: MapContext, view: ReaderView): void {
+function followView({ projection, config, width, height }: MapContext, view: ReaderView, pad?: number): void {
   if (isMovable(projection)) {
-    moveView(projection, view, [width, height], config.view.tilt)
+    moveView(projection, view, [width, height], config.view.tilt, pad)
   }
+}
+
+/** A map drawn during a drag has ground for the moves to come, unless its tiles only cover the plot. */
+function groundPad(ctx: MapContext, { isDragging }: Reader): number {
+  const { config, width, height } = ctx
+  const hasTiles = config.tiles !== 'none' || config.relief
+  return isDragging && slidesAsWhole(ctx) && !hasTiles ? Math.max(width, height) : OFF_SCREEN_PAD
+}
+
+function readDrawnView({ projection }: MapContext, view: ReaderView): DrawnView {
+  const point = projection(view.center) ?? [0, 0]
+  const extent = isMovable(projection) ? projection.clipExtent() ?? undefined : undefined
+  return { view, point, extent }
 }
 
 /** The projection of a map that cannot be moved, without the gaps between the parts of a composite one. */
@@ -287,12 +390,13 @@ export function applyReaderView(ctx: MapContext, { origin, fitZoom, framedData }
   followData(reader, framedData())
   const authored = readAuthoredView(ctx)
   const fittedZoom = reader.drawn?.fittedZoom ?? fitZoom()
-  const drawn: DrawnMap = { ctx, origin, authored, fittedZoom }
+  const drawn: DrawnMap = { ctx, origin, authored, fittedZoom, shown: readDrawnView(ctx, authored) }
   reader.drawn = drawn
   if (reader.view) {
     const { center, zoom } = reader.view
     reader.view = { center, zoom: clampZoom(drawn, zoom) }
-    followView(ctx, reader.view)
+    followView(ctx, reader.view, groundPad(ctx, reader))
+    drawn.shown = readDrawnView(ctx, reader.view)
   }
 }
 
@@ -516,8 +620,9 @@ function createZoom({ container, width, height }: MapContext): d3.ZoomBehavior<H
       const levels = wheelLevels(event)
       return clamp(levels, [-MAX_LEVELS_PER_NOTCH, MAX_LEVELS_PER_NOTCH])
     })
-    .on('start', ({ transform }) => {
+    .on('start', ({ transform, sourceEvent }) => {
       last = transform
+      setDragging(container, sourceEvent?.type !== 'wheel')
     })
     .on('zoom', ({ transform, sourceEvent }) => {
       const pointer = pointerOf(sourceEvent, container)
@@ -534,6 +639,8 @@ function createZoom({ container, width, height }: MapContext): d3.ZoomBehavior<H
     })
     .on('end', () => {
       d3.select(container).property('__zoom', d3.zoomIdentity)
+      setDragging(container, false)
+      settle(container)
       const reader = readers.get(container)
       if (reader) {
         releaseTouched(reader)

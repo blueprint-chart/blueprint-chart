@@ -25,7 +25,7 @@ import { findRegion } from './match'
 import { toPlanarConfig } from './planar'
 import { applyView, canDraw, createProjection, hasFixedView, isMovable, shrinkView, viewTarget, zoomOf } from './projection'
 import { applyReaderView, forgetReader, getReaderView, placeControls, readerTransform, trackReader } from './interaction'
-import { afterJoin, matchRows, noticeRows, REGION_SELECTOR } from './regions'
+import { afterJoin, matchRows, noticeRows, REGION_SELECTOR, removeTooltips } from './regions'
 import { SHAPE_GROUPS_SELECTOR } from './shapes'
 import { clusterTolerance, fitSymbols, isPlacedByCoordinates, limitSymbolSizes, SYMBOL_GROUP_SELECTOR, symbolPoints } from './symbols'
 import { groundPoint, tiltMatrix, tiltPoint } from './tilt'
@@ -48,6 +48,8 @@ const MIN_NOTICE_LINES = 1
 const PLANE_MARKS_SELECTOR = `${REGION_SELECTOR}, ${SHAPE_GROUPS_SELECTOR}`
 /** The relief may also be a part of the tiles, which then move it. */
 const GROUND_SELECTOR = [TILES_SELECTOR, RELIEF_SELECTOR].map(name => `.bc-map__plane > ${name}`).join()
+/** What the overlay holds that does not move with the ground. */
+const PINNED_SELECTOR = '.bc-map__inset, .bc-map__scale-bar'
 const OVERLAY_MARKS_SELECTOR = `${SYMBOL_GROUP_SELECTOR}, ${MARKER_GROUPS_SELECTOR}, ${ANNOTATION_GROUPS_SELECTOR}`
 /** On a very small map, cut symbols are better than hardly any map. */
 const MIN_SYMBOL_FIT_RATIO = 0.5
@@ -105,6 +107,8 @@ interface DrawnPlot {
   ctx: MapContext
   margin: Margin
   stage: MapStage
+  /** Of the plane as it was drawn. */
+  planeTransform: string
 }
 
 const NO_PRIOR_MARKS: PriorMarks = { plane: [], overlay: [], ground: [] }
@@ -564,13 +568,19 @@ function clipOverlayToPlot(ctx: MapContext, corners = plotCorners(ctx)): void {
   overlay.setAttribute('clip-path', `url(#${plotId})`)
 }
 
-function clipPlaneToPlot(ctx: MapContext, corners = plotCorners(ctx)): void {
-  const { svg, container, plane, width, height, config, readerTransform } = ctx
+/** The part of the ground that shows in the plot. */
+function clipGround(ctx: MapContext, corners: [number, number][]): string {
+  const { svg, container, width, height, config, readerTransform } = ctx
   // The plane transforms its clip path too.
   const [[left, top], [right, bottom]] = corners.map(corner => readerTransform.invert(corner))
   const [, groundTop] = groundPoint([left, top], config.view.tilt, [width, height])
   const [, groundBottom] = groundPoint([left, bottom], config.view.tilt, [width, height])
-  const groundId = ensureClipPath(svg, container, 'map-ground', { x: left, y: groundTop, width: right - left, height: groundBottom - groundTop })
+  return ensureClipPath(svg, container, 'map-ground', { x: left, y: groundTop, width: right - left, height: groundBottom - groundTop })
+}
+
+function clipPlaneToPlot(ctx: MapContext, corners = plotCorners(ctx)): void {
+  const { svg, plane } = ctx
+  const groundId = clipGround(ctx, corners)
   // A plane already clipped to a region needs both: the plot clips its clip path.
   const regionClip = plane.getAttribute('clip-path')?.slice('url('.length, -1)
   const target = regionClip ? svg.querySelector(regionClip) : plane
@@ -670,12 +680,10 @@ function createFrameContext(ctx: MapContext, projection: d3.GeoProjection, view:
   return { ...ctx, projection, path, project, config, notice: () => {} }
 }
 
-/** Out of the overlay, which moves with the plot. */
-function pinInset({ overlay }: MapContext): void {
-  const inset = overlay.querySelector('.bc-map__inset')
-  if (inset) {
-    overlay.after(inset)
-  }
+/** Out of the overlay, which moves with the plot or the ground. */
+function pinFixedParts({ overlay }: MapContext): void {
+  const parts = overlay.querySelectorAll(PINNED_SELECTOR)
+  overlay.after(...parts)
 }
 
 /**
@@ -713,7 +721,7 @@ function flyFrom(from: Shot, to: Shot, stage: MapStage, ctx: MapContext, basemap
     land(stage)
     return
   }
-  pinInset(ctx)
+  pinFixedParts(ctx)
   showFrame(0)
   d3.select(svg)
     .transition(activeTransition)
@@ -748,7 +756,8 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
   notices.forEach(plot.notice)
   const ctx = createContext(plotStage, plot, state.value, transition)
   moveToReader(ctx, plotStage, state.value)
-  drawnPlots.set(stage.container, { ctx, margin: plotStage.margin, stage })
+  const planeTransform = ctx.plane.getAttribute('transform')!
+  drawnPlots.set(stage.container, { ctx, margin: plotStage.margin, stage, planeTransform })
   redrawClusterLegends({ ...legendContext, project: ctx.project }, inset)
   const listHeight = stage.height - roomyStage.height
   const shot: Shot = { view: viewOf(ctx), inset: { ...inset, bottom: inset.bottom + listHeight } }
@@ -871,6 +880,24 @@ function redrawForReader(stage: MapStage): void {
   redraw(stage)
 }
 
+/** Moves the drawn map in its plot, much faster than a redraw with thousands of regions. Not during a scene change, which a redraw stops. */
+function slideForReader({ container, isFlying }: MapStage, [x, y]: [number, number]): boolean {
+  const drawn = drawnPlots.get(container)
+  if (!drawn || isFlying || getSceneTransition(container).state !== 'idle') {
+    return false
+  }
+  const { ctx, planeTransform } = drawn
+  const corners = plotCorners(ctx).map(([left, top]): [number, number] => [left - x, top - y])
+  // The marks move away from under the pointer without a mouseleave.
+  removeTooltips(container)
+  pinFixedParts(ctx)
+  ctx.plane.setAttribute('transform', `translate(${x},${y}) ${planeTransform}`)
+  ctx.overlay.setAttribute('transform', `translate(${x},${y})`)
+  clipGround(ctx, corners)
+  clipOverlayToPlot(ctx, corners)
+  return true
+}
+
 function drawMap(stage: MapStage, transition = false, prior = NO_PRIOR_MARKS): void {
   stage.drawCount += 1
   setRenderTransition(transition)
@@ -907,7 +934,10 @@ function prepareReader(stage: MapStage, transition: boolean): void {
   }
   if (interactive) {
     const authoredKey = JSON.stringify([options.sceneIndex, config.basemap, config.projection, config.view])
-    trackReader(container, svg, authoredKey, () => redrawForReader(stage))
+    trackReader(container, svg, authoredKey, {
+      redraw: () => redrawForReader(stage),
+      slide: shift => slideForReader(stage, shift),
+    })
   }
 }
 

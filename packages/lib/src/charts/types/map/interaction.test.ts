@@ -388,6 +388,125 @@ describe('interactive map', () => {
     })
   })
 
+  describe('work done during a drag', () => {
+    const MARKER = { kind: 'marker', target: 'Austin', props: { at: '-97.7,30.3' } }
+    const START: Point = [200, 150]
+    const COUNTIES: ChartOptions = { basemap: 'us-counties', interactive: true, layers: [MARKER] }
+    const PLANE = '.bc-map__plane'
+    const OVERLAY = '.bc-map__overlay'
+
+    const transformOf = (selector: string) => container.querySelector(selector)!.getAttribute('transform') ?? ''
+
+    function clipOf(selector: string): number[] {
+      const clip = container.querySelector(selector)!.getAttribute('clip-path')!
+      const rect = container.querySelector(`clipPath[id="${clip.slice('url(#'.length, -1)}"] rect`)!
+      return ['x', 'y', 'width', 'height'].map(name => Number(rect.getAttribute(name)))
+    }
+
+    async function moveTo(point: Point): Promise<void> {
+      mouse('mousemove', window, point)
+      await nextFrame()
+    }
+
+    it.each(['albers-usa', 'mercator'])('moves the counties as they are drawn, and draws them once at the end (%s)', async (projection) => {
+      await loadBasemap('us-counties')
+      draw({ ...COUNTIES, projection })
+      const county = container.querySelector('[data-region-id="48001"]')!
+      const setOutline = vi.spyOn(county, 'setAttribute')
+      const drawCount = contexts.length
+      mouse('mousedown', svg(), START)
+      for (const shift of [10, 20, 30]) {
+        await moveTo([START[0] + shift, START[1] + shift / 2])
+        expect(transformOf(PLANE)).toMatch(new RegExp(`^translate\\(${shift}(\\.0+\\d*)?,`))
+      }
+      expect(contexts).toHaveLength(drawCount)
+      expect(county.isConnected).toBe(true)
+      expect(setOutline).not.toHaveBeenCalled()
+      mouse('mouseup', window, [START[0] + 30, START[1] + 15])
+      expect(contexts).toHaveLength(drawCount + 1)
+      expect(county.isConnected).toBe(false)
+      expect(transformOf(OVERLAY)).toBe('')
+    }, 60_000)
+
+    it('moves the markers with the ground, but not the inset, the scale bar or the edges of the plot', async () => {
+      const inset = { kind: 'inset', props: { position: 'top-left' } }
+      const { width, height } = draw({ ...EUROPE, scaleBar: true, layers: [{ ...MARKER, props: { at: '2.35,48.85' } }, inset] })
+      mouse('mousedown', svg(), START)
+      for (const [x, y] of [[10, 5], [20, -10]]) {
+        await moveTo([START[0] + x, START[1] + y])
+        const [movedX, movedY] = transformOf(OVERLAY).match(/-?[\d.]+(?:e-?\d+)?/g)!.map(Number)
+        expect(movedX).toBeCloseTo(x)
+        expect(movedY).toBeCloseTo(y)
+        for (const selector of [PLANE, OVERLAY]) {
+          const [left, top, clipWidth, clipHeight] = clipOf(selector)
+          expect(left).toBeCloseTo(-x)
+          expect(top).toBeCloseTo(-y)
+          expect(clipWidth).toBeCloseTo(width)
+          expect(clipHeight).toBeCloseTo(height)
+        }
+      }
+      expect(container.querySelector(`${OVERLAY} .bc-map__marker`)).not.toBeNull()
+      for (const fixed of ['.bc-map__inset', '.bc-map__scale-bar']) {
+        expect(container.querySelector(fixed), fixed).not.toBeNull()
+        expect(container.querySelector(`${OVERLAY} ${fixed}`), fixed).toBeNull()
+      }
+    })
+
+    it('draws the map again before its ground runs out', async () => {
+      draw()
+      const drawCount = contexts.length
+      mouse('mousedown', svg(), START)
+      await moveTo([START[0] + 40, START[1]])
+      expect(contexts).toHaveLength(drawCount)
+      await moveTo([START[0] + 80, START[1]])
+      expect(contexts).toHaveLength(drawCount + 1)
+      await moveTo([START[0] + 200, START[1]])
+      expect(contexts).toHaveLength(drawCount + 1)
+    })
+
+    it('keeps drawing a map that turns as it moves', async () => {
+      draw({ ...EUROPE, projection: 'orthographic' })
+      const drawCount = contexts.length
+      mouse('mousedown', svg(), START)
+      await moveTo([START[0] + 10, START[1]])
+      await moveTo([START[0] + 20, START[1]])
+      expect(contexts).toHaveLength(drawCount + 2)
+    })
+
+    it('keeps the region clip while it moves', async () => {
+      draw({ ...EUROPE, clip: 'FRA' })
+      const clip = container.querySelector(PLANE)!.getAttribute('clip-path')
+      mouse('mousedown', svg(), START)
+      await moveTo([START[0] + 10, START[1]])
+      expect(transformOf(PLANE)).toMatch(/^translate/)
+      expect(container.querySelector(PLANE)!.getAttribute('clip-path')).toBe(clip)
+    })
+
+    it('sends an event once the map is drawn again at the end', async () => {
+      draw()
+      mouse('mousedown', svg(), START)
+      await moveTo([START[0] + 10, START[1]])
+      const eventCount = events.length
+      const drawCount = contexts.length
+      let drawnAtEvent = 0
+      container.addEventListener(MAP_VIEW_EVENT, () => drawnAtEvent = contexts.length)
+      mouse('mouseup', window, [START[0] + 10, START[1]])
+      expect(events).toHaveLength(eventCount + 1)
+      expect(events.at(-1)).toEqual({ ...getReaderView(container)!, source: 'reader' })
+      expect(drawnAtEvent).toBe(drawCount + 1)
+    })
+
+    it('hides the tooltip of a region that moves away', async () => {
+      const options = { ...EUROPE, tooltips: true, layers: [{ kind: 'regions', props: {} }] }
+      draw(options, { labels: ['FRA', 'DEU'], values: [1, 2] })
+      container.querySelector('[data-region-id="FRA"]')!.dispatchEvent(new MouseEvent('mouseenter'))
+      expect(document.querySelector('.bc-tooltip')).not.toBeNull()
+      mouse('mousedown', svg(), START)
+      await moveTo([START[0] + 10, START[1]])
+      expect(document.querySelector('.bc-tooltip')).toBeNull()
+    })
+  })
+
   describe('drawn again during a gesture', () => {
     const PLACE_IN_PAGE: Point = [100, 50]
     const START: Point = [200, 150]

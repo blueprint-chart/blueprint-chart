@@ -3,9 +3,9 @@ import { needAsset } from '../../../../render/assets'
 import { containerId, ensureClipPath } from '../../../clip-path-helper'
 import { loadBinaryAsset, mapSources, peekBinaryAsset } from '../asset-store'
 import { registerMapLayer, type MapContext } from '../context'
-import { reachesZoom } from '../projection'
+import { paddedGround, reachesZoom } from '../projection'
 import { coversView } from '../regions'
-import { groundPoint, groundRect, tiltPoint } from '../tilt'
+import { groundPoint, tiltPoint } from '../tilt'
 import { groundAnchor } from '../view-tween'
 import { imageCodec, type Pixels } from './image-codec'
 import { MIN_ZOOM, TILES_SELECTOR, visibleBounds } from './tile-layer'
@@ -415,7 +415,7 @@ function drawRelief(ctx: MapContext): void {
   }
   const { svg, container, config, width, height } = ctx
   const group = insertGroup(ctx)
-  const ground = groundRect(config.view.tilt, [width, height])
+  const ground = paddedGround(config.view.tilt, [width, height])
   const id = ensureClipPath(svg, container, 'map-relief', ground)
   group.setAttribute('clip-path', `url(#${id})`)
   shaded.forEach((tile, index) => drawImage(group, ctx, tile, index))
