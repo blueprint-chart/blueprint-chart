@@ -105,6 +105,9 @@ describe('buildDiagnostics on semantic errors the parser accepts', () => {
   it.each([
     ['a bad value in an inset', 'inset {\n    // too large\n    size = 400\n  }', '    size = 400', 'inset size must be a number from 1 to 100; got "400".'],
     ['a bad value in a symbols layer', 'symbols {\n    cluster = 20\n    shape = "sqare"\n  }', '    shape = "sqare"', 'Did you mean "square"?'],
+    ['unknown steps in a regions layer', 'regions {\n    steps = "wild"\n  }', '    steps = "wild"', 'regions steps must be one of'],
+    ['an unknown scale in a regions layer', 'regions {\n    scale = "divergent"\n  }', '    scale = "divergent"', 'Did you mean "diverging"?'],
+    ['an unknown label position of a marker', 'marker "A" {\n    at = "0,0"\n    labelPosition = "top"\n  }', '    labelPosition = "top"', 'marker labelPosition must be one of'],
     ['an unknown key in a scene', 'scene "a" {\n    zoom = 3\n    subtitel = "A"\n  }', '    subtitel = "A"', 'subtitel'],
     ['a chart option', 'zoom = 40', '  zoom = 40', 'zoom must be a number from 0 to 20; got "40".'],
     ['an undefined geometry', 'basemap = "geometry:zone"', '  basemap = "geometry:zone"', 'Geometry "zone" is not defined'],

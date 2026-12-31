@@ -2,7 +2,7 @@ import * as d3 from 'd3'
 import type { LayerConfig } from '../../types'
 import type { RegionFeature } from './basemaps'
 import { columnValues } from './columns'
-import { layersOf } from './config'
+import { layersOf, PATTERN_TYPES } from './config'
 import { registerMapLayer, type MapContext } from './context'
 import { NO_DATA_FILL } from './legend'
 import { findRegion } from './match'
@@ -10,7 +10,6 @@ import { matchRows, regionData, textProp } from './regions'
 import { labelFill } from './tile-labels'
 import { followOutlines } from './view-tween'
 
-const PATTERN_TYPES = ['hatch', 'cross', 'dots'] as const
 const PATTERN_ORDER = 12
 const TILE_PX = 6
 const LINE_PX = 1
