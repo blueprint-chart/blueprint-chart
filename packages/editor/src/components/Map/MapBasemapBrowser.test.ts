@@ -46,6 +46,15 @@ describe('MapBasemapBrowser', () => {
     expect(cardOf(wrapper, 'US states').props('selected')).toBe(false)
   })
 
+  it('says on the NUTS cards that they are for non-commercial use, before and after a search', async () => {
+    const wrapper = open()
+    const nutsLabel = 'Europe, regions (NUTS 2)'
+    expect(cardOf(wrapper, nutsLabel).text()).toContain('Non-commercial use only')
+    expect(cardOf(wrapper, 'World countries').text()).toBe('World countries')
+    await search(wrapper, 'nuts')
+    expect(cardOf(wrapper, nutsLabel).text()).toContain('Non-commercial use only')
+  })
+
   it('picking a basemap sets the chart option and closes the browser', async () => {
     const wrapper = open()
     await cardOf(wrapper, 'US states').find('button').trigger('click')
