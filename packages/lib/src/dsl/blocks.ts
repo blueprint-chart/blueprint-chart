@@ -1,6 +1,6 @@
 import { nearest } from './suggest'
 
-const BLOCKS = [
+export const BLOCKS = [
   'data', 'regions', 'symbols', 'marker', 'area', 'path', 'inset', 'geometry', 'pattern',
   'colorize', 'highlight', 'area-fill', 'overlay', 'annotation', 'range', 'note', 'series', 'scene', 'transform',
 ]
