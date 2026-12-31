@@ -191,12 +191,38 @@ function featuresOf({ layer, filter, minzoom = 0 }: TileRule, { zoom, tiles }: D
   return filter ? features.filter(({ properties }) => filter(properties ?? {})) : features
 }
 
+/** The held tiles may only cover a part of the map: their background goes on around them, under the regions. */
+function drawBackdrop({ plane, flight }: MapContext): void {
+  const background = plane.querySelector(`${TILES_SELECTOR} > rect`)
+  if (!background) {
+    return
+  }
+  const backdrop = d3.select(plane)
+    .insert('rect', ':first-child')
+    .attr('class', 'bc-map__backdrop')
+    .attr('pointer-events', 'none')
+    .attr('fill', background.getAttribute('fill'))
+  flight?.push(({ config, width, height }) => {
+    const ground = groundRect(config.view.tilt, [width, height])
+    backdrop
+      .attr('y', ground.y)
+      .attr('width', ground.width)
+      .attr('height', ground.height)
+  })
+}
+
 function drawTiles(ctx: MapContext): void {
   reportUnknownStyle(ctx)
   const style = tileStyle(ctx)
   const drawn = style ? readTiles(ctx) : NO_TILES
   // While the camera moves, the tiles are only asked for: those of the previous scene are held until then.
-  if (!style || drawn.tiles.length === 0 || ctx.flight) {
+  if (ctx.flight) {
+    if (ctx.hasTiles) {
+      drawBackdrop(ctx)
+    }
+    return
+  }
+  if (!style || drawn.tiles.length === 0) {
     return
   }
   const { plane, projection, width, height, config } = ctx
@@ -219,6 +245,7 @@ function drawTiles(ctx: MapContext): void {
     const outline = path({ type: 'FeatureCollection', features })
     if (outline) {
       group.append('path')
+        .datum(rule)
         .attr('d', outline)
         .attr('fill', rule.fill ?? 'none')
         .attr('stroke', rule.stroke ?? null)
