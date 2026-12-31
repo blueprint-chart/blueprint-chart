@@ -195,7 +195,7 @@ Exported from `@blueprint-chart/lib`:
 | `getCvdFilterId(type)` | Deterministic filter id, e.g. `'bc-cvd-deuteranopia'`. |
 | `checkCvdColors(colors)` | Returns `CvdIssue[]` for every dichromacy where any pair collapses (OKLab distance < 8). |
 | `CvdType` (type) | `'protanopia' \| 'deuteranopia' \| 'tritanopia'`. |
-| `CvdIssue` (type) | `{ type, label, pairs: { a, b, deltaE }[] }`. |
+| `CvdIssue` (type) | `{ type, label, pairs: { a, b, deltaE, distance }[] }`. `distance` is in OKLab (0 to 100), `deltaE` is CIEDE2000. |
 
 See [the API reference](/reference/api/#color-and-accessibility) for the full export list.
 

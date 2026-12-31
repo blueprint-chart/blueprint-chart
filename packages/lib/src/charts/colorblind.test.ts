@@ -92,6 +92,15 @@ describe('checkCvdColors', () => {
     expect(() => checkCvdColors(['notacolor', '#2a9d8f'])).not.toThrow()
   })
 
+  it('gives the CIEDE2000 and the OKLab distance of a pair once simulated', () => {
+    const [issue] = checkCvdColors(['#C94044', '#2D8659'])
+    const [pair] = issue.pairs
+    const a = simulateCvdColor(pair.a, issue.type)
+    const b = simulateCvdColor(pair.b, issue.type)
+    expect(pair.deltaE).toBeCloseTo(chroma.deltaE(a, b))
+    expect(pair.distance).toBeCloseTo(100 * chroma.distance(a, b, 'oklab'))
+  })
+
   it('includes pair details with deltaE', () => {
     const issues = checkCvdColors(['#d62728', '#2ca02c'])
     for (const issue of issues) {

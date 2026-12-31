@@ -157,10 +157,10 @@ describe('every shipped palette passes the library colourblind check (#63)', () 
     FrancescoXanto: 5.9,
   }
 
-  function worstPairDeltaE(colors: string[]): number {
+  function worstPairDistance(colors: string[]): number {
     return checkCvdColors(colors)
-      .flatMap(issue => issue.pairs.map(pair => pair.deltaE))
-      .reduce((min, de) => Math.min(min, de), Infinity)
+      .flatMap(issue => issue.pairs.map(pair => pair.distance))
+      .reduce((min, distance) => Math.min(min, distance), Infinity)
   }
 
   it('checkCvdColors is clean for every other palette', () => {
@@ -171,7 +171,7 @@ describe('every shipped palette passes the library colourblind check (#63)', () 
       }
       const issues = checkCvdColors([...palette.colors])
       if (issues.length > 0) {
-        const detail = issues.map(i => `${i.type} ${i.pairs.map(p => `${p.a}/${p.b}=${p.deltaE.toFixed(1)}`).join(' ')}`).join('; ')
+        const detail = issues.map(i => `${i.type} ${i.pairs.map(p => `${p.a}/${p.b}=${p.distance.toFixed(1)}`).join(' ')}`).join('; ')
         offenders.push(`${palette.name}: ${detail}`)
       }
     }
@@ -180,7 +180,7 @@ describe('every shipped palette passes the library colourblind check (#63)', () 
 
   it('keeps the reported palettes no worse than they are today', () => {
     for (const [name, floor] of Object.entries(REPORTED_PALETTES)) {
-      expect(worstPairDeltaE([...resolvePalette(name)!])).toBeGreaterThanOrEqual(floor)
+      expect(worstPairDistance([...resolvePalette(name)!])).toBeGreaterThanOrEqual(floor)
     }
   })
 })
