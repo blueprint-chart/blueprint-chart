@@ -106,6 +106,50 @@ describe('regions layer', () => {
     expect(q('.bc-map__legend__item rect').getAttribute('fill')).toBe(fill('FRA'))
   })
 
+  describe('no data', () => {
+    const hatches = () => [...container.querySelectorAll('.bc-map__no-data-hatch')]
+    const hatchedIds = () => hatches().map(hatch => hatch.getAttribute('data-emphasis-id'))
+    const legendHatches = () => [...container.querySelectorAll('.bc-map__legend__no-data-hatch')]
+    const patternOf = (hatch: Element) => q(hatch.getAttribute('fill')!.slice('url('.length, -1))
+
+    it('stands out from the palest class, on the map and in the legend', () => {
+      renderMap(TWO_BINS)
+      const swatches = legendItems().map(item => item.querySelector('rect')!.getAttribute('fill')!)
+      expect(swatches.at(-1)).toBe(fill('BRA'))
+      const [noData] = fill('BRA')!.match(/#\w+/)!
+      expect(chroma.contrast(noData, swatches[0])).toBeGreaterThan(1.5)
+    })
+
+    it('is hatched, on the map and in the legend', () => {
+      renderMap(TWO_BINS)
+      expect(hatchedIds()).toContain('BRA')
+      expect(hatchedIds()).not.toContain('FRA')
+      expect(patternOf(hatches()[0]).tagName).toBe('pattern')
+      expect(legendHatches()).toHaveLength(1)
+      expect(legendHatches()[0].getAttribute('fill')).toBe(hatches()[0].getAttribute('fill'))
+      expect(legendHatches()[0].closest('[data-legend-key="no-data"]')).not.toBeNull()
+    })
+
+    it('stays flat in the color the author picks', () => {
+      renderMap({ ...TWO_BINS, noDataColor: '#eeeeee' })
+      expect(fill('BRA')).toBe('#eeeeee')
+      expect(hatches()).toHaveLength(0)
+      expect(legendHatches()).toHaveLength(0)
+    })
+
+    it('leaves the hatch to the pattern of the author', () => {
+      const layers = [{ kind: 'regions', props: TWO_BINS }, { kind: 'pattern', target: 'BRA', props: {} }]
+      render(container, DATA, { basemap: 'world-countries', layers })
+      expect(hatchedIds()).not.toContain('BRA')
+      expect(hatchedIds()).toContain('ARG')
+    })
+
+    it('leaves plain land without a hatch', () => {
+      renderMap({ value: 'Nope' })
+      expect(hatches()).toHaveLength(0)
+    })
+  })
+
   it('draws a gradient legend for continuous steps', () => {
     renderMap({ value: 'Rate', steps: 'continuous', legendTitle: 'Cases' })
     const gradient = q('.bc-map__legend linearGradient')
@@ -470,7 +514,7 @@ describe('regions layer', () => {
     it('never passes through a broken color on the way to no data', () => {
       const goToScene = renderScenes('regions { value = "B" }')
       goToScene()
-      expect(fill('ESP')).toBe('var(--bc-map-no-data, #d9d9d6)')
+      expect(fill('ESP')).toBe('var(--bc-map-no-data, #bdbdb9)')
     })
 
     it('keeps a category named like a color as the legend key', async () => {

@@ -6,18 +6,14 @@ import { layersOf, PATTERN_TYPES } from './config'
 import { registerMapLayer, type MapContext } from './context'
 import { NO_DATA_FILL } from './legend'
 import { findRegion } from './match'
-import { matchRows, regionData, textProp } from './regions'
+import { ensurePattern, noDataHatch, type PatternType } from './pattern-defs'
+import { hasColumn, matchRows, regionData, textProp } from './regions'
 import { labelFill } from './tile-labels'
 import { followOutlines } from './view-tween'
 
 const PATTERN_ORDER = 12
-const TILE_PX = 6
-const LINE_PX = 1
-const DOT_RADIUS = 1.2
 /** Cells that say no in a column of text. */
 const NEGATIVE_CELLS = ['', '0', 'false', 'no']
-
-export type PatternType = typeof PATTERN_TYPES[number]
 
 interface RegionPattern {
   type: PatternType
@@ -28,40 +24,6 @@ interface RegionPattern {
 }
 
 const TYPE_WORDS: Record<PatternType, string> = { hatch: 'hatched', cross: 'cross-hatched', dots: 'dotted' }
-
-let patternCounter = 0
-
-function appendPattern(svg: SVGSVGElement, type: PatternType, color: string): SVGPatternElement {
-  const root = d3.select(svg)
-  const existingDefs = root.select<SVGDefsElement>('defs')
-  const defs = existingDefs.empty() ? root.append('defs') : existingDefs
-  const pattern = defs.append('pattern')
-    .attr('id', `bc-map-pattern-${++patternCounter}`)
-    .attr('data-pattern-type', type)
-    .attr('data-pattern-color', color)
-    .attr('patternUnits', 'userSpaceOnUse')
-    .attr('patternTransform', 'rotate(45)')
-    .attr('width', TILE_PX)
-    .attr('height', TILE_PX)
-  if (type === 'dots') {
-    const middle = TILE_PX / 2
-    pattern.append('circle').attr('cx', middle).attr('cy', middle).attr('r', DOT_RADIUS).attr('fill', color)
-    return pattern.node()!
-  }
-  pattern.append('rect').attr('width', LINE_PX).attr('height', TILE_PX).attr('fill', color)
-  if (type === 'cross') {
-    pattern.append('rect').attr('width', TILE_PX).attr('height', LINE_PX).attr('fill', color)
-  }
-  return pattern.node()!
-}
-
-/** Returns the id of the pattern, which is added to the SVG the first time. */
-export function ensurePattern(svg: SVGSVGElement, type: PatternType, color: string): string {
-  const patterns = [...svg.querySelectorAll<SVGPatternElement>('defs pattern')]
-  const existing = patterns.find(({ dataset }) => dataset.patternType === type && dataset.patternColor === color)
-  const pattern = existing ?? appendPattern(svg, type, color)
-  return pattern.id
-}
 
 function isTruthyCell(value: number | string | undefined): boolean {
   if (typeof value === 'number') {
@@ -125,6 +87,40 @@ function regionFills(ctx: MapContext, layer: LayerConfig | undefined): Map<strin
   return new Map(regions.map(({ id, color }) => [id, color ?? noDataFill]))
 }
 
+/** The regions in the default color of missing data, which a pale class could pass for. */
+function noDataIds(ctx: MapContext, layer: LayerConfig | undefined): Set<string> {
+  if (!layer || !hasColumn(ctx, layer) || textProp(layer, 'noDataColor')) {
+    return new Set()
+  }
+  const { regions } = regionData(ctx, layer)
+  const empty = regions.filter(({ color }) => color === undefined)
+  return new Set(empty.map(({ id }) => id))
+}
+
+function drawOverRegions(ctx: MapContext, group: SVGGElement, className: string, features: RegionFeature[], fillOf: (feature: RegionFeature) => string): void {
+  d3.select(group)
+    .selectAll(`path.${className}`)
+    .data(features)
+    .join('path')
+    .attr('class', className)
+    .attr('data-region-id', ({ properties }) => properties.id)
+    .attr('data-emphasis-id', ({ properties }) => properties.id)
+    .attr('d', feature => ctx.flight ? null : ctx.path(feature))
+    .attr('fill', fillOf)
+  followOutlines<RegionFeature>(ctx, group, `path.${className}`, (frame, feature) => frame.path(feature) ?? '')
+}
+
+function drawNoDataHatch(ctx: MapContext, group: SVGGElement, layer: LayerConfig | undefined, patterns: Map<string, RegionPattern>): void {
+  const ids = noDataIds(ctx, layer)
+  const features = ctx.basemap?.features ?? []
+  const hatched = features.filter(({ properties: { id } }) => ids.has(id) && !patterns.has(id))
+  if (hatched.length === 0) {
+    return
+  }
+  const hatch = noDataHatch(ctx.svg)
+  drawOverRegions(ctx, group, 'bc-map__no-data-hatch', hatched, () => hatch)
+}
+
 function drawPatterns(ctx: MapContext): void {
   const [regionsLayer] = layersOf(ctx.config, 'regions')
   const patterns = regionPatterns(ctx)
@@ -132,6 +128,8 @@ function drawPatterns(ctx: MapContext): void {
     .append<SVGGElement>('g')
     .attr('class', 'bc-map__patterns')
     .attr('pointer-events', 'none')
+    .node()!
+  drawNoDataHatch(ctx, group, regionsLayer, patterns)
   if (patterns.size === 0) {
     return
   }
@@ -144,15 +142,7 @@ function drawPatterns(ctx: MapContext): void {
     const id = ensurePattern(ctx.svg, type, color ?? labelFill(regionFill))
     return `url(#${id})`
   }
-  group.selectAll('path')
-    .data(patterned)
-    .join('path')
-    .attr('class', 'bc-map__region-pattern')
-    .attr('data-region-id', ({ properties }) => properties.id)
-    .attr('data-emphasis-id', ({ properties }) => properties.id)
-    .attr('d', feature => ctx.flight ? null : ctx.path(feature))
-    .attr('fill', patternFill)
-  followOutlines<RegionFeature>(ctx, group.node()!, 'path', (frame, feature) => frame.path(feature) ?? '')
+  drawOverRegions(ctx, group, 'bc-map__region-pattern', patterned, patternFill)
 }
 
 registerMapLayer('pattern', drawPatterns, PATTERN_ORDER, true)
