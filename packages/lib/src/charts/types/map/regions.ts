@@ -126,7 +126,7 @@ function hasNoRegions({ basemap }: RegionSource): boolean {
   return basemap?.features.length === 0
 }
 
-function hasColumn(source: RegionSource, layer: LayerConfig): boolean {
+export function hasColumn(source: RegionSource, layer: LayerConfig): boolean {
   return columnValues(source.data, layer.props.value) !== undefined
 }
 
@@ -136,6 +136,7 @@ function legendOptions(layer: LayerConfig, regions: RegionDatum[]): ColorLegendO
     numberFormat: textProp(layer, 'numberFormat'),
     noData: regions.some(region => region.color === undefined),
     noDataColor: textProp(layer, 'noDataColor'),
+    hatchesNoData: !textProp(layer, 'noDataColor'),
   }
 }
 
