@@ -112,7 +112,7 @@ describe('map geometry', () => {
   })
 })
 
-describe('map samples', { timeout: 30_000 }, () => {
+describe('map samples', () => {
   const NOTICE = 'bc-map__notice'
   const CORE_SAMPLE_IDS = MAP_SAMPLE_IDS.filter(id => id !== 'paris-locator')
   const dslOf = (id: string) => samples.find(sample => sample.id === id)!.dsl

@@ -481,7 +481,7 @@ describe('markers layer', () => {
         ['icon', 4, 'Vanves', [10, 5, 5, 6, 6, 5, 5, 5, 5, 0, 0, 0, 0]],
         ['icon', 5, 'Arcueil', [37, 17, 15, 17, 11, 12, 12, 10, 9, 2, 1, 0, 0]],
         ['icon', 5, 'Vanves', [38, 17, 17, 15, 14, 15, 11, 10, 12, 2, 2, 0, 0]],
-      ])('never has more crossings than it had, from 24 to 48 px apart (%s, %i by row, from %s)', { timeout: 20000 }, (style, side, first, before) => {
+      ])('never has more crossings than it had, from 24 to 48 px apart (%s, %i by row, from %s)', (style, side, first, before) => {
         const worse = before.flatMap((count, index) => {
           const gap = 24 + index * 2
           renderTownGrid(style, side, gap, first)
