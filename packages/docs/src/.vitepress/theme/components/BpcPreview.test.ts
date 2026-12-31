@@ -17,8 +17,8 @@ vi.mock('vitepress', () => ({
 // runner. Mirror the real message contract the component depends on. The
 // buildSrcdoc stub echoes the theme flag it receives so tests can assert it.
 vi.mock('@blueprint-chart/lib/embed', () => ({
-  buildSrcdoc: (dsl: string, url: string, theme?: string, assetBase?: string) =>
-    `<!DOCTYPE html><html data-theme='${theme ?? ''}' data-asset-base='${assetBase ?? ''}'><script src="${url}"></script><script>BlueprintChart.renderBpc(x, ${JSON.stringify(dsl)})</script>`,
+  buildSrcdoc: (dsl: string, url: string, theme?: string, sources?: { assetBase?: string }) =>
+    `<!DOCTYPE html><html data-theme='${theme ?? ''}' data-asset-base='${sources?.assetBase ?? ''}'><script src="${url}"></script><script>BlueprintChart.renderBpc(x, ${JSON.stringify(dsl)})</script>`,
   readResizeHeight: (data: unknown) =>
     (data as { type?: string, height?: unknown })?.type === 'blueprint-chart-resize'
     && typeof (data as { height?: unknown }).height === 'number'

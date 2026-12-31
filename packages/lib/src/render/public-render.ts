@@ -4,6 +4,7 @@ import { createDomBackend } from './backends/dom-backend'
 import type { RenderBackend } from './backends/types'
 import type { ChartOptions, FrameOptions } from '../charts/types'
 import type { MapContainer } from '../charts/types/map/a11y'
+import { mapSources } from '../charts/types/map/asset-store'
 import { creditFrame } from '../charts/types/map/attribution'
 import { readMapConfig } from '../charts/types/map/config'
 import type { ChartDefinition, ResolvedChartState } from './types'
@@ -113,6 +114,7 @@ export async function render(source: string, options: RenderApiOptions = {}): Pr
       sceneIndex,
       thumbnail,
       theme: resolveTheme(resolveScene(definition, sceneIndex).theme),
+      mapSources: mapSources(),
     })
   }
 

@@ -42,7 +42,7 @@ const srcdoc = computed(() => {
   const absoluteUrl = new URL(runtimeUrl, globalThis.location.href).href
   const { href: assetBase } = new URL('/geo/', globalThis.location.href)
   // Force only the theme; the chart supplies its own light/dark colors.
-  return buildSrcdoc(props.source, absoluteUrl, isDark.value ? 'dark' : 'light', assetBase)
+  return buildSrcdoc(props.source, absoluteUrl, isDark.value ? 'dark' : 'light', { assetBase })
 })
 
 function onMessage(e: MessageEvent) {
