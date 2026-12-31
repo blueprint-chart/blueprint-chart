@@ -80,6 +80,8 @@ Some of these only work in certain views. The map says so in a short notice, wit
 | Buildings | `tiles` set to a style, and a zoom of 14 or more |
 | Scale bar | A zoom of 4 or more, and any projection but `albers-usa` |
 
+Tiles keep the style you choose, even when the reader uses dark mode or the chart sets `allowDarkMode = false`. The inset and the markers match the tiles, on the page and in exports. For a dark street map, set `tiles = "dark"`.
+
 ### Legend, colors and tooltips
 
 | Key | Type | Default | Values | Example |
