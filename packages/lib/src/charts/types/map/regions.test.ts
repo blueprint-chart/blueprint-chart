@@ -73,8 +73,8 @@ describe('regions layer', () => {
   })
 
   it('shortens a long list of unmatched rows', () => {
-    renderMap({}, {}, { labels: ['FRA', 'Aa', 'Bb', 'Cc', 'Dd', 'Ee'], values: [1, 2, 3, 4, 5, 6] })
-    expect(notice()).toBe('5 rows not matched: Aa, Bb, Cc and 2 more')
+    renderMap({}, {}, { labels: ['FRA', 'Aa', 'Zz', 'Cc', 'Dd', 'Ee'], values: [1, 2, 3, 4, 5, 6] })
+    expect(notice()).toBe('5 rows not matched: Aa, Zz, Cc and 2 more')
   })
 
   it('describes an empty name and keeps a name with a comma in one piece', () => {

@@ -46,19 +46,19 @@ export const WORLD_COUNTRIES = readGrid(`
   .   .   .   .   .   .   .   GRL .   .   ISL .   .   .   NOR SWE FIN .   .   .   .   .   .   .   .   .   .   .   .   .
   .   CAN .   .   .   .   .   .   .   .   .   .   .   .   DNK .   EST .   .   .   .   .   .   .   .   .   .   .   .   .
   .   USA .   .   .   .   .   .   .   .   IRL GBR .   NLD DEU POL LVA .   RUS .   .   .   .   .   .   .   .   .   .   .
-  .   MEX .   .   .   .   .   .   .   .   .   .   BEL LUX CZE SVK LTU BLR .   .   .   .   .   .   .   .   .   .   .   .
-  .   GTM BLZ .   CUB BHS .   .   .   .   .   .   FRA CHE AUT HUN ROU UKR .   .   KAZ .   .   .   .   .   .   .   .   .
-  .   SLV HND .   JAM HTI DOM PRI .   .   PRT ESP .   ITA SVN HRV SRB MDA .   .   UZB KGZ .   MNG .   PRK .   .   .   .
-  .   .   NIC .   .   .   .   .   .   .   .   .   .   .   MNE BIH KOS BGR GEO AZE TKM TJK .   CHN .   KOR .   JPN .   .
-  .   .   CRI PAN .   TTO .   .   .   .   .   .   .   .   ALB MKD GRC TUR ARM IRN AFG PAK NPL BTN .   .   TWN .   .   .
-  .   .   .   COL VEN GUY SUR .   .   .   .   .   .   .   .   .   CYP CYN SYR IRQ KWT .   IND BGD MMR LAO VNM .   .   .
-  .   .   ECU PER BOL BRA .   .   .   .   .   MAR DZA TUN LBY EGY ISR LBN JOR SAU QAT ARE LKA .   THA KHM .   PHL .   .
-  .   .   .   CHL PRY .   .   .   .   .   ESH MRT MLI NER TCD SDN ERI PSE .   YEM OMN .   .   .   MYS BRN .   .   .   .
-  .   .   .   .   ARG URY .   .   GMB SEN GIN BFA TGO BEN NGA CAF SSD ETH DJI .   .   .   .   .   .   IDN TLS PNG SLB .
-  .   .   .   .   .   FLK .   .   GNB SLE LBR CIV GHA .   CMR COD UGA KEN SOL .   .   .   .   .   .   .   AUS .   VUT FJI
-  .   .   .   .   .   .   .   .   .   .   .   .   .   GNQ COG RWA BDI TZA SOM .   .   .   .   .   .   .   .   .   NCL .
-  .   .   .   .   .   .   .   .   .   .   .   .   .   GAB AGO ZMB MWI MOZ .   .   .   .   .   .   .   .   .   .   NZL .
-  .   .   .   .   .   .   .   .   .   .   .   .   .   .   NAM BWA ZWE .   MDG .   .   .   .   .   .   .   .   .   .   .
+  .   MEX .   .   .   .   .   .   .   .   .   BEL LUX LIE CZE SVK LTU BLR .   .   .   .   .   .   .   .   .   .   .   .
+  .   GTM BLZ .   CUB BHS .   .   .   .   .   AND FRA CHE AUT HUN ROU UKR .   .   KAZ .   .   .   .   .   .   .   .   .
+  .   SLV HND .   JAM HTI DOM PRI .   .   PRT ESP MCO ITA SVN HRV SRB MDA .   .   UZB KGZ .   MNG .   PRK .   .   .   .
+  .   .   NIC .   .   .   KNA ATG DMA .   .   .   VAT SMR MNE BIH KOS BGR GEO AZE TKM TJK .   CHN .   KOR .   JPN .   .
+  .   .   CRI PAN .   TTO GRD VCT LCA BRB .   .   .   MLT ALB MKD GRC TUR ARM IRN AFG PAK NPL BTN .   HKG TWN .   .   .
+  .   .   .   COL VEN GUY SUR .   .   .   .   .   .   .   .   .   CYP CYN SYR IRQ KWT BHR IND BGD MMR LAO VNM .   .   MHL
+  .   .   ECU PER BOL BRA .   .   .   .   .   MAR DZA TUN LBY EGY ISR LBN JOR SAU QAT ARE LKA .   THA KHM .   PHL .   NRU
+  .   .   .   CHL PRY .   .   .   CPV .   ESH MRT MLI NER TCD SDN ERI PSE .   YEM OMN MDV .   .   MYS BRN .   PLW FSM KIR
+  .   .   .   .   ARG URY .   .   GMB SEN GIN BFA TGO BEN NGA CAF SSD ETH DJI .   .   .   .   .   SGP IDN TLS PNG SLB TUV
+  .   .   .   .   .   FLK .   .   GNB SLE LBR CIV GHA .   CMR COD UGA KEN SOL .   SYC .   .   .   .   .   AUS VUT FJI WSM
+  .   .   .   .   .   .   .   .   .   .   .   .   STP GNQ COG RWA BDI TZA SOM .   .   .   .   .   .   .   .   .   NCL TON
+  .   .   .   .   .   .   .   .   .   .   .   .   .   GAB AGO ZMB MWI MOZ COM .   .   .   .   .   .   .   .   .   NZL .
+  .   .   .   .   .   .   .   .   .   .   .   .   .   .   NAM BWA ZWE .   MDG MUS .   .   .   .   .   .   .   .   .   .
   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   ZAF SWZ .   .   .   ATF .   .   .   .   .   .   .   .   .
   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   LSO .   .   .   .   .   .   .   .   .   .   .   .   .   .
   .   .   .   .   .   .   .   .   .   .   .   .   ATA .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .   .
