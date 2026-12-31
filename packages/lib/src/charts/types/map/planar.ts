@@ -1,5 +1,5 @@
 import type { LayerConfig } from '../../types'
-import { isVisible, type MapConfig } from './config'
+import { isVisible, SYMBOL_PLACEMENTS, type MapConfig } from './config'
 
 interface PlanarConfig {
   config: MapConfig
@@ -7,7 +7,6 @@ interface PlanarConfig {
   notices: string[]
 }
 
-const COORDINATE_PLACEMENTS = ['lonlat', 'place']
 const SINGULAR_SUBJECTS = ['relief', 'tilt']
 /** British English has no comma before the last "and". */
 const SUBJECT_LIST = new Intl.ListFormat('en-GB')
@@ -26,7 +25,7 @@ function coordinateSubject({ kind, props }: LayerConfig): string | undefined {
   if (kind === 'area' && props.geometry) {
     return 'areas with a geometry'
   }
-  const isPlacedByCoordinates = COORDINATE_PLACEMENTS.includes(String(props.at))
+  const isPlacedByCoordinates = SYMBOL_PLACEMENTS.some(placement => placement === props.at)
   return kind === 'symbols' && isPlacedByCoordinates ? 'symbols placed by coordinates' : undefined
 }
 

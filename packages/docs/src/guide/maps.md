@@ -73,11 +73,7 @@ The default address follows the latest release. To pin it, use `https://cdn.jsde
 
 `render()` reads the files from the installed package. Core basemaps and city names therefore work **offline**, with no setup: `toSvg()`, `toHtml()` and `toPng()` wait for the files before they answer.
 
-Hosted geographies, tiles and relief still need the network.
-
-::: warning
-`configureMapSources` has no effect on Node renders. They always use the default services.
-:::
+Hosted geographies, tiles and relief still need the network. They come from the addresses you set with [`configureMapSources`](#host-them-yourself), as in a browser. Only `assetBase` is not used in Node, because its files are read from the package.
 
 ### Uploaded geometry
 
@@ -158,8 +154,22 @@ Only set the keys you need. Each service must allow your site to read it (CORS h
 - **`tileJsonUrl`**: a TileJSON file that points to vector tiles in the OpenMapTiles schema.
 - **`reliefTemplate`**: PNG elevation tiles in the terrarium encoding.
 
-::: warning Script-tag embeds
-Charts added with the [script-tag embed](/guide/embed) render in their own frame, and always use the default services. To use your own, mount the chart with `render()`.
+#### In script-tag embeds
+
+With the [script-tag embed](/guide/embed), write the same keys as JSON in a `data-map-sources` attribute. Put it on `<body>` for every chart of the page, or on one chart's `<script>` tag:
+
+```html
+<body data-map-sources='{
+  "assetBase": "https://example.com/geo/",
+  "tileJsonUrl": "https://example.com/tiles.json",
+  "tileAttribution": "© OpenMapTiles © OpenStreetMap contributors"
+}'>
+```
+
+When several attributes surround a chart, only the closest one counts. Write full addresses, starting with `https://`.
+
+::: warning Allow every origin
+These charts render in a sandboxed frame, which has no origin of its own. Your files need the `Access-Control-Allow-Origin: *` header, even when they are on the same site as the page.
 :::
 
 If your site has a content security policy, allow the services you use in `connect-src`. Relief also needs `data:` in `img-src`.

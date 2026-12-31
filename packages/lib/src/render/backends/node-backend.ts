@@ -1,7 +1,7 @@
 import type { DOMWindow } from 'jsdom'
 import type { RenderBackend, BackendRenderOptions } from './types'
 import type { ChartDefinition } from '../types'
-import { setAssetLoader } from '../../charts/types/map/asset-store'
+import { configureMapSources, setAssetLoader } from '../../charts/types/map/asset-store'
 import { setImageCodec } from '../../charts/types/map/tiles/image-codec'
 import { settleAssets } from '../assets'
 import { renderChart } from '../render-chart'
@@ -59,6 +59,7 @@ export function createNodeBackend(): RenderBackend {
       if (!ref) {
         throw new Error('node-backend: container was not created by this backend')
       }
+      configureMapSources(opts.mapSources ?? {})
       installTextShim(ref.window)
       const jsdomWindow = ref.window as unknown as GlobalsBag
       const globals = globalThis as unknown as Partial<GlobalsBag>
