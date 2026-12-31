@@ -121,6 +121,42 @@ describe('buildColorScale', () => {
     expect(scale.bins.map(bin => bin.color)).toEqual(['#b2182b', NEUTRAL, '#2166ac'])
   })
 
+  describe.each(['quantile', 'quantize', 'natural'] as const)('diverging %s classes', (steps) => {
+    const spec: ColorScaleSpec = { ...div, steps }
+    const changes = [-6, -2, -1, 1, 2, 3, 5, 9, 14, 20]
+
+    it('never hold both signs', () => {
+      const scale = buildColorScale(changes, spec)
+      const mixed = edges(scale).filter(([from, to]) => from < 0 && to > 0)
+      expect(mixed).toEqual([])
+      expect(scale.bins).toHaveLength(5)
+      expect(isReddish(scale.color(-1))).toBe(true)
+      expect(isReddish(scale.color(1))).toBe(false)
+    })
+
+    it('break at a midpoint other than zero', () => {
+      const scale = buildColorScale(v, { ...spec, midpoint: 5.5 })
+      expect(scale.bins.map(bin => bin.from)).toContain(5.5)
+    })
+
+    it('stay on one side when the midpoint is beyond the values', () => {
+      const scale = buildColorScale(v, spec)
+      expect(edges(scale)).toEqual(edges(buildColorScale(v, { ...seq, steps })))
+    })
+  })
+
+  it('leaves no class empty when it breaks at the midpoint', () => {
+    const values = [-90, -80, -70, -60, 1, 50, 60, 70, 80, 90]
+    const scale = buildColorScale(values, div)
+    const colors = new Set(values.map(value => scale.color(value)))
+    expect(colors.size).toBe(scale.bins.length)
+  })
+
+  it('keeps the single class of a diverging scale that asks for one', () => {
+    const scale = buildColorScale([-6, 20], { ...div, classes: 1 })
+    expect(edges(scale)).toEqual([[-6, 20]])
+  })
+
   it('categorical assigns palette colors in first-seen order', () => {
     const spec: ColorScaleSpec = { ...seq, kind: 'categorical', colors: ['#111111', '#222222'] }
     const scale = buildColorScale(['a', undefined, 'b', '', 'a', 'c'], spec)
