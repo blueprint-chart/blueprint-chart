@@ -280,6 +280,7 @@
     "useDevicesList": true,
     "useDisabledSteps": true,
     "useDisplayMedia": true,
+    "useDistortionWarning": true,
     "useDocumentVisibility": true,
     "useDraggable": true,
     "useDropZone": true,

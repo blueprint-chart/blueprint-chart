@@ -5,8 +5,6 @@ import { useMapLayers } from '@/stores/mapLayers'
 import { MATCH_KEY_LABELS } from '@/utils/map/matchKeys'
 import IPhLinkSimple from '~icons/ph/link-simple'
 
-const HANDBOOK_URL = 'https://docs.blueprintchart.com/handbook/maps'
-
 const { getLayer, setLayerProp } = useMapLayers()
 const { status, result, matchedCount, availableKeys, suggestions, canRename, renameRow } = useRegionMatch()
 const rawCountsWarning = useRawCountsWarning()
@@ -86,36 +84,11 @@ function setMatchKey(key: string) {
       >
         {{ item.label }}
       </MapMatchList>
-      <p
+      <MapWarningHint
         v-if="rawCountsWarning"
         class="map-match-section__body__hint"
-      >
-        {{ rawCountsWarning }}
-        <a
-          class="map-match-section__body__hint__link"
-          :href="HANDBOOK_URL"
-          target="_blank"
-          rel="noopener"
-        >Read the handbook</a>
-      </p>
+        :message="rawCountsWarning"
+      />
     </div>
   </SettingsSection>
 </template>
-
-<style scoped lang="scss">
-.map-match-section {
-  &__body {
-    &__hint {
-      padding: 0.75rem;
-      margin: 0;
-      color: var(--bs-warning-text-emphasis);
-      background: var(--bs-warning-bg-subtle);
-      border-radius: var(--bs-border-radius);
-
-      &__link {
-        color: inherit;
-      }
-    }
-  }
-}
-</style>
