@@ -70,6 +70,11 @@ export function makeDefaultFormat(numberFormat?: string): (d: unknown) => string
   }
 }
 
+/** What is drawn of a mark, without the invisible area around a marker. */
+function shapeOf(mark: SVGElement): SVGElement {
+  return mark.querySelector<SVGElement>('.bc-map__marker__body') ?? mark
+}
+
 /** A mark cut by the edge of the chart, such as a region of a zoomed map, is pointed at in the middle of what is left in view. */
 function anchorOf(mark: SVGElement): ReferenceElement {
   const view = mark.ownerSVGElement!.getBoundingClientRect()
@@ -141,7 +146,7 @@ export function createTooltipPlugin<TData = unknown>(options?: {
           document.body.appendChild(tooltipEl)
           hideWithMark(el)
 
-          const anchor = anchorOf(el)
+          const anchor = anchorOf(shapeOf(el))
           computePosition(anchor, tooltipEl, {
             placement: 'top',
             middleware: [offset(8), flip(), shift()],

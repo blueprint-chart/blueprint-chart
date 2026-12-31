@@ -244,6 +244,57 @@ describe('interactive map', () => {
       expect(svg().getAttribute('role')).toBe('img')
     })
 
+    describe('on a touch screen', () => {
+      interface Area { left: number, right: number, top: number, bottom: number }
+
+      const sizeOf = ({ left, right, top, bottom }: Area): Point => [right - left, bottom - top]
+
+      /** In the group of the controls, whose buttons are 32 px wide and 36 px apart. */
+      function touchAreas(): Area[] {
+        const buttons = [...container.querySelectorAll('.bc-map__controls [role="button"]')]
+        return buttons.map((button) => {
+          const [x, y] = button.getAttribute('transform')!.match(/-?[\d.]+/g)!.map(Number)
+          const outline = button.querySelector('.bc-map__touch-area')!.getAttribute('d')!
+          const [left, top, right, bottom] = outline.match(/-?[\d.]+/g)!.map(Number)
+          return { left: x + left, right: x + right, top: y + top, bottom: y + bottom }
+        })
+      }
+
+      it('the buttons of a column have an area of about 44 px each, off the other buttons', () => {
+        draw()
+        const areas = touchAreas()
+        expect(areas.map(sizeOf)).toEqual([[44, 44], [44, 40], [44, 44]])
+        areas.forEach(({ top, bottom }, index) => {
+          expect(top).toBeGreaterThanOrEqual(index * 36 - (index === 0 ? 12 : 4))
+          expect(bottom).toBeLessThanOrEqual((index + 1) * 36 + (index === 2 ? 8 : 0))
+        })
+        for (const [above, below] of d3.pairs(areas)) {
+          expect(above.bottom).toBeLessThanOrEqual(below.top)
+        }
+      })
+
+      it('the buttons of a row too', () => {
+        container.dataset.bcContentWidth = '343'
+        container.dataset.bcContentHeight = '65'
+        draw({ ...EUROPE, frame: null })
+        const areas = touchAreas()
+        expect(areas.map(sizeOf)).toEqual([[44, 44], [40, 44], [44, 44]])
+        for (const [before, after] of d3.pairs(areas)) {
+          expect(before.right).toBeLessThanOrEqual(after.left)
+        }
+      })
+
+      it('the areas are invisible, and only there on touch screens', () => {
+        draw()
+        const area = control('zoom-in').querySelector('.bc-map__touch-area')!
+        expect(area.getAttribute('fill')).toBe('transparent')
+        expect(area.getAttribute('display')).toBe('none')
+        for (const css of [CHART_SCSS, CHART_CSS]) {
+          expect(css).toMatch(/@media \(any-pointer: coarse\) \{\s*\.bc-map__touch-area \{\s*display: inline;/)
+        }
+      })
+    })
+
     it('controls are 32 px targets with visible focus rings in light and dark', () => {
       draw()
       const targets = [...container.querySelectorAll('.bc-map__controls [role="button"] rect')]

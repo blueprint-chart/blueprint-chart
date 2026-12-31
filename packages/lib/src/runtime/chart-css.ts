@@ -335,6 +335,12 @@ export const CHART_CSS = `
   stroke-width: 3;
 }
 
+@media (any-pointer: coarse) {
+  .bc-map__touch-area {
+    display: inline;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .bc-map [data-emphasis-id] {
     transition: opacity 150ms;

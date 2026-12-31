@@ -5,6 +5,7 @@ import { labelSize, reserveBoxes, type LabelBox } from './labels'
 import { currentView, isMovable, moveView, zoomOf } from './projection'
 import { takenCorners } from './scale-bar'
 import { groundPoint, tiltPoint } from './tilt'
+import { appendTouchArea, TOUCH_AREA_CLASS, TOUCH_SIZE } from './touch-area'
 
 type Point = [number, number]
 
@@ -568,18 +569,20 @@ function listenToReader(ctx: MapContext, reader: Reader): void {
     })
     .on('touchstart.reader', (event) => {
       if (!isOnControls(event)) {
-        reader.touched.push(event.target)
+        currentReader(container)?.touched.push(event.target)
       }
     })
     .on('touchmove.reader', (event) => {
-      const isAlone = reader.touched.length === 1 && countFingers(svg, event) === 1
-      if (isAlone) {
-        showHint(reader, TOUCH_HINT)
+      const current = currentReader(container)
+      const isAlone = current?.touched.length === 1 && countFingers(svg, event) === 1
+      if (isAlone && current.drawn) {
+        showHint(current, TOUCH_HINT)
       }
     })
     .on('touchend.reader touchcancel.reader', (event) => {
-      if (countFingers(svg, event) === 0) {
-        releaseTouched(reader)
+      const current = currentReader(container)
+      if (current && countFingers(svg, event) === 0) {
+        releaseTouched(current)
       }
     })
   d3.select(container)
@@ -616,6 +619,7 @@ function appendControl(parent: SVGGElement, container: HTMLElement, { name, labe
         run(container)
       }
     })
+  appendTouchArea(button, 'path')
   button.append('rect')
     .attr('width', CONTROL_SIZE)
     .attr('height', CONTROL_SIZE)
@@ -637,18 +641,32 @@ function appendControls({ svg, container }: MapContext): void {
   CONTROLS.forEach(control => appendControl(group, container, control))
 }
 
+/** The buttons stand too close for 44 px each: the middle one takes the gaps, the others reach out of the group. */
+function controlTouchArea(index: number, isRow: boolean): string {
+  const across = (TOUCH_SIZE - CONTROL_SIZE) / 2
+  const outward = TOUCH_SIZE - CONTROL_SIZE
+  const extents = [[outward, 0], [CONTROL_GAP, CONTROL_GAP], [0, outward]]
+  const [before, after] = extents[index]
+  const [left, top] = isRow ? [before, across] : [across, before]
+  const [right, bottom] = isRow ? [after, across] : [across, after]
+  return `M${-left},${-top}H${CONTROL_SIZE + right}V${CONTROL_SIZE + bottom}H${-left}Z`
+}
+
 /** In a corner of the plot, whose origin is in the SVG. */
 export function placeControls(ctx: MapContext, [originX, originY]: Point): void {
   const { x, y } = controlsBox(ctx)
   const isRow = isShort(ctx)
-  d3.select(ctx.svg)
-    .select(`g.${CONTROLS_CLASS}`)
+  const controls = d3.select(ctx.svg).select(`g.${CONTROLS_CLASS}`)
+  controls
     .attr('transform', `translate(${originX + x},${originY + y})`)
     .selectAll('[role="button"]')
     .attr('transform', (_, index) => {
       const offset = index * (CONTROL_SIZE + CONTROL_GAP)
       return isRow ? `translate(${offset},0)` : `translate(0,${offset})`
     })
+  controls
+    .selectAll(`.${TOUCH_AREA_CLASS}`)
+    .attr('d', (_, index) => controlTouchArea(index, isRow))
 }
 
 function drawControls(ctx: MapContext): void {

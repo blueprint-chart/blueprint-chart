@@ -229,6 +229,68 @@ describe('markers layer', () => {
     })
   })
 
+  describe('on a touch screen', () => {
+    const area = (name: string) => markerNamed(name).querySelector('.bc-map__touch-area')
+    const read = (name: string, attribute: string) => Number(area(name)!.getAttribute(attribute))
+    const reach = (name: string) => read(name, 'width') / 2
+
+    it.each([['dot', 0], ['pin', 11], ['icon', 0]])('a %s has an invisible area of 44 px around its middle', (style, rise) => {
+      renderMarkers([marker('A', { at: '0,0', style })])
+      expect(area('A')!.getAttribute('fill')).toBe('transparent')
+      expect(area('A')!.getAttribute('display')).toBe('none')
+      expect([read('A', 'width'), read('A', 'height')]).toEqual([44, 44])
+      expect(read('A', 'rx')).toBe(22)
+      expect([read('A', 'x'), read('A', 'y')]).toEqual([-22, -22 - rise])
+      expect(area('A')!.nextElementSibling).toBe(markerNamed('A').querySelector('.bc-map__marker__body'))
+    })
+
+    it('markers next to each other share the room between them', () => {
+      renderMarkers([marker('A', { at: '0,0' })])
+      const beside = lonLatBeside([0, 0], 30)
+      renderMarkers([marker('A', { at: '0,0' }), marker('B', { at: beside })])
+      expect(reach('A')).toBeCloseTo(15)
+      expect(reach('B')).toBeCloseTo(15)
+      renderMarkers([marker('A', { at: '0,0', size: 18 }), marker('B', { at: beside })])
+      expect(reach('B')).toBeGreaterThan(6)
+      expect(reach('B')).toBeLessThan(30 - 18)
+    })
+
+    it('markers on the same place keep an area of their own size', () => {
+      renderMarkers([marker('A', { at: '0,0' }), marker('B', { at: '0,0' })])
+      expect(reach('A')).toBeCloseTo(6)
+      expect(reach('B')).toBeCloseTo(6)
+    })
+
+    it('follows the style and the size a scene gives to a marker', () => {
+      const options = { basemap: 'world-countries' }
+      render(container, NO_DATA, { ...options, layers: [marker('A', { at: '0,0' })] })
+      render(container, NO_DATA, { ...options, layers: [marker('A', { at: '0,0', style: 'pin' })] })
+      expect(read('A', 'y')).toBe(-33)
+    })
+
+    it('a marker made of text has none, nor has a picture', () => {
+      renderMarkers([marker('A', { at: '0,0', style: 'text' })])
+      expect(area('A')).toBeNull()
+      container.dataset.bcStatic = ''
+      renderMarkers([marker('A', { at: '0,0' })])
+      expect(area('A')).toBeNull()
+    })
+
+    it('the tooltip stays as close to the marker', async () => {
+      const measured: Element[] = []
+      const measure = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        measured.push(this)
+        return new DOMRect(0, 0, 10, 10)
+      })
+      onTestFinished(() => measure.mockRestore())
+      renderMarkers([marker('A', { at: '0,0' })], { tooltips: true })
+      measured.length = 0
+      markerNamed('A').dispatchEvent(new MouseEvent('mouseenter'))
+      await vi.waitFor(() => expect(measured).toContain(q('.bc-map__marker__body')))
+      expect(measured).not.toContain(markerNamed('A'))
+    })
+  })
+
   describe('position', () => {
     it('skips a marker with a missing or invalid `at` and says which', () => {
       renderMarkers([marker('X', {}), marker('Y', { at: '200,0' }), marker('Z', { at: '0,0' })])

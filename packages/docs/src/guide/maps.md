@@ -202,7 +202,12 @@ Maps are part of the main package, with no separate import. The script-tag runti
 
 ## Follow the reader
 
-With `interactive = true`, readers can move the map. Each move sends a `bc:mapview` event from the chart container:
+With `interactive = true`, readers can move the map without losing the scroll of the page:
+
+- With a mouse, they drag the map, and zoom with ctrl + scroll. The wheel alone scrolls the page.
+- On a touch screen, two fingers move and zoom the map. One finger scrolls the page.
+
+A short hint on the map says so when it is needed. Each move sends a `bc:mapview` event from the chart container:
 
 ```ts
 import { MAP_VIEW_EVENT, setReaderView } from '@blueprint-chart/lib'

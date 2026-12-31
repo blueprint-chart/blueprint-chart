@@ -13,8 +13,10 @@ import { addTooltips, afterJoin, textProp } from './regions'
 import { symbolCrossing } from './symbol-gap'
 import { isInView, isOutsideProjection } from './symbols'
 import { labelFill } from './tile-labels'
+import { appendTouchArea, TOUCH_AREA_CLASS, TOUCH_SIZE } from './touch-area'
 import { followPlaces } from './view-tween'
 
+type Point = [number, number]
 type MarkerStyle = typeof MARKER_STYLES[number]
 
 export interface MarkerDatum {
@@ -409,6 +411,49 @@ function joinMarkers(ctx: MapContext, group: SVGGElement, markers: MarkerDatum[]
   })
 }
 
+function touchedMiddle(marker: MarkerDatum): Point {
+  const { rise } = roomOf(marker)
+  return [marker.x, marker.y - rise]
+}
+
+function markerReach(marker: MarkerDatum): number {
+  const { halfWidth, halfHeight } = roomOf(marker)
+  return Math.max(halfWidth, halfHeight)
+}
+
+/** Markers close to each other share the room between them, so that a finger on one never picks another. */
+function touchRadius(marker: MarkerDatum, shaped: MarkerDatum[]): number {
+  const [x, y] = touchedMiddle(marker)
+  const reach = markerReach(marker)
+  const others = shaped.filter(other => other !== marker)
+  const gaps = others.map((other) => {
+    const [otherX, otherY] = touchedMiddle(other)
+    const distance = Math.hypot(otherX - x, otherY - y)
+    return Math.max(0, distance - reach - markerReach(other))
+  })
+  const narrowest = d3.min(gaps) ?? Infinity
+  return Math.min(TOUCH_SIZE / 2, reach + narrowest / 2)
+}
+
+/** A picture cannot be touched. The label of a marker made of text is all there is to touch. */
+function drawTouchAreas(ctx: MapContext, group: SVGGElement, markers: MarkerDatum[]): void {
+  const isPicture = ctx.container.dataset.bcStatic !== undefined
+  const shaped = isPicture ? [] : markers.filter(({ style }) => style !== 'text')
+  const elements = d3.select(group)
+    .selectAll<SVGGElement, MarkerDatum>(MARKER_SELECTOR)
+    .filter(marker => markers.includes(marker))
+  elements.selectAll(`.${TOUCH_AREA_CLASS}`).remove()
+  const touchable = elements.filter(marker => shaped.includes(marker))
+  const radii = new Map(shaped.map(marker => [marker, touchRadius(marker, shaped)]))
+  const radiusOf = (marker: MarkerDatum) => radii.get(marker)!
+  appendTouchArea(touchable, 'rect')
+    .attr('x', marker => -radiusOf(marker))
+    .attr('y', marker => -radiusOf(marker) - roomOf(marker).rise)
+    .attr('width', marker => radiusOf(marker) * 2)
+    .attr('height', marker => radiusOf(marker) * 2)
+    .attr('rx', radiusOf)
+}
+
 /** Hidden rather than removed: the editor moves a marker from where its element is. */
 function hideCovered(ctx: MapContext, group: SVGGElement, markers: MarkerDatum[]): void {
   const isHidden = (marker: MarkerDatum) => !ctx.flight && isMarkerCovered(ctx, marker)
@@ -431,6 +476,7 @@ function drawMarkers(ctx: MapContext): void {
   group.setAttribute('pointer-events', ctx.options.tooltips ? 'auto' : 'none')
   joinMarkers(ctx, group, markers)
   afterJoin(ctx, () => hideCovered(ctx, group, markers))
+  afterJoin(ctx, () => drawTouchAreas(ctx, group, markers))
   if (ctx.options.tooltips) {
     afterJoin(ctx, () => addTooltips(ctx, group, markers, datum => markerName(datum as MarkerDatum)))
   }
