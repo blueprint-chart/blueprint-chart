@@ -1,12 +1,13 @@
 import * as d3 from 'd3'
 import type { Ink } from '../../plugins/annotations'
 import { measureMaxTextWidth, truncateToWidth } from '../../text-measure'
+import type { LABEL_POSITIONS } from './config'
 import type { MapContext } from './context'
 import { emphasisMembers } from './emphasis'
 import type { NamedPlace } from './named-places'
 import type { SymbolExtent } from './symbol-shapes'
 
-export type LabelPosition = 'C' | 'N' | 'NE' | 'E' | 'SE' | 'S' | 'SW' | 'W' | 'NW'
+export type LabelPosition = typeof LABEL_POSITIONS[number]
 
 type Point = [number, number]
 /** Between two of the usual positions. */

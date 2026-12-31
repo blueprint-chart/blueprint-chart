@@ -1,23 +1,23 @@
 import type { ChartNode, DataNode, SceneNode, PropertyNode, AnnotationNode, LayerNode, OverlayNode, SeriesNode, TransformNode } from './types'
-import type { ChartOptionDef, ChartOptions, OverlayConfig } from '../charts/types'
+import type { ChartOptionDef, ChartOptions, LayerConfig, OverlayConfig } from '../charts/types'
 import { getChartOptions, listCharts } from '../charts/registry'
 import { listThemes } from '../charts/themes'
 import { ChartOptionType, ChartType, DotStyle, ScaleType, AnnotationKind, ANNOTATION_KIND_KEYWORD } from '../enums'
 import { nearest } from './suggest'
-import { LAYER_KEYS, LAYERS_NEEDING_TARGET, type LayerKind } from './layer-keys'
-import { convertOverlays, dataEntriesToString, propertyMap } from './converter'
+import { LAYER_KEY_SPECS, LAYER_KEYS, LAYERS_NEEDING_TARGET, type LayerKeySpec, type LayerKind } from './layer-keys'
+import { listParts, LON_LAT_RULE, rangeRule, type ValueRule } from './value-rules'
+import { convertLayers, convertOverlays, dataEntriesToString, propertyMap } from './converter'
 import { parseData } from '../charts/parse-data'
 import { scatterIssues } from '../charts/types/scatter/issues'
 import { overlayIssues } from '../charts/overlays/overlays'
 import { astToDefinition } from '../render/ast-to-definition'
-import { resolveScene, resolveScenes, sceneOverlays } from '../render/resolve-scene'
+import { mergeLayers, resolveScene, resolveScenes, sceneOverlays } from '../render/resolve-scene'
 import type { ResolvedChartState } from '../render/types'
 import { dotPlotIssues } from '../charts/types/dot-plot/issues'
 import { geometryName, peekMapBasemap } from '../charts/types/map/basemaps'
 import { columnValues } from '../charts/types/map/columns'
-import { CLUSTER_RANGE, DEFAULT_BASEMAP, INSET_CORNERS, INSET_SIZE_RANGE, layersOf, MARKER_STYLES, parseInRange, parseLonLat, PROJECTION_NAMES, readMapConfig, REGION_LABELS, TILT_RANGE, ZOOM_RANGE } from '../charts/types/map/config'
-import { findRegion, MATCH_KEYS } from '../charts/types/map/match'
-import { SHAPE_NAMES } from '../charts/types/map/symbol-shapes'
+import { DEFAULT_BASEMAP, layersOf, readMapConfig, TILT_RANGE, ZOOM_RANGE } from '../charts/types/map/config'
+import { findRegion } from '../charts/types/map/match'
 import { TRANSFORM_TYPES } from '../transforms'
 import { SCENE_DURATION_MIN, SCENE_DURATION_MAX } from '../runtime/playback'
 
@@ -209,18 +209,27 @@ function propertyLine(properties: PropertyNode[], key: string | undefined): numb
   return matches.at(-1)?.line
 }
 
+/** What authors write for `false`, too far from it for a nearest match. */
+const NO_WORDS = ['no', '0', 'off']
+
+function nearestChoice(value: string, allowed: readonly string[]): string | undefined {
+  const meansFalse = allowed.includes('false') && NO_WORDS.includes(value.toLowerCase())
+  return meansFalse ? 'false' : nearest(value, allowed.filter(v => v !== ''))
+}
+
 function pushInvalidChoice(
   { key, value, line }: PropertyNode,
   allowed: readonly string[],
   path: string,
   errors: ValidationIssue[],
   label = key,
+  code = 'invalid-choice',
 ): void {
   errors.push({
-    code: 'invalid-choice',
+    code,
     path,
     message: `${label} must be one of: ${allowed.map(v => `"${v}"`).join(', ')}; got "${value}".`,
-    suggestion: nearest(String(value), allowed.filter(v => v !== '')),
+    suggestion: nearestChoice(String(value), allowed),
     line,
   })
 }
@@ -259,58 +268,11 @@ function validateSceneDuration(prop: PropertyNode, path: string, errors: Validat
   })
 }
 
-interface MapViewRule {
-  code: string
-  expected: string
-  accepts: (value: string | number) => boolean
-}
-
-function rangeRule(code: string, range: [number, number]): MapViewRule {
-  return {
-    code,
-    expected: `a number from ${range[0]} to ${range[1]}`,
-    accepts: value => parseInRange(value, range) !== undefined,
-  }
-}
-
-const LON_LAT_RULE: MapViewRule = {
-  code: 'invalid-lonlat',
-  expected: 'a longitude and a latitude, e.g. "2.35,48.85"',
-  accepts: value => parseLonLat(value) !== undefined,
-}
-
 /** The renderer ignores a view value it cannot use, which silently shows another part of the map. */
-const MAP_VIEW_RULES = new Map<string, MapViewRule>([
+const MAP_VIEW_RULES = new Map<string, ValueRule>([
   ['center', LON_LAT_RULE],
   ['zoom', rangeRule('invalid-zoom', ZOOM_RANGE)],
   ['tilt', rangeRule('invalid-tilt', TILT_RANGE)],
-])
-
-const LAYER_VALUE_RULES = new Map<string, MapViewRule>([
-  ['symbols.cluster', {
-    code: 'invalid-cluster',
-    expected: 'a number of pixels, 0 or more',
-    accepts: value => parseInRange(value, CLUSTER_RANGE) !== undefined,
-  }],
-  ['symbols.maxSize', {
-    code: 'invalid-max-size',
-    expected: 'a number of pixels, 0 or more',
-    accepts: value => parseInRange(value, [0, Infinity]) !== undefined,
-  }],
-  ['inset.size', rangeRule('invalid-inset-size', INSET_SIZE_RANGE)],
-])
-
-const MATCH_KEY_CHOICES = ['auto', ...MATCH_KEYS]
-
-const LAYER_CHOICES = new Map<string, readonly string[]>([
-  ['regions.key', MATCH_KEY_CHOICES],
-  ['regions.labels', [...REGION_LABELS, 'none']],
-  ['symbols.key', MATCH_KEY_CHOICES],
-  ['symbols.labels', ['name', 'none']],
-  ['symbols.shape', SHAPE_NAMES],
-  ['symbols.callouts', ['true', 'false']],
-  ['inset.position', INSET_CORNERS],
-  ['inset.projection', PROJECTION_NAMES],
 ])
 
 /** Map layers drawn one by one, each under its own name. */
@@ -323,7 +285,7 @@ function validateMapView(chartType: string, prop: PropertyNode, path: string, er
   }
 }
 
-function validateRule(rule: MapViewRule, prop: PropertyNode, path: string, errors: ValidationIssue[], label = prop.key): void {
+function validateRule(rule: ValueRule, prop: PropertyNode, path: string, errors: ValidationIssue[], label = prop.key): void {
   const isUnset = String(prop.value).trim() === ''
   if (isUnset || rule.accepts(prop.value)) {
     return
@@ -332,6 +294,7 @@ function validateRule(rule: MapViewRule, prop: PropertyNode, path: string, error
     code: rule.code,
     path,
     message: `${label} must be ${rule.expected}; got "${prop.value}".`,
+    suggestion: rule.suggest?.(prop.value),
     line: prop.line,
   })
 }
@@ -363,7 +326,7 @@ function validateOptionValue(
       code: 'invalid-boolean',
       path,
       message: `${def.key} expects true or false, got "${raw}".`,
-      suggestion: str === 'no' || str === '0' || str === 'off' ? 'false' : 'true',
+      suggestion: NO_WORDS.includes(str) ? 'false' : 'true',
       line: prop.line,
     })
     return
@@ -514,9 +477,6 @@ function validateLayers(chartType: string, layers: LayerNode[], basePath: string
     }
     validateLayerKeys(kind, layer.properties, path, errors)
     validateLayerValues(kind, layer.properties, path, errors)
-    if (kind === 'marker') {
-      validateMarker(layer.properties, path, errors)
-    }
   }
 }
 
@@ -524,35 +484,21 @@ function validateLayerValues(kind: LayerKind, properties: PropertyNode[], basePa
   for (const prop of properties) {
     const path = `${basePath}.${prop.key}`
     const label = `${kind} ${prop.key}`
-    const rule = LAYER_VALUE_RULES.get(`${kind}.${prop.key}`)
-    if (rule) {
-      validateRule(rule, prop, path, errors, label)
+    const spec: LayerKeySpec | undefined = LAYER_KEY_SPECS[kind][prop.key]
+    if (spec?.rule) {
+      validateRule(spec.rule, prop, path, errors, label)
     }
-    const choices = LAYER_CHOICES.get(`${kind}.${prop.key}`)
-    const value = String(prop.value)
-    const isUnset = value.trim() === ''
-    if (choices && !isUnset && !choices.includes(value)) {
-      pushInvalidChoice(prop, choices, path, errors, label)
+    if (spec?.choices) {
+      validateLayerChoice(prop, spec.choices, path, errors, label, spec.code)
     }
   }
 }
 
-/** A missing position is fine here: a scene inherits it from the chart. */
-function validateMarker(properties: PropertyNode[], basePath: string, errors: ValidationIssue[]): void {
-  const position = properties.find(prop => prop.key === 'at')
-  if (position) {
-    validateRule(LON_LAT_RULE, position, `${basePath}.at`, errors, 'marker at')
-  }
-  const style = String(propertyMap(properties).get('style') ?? '')
-  const isKnownStyle = MARKER_STYLES.some(name => name === style)
-  if (style && !isKnownStyle) {
-    errors.push({
-      code: 'unknown-marker-style',
-      path: `${basePath}.style`,
-      message: `Unknown marker style "${style}"; a dot is drawn instead.`,
-      suggestion: nearest(style, MARKER_STYLES),
-      line: propertyLine(properties, 'style'),
-    })
+function validateLayerChoice(prop: PropertyNode, choices: readonly string[], path: string, errors: ValidationIssue[], label: string, code?: string): void {
+  const value = String(prop.value)
+  const isUnset = value.trim() === ''
+  if (!isUnset && !choices.includes(value)) {
+    pushInvalidChoice(prop, choices, path, errors, label, code)
   }
 }
 
@@ -810,6 +756,7 @@ export function validateChart(ast: ChartNode): ValidationResult {
   validateOverlays(ast, warnings)
   validateRegions(ast, warnings)
   validateGeometryBasemaps(ast, errors)
+  validateCustomSteps(ast, errors)
 
   return { valid: errors.length === 0, errors, warnings }
 }
@@ -840,6 +787,39 @@ function validateGeometryBasemaps(ast: ChartNode, errors: ValidationIssue[]): vo
     const issue = geometryBasemapIssue(basemap, defined, `${basePath}.basemap`)
     if (issue) {
       errors.push({ ...issue, line: propertyLine(properties, 'basemap') })
+    }
+  })
+}
+
+/** The keys that decide whether a layer needs breaks, the most telling one first. */
+const CUSTOM_STEPS_KEYS = ['steps', 'breaks', 'scale']
+
+function lacksBreaks({ props }: LayerConfig): boolean {
+  const isCustom = props.steps === 'custom' && props.scale !== 'categorical'
+  return isCustom && listParts(props.breaks).length === 0
+}
+
+/** Scenes inherit steps and breaks, so only the block that leaves custom steps without breaks is at fault. */
+function validateCustomSteps(ast: ChartNode, errors: ValidationIssue[]): void {
+  let merged: LayerConfig[] = []
+  const blocks = [ast, ...ast.scenes]
+  blocks.forEach(({ layers }, index) => {
+    const basePath = index === 0 ? 'chart' : `scene[${index - 1}]`
+    merged = mergeLayers(merged, convertLayers(layers))
+    for (const layer of layers) {
+      const { kind, target, properties } = layer
+      const key = CUSTOM_STEPS_KEYS.find(name => properties.some(prop => prop.key === name))
+      const position = layers.filter(other => other.kind === kind).indexOf(layer)
+      const rank = layers.filter(other => other.kind === kind && other.target === target).indexOf(layer)
+      const namesakes = merged.filter(other => other.kind === kind && (other.target ?? null) === target)
+      if (key && lacksBreaks(namesakes[rank])) {
+        errors.push({
+          code: 'missing-breaks',
+          path: `${basePath}.${kind}[${position}].${key}`,
+          message: `${kind} steps = "custom" needs breaks, e.g. breaks = "10,20,50".`,
+          line: propertyLine(properties, key),
+        })
+      }
     }
   })
 }

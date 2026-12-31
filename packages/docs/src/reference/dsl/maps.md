@@ -137,13 +137,13 @@ Colors each region by a value. This is a choropleth.
 | `key` | text | `auto` | How rows match regions: `auto`, `name`, `iso2`, `iso3`, `fips`, `nuts` | `key = "fips"` |
 | `scale` | text | From the data | `sequential`, `diverging`, `categorical` | `scale = "diverging"` |
 | `steps` | text | `quantile` | `quantile`, `quantize` (equal intervals), `natural`, `custom`, `continuous` | `steps = "natural"` |
-| `classes` | number | `5` | How many colors, for `quantile`, `quantize` and `natural` | `classes = 4` |
+| `classes` | number | `5` | How many colors, 1 or more, for `quantile`, `quantize` and `natural` | `classes = 4` |
 | `breaks` | numbers | (unset) | Limits between colors, with `steps = "custom"` | `breaks = "10,20,50"` |
 | `midpoint` | number | `0`, or the middle of the data | Neutral value of a diverging scale | `midpoint = 50` |
 | `palette` | text | Chart colors | The name of a [palette](/guide/palettes) | `palette = "Egypt"` |
 | `noDataColor` | color | Light grey | Any CSS color | `noDataColor = "#eeeeee"` |
 | `stroke` | color | White | Color of the borders | `stroke = "#333333"` |
-| `strokeWidth` | number | `0.5` | Pixels | `strokeWidth = 1` |
+| `strokeWidth` | number | `0.5` | Pixels, 0 or more | `strokeWidth = 1` |
 | `labels` | text | `none` | `none`, `name`, `value`, `both` | `labels = "name"` |
 | `pattern` | column | (none) | Hatches the regions where this column says yes | `pattern = "Estimate"` |
 | `legendTitle` | text | (none) | Any text | `legendTitle = "Cases per 100,000"` |
@@ -164,27 +164,27 @@ Draws a shape on each place, sized by a value.
 | Key | Type | Default | Values | Example |
 | --- | --- | --- | --- | --- |
 | `at` | text | The regions | `lonlat` (coordinates) or `place` (city names). Leave it out to use the regions | `at = "place"` |
-| `key` | text | `auto` | How rows match regions, as in [`regions`](#regions) | `key = "iso3"` |
+| `key` | text | `auto` | How rows match regions: `auto`, `name`, `iso2`, `iso3`, `fips`, `nuts` | `key = "iso3"` |
 | `lon` | column | (unset) | Longitudes. Needed with `at = "lonlat"` | `lon = "Longitude"` |
 | `lat` | column | (unset) | Latitudes. Needed with `at = "lonlat"` | `lat = "Latitude"` |
 | `place` | column | Row labels | City names, with `at = "place"` | `place = "City"` |
 | `size` | column | First column | The value to size by. Needed with `at = "lonlat"` | `size = "Population"` |
-| `maxSize` | number | `30` | Radius of the largest symbol, in pixels. Lowered on a small map | `maxSize = 20` |
+| `maxSize` | number | `30` | Radius of the largest symbol, in pixels, 0 or more. Lowered on a small map | `maxSize = 20` |
 | `color` | column | (none) | The column to color by. Not a color | `color = "Party"` |
-| `scale` | text | From the data | As in [`regions`](#regions) | `scale = "categorical"` |
-| `steps` | text | `quantile` | As in [`regions`](#regions) | `steps = "continuous"` |
-| `classes` | number | `5` | How many colors | `classes = 3` |
+| `scale` | text | From the data | `sequential`, `diverging`, `categorical` | `scale = "categorical"` |
+| `steps` | text | `quantile` | `quantile`, `quantize`, `natural`, `custom`, `continuous` | `steps = "continuous"` |
+| `classes` | number | `5` | How many colors, 1 or more | `classes = 3` |
 | `breaks` | numbers | (unset) | Limits between colors, with `steps = "custom"` | `breaks = "0,10"` |
 | `palette` | text | Chart colors | The name of a [palette](/guide/palettes) | `palette = "Heep"` |
 | `shape` | text | `circle` | `circle`, `square`, `triangle`, `diamond`, `spike`, `arrow` | `shape = "spike"` |
 | `angle` | column | (none) | Direction of arrows, in degrees. 0 is up, 90 is right | `angle = "Wind direction"` |
-| `opacity` | number | `0.75` | 0 (invisible) to 1 (solid) | `opacity = 0.5` |
-| `cluster` | number | `0` | Merges symbols closer than this many pixels | `cluster = 24` |
+| `opacity` | number | `0.75` | 0 to 1, from invisible to solid | `opacity = 0.5` |
+| `cluster` | number | `0` | Merges symbols closer than this many pixels, 0 or more | `cluster = 24` |
 | `labels` | text | `none` | `none`, `name` | `labels = "name"` |
 | `callouts` | boolean | `false` | Lets a crowded label move away, linked by a line | `callouts = true` |
 | `legendTitle` | text | Name of the `size` column | Any text | `legendTitle = "Inhabitants"` |
 | `sizeLegend` | boolean | `true` | Shows the size legend | `sizeLegend = false` |
-| `sizeLegendValues` | numbers | Three round values | Values to show in the size legend | `sizeLegendValues = "1000,5000"` |
+| `sizeLegendValues` | numbers | Three round values | Values to show in the size legend, all above zero | `sizeLegendValues = "1000,5000"` |
 | `numberFormat` | text | `,` | A [d3-format](https://d3js.org/d3-format) pattern | `numberFormat = ".2s"` |
 | `visible` | boolean | `true` | `true`, `false` | `visible = false` |
 
@@ -204,10 +204,10 @@ Points to one place. The name in quotes is also its label.
 | `style` | text | `dot` | `dot`, `pin`, `icon`, `text` | `style = "pin"` |
 | `icon` | text | `map-pin` | With `style = "icon"`. See [icons](#marker-icons) | `icon = "factory"` |
 | `color` | color | First chart color | Any CSS color | `color = "#C94044"` |
-| `size` | number | `6` | Radius of a dot, in pixels. Other styles grow alike | `size = 9` |
+| `size` | number | `6` | Radius of a dot, in pixels, 1 or more. Other styles grow alike | `size = 9` |
 | `label` | text | The name in quotes | Any text. `\n` starts a new line | `label = "Paris\nHead office"` |
 | `labelPosition` | text | Where there is room | `N`, `NE`, `E`, `SE`, `S`, `SW`, `W`, `NW`, `C`. Another side is used when there is no room, or when a dot with `C` is too small for its label or partly covered by another marker | `labelPosition = "W"` |
-| `callout` | text | When crowded | `true` always links the label with a line, `false` never does | `callout = true` |
+| `callout` | boolean | When crowded | `true` always links the label with a line, `false` never does | `callout = true` |
 | `visible` | boolean | `true` | `true`, `false` | `visible = false` |
 
 #### Marker icons
@@ -224,7 +224,7 @@ Fills or outlines one region (`area "Mali" { }`) or a shape of your own (`area {
 | `fill` | color | `stroke`, or first chart color | Any CSS color | `fill = "#D4A63A"` |
 | `opacity` | number | `0.4` | Of the fill, 0 to 1. Use 0 for an outline only | `opacity = 0` |
 | `stroke` | color | (none) | Any CSS color | `stroke = "#C94044"` |
-| `strokeWidth` | number | `1` | Pixels | `strokeWidth = 2` |
+| `strokeWidth` | number | `1` | Pixels, 0 or more | `strokeWidth = 2` |
 | `label` | text | (none) | Any text | `label = "Flooded zone"` |
 | `visible` | boolean | `true` | `true`, `false` | `visible = false` |
 
@@ -236,8 +236,8 @@ Draws a line, such as a route, a river or a front line.
 | --- | --- | --- | --- | --- |
 | `geometry` | text | (required) | The name of a [`geometry`](#geometry) block | `geometry = "route"` |
 | `stroke` | color | First chart color | Any CSS color | `stroke = "#C94044"` |
-| `strokeWidth` | number | `2` | Pixels | `strokeWidth = 3` |
-| `dash` | text | Solid line | `dashed`, `dotted` | `dash = "dashed"` |
+| `strokeWidth` | number | `2` | Pixels, 0 or more | `strokeWidth = 3` |
+| `dash` | text | `solid` | `solid`, `dashed`, `dotted` | `dash = "dashed"` |
 | `label` | text | (none) | Any text, placed halfway along | `label = "Ferry"` |
 | `visible` | boolean | `true` | `true`, `false` | `visible = false` |
 
@@ -248,7 +248,7 @@ A small map in a corner. It outlines the place the main map shows. When the lege
 | Key | Type | Default | Values | Example |
 | --- | --- | --- | --- | --- |
 | `basemap` | text | `world-countries` | Any [basemap](#basemaps) but a tile grid | `basemap = "continents"` |
-| `projection` | text | `equal-earth` | As the chart option | `projection = "orthographic"` |
+| `projection` | text | `equal-earth` | `equal-earth`, `natural-earth`, `mercator`, `albers-usa`, `conic-conformal`, `orthographic` | `projection = "orthographic"` |
 | `position` | text | `bottom-right` | `top-left`, `top-right`, `bottom-left`, `bottom-right` | `position = "top-left"` |
 | `size` | number | `25` | Percent of the map width, 1 to 100. Never under 96 px | `size = 30` |
 | `fit` | text | (unset) | The region to show in the inset | `fit = "Africa"` |
@@ -305,7 +305,10 @@ See [Scenes and transforms](/reference/dsl/scenes-and-transforms#scenes-on-a-map
 | `layer-not-supported` | error | A map layer on another chart type |
 | `invalid-lonlat` | error | Not a longitude and a latitude |
 | `invalid-zoom`, `invalid-tilt`, `invalid-cluster`, `invalid-max-size`, `invalid-inset-size` | error | Not a number, or out of range |
-| `invalid-choice` | error | Not one of the listed values, such as the `position` of an inset or the `shape` of symbols |
+| `invalid-number` | error | Another number of a layer, or one in a list, is not a number or is out of range |
+| `invalid-number-format` | error | Not a d3-format pattern |
+| `missing-breaks` | error | `steps = "custom"` without `breaks` |
+| `invalid-choice` | error | Not one of the listed values, such as the `steps` of regions or the `icon` of a marker |
 | `unknown-marker-style` | error | Not one of the four marker styles |
 | `unknown-geometry` | error | `geometry:name` has no matching block |
 | `map-raw-counts` | warning | Regions seem colored by totals. See [Maps handbook](/handbook/maps#normalize-before-you-color) |
