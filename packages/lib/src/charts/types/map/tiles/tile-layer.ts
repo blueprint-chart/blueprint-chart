@@ -41,6 +41,12 @@ export const BUILDINGS_TILE_ZOOM = 13
 const MAX_BUILDINGS_TILES = 48
 const PATH_DIGITS = 1
 const HALO_WIDTH = 3
+/** Wider than a space, for two names not to read as one. */
+const NAME_GAP = 6
+/** From a place to its name once moved. Clears the largest marker of the default size. */
+const MOVED_NAME_OFFSET = 14
+/** Two places with the same name nearer than this are one: tiles overlap, and some cities are also regions. */
+const SAME_PLACE_DISTANCE = 60
 const FALLBACK_FIELD = 'name'
 /** A rank never makes up for a lower priority. */
 const PRIORITY_STEP = 1000
@@ -229,6 +235,29 @@ function drawTiles(ctx: MapContext): void {
   }
 }
 
+/** Only a place on the map can have its name moved, for those around the map to stay out. */
+function namePositions({ width, height }: MapContext, [x, y]: Point, { isMovable }: TileLabelStyle): LabelCandidate['positions'] {
+  const isOnMap = x >= 0 && x <= width && y >= 0 && y <= height
+  return isMovable && isOnMap ? ['C', 'N', 'S'] : ['C']
+}
+
+function areNear({ anchor: [ax, ay] }: LabelCandidate, { anchor: [bx, by] }: LabelCandidate): boolean {
+  return Math.hypot(ax - bx, ay - by) < SAME_PLACE_DISTANCE
+}
+
+/** Keeps the most important of the candidates that name the same place. */
+function withoutRepeats(candidates: LabelCandidate[]): LabelCandidate[] {
+  const byPriority = d3.sort(candidates, ({ priority }) => -priority)
+  const keptByName = new Map<string, LabelCandidate[]>()
+  for (const candidate of byPriority) {
+    const namesakes = keptByName.get(candidate.id) ?? []
+    if (!namesakes.some(other => areNear(other, candidate))) {
+      keptByName.set(candidate.id, [...namesakes, candidate])
+    }
+  }
+  return [...keptByName.values()].flat()
+}
+
 function placeCandidate(ctx: MapContext, place: GeoJSON.Feature, label: TileLabelStyle): LabelCandidate | undefined {
   const properties = place.properties ?? {}
   const name = String(properties[label.field] ?? properties[FALLBACK_FIELD] ?? '')
@@ -241,7 +270,22 @@ function placeCandidate(ctx: MapContext, place: GeoJSON.Feature, label: TileLabe
   const priority = label.priority * PRIORITY_STEP - rank
   const { size: fontSize, fontWeight, letterSpacing, isUppercase, color: tileColor } = label
   const text = isUppercase ? name.toUpperCase() : name
-  return { id: name, text, anchor, priority, fontSize, fontWeight, letterSpacing, tileColor, haloWidth: HALO_WIDTH }
+  const positions = namePositions(ctx, anchor, label)
+  return {
+    id: name,
+    text,
+    anchor,
+    priority,
+    positions,
+    offset: MOVED_NAME_OFFSET,
+    gap: NAME_GAP,
+    callout: false,
+    fontSize,
+    fontWeight,
+    letterSpacing,
+    tileColor,
+    haloWidth: HALO_WIDTH,
+  }
 }
 
 function drawPlaces(ctx: MapContext): void {
@@ -263,7 +307,8 @@ function drawPlaces(ctx: MapContext): void {
     const places = label ? featuresOf(rule, drawn).filter(isShown) : []
     return places.map(place => placeCandidate(ctx, place, label!))
   })
-  const named = candidates.filter(candidate => candidate !== undefined)
+  const found = candidates.filter(candidate => candidate !== undefined)
+  const named = withoutRepeats(found)
   const inkAt = labelInk(ctx)
   const placeInkAt = (point: Point, { tileColor }: LabelCandidate) => {
     const ink = inkAt(point)

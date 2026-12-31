@@ -719,6 +719,59 @@ describe('tiles layer', () => {
         })
       })
 
+      describe('beside each other', () => {
+        const PIEDMONT: ChartOptions = { ...EUROPE, center: '7.68,45.07', zoom: '8' }
+        const MARSEILLE: ChartOptions = { ...EUROPE, center: '5.37,43.296', zoom: '10' }
+
+        const count = (name: string) => names().filter(other => other === name).length
+        const at = (x: number, y: number) => lastContext.projection.invert!([x, y])!
+
+        it.each([1, 5])('keeps a gap between the names of a city and of its region, %s px apart', async (distance) => {
+          await draw(PIEDMONT)
+          const [x, y] = lastContext.project([7.68, 45.07])!
+          const widths = measureTextWidth('Torino', 12, 600) + measureTextWidth('Piemonte', 11)
+          addPlace([7.68, 45.07], { class: 'city', name: 'Torino' })
+          addPlace(at(x + widths / 2 + distance, y), { class: 'state', name: 'Piemonte' })
+          clearAssets()
+          await draw(PIEDMONT)
+          const [city, state] = [boxOf(placeNamed('Torino'), 600), boxOf(placeNamed('Piemonte'))]
+          expect(intersect({ ...city, right: city.right + 6 }, state)).toBe(false)
+        })
+
+        it.each([
+          ['dot', '5.37,43.296'],
+          ['dot', '5.374,43.295'],
+          ['pin', '5.37,43.296'],
+          ['icon', '5.37,43.296'],
+        ])('moves the name of a city off a marker near its center (%s at %s)', async (style, position) => {
+          addPlace([5.37, 43.296], { class: 'city', name: 'Marseille' })
+          await draw(MARSEILLE, [{ kind: 'marker', target: 'Old Port', props: { at: position, style } }])
+          const marker = boxOf(container.querySelector('.bc-map__marker-label text')!, 600)
+          expect(count('Marseille')).toBe(1)
+          const city = placeNamed('Marseille')
+          const [x, y] = lastContext.project([5.37, 43.296])!
+          expect(Number(city.getAttribute('x'))).toBeCloseTo(x)
+          expect(Math.abs(Number(city.getAttribute('y')) - y)).toBeLessThan(24)
+          expect(intersect(boxOf(city, 600), marker)).toBe(false)
+        })
+
+        it('does not name a city outside the map', async () => {
+          await draw(MARSEILLE)
+          addPlace(at(300, -5), { class: 'city', name: 'Aix' })
+          addPlace(at(300, 100), { class: 'city', name: 'Gardanne' })
+          clearAssets()
+          await draw(MARSEILLE)
+          expect(names()).toContain('Gardanne')
+          expect(names()).not.toContain('Aix')
+        })
+
+        it('names a city once when its region has the same name', async () => {
+          addPlace([13.42, 52.5], { class: 'state', name: 'Berlin' })
+          await draw({ ...EUROPE, center: '13.4,52.5', zoom: '7' })
+          expect(count('Berlin')).toBe(1)
+        })
+      })
+
       it('leaves out the name of a place under a symbol', async () => {
         await draw(EUROPE)
         expect(names()).toEqual(expect.arrayContaining(['Paris', 'Berlin']))

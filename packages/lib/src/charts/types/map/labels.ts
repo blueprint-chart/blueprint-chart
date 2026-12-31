@@ -36,6 +36,8 @@ export interface LabelCandidate {
   positions?: AnyPosition[]
   /** Distance in px between the anchor and the label, unless the position is the center. */
   offset?: number
+  /** Room in px to keep on both sides, beside anything the label must not cover. */
+  gap?: number
   /** Room a mark that is not round takes around the anchor. The offset then starts from its edges. */
   extent?: SymbolExtent
   /** The mark as it is drawn. The offset then starts where the label no longer overlaps it. */
@@ -547,7 +549,8 @@ function isClearOfLines(placement: Placement, obstacles: Obstacles): boolean {
 
 function isClearOfRooms(placement: Placement, obstacles: Obstacles): boolean {
   const rooms = roomsToAvoid(placement, obstacles)
-  return !rooms.some(room => overlaps(placement.box, room))
+  const { gap } = placement.candidate
+  return !rooms.some(room => overlaps(placement.box, room, gap))
 }
 
 function hasRoom(placement: Placement, bounds: Bounds, obstacles: Obstacles): boolean {

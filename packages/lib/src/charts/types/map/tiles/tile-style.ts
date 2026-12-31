@@ -12,6 +12,8 @@ export interface TileLabelStyle {
   /** In px. */
   letterSpacing?: number
   isUppercase?: boolean
+  /** Whether the name can go above or below its point when something is in its way. */
+  isMovable?: boolean
   /** Instead of the usual color of the labels. */
   color?: string
 }
@@ -190,8 +192,8 @@ function boundaryRules({ boundary }: Palette): TileRule[] {
 function placeRules({ labelMuted }: Palette): TileRule[] {
   const field = LABEL_FIELD
   const country: TileLabelStyle = { field, size: 11, priority: 6, letterSpacing: 1.5, isUppercase: true }
-  const city: TileLabelStyle = { field, size: 12, priority: 5, fontWeight: 600 }
-  const region: TileLabelStyle = { field, size: 11, priority: 4, color: labelMuted }
+  const city: TileLabelStyle = { field, size: 12, priority: 5, fontWeight: 600, isMovable: true }
+  const region: TileLabelStyle = { field, size: 11, priority: 4, color: labelMuted, isMovable: true }
   return [
     { layer: 'place', filter: hasClass('country'), label: country },
     { layer: 'place', filter: hasClass('city'), label: city },
