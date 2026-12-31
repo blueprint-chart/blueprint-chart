@@ -56,6 +56,39 @@ describe('EditorAnnotations', () => {
     expect(w.findComponent({ name: 'EditorAnnotationPoint' }).props('isMap')).toBe(isMap)
   })
 
+  describe('Ranges', () => {
+    const range: AnnotationConfig = { kind: AnnotationKind.Range, start: 'a', end: 'b' }
+
+    function rangesSection(w: ReturnType<typeof mountWith>) {
+      const sections = w.findAllComponents({ name: 'SettingsSection' })
+      return sections.find(section => section.props('title') === 'Ranges')
+    }
+
+    it('are not offered on a map', async () => {
+      const w = mountWith([], false)
+      await w.setProps({ chartType: 'map' })
+      expect(rangesSection(w)).toBeUndefined()
+    })
+
+    it('that a map already holds can be removed, and say that they are not drawn', async () => {
+      const w = mountWith([range], false)
+      await w.setProps({ chartType: 'map' })
+      const section = rangesSection(w)!
+      expect(section.text()).toContain('Maps do not draw ranges.')
+      expect(section.findComponent({ name: 'ButtonAdd' }).exists()).toBe(false)
+      section.findComponent({ name: 'EditorAnnotationHeader' }).vm.$emit('remove')
+      expect(w.emitted('update:modelValue')).toEqual([[[]]])
+    })
+
+    it('are offered on a line chart', async () => {
+      const w = mountWith([range], false)
+      await w.setProps({ chartType: 'line' })
+      const section = rangesSection(w)!
+      expect(section.findComponent({ name: 'ButtonAdd' }).exists()).toBe(true)
+      expect(section.text()).not.toContain('Maps do not draw ranges.')
+    })
+  })
+
   describe('Repeat control visibility', () => {
     it('hides the Repeat control when showRepeat is false', () => {
       const w = mountWith([{ kind: AnnotationKind.Point, target: 'a', text: 't' }], false)
