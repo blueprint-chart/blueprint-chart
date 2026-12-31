@@ -42,6 +42,13 @@ describe('MapPlaceSearch', () => {
     expect(wrapper.emitted('place')).toHaveLength(1)
   })
 
+  it('only searches when the map cannot be clicked', () => {
+    search.current = { query: ref('Paris'), results: ref([]), status: ref('error') }
+    const wrapper = mount(MapPlaceSearch, { props: { searchOnly: true } })
+    expect(wrapper.text()).toBe('Place search is unavailable. Type coordinates instead.')
+    expect(wrapper.find('button').exists()).toBe(false)
+  })
+
   it('says why there is no map to click', () => {
     const wrapper = open('idle', [], false)
     expect(findButton(wrapper, 'Place on map').attributes('disabled')).toBeDefined()
