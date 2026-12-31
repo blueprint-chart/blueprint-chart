@@ -74,4 +74,21 @@ describe('recommendCharts', () => {
     const recs = recommendCharts(['date', 'number'], 12, 'just a chart please')
     expect(recs[0]).toMatchObject({ chartType: 'line', fitness: 'best' })
   })
+
+  it.each([
+    [['string', 'number'], 'bar-vertical'],
+    [['string', 'number', 'number'], 'bar-multi'],
+  ] as const)('makes a map the only best match when %o starts with places', (columnTypes, demoted) => {
+    const recs = recommendCharts([...columnTypes], 10, undefined, true)
+    const best = recs.filter(rec => rec.fitness === 'best')
+    expect(best.map(rec => rec.chartType)).toEqual(['map'])
+    expect(recs[0]).toMatchObject({ chartType: 'map', label: 'Map' })
+    expect(recs.find(rec => rec.chartType === demoted)?.fitness).toBe('good')
+  })
+
+  it('keeps the chart that suits the goal first when the data has places', () => {
+    const recs = recommendCharts(['string', 'number'], 10, 'the most-spoken languages, ranked', true)
+    expect(recs[0]).toMatchObject({ chartType: 'bar-horizontal', fitness: 'best' })
+    expect(recs.find(rec => rec.chartType === 'map')?.fitness).toBe('good')
+  })
 })
