@@ -111,13 +111,23 @@ A failure never breaks the page. The map draws what it has and explains the rest
 
 | Service | What readers see |
 | --- | --- |
-| jsDelivr | "Could not load world-countries.json". No map, but the title, source and frame stay. For city names, only the symbols are missing |
-| geoBoundaries | "Could not load gb:FRA-ADM1". No map, but the frame stays |
-| OpenFreeMap | "Detailed basemap unavailable" or "Some map tiles could not be loaded". Regions, symbols and markers still show |
+| jsDelivr | Could not load the map "World countries", with a "Try again" button. No map, but the title, source and frame stay. For city names, "Could not load gazetteer.json": only the symbols are missing |
+| geoBoundaries | Could not load the map "France, level 1 (ADM1)", with a "Try again" button. No map, but the frame stays |
+| OpenFreeMap | "Detailed basemap unavailable. Reload the page to try again" or "Some map tiles could not be loaded". Regions, symbols and markers still show |
 | AWS terrain tiles | "Some relief tiles could not be loaded". The rest of the map still shows |
 | Photon | The search fails. Authors can still type coordinates or click on the map |
 
-A failed file is not asked for again until the page is reloaded.
+A service that has not started to answer after 20 seconds counts as down.
+
+A failed file is only asked for again with the "Try again" button, or when the page is reloaded. To offer a button of your own, call `retryMap`:
+
+```ts
+import { retryMap } from '@blueprint-chart/lib'
+
+retryMap(container)
+```
+
+Thumbnails and exported images have no button.
 
 None of these free services promises to be always up. For an election night or a front page, host the files yourself or publish a PNG or SVG made ahead of time.
 

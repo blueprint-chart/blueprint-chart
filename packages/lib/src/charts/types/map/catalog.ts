@@ -1,4 +1,4 @@
-import { loadAsset } from './asset-store'
+import { loadAsset, peekAsset } from './asset-store'
 import { normalizeName } from './match'
 
 /** A geography hosted online, to use as `basemap = "gb:FRA-ADM1"`. */
@@ -16,6 +16,21 @@ const DEFAULT_LIMIT = 20
 export async function loadCatalog(): Promise<CatalogEntry[]> {
   const entries = await loadAsset(CATALOG_FILE)
   return entries as CatalogEntry[]
+}
+
+export function isCatalogPending(): boolean {
+  const { status } = peekAsset(CATALOG_FILE)
+  return status === 'idle' || status === 'loading'
+}
+
+/** Undefined until the catalog has loaded, or when it does not list the geography. */
+export function peekCatalogLabel(id: string): string | undefined {
+  const state = peekAsset(CATALOG_FILE)
+  if (state.status !== 'ready' || !Array.isArray(state.value)) {
+    return undefined
+  }
+  const entries: CatalogEntry[] = state.value
+  return entries.find(entry => entry.id === id)?.label
 }
 
 function searchWords({ label, iso3 }: CatalogEntry): string[] {

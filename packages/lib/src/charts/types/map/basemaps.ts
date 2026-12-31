@@ -1,5 +1,6 @@
 import { feature } from 'topojson-client'
-import { loadAsset, mapSources, peekAsset } from './asset-store'
+import { forgetAsset, forgetFailedAssets, loadAsset, mapSources, peekAsset } from './asset-store'
+import { isCatalogPending, peekCatalogLabel } from './catalog'
 import type { MapConfig } from './config'
 import { geometryFeatures, GeometryImportError } from './upload'
 
@@ -185,13 +186,15 @@ function unknownBasemapMessage(id: string): string {
   return `Unknown basemap "${id}"`
 }
 
-/** The URL of a hosted file is too long for the on-map notice. */
-function readableMessage(entry: BasemapEntry, message: string): string {
-  return isHosted(entry) ? message.replace(entry.file, entry.id) : message
+/** Names the basemap as the pickers do. */
+function failureMessage(entry: BasemapEntry): string {
+  const name = peekCatalogLabel(entry.id) ?? entry.label
+  return `Could not load the map "${name}"`
 }
 
-function notABasemapMessage(entry: BasemapEntry): string {
-  return readableMessage(entry, `Could not load ${entry.file}: not a basemap`)
+/** Whether the catalog may still bring the name of a hosted geography. */
+export function isNamePending(entry: BasemapEntry): boolean {
+  return isHosted(entry) && isCatalogPending()
 }
 
 function readFeatures<P>(topology: Topology): GeoJSON.Feature<GeoJSON.Geometry, P>[] {
@@ -236,8 +239,7 @@ async function loadEntryAsset(entry: BasemapEntry): Promise<unknown> {
     return await loadAsset(entry.file)
   }
   catch (cause) {
-    const message = cause instanceof Error ? cause.message : String(cause)
-    throw new Error(readableMessage(entry, message), { cause })
+    throw new Error(failureMessage(entry), { cause })
   }
 }
 
@@ -254,7 +256,7 @@ export async function loadBasemap(id: string): Promise<Basemap> {
     return toBasemap(entry, asset)
   }
   catch (cause) {
-    throw new Error(notABasemapMessage(entry), { cause })
+    throw new Error(failureMessage(entry), { cause })
   }
 }
 
@@ -268,7 +270,7 @@ export function peekBasemap(id: string): BasemapState {
   }
   const state = peekAsset(entry.file)
   if (state.status === 'error') {
-    return { status: 'error', error: readableMessage(entry, state.error) }
+    return { status: 'error', error: failureMessage(entry) }
   }
   if (state.status !== 'ready') {
     return state
@@ -278,7 +280,16 @@ export function peekBasemap(id: string): BasemapState {
     return { status: 'ready', value }
   }
   catch {
-    return { status: 'error', error: notABasemapMessage(entry) }
+    return { status: 'error', error: failureMessage(entry) }
+  }
+}
+
+/** Lets everything that failed be asked for again, along with a file that is not a basemap. */
+export function forgetFailedBasemap(id: string): void {
+  forgetFailedAssets()
+  const entry = findBasemapEntry(id)
+  if (entry && peekBasemap(id).status === 'error') {
+    forgetAsset(entry.file)
   }
 }
 

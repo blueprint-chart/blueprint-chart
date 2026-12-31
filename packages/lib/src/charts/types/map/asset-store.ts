@@ -28,6 +28,8 @@ interface AssetEntry<T> {
 type AssetEntries<T> = Map<string, AssetEntry<T>>
 
 const ABSOLUTE_URL = /^https?:\/\//
+/** For a server to start answering. A slow download may then take as long as it needs. */
+const ANSWER_TIMEOUT_MS = 20_000
 
 const jsonEntries: AssetEntries<unknown> = new Map()
 const binaryEntries: AssetEntries<ArrayBuffer> = new Map()
@@ -64,10 +66,21 @@ function parseJson(text: string): unknown {
   }
 }
 
+async function fetchInTime(url: string): Promise<Response> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), ANSWER_TIMEOUT_MS)
+  try {
+    return await fetch(url, { signal: controller.signal })
+  }
+  finally {
+    clearTimeout(timer)
+  }
+}
+
 /** Resolves relative paths against `assetBase`. */
 async function fetchFile(path: string): Promise<Response> {
   const url = isAbsoluteUrl(path) ? path : `${sources.assetBase}${path}`
-  const response = await fetch(url)
+  const response = await fetchInTime(url)
   if (!response.ok) {
     throw new Error(String(response.status))
   }
@@ -98,8 +111,7 @@ async function settleEntry<T>(entry: AssetEntry<T>, path: string, load: (path: s
     return value
   }
   catch (cause) {
-    const reason = cause instanceof Error ? cause.message : String(cause)
-    const error = `Could not load ${path}: ${reason}`
+    const error = `Could not load ${path}`
     entry.state = { status: 'error', error }
     throw new Error(error, { cause })
   }
@@ -116,7 +128,7 @@ function loadOnce<T>(entries: AssetEntries<T>, path: string, load: (path: string
   return entry.promise
 }
 
-/** Deduped and cached, failures included: `clearAssets()` allows a retry. */
+/** Deduped and cached, failures included: `forgetFailedAssets()` allows a retry. */
 export function loadAsset(path: string): Promise<unknown> {
   return loadOnce(jsonEntries, path, assetLoader)
 }
@@ -132,6 +144,18 @@ export function loadBinaryAsset(url: string): Promise<ArrayBuffer> {
 
 export function peekBinaryAsset(url: string): AssetState<ArrayBuffer> {
   return binaryEntries.get(url)?.state ?? { status: 'idle' }
+}
+
+export function forgetAsset(path: string): void {
+  jsonEntries.delete(path)
+}
+
+/** Only for a retry that someone asked for: a map that asks again by itself would never settle while offline. */
+export function forgetFailedAssets(): void {
+  for (const entries of [jsonEntries, binaryEntries]) {
+    const failed = [...entries].filter(([, { state }]) => state.status === 'error')
+    failed.forEach(([path]) => entries.delete(path))
+  }
 }
 
 export function clearAssets(): void {

@@ -506,7 +506,7 @@ describe('relief layer', () => {
     configureMapSources({ reliefTemplate: 'https://relief.test/{z}/{x}/{y}.png', reliefAttribution: 'City of Paris' })
     await draw(STREET)
     configureMapSources(defaults)
-    expect(fetched).toHaveBeenCalledExactlyOnceWith('https://relief.test/12/2074/1408.png')
+    expect(fetched).toHaveBeenCalledExactlyOnceWith('https://relief.test/12/2074/1408.png', expect.anything())
     expect(source()).toBe('Map: City of Paris')
   })
 })

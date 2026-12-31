@@ -195,7 +195,7 @@ describe('tiles layer', () => {
     vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')))
     const marker = { kind: 'marker', target: 'Paris', props: { at: CENTER } }
     await draw(PARIS_ON_WORLD, [marker])
-    expect(notice()).toBe('Detailed basemap unavailable')
+    expect(notice()).toBe('Detailed basemap unavailable. Reload the page to try again')
     expect(container.querySelector('.bc-map__notice')!.getAttribute('stroke')).toContain('--bc-map-halo')
     expect(tiles()).toBeNull()
     expect(all('.bc-map__marker')).toHaveLength(1)
@@ -205,7 +205,7 @@ describe('tiles layer', () => {
   it('a server without a tile URL is unavailable too', async () => {
     vi.stubGlobal('fetch', async () => new Response('{}'))
     await draw(PARIS)
-    expect(notice()).toBe('Detailed basemap unavailable')
+    expect(notice()).toBe('Detailed basemap unavailable. Reload the page to try again')
     expect(tiles()).toBeNull()
   })
 

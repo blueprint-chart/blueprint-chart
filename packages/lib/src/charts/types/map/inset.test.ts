@@ -269,7 +269,7 @@ describe('inset map', () => {
     renderInset({ basemap: 'continents' })
     expect(inset()).toBeNull()
     expect(container.querySelectorAll('.bc-map__region').length).toBeGreaterThan(170)
-    expect(notice()).toBe('Could not load continents.json: 404')
+    expect(notice()).toBe('Could not load the map "Continents"')
     expect(await settleAssets(container)).toBe(false)
   })
 

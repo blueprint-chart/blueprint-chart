@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { clearAssets, configureMapSources, loadAsset, loadBinaryAsset, mapSources, peekAsset, peekBinaryAsset, setAssetLoader } from './asset-store'
+import { clearAssets, configureMapSources, forgetFailedAssets, loadAsset, loadBinaryAsset, mapSources, peekAsset, peekBinaryAsset, setAssetLoader } from './asset-store'
 
 const DEFAULT_SOURCES = {
   assetBase: 'https://cdn.jsdelivr.net/npm/@blueprint-chart/lib/geo/',
@@ -42,8 +42,20 @@ describe('asset store', () => {
     setAssetLoader(async () => {
       throw new Error('404')
     })
-    await expect(loadAsset('missing.json')).rejects.toThrow('Could not load missing.json: 404')
-    expect(peekAsset('missing.json')).toEqual({ status: 'error', error: 'Could not load missing.json: 404' })
+    await expect(loadAsset('missing.json')).rejects.toMatchObject({ message: 'Could not load missing.json', cause: new Error('404') })
+    expect(peekAsset('missing.json')).toEqual({ status: 'error', error: 'Could not load missing.json' })
+  })
+
+  it('asks again for the files that failed, and only for those', async () => {
+    const loader = vi.fn(async (path: string) => path === 'a.json' ? { ok: 1 } : Promise.reject(new Error('offline')))
+    setAssetLoader(loader)
+    await loadAsset('a.json')
+    await expect(loadAsset('b.json')).rejects.toThrow()
+    forgetFailedAssets()
+    expect(peekAsset('a.json').status).toBe('ready')
+    expect(peekAsset('b.json').status).toBe('idle')
+    await expect(loadAsset('b.json')).rejects.toThrow()
+    expect(loader).toHaveBeenCalledTimes(3)
   })
 
   it('stays cleared when a pending request settles after clearAssets', async () => {
@@ -66,12 +78,12 @@ describe('asset store', () => {
 
   it('rejects an HTTP error with its status', async () => {
     vi.stubGlobal('fetch', async () => new Response('gone', { status: 404 }))
-    await expect(loadAsset('a.json')).rejects.toThrow('Could not load a.json: 404')
+    await expect(loadAsset('a.json')).rejects.toMatchObject({ message: 'Could not load a.json', cause: new Error('404') })
   })
 
   it('rejects a non-JSON response with a readable error', async () => {
     vi.stubGlobal('fetch', async () => new Response('<html>'))
-    await expect(loadAsset('a.json')).rejects.toThrow('Could not load a.json: not JSON')
+    await expect(loadAsset('a.json')).rejects.toMatchObject({ message: 'Could not load a.json', cause: new Error('not JSON') })
   })
 
   describe('binary assets', () => {
@@ -94,7 +106,7 @@ describe('asset store', () => {
 
     it('records an HTTP error', async () => {
       vi.stubGlobal('fetch', async () => new Response('', { status: 404 }))
-      const error = 'Could not load https://x/1.pbf: 404'
+      const error = 'Could not load https://x/1.pbf'
       await expect(loadBinaryAsset(TILE)).rejects.toThrow(error)
       expect(peekBinaryAsset(TILE)).toEqual({ status: 'error', error })
     })
