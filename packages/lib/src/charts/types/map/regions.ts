@@ -125,9 +125,19 @@ export function hasColumn(source: RegionSource, layer: LayerConfig): boolean {
   return columnValues(source.data, layer.props.value) !== undefined
 }
 
-function legendOptions(layer: LayerConfig, regions: RegionDatum[]): ColorLegendOptions {
+function columnName({ data }: Pick<RegionSource, 'data'>, layer: LayerConfig): string | undefined {
+  return textProp(layer, 'value') ?? data.series?.[0]?.name
+}
+
+/** An empty title removes the default one. */
+function legendTitle(source: RegionSource, layer: LayerConfig): string | undefined {
+  const { legendTitle: title } = layer.props
+  return title === undefined ? columnName(source, layer) : String(title)
+}
+
+function legendOptions(source: RegionSource, layer: LayerConfig, regions: RegionDatum[]): ColorLegendOptions {
   return {
-    title: textProp(layer, 'legendTitle'),
+    title: legendTitle(source, layer),
     numberFormat: textProp(layer, 'numberFormat'),
     noData: regions.some(region => region.color === undefined),
     noDataColor: textProp(layer, 'noDataColor'),
@@ -140,7 +150,7 @@ function drawRegionsLegend(ctx: LegendContext, [layer]: LayerConfig[]): void {
     return
   }
   const { regions, scale } = regionData(ctx, layer)
-  const options = legendOptions(layer, regions)
+  const options = legendOptions(ctx, layer, regions)
   drawColorLegend(ctx, scale, options)
 }
 
@@ -380,7 +390,7 @@ function drawRegions(ctx: MapContext, layers: LayerConfig[]): void {
   drawColoredRegions(ctx, layer, regions)
   const cells = columnValues(ctx.data, layer.props.value) ?? []
   if (hasUnreadNumbers(cells, layer)) {
-    const name = textProp(layer, 'value') ?? ctx.data.series?.[0]?.name
+    const name = columnName(ctx, layer)
     ctx.notice(`Column "${name}" has no numbers`)
   }
   noticeRows(ctx, match.unmatched, 'not matched')
