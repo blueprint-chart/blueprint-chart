@@ -158,6 +158,15 @@ describe('regions layer', () => {
       expect(legendTexts()).toEqual(legend)
     })
 
+    it('counts the value of Antarctica in the scenes that leave it out', () => {
+      const scenes = 'scene { data { "FRA" = 20 "ATA" = 80 } }'
+      const props = 'steps = "quantize" sharedScale = true'
+      renderScene(props, undefined, scenes)
+      const baseLegend = legendTexts()
+      renderScene(props, 0, scenes)
+      expect(legendTexts()).toEqual(baseLegend)
+    })
+
     it('counts the rows that a scene keeps or filters once', () => {
       renderScene('sharedScale = true', undefined, '')
       const legend = legendTexts()

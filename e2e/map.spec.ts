@@ -20,6 +20,8 @@ async function createMap(page: Page, tsv: string) {
 
 const fillOf = (page: Page) => page.locator(FRANCE).getAttribute('fill')
 const strokeOf = (page: Page) => page.locator(FRANCE).evaluate(region => getComputedStyle(region).stroke)
+/** Follows the zoom, but not the height of the map, which changes with the first scene. */
+const widthOf = (page: Page) => page.locator<SVGPathElement>(FRANCE).evaluate(region => region.getBBox().width.toFixed(1))
 
 test('new map from pasted data', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'light' })
@@ -839,22 +841,21 @@ for (const interactive of [false, true]) {
 
 test('two scenes with different views', async ({ page }) => {
   await createMap(page, TSV)
-  const outline = () => page.locator(FRANCE).getAttribute('d')
   const setView = page.getByRole('button', { name: 'Set this view for the scene' })
-  const start = await outline()
+  const start = await widthOf(page)
   await page.locator('.button-add').click()
   await page.getByRole('button', { name: 'Zoom in' }).click()
   await setView.click()
   await expect(setView).toBeHidden()
-  await expect.poll(outline).not.toBe(start)
+  await expect.poll(() => widthOf(page)).not.toBe(start)
   await page.locator('.button-add').click()
   await expect(page.locator('.scene-timeline-item')).toHaveCount(3)
 
   await page.locator('.scene-timeline-item').first().click()
-  await expect.poll(outline).toBe(start)
+  await expect.poll(() => widthOf(page)).toBe(start)
   await page.locator('.scene-timeline [aria-label="Play"]').click()
   await expect(page.getByRole('button', { name: 'Zoom in' })).toBeHidden()
-  await expect.poll(outline, { timeout: 10_000 }).not.toBe(start)
+  await expect.poll(() => widthOf(page), { timeout: 10_000 }).not.toBe(start)
   await expect(page.getByRole('button', { name: 'Zoom in' })).toBeVisible({ timeout: 15_000 })
 
   await page.locator('.chart-edit-toolbar [aria-label="View options"]').click()
@@ -895,20 +896,19 @@ test('a map does not jump when a scene removes its legend', async ({ page }) => 
 
 test('undo and redo the view of a scene', async ({ page }) => {
   await createMap(page, TSV)
-  const outline = () => page.locator(FRANCE).getAttribute('d')
   const setView = page.getByRole('button', { name: 'Set this view for the scene' })
-  const start = await outline()
+  const start = await widthOf(page)
   await page.locator('.button-add').click()
   await page.getByRole('button', { name: 'Zoom in' }).click()
   await setView.click()
   await expect(setView).toBeHidden()
-  await expect.poll(outline).not.toBe(start)
+  await expect.poll(() => widthOf(page)).not.toBe(start)
 
   await page.locator('.chart-edit-toolbar [aria-label="Undo"]').click()
-  await expect.poll(outline).toBe(start)
+  await expect.poll(() => widthOf(page)).toBe(start)
   await page.locator('.chart-edit-toolbar [aria-label="Redo"]').click()
   await expect(page.locator(FRANCE)).toBeVisible()
-  await expect.poll(outline).not.toBe(start)
+  await expect.poll(() => widthOf(page)).not.toBe(start)
 })
 
 test('place a marker by a tap on a narrow screen', async ({ page }) => {

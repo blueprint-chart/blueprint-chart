@@ -17,6 +17,7 @@ import { withoutDistantParts } from './distant-parts'
 import { setReaderView } from './interaction'
 import { labelSize } from './labels'
 import { render } from './map'
+import { markerBoxes } from './markers'
 import { groundPoint, tiltMatrix } from './tilt'
 import { importGeometry } from './upload'
 
@@ -449,6 +450,120 @@ describe('map chart', () => {
     })
   })
 
+  describe('height', () => {
+    const NARROW = 343
+    const WIDE = 600
+    const DATA = 'data { "France" = 1 "Japan" = 2 "Brazil" = 3 }'
+    const MAP = `regions { } legend = false ${DATA}`
+
+    /** A page without a height of its own, unless one is given. */
+    async function draw(source: string, width = NARROW, pageHeight = 0): Promise<MapContext> {
+      await loadBasemap('world-countries')
+      const contexts: MapContext[] = []
+      registerMapLayer('test-height', ctx => contexts.push(ctx), 5, true)
+      const rect = new DOMRect(0, 0, width, pageHeight)
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rect)
+      renderChart(container, astToDefinition(parse(`chart map { ${source} }`)))
+      return contexts.at(-1)!
+    }
+
+    const svgHeight = () => Number(container.querySelector('svg.bc-map')!.getAttribute('height'))
+
+    function landSize({ projection, basemap }: MapContext): [number, number] {
+      const land: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: basemap!.features }
+      const [[left, top], [right, bottom]] = d3.geoPath(projection).bounds(land)
+      return [right - left, bottom - top]
+    }
+
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    it('follows the shape of a world map on a narrow page', async () => {
+      const ctx = await draw(MAP)
+      const [landWidth, landHeight] = landSize(ctx)
+      expect(landWidth).toBeGreaterThan(NARROW - 2)
+      expect(ctx.height - landHeight).toBeLessThan(2)
+      expect(svgHeight()).toBe(ctx.height)
+    })
+
+    it('follows the shape of the data with the space around it', async () => {
+      const ctx = await draw(`crop = "data" ${MAP}`)
+      const [left] = ctx.path.bounds(ctx.basemap!.features.find(({ properties }) => properties.id === 'BRA')!)
+      expect(ctx.height).toBeLessThan(300)
+      expect(left[0]).toBeCloseTo(NARROW * 0.05, 0)
+    })
+
+    it('stays the same when the map is drawn again', async () => {
+      await draw(`interactive = true ${MAP}`)
+      const height = svgHeight()
+      setReaderView(container, { center: [2.35, 48.86], zoom: 5 })
+      await new Promise(resolve => setTimeout(resolve, 100))
+      expect(svgHeight()).toBe(height)
+    })
+
+    it('brings Antarctica back once the reader moves the map, at the same height', async () => {
+      await draw(`interactive = true ${MAP}`)
+      const height = svgHeight()
+      expect(region('ATA')).toBeNull()
+      setReaderView(container, { center: [0, -70], zoom: 2 })
+      await vi.waitFor(() => expect(region('ATA')).not.toBeNull())
+      expect(svgHeight()).toBe(height)
+    })
+
+    it.each([240, NARROW])('has room for the buttons below a map %s px wide', async (width) => {
+      const ctx = await draw(`interactive = true ${MAP}`, width)
+      const [landWidth, landHeight] = landSize(ctx)
+      const [, buttonsTop] = ctx.controlsRow!
+      expect(buttonsTop).toBeGreaterThanOrEqual(ctx.height)
+      expect(svgHeight()).toBeGreaterThan(buttonsTop)
+      expect(landWidth).toBeGreaterThan(width - 2)
+      expect(ctx.height - landHeight).toBeLessThan(2)
+    })
+
+    it('is never more than the default', async () => {
+      await draw(MAP, 1400)
+      expect(svgHeight()).toBe(400)
+    })
+
+    it.each([
+      ['above', 240, 'top', 10],
+      ['beside', WIDE, 'right', 12],
+      ['over', WIDE, 'top-left', 12],
+    ])('leaves room for a long legend %s the map', async (_, width, position, count) => {
+      const countries = ['FRA', 'JPN', 'BRA', 'DEU', 'ITA', 'ESP', 'CHN', 'IND', 'CAN', 'USA', 'MEX', 'ARG']
+      const ids = countries.slice(0, count)
+      const rows = ids.map((id, index) => `"${id}" = 1,"Category number ${index}"`).join(' ')
+      await draw(`legendPosition = "${position}" regions { value = "Kind" } data { series = "Rate","Kind" ${rows} }`, width)
+      expect(container.querySelectorAll('.bc-map__legend__item').length).toBeGreaterThanOrEqual(count)
+      expect(svgHeight()).toBeLessThan(400)
+    })
+
+    it.each([
+      ['a fixed height', `heightMode = "fixed" fixedHeight = 320 ${MAP}`, 320],
+      ['a page with a height', MAP, 500],
+    ])('holds with %s', async (_, source, pageHeight) => {
+      const { svg } = await draw(source, NARROW, pageHeight)
+      const [, , , boxHeight] = (svg.getAttribute('viewBox') ?? '').split(' ').map(Number)
+      expect(boxHeight ?? svgHeight()).toBe(pageHeight)
+    })
+
+    it('leaves a frame of a fixed height as it is, even before the page gives it room', async () => {
+      const { svg } = await draw(`heightMode = "fixed" fixedHeight = 320 ${MAP}`)
+      expect(svg.hasAttribute('height')).toBe(false)
+    })
+
+    it.each([
+      ['a center and a zoom', `center = "2,48" zoom = 3 ${MAP}`],
+      ['a tilt', `tilt = 40 ${MAP}`],
+      ['background tiles', `tiles = "light" ${MAP}`],
+      ['scenes', `${MAP} scene "One" { fit = "France" }`],
+    ])('keeps the default with %s', async (_, source) => {
+      await draw(source)
+      expect(svgHeight()).toBe(400)
+    })
+  })
+
   describe('framing', () => {
     const FRANCE_AND_GERMANY: ChartData = { labels: ['FRA', 'DEU'], values: [1, 2] }
 
@@ -602,6 +717,114 @@ describe('map chart', () => {
       expect(notice()).toBe('The basemap is outside this view')
       expect(region('FR')!.getAttribute('d')).toBe(outline)
       expect(ctx.projection.scale()).toBe(expected.projection.scale())
+    })
+
+    describe('without a view', () => {
+      const REGIONS = { kind: 'regions', props: {} }
+      const FRANCE: ChartData = { labels: ['FRA'], values: [1] }
+      const LONGYEARBYEN: [number, number] = [15.65, 78.22]
+      const FUNCHAL: [number, number] = [-16.92, 32.65]
+      const PONTA_DELGADA: [number, number] = [-25.67, 37.74]
+      const markerAt = (at: string) => ({ kind: 'marker', target: 'Place', props: { at } })
+
+      function isInPlot(ctx: MapContext, place: [number, number]): boolean {
+        const [x, y] = ctx.projection(place)!
+        return x >= 0 && x <= ctx.width && y >= 0 && y <= ctx.height
+      }
+
+      async function drawEurope(basemap: string, options: ChartOptions = {}, data = NO_DATA): Promise<MapContext> {
+        await loadBasemap(basemap)
+        return draw({ basemap, layers: [REGIONS], ...options }, data)
+      }
+
+      it.each([
+        ['world-countries', 'ATA', 'FRA'],
+        ['continents', 'antarctica', 'europe'],
+      ])('leaves out Antarctica when it has no data (%s)', async (basemap, antarctica, other) => {
+        await loadBasemap(basemap)
+        await draw({ basemap, layers: [REGIONS] }, { labels: [other], values: [1] })
+        expect(region(other)).not.toBeNull()
+        expect(region(antarctica)).toBeNull()
+      })
+
+      it.each([
+        ['its own row', {}, { labels: ['Antarctica'], values: [1] }],
+        ['a marker', { layers: [markerAt('0,-85')] }, FRANCE],
+        ['a highlight', { highlights: [{ target: 'Antarctica' }] }, FRANCE],
+        ['a region to fit', { fit: 'ATA' }, FRANCE],
+        ['a center', { center: '0,-80' }, FRANCE],
+        ['a globe', { projection: 'orthographic' }, FRANCE],
+      ] as [string, ChartOptions, ChartData][])('keeps Antarctica with %s', async (_, options, data) => {
+        await draw({ layers: [REGIONS], ...options }, data)
+        expect(region('ATA')).not.toBeNull()
+        expect(notice()).toBe('')
+      })
+
+      it('makes room for Antarctica when it has data', async () => {
+        const ctx = await draw({ layers: [REGIONS] }, { labels: ['Antarctica'], values: [1] })
+        expect(isInPlot(ctx, [0, -80])).toBe(true)
+      })
+
+      it.each(['nuts-0', 'nuts-1', 'nuts-2'])('frames Europe without Svalbard and the Atlantic islands (%s)', async (basemap) => {
+        const ctx = await drawEurope(basemap)
+        const [, northCape] = ctx.projection([25.7, 71])!
+        const [, crete] = ctx.projection([25, 35])!
+        expect(crete - northCape).toBeGreaterThan(ctx.height * 0.85)
+        expect(isInPlot(ctx, [-9.14, 38.72])).toBe(true)
+        expect(isInPlot(ctx, LONGYEARBYEN)).toBe(false)
+      })
+
+      it.each(['nuts-0', 'nuts-1', 'nuts-2'])('leaves Madeira and the Azores out of a narrow frame (%s)', async (basemap) => {
+        container.dataset.bcContentWidth = '300'
+        const ctx = await drawEurope(basemap, { frame: null })
+        expect(isInPlot(ctx, [-9.14, 38.72])).toBe(true)
+        expect(isInPlot(ctx, FUNCHAL)).toBe(false)
+        expect(isInPlot(ctx, PONTA_DELGADA)).toBe(false)
+      })
+
+      it.each([320, 1280])('keeps Europe whole around a center, %s px wide', async (width) => {
+        container.dataset.bcContentWidth = String(width)
+        const ctx = await drawEurope('nuts-0', { center: '24,55' })
+        const reykjavik: [number, number] = [-21.9, 64.15]
+        const nicosia: [number, number] = [33.36, 35.18]
+        const easternTurkey: [number, number] = [44.5, 39.7]
+        const canaryIslands: [number, number] = [-17.9, 28.6]
+        const places = [reykjavik, nicosia, easternTurkey, canaryIslands]
+        expect(places.filter(place => !isInPlot(ctx, place))).toEqual([])
+      })
+
+      it('leaves out the distant parts of a country with data', async () => {
+        const ctx = await drawEurope('nuts-0', {}, { labels: ['NO', 'PT'], values: [1, 2] })
+        expect(isInPlot(ctx, LONGYEARBYEN)).toBe(false)
+      })
+
+      it.each([
+        ['its own row', {}, { labels: ['NO0B'], values: [1] }, LONGYEARBYEN],
+        ['a marker', { layers: [markerAt('-16.92,32.65')] }, NO_DATA, FUNCHAL],
+        ['an annotation', { annotations: [{ kind: 'point', target: 'PT30', text: 'Madeira' }] }, NO_DATA, FUNCHAL],
+      ] as [string, ChartOptions, ChartData, [number, number]][])('keeps a distant place with %s in the frame', async (_, options, data, place) => {
+        const ctx = await drawEurope('nuts-2', options, data)
+        expect(isInPlot(ctx, place)).toBe(true)
+      })
+
+      it.each([
+        ['pin on Svalbard', 'nuts-0', '15.6,78.2', 'pin', 6],
+        ['dot on Svalbard', 'nuts-0', '15.6,78.2', 'dot', 6],
+        ['large icon on Svalbard', 'nuts-0', '15.6,78.2', 'icon', 12],
+        ['pin on the North Cape', 'nuts-0', '25.78,71.17', 'pin', 6],
+        ['dot on Las Palmas', 'nuts-0', '-15.43,28.12', 'dot', 6],
+        ['dot on Antarctica', 'world-countries', '106.8,-78.5', 'dot', 6],
+      ])('draws a whole %s', async (_, basemap, at, style, size) => {
+        await loadBasemap(basemap)
+        const place = { kind: 'marker', target: 'Place', props: { at, style, size } }
+        const ctx = await draw({ basemap, layers: [REGIONS, place] }, { labels: ['FR', 'NO', 'PT', 'ES'], values: [1, 2, 3, 4] })
+        const [box] = markerBoxes(ctx)
+        const outline = 0.74
+        expect(box.x).toBeGreaterThanOrEqual(outline)
+        expect(box.y).toBeGreaterThanOrEqual(outline)
+        expect(box.x + box.width).toBeLessThanOrEqual(ctx.width - outline)
+        expect(box.y + box.height).toBeLessThanOrEqual(ctx.height - outline)
+      })
     })
 
     it('albers-usa only reports the clip region it does not know', async () => {
