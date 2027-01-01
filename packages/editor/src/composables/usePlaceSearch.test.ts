@@ -45,6 +45,7 @@ describe('usePlaceSearch', () => {
   afterEach(() => {
     scope.stop()
     vi.useRealTimers()
+    vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
 
@@ -77,6 +78,13 @@ describe('usePlaceSearch', () => {
       { label: 'Paris', detail: 'Ile-de-France, France', lonLat: [2.3514992, 48.8566101] },
       { label: '10 Rue de Rivoli', detail: 'Paris, France', lonLat: [2.3, 48.8] },
     ])
+  })
+
+  it('asks for names in the languages of the author', async () => {
+    vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['fr-FR', 'fr', 'en'])
+    const search = open()
+    await type(search, 'Port of Beirut')
+    expect(fetchMock.mock.calls[0][1].headers).toEqual({ 'Accept-Language': 'fr-FR,fr,en' })
   })
 
   it('needs at least 3 characters', async () => {

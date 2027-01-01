@@ -305,6 +305,7 @@ declare global {
   const useIntervalFn: typeof import('@vueuse/core').useIntervalFn
   const useKeyModifier: typeof import('@vueuse/core').useKeyModifier
   const useLastChanged: typeof import('@vueuse/core').useLastChanged
+  const useLatLonDraft: typeof import('./src/composables/useLatLonDraft').useLatLonDraft
   const useLazyTooltip: typeof import('./src/composables/useLazyTooltip').useLazyTooltip
   const useListedLayers: typeof import('./src/composables/useListedLayers').useListedLayers
   const useLoadedBasemap: typeof import('./src/composables/useRegionMatch').useLoadedBasemap
