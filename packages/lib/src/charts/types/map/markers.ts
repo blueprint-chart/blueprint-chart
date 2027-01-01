@@ -435,7 +435,7 @@ function touchedMiddle(marker: MarkerDatum): Point {
   return [marker.x, marker.y - rise]
 }
 
-function markerReach(marker: MarkerDatum): number {
+function touchedReach(marker: MarkerDatum): number {
   const { halfWidth, halfHeight } = roomOf(marker)
   return Math.max(halfWidth, halfHeight)
 }
@@ -443,13 +443,13 @@ function markerReach(marker: MarkerDatum): number {
 /** Markers close to each other share the room between them, so that a finger on one never picks another. */
 function touchRadius(marker: MarkerDatum, shaped: MarkerDatum[]): number {
   const [x, y] = touchedMiddle(marker)
-  const reach = markerReach(marker)
+  const reach = touchedReach(marker)
   let narrowest = Infinity
   for (const other of shaped) {
     if (other !== marker) {
       const [otherX, otherY] = touchedMiddle(other)
       const distance = Math.hypot(otherX - x, otherY - y)
-      const gap = Math.max(0, distance - reach - markerReach(other))
+      const gap = Math.max(0, distance - reach - touchedReach(other))
       narrowest = Math.min(narrowest, gap)
     }
   }
