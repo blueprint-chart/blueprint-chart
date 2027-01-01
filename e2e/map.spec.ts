@@ -898,6 +898,25 @@ test('two scenes with different views', async ({ page }) => {
   expect(chart).not.toContain('interactive = true')
 })
 
+test('a view saved after a visit to Data changes only the scene being edited', async ({ page }) => {
+  await createMap(page, TSV)
+  await page.locator('.button-add').click()
+  await page.locator('.navigation-stepper-tabs__step', { hasText: 'Data' }).click()
+  await expect(page.locator('.data-check-table')).toBeVisible()
+  await page.locator('.navigation-stepper-tabs__step', { hasText: 'Visualize' }).click()
+  await expect(page.locator('.scene-timeline-item').nth(1)).toHaveClass(/scene-timeline-item--active/)
+
+  const setView = page.getByRole('button', { name: 'Set this view for the scene' })
+  await page.getByRole('button', { name: 'Zoom in' }).click()
+  await setView.click()
+  await expect(setView).toBeHidden()
+  await page.locator('.chart-edit-toolbar [aria-label="View options"]').click()
+  await page.locator('.canvas-view-picker').getByText('BPC', { exact: true }).click()
+  const [chart, scene] = (await page.locator('.cm-content').innerText()).split(/\bscene \{/)
+  expect(scene).toMatch(/zoom = "[\d.]+"/)
+  expect(chart).not.toMatch(/center = "[-\d]|zoom = "\d/)
+})
+
 test('a map does not jump when a scene removes its legend', async ({ page }) => {
   await gotoRender(page, `chart map {
     center = "5,45"
