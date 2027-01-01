@@ -1359,9 +1359,16 @@ describe('map area distortion', () => {
     }])
   })
 
-  it.each(['tiles = "light"', 'relief = true'])('names the background when it sets mercator (%s)', (background) => {
+  const TILES_ADVICE = 'Street tiles set this projection. Use conic-equal-area for a choropleth of this country: the tiles stay.'
+  const RELIEF_ADVICE = 'The relief sets this projection. Remove it and use conic-equal-area for a choropleth of this country.'
+
+  it.each([
+    ['tiles = "light"', TILES_ADVICE],
+    ['relief = true', RELIEF_ADVICE],
+    ['tiles = "light" relief = true', RELIEF_ADVICE],
+  ])('names the background that sets mercator (%s)', (background, advice) => {
     const [issue] = distortionIssues(`basemap = "gb:CAN-ADM1" ${background}\n  regions { }`)
-    expect(issue.message).toBe('Mercator inflates areas far from the equator. Street tiles and relief set this projection. Remove them for a choropleth of this country.')
+    expect(issue.message).toBe(`Mercator inflates areas far from the equator. ${advice}`)
   })
 
   it.each([

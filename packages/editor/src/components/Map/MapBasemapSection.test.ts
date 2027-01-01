@@ -103,8 +103,8 @@ describe('MapBasemapSection', () => {
 
     it.each([
       ['in mercator', { basemap: CANADA, projection: 'mercator' }, 'conic-equal-area'],
-      ['over street tiles', { basemap: CANADA, tiles: 'light' }, 'Street tiles and relief'],
-      ['over the relief', { basemap: CANADA, relief: true }, 'Street tiles and relief'],
+      ['over street tiles', { basemap: CANADA, tiles: 'light' }, 'Street tiles set this projection'],
+      ['over the relief', { basemap: CANADA, relief: true }, 'The relief sets this projection'],
     ])('shows for a large country %s', (_, options, advice) => {
       expect(openWith(options).find(WARNING).text()).toContain(advice)
     })

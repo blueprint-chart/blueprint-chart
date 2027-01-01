@@ -885,7 +885,8 @@ const COUNTRY_MAX_ZOOM = 5
 
 const WORLD_DISTORTION_ADVICE = 'Use an equal-area projection such as equal-earth for a world choropleth.'
 const COUNTRY_DISTORTION_ADVICE = 'Use an equal-area projection such as conic-equal-area for a choropleth of this country.'
-const BACKGROUND_DISTORTION_ADVICE = 'Street tiles and relief set this projection. Remove them for a choropleth of this country.'
+const TILES_DISTORTION_ADVICE = 'Street tiles set this projection. Use conic-equal-area for a choropleth of this country: the tiles stay.'
+const RELIEF_DISTORTION_ADVICE = 'The relief sets this projection. Remove it and use conic-equal-area for a choropleth of this country.'
 
 function isChoropleth({ chartType, layers, data }: ResolvedChartState): boolean {
   const [regions] = layersOf({ layers }, 'regions')
@@ -895,7 +896,7 @@ function isChoropleth({ chartType, layers, data }: ResolvedChartState): boolean 
 
 /** What to do about a choropleth that mercator distorts. Undefined when the map is fair. */
 function distortionAdvice(state: ResolvedChartState): string | undefined {
-  const { basemap, projection, view } = readMapConfig(state.options as ChartOptions)
+  const { basemap, projection, relief, view } = readMapConfig(state.options as ChartOptions)
   const { fit, clip, crop, zoom = 0 } = view
   if (!isChoropleth(state) || projection !== 'mercator' || fit || clip) {
     return undefined
@@ -909,8 +910,10 @@ function distortionAdvice(state: ResolvedChartState): string | undefined {
   if (!isUneven || zoom > COUNTRY_MAX_ZOOM) {
     return undefined
   }
-  const isPicked = state.options.projection === 'mercator'
-  return isPicked ? COUNTRY_DISTORTION_ADVICE : BACKGROUND_DISTORTION_ADVICE
+  if (state.options.projection === 'mercator') {
+    return COUNTRY_DISTORTION_ADVICE
+  }
+  return relief ? RELIEF_DISTORTION_ADVICE : TILES_DISTORTION_ADVICE
 }
 
 function validateMapProjection(states: ResolvedChartState[], warnings: ValidationIssue[]): void {
