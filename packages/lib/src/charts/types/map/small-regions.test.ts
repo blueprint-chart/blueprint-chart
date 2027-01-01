@@ -52,6 +52,14 @@ describe('small regions of the world map', () => {
     expect(radius(id)).toBe(3)
   })
 
+  it('keeps the dot round on a tilted map', () => {
+    renderMap({ projection: 'mercator', tilt: 60 })
+    const [, width, height] = /A([\d.]+),([\d.]+),/.exec(outline('SGP')) ?? []
+    const squash = Math.cos(Math.PI / 3)
+    expect(Number(width)).toBe(3)
+    expect(Number(height) * squash).toBeCloseTo(3)
+  })
+
   it('puts the dot of an archipelago on its largest island, not between its islands', () => {
     renderMap({ projection: 'natural-earth' })
     const [, x] = DOT.exec(outline('KIR'))!
