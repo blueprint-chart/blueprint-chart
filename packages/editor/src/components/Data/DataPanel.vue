@@ -8,6 +8,7 @@
       @loaded="onLoaded"
       @bpc="onBpcLoaded"
       @sample="onSampleLoaded"
+      @map="onMapStarted"
       @cancel="setDataView('structure')"
     />
     <DataStructurePanel v-else />
@@ -25,6 +26,9 @@ import { useMapLayers } from '@/stores/mapLayers'
 import { useScenes } from '@/stores/scenes'
 import type { ChartSample } from '@blueprint-chart/lib'
 
+const DATALESS_MAP = 'chart map { projection = "mercator" tiles = "light" }'
+const VISUALIZE_STEP = 1
+
 const editorPanel = useEditorPanel()
 const { dataView } = editorPanel
 const { setDataView } = editorPanel
@@ -33,6 +37,7 @@ const config = useChartConfig()
 const { applyDsl } = useDslSync()
 const { loadSample, sessionId } = useChartSession()
 const { next } = useWizard()
+const disabledSteps = useDisabledSteps()
 const parseOptions = useParseOptions()
 const { replaceSceneData } = useMapLayers()
 const { activeScene, activeIndex } = useScenes()
@@ -97,6 +102,14 @@ function onSampleLoaded(sample: ChartSample) {
     return
   }
   loadSample(sample)
+  next()
+}
+
+/** A map without data that has markers already goes on as it is. */
+function onMapStarted() {
+  if (disabledSteps.value.includes(VISUALIZE_STEP)) {
+    applyDsl(DATALESS_MAP)
+  }
   next()
 }
 

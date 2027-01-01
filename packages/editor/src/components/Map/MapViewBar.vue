@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ButtonIcon } from '@blueprint-chart/ui'
 import { useMapView } from '@/composables/useMapView'
+import { useMapViewBarPlace } from '@/composables/useMapViewBarPlace'
 import { useScenes } from '@/stores/scenes'
 
 const { container } = defineProps<{
@@ -8,10 +9,13 @@ const { container } = defineProps<{
   container: HTMLElement | null
 }>()
 
-const { pending, saveView, resetView } = useMapView(toRef(() => container))
+const containerRef = toRef(() => container)
+const barRef = useTemplateRef<HTMLElement>('barRef')
+const { pending, saveView, resetView } = useMapView(containerRef)
 const { activeScene } = useScenes()
 
 const isPending = computed(() => pending.value !== undefined)
+const { placeStyle } = useMapViewBarPlace(containerRef, barRef, isPending)
 const classList = computed(() => ({ 'map-view-bar--pending': isPending.value }))
 const status = computed(() => isPending.value ? 'The view has changed' : '')
 const saveLabel = computed(() => `Set this view for the ${activeScene.value ? 'scene' : 'chart'}`)
@@ -34,8 +38,10 @@ function reset() {
 
 <template>
   <div
+    ref="barRef"
     class="map-view-bar"
     :class="classList"
+    :style="placeStyle"
   >
     <span
       class="map-view-bar__status visually-hidden"

@@ -42,16 +42,17 @@ describe('MapPlaceSearch', () => {
     expect(wrapper.emitted('place')).toHaveLength(1)
   })
 
-  it('only searches when the map cannot be clicked', () => {
-    search.current = { query: ref('Paris'), results: ref([]), status: ref('error') }
-    const wrapper = mount(MapPlaceSearch, { props: { searchOnly: true } })
-    expect(wrapper.text()).toBe('Place search is unavailable. Type coordinates instead.')
-    expect(wrapper.find('button').exists()).toBe(false)
-  })
-
   it('says why there is no map to click', () => {
     const wrapper = open('idle', [], false)
     expect(findButton(wrapper, 'Place on map').attributes('disabled')).toBeDefined()
     expect(wrapper.text()).toContain('The map is empty. Search a place or type coordinates instead.')
+  })
+
+  it('only searches for a marker that is already on the map', () => {
+    search.current = { query: ref('Paris'), results: ref([]), status: ref('error') }
+    const wrapper = mount(MapPlaceSearch, { props: { searchOnly: true } })
+    expect(wrapper.find('.map-place-search__place').exists()).toBe(false)
+    expect(wrapper.find('.map-place-search__hint').exists()).toBe(false)
+    expect(wrapper.find('[role="status"]').text()).toBe('Place search is unavailable. Type coordinates instead.')
   })
 })
