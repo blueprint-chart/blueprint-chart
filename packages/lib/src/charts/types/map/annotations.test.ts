@@ -6,7 +6,7 @@ import { loadGeoAsset } from '../../../render/backends/geo-loader'
 import { renderChart } from '../../../render/render-chart'
 import { contrastTextColor } from '../../contrast'
 import { measureTextWidth } from '../../text-measure'
-import type { AnnotationConfig, ChartData, ChartOptions, PointAnnotationConfig } from '../../types'
+import type { AnnotationConfig, ChartData, ChartOptions, LayerConfig, PointAnnotationConfig } from '../../types'
 import { annotationAnchor } from './annotations'
 import { clearAssets, setAssetLoader } from './asset-store'
 import { loadBasemap } from './basemaps'
@@ -194,6 +194,88 @@ describe('map annotations', () => {
 
     it('draws no line from a text next to the code', () => {
       drawTiles({ textOffsetX: 1, textOffsetY: 1 })
+      expect(texts()).toHaveLength(1)
+      expect(all('.bc-annotation-line')).toHaveLength(0)
+    })
+  })
+
+  describe('on a place with a symbol', () => {
+    const RADIUS = 30
+    const SQUARE_HALF_SIDE = RADIUS * Math.sqrt(Math.PI) / 2
+    /** Half of the outline of the line, which would cut the edge of the symbol. */
+    const OUTLINE_REACH = 2.5
+    const MAX_GAP = 6
+    const FROM_THE_SIDE = { textOffsetX: 120, textOffsetY: 0 }
+
+    function drawSymbols(props: Partial<PointAnnotationConfig>, layerProps: Record<string, string> = {}, target = 'FRA', zoom = '5'): void {
+      const data = { labels: ['FRA', 'BEL'], values: [100, 1] }
+      const layers = [{ kind: 'symbols', props: { maxSize: String(RADIUS), ...layerProps } }]
+      render(container, data, { basemap: 'world-countries', ...FRANCE_VIEW, zoom, layers, annotations: [annotation(target, props)] })
+    }
+
+    function lineEnd(): Point {
+      return positionOf(q('.bc-annotation-line'), ['data-line-to-x', 'data-line-to-y'])
+    }
+
+    /** From the middle of the only symbol. */
+    function distanceToSymbol(): number {
+      expect(all('g.bc-map__symbol')).toHaveLength(1)
+      const [x, y] = numbersIn(q('g.bc-map__symbol').getAttribute('transform'))
+      const [toX, toY] = lineEnd()
+      return Math.hypot(toX - x, toY - y)
+    }
+
+    function offsetOfLineEnd(target: string): Point {
+      const [x, y] = annotationAnchor(lastContext, target)!
+      const [toX, toY] = lineEnd()
+      return [toX - x, toY - y]
+    }
+
+    function expectAtEdge(gap: number): void {
+      expect(gap).toBeGreaterThanOrEqual(OUTLINE_REACH)
+      expect(gap).toBeLessThan(MAX_GAP)
+    }
+
+    it.each<[string, Partial<PointAnnotationConfig>]>([
+      ['from the side', FROM_THE_SIDE],
+      ['from above, with an arrow', { textOffsetX: -60, textOffsetY: -60, showArrow: true }],
+      ['with a circle smaller than the symbol', { ...FROM_THE_SIDE, showCircle: true }],
+    ])('stops the line at the edge of the symbol, %s', (_, props) => {
+      drawSymbols(props)
+      const [dx, dy] = offsetOfLineEnd('FRA')
+      expectAtEdge(Math.hypot(dx, dy) - RADIUS)
+    })
+
+    it('stops the line at the edge of a square', () => {
+      drawSymbols(FROM_THE_SIDE, { shape: 'square' })
+      const [dx] = offsetOfLineEnd('FRA')
+      expectAtEdge(dx - SQUARE_HALF_SIDE)
+    })
+
+    it('stops the line at the edge of a cluster that holds the place', () => {
+      drawSymbols({ textOffsetX: 150, textOffsetY: 0 }, { cluster: '50' }, 'BEL', '2')
+      expectAtEdge(distanceToSymbol() - RADIUS)
+    })
+
+    it('stops the line at the edge of a symbol beside the middle of the region', () => {
+      const series = [{ name: 'lon', values: [-3.7] }, { name: 'lat', values: [40.4] }, { name: 'size', values: [3] }]
+      const data = { labels: ['Madrid'], values: [-3.7], series }
+      const layers = [{ kind: 'symbols', props: { at: 'lonlat', lon: 'lon', lat: 'lat', size: 'size', maxSize: String(RADIUS) } }]
+      const annotations = [annotation('ESP', FROM_THE_SIDE)]
+      render(container, data, { basemap: 'world-countries', center: '-3,40', zoom: '4', layers, annotations })
+      expectAtEdge(distanceToSymbol() - RADIUS)
+    })
+
+    it.each(['BEL', '4.6,50.6'])('goes on to a place that is only covered by the symbol of another (%s)', (target) => {
+      const data = { labels: ['FRA'], values: [100] }
+      const layers = [{ kind: 'symbols', props: { maxSize: '50' } }]
+      render(container, data, { basemap: 'world-countries', ...FRANCE_VIEW, zoom: '3', layers, annotations: [annotation(target)] })
+      expect(distanceToSymbol()).toBeLessThan(50)
+      expectNear(offsetOfLineEnd(target), [0, -2])
+    })
+
+    it('draws no line from a text on the symbol', () => {
+      drawSymbols({ textOffsetX: 10, textOffsetY: 10 })
       expect(texts()).toHaveLength(1)
       expect(all('.bc-annotation-line')).toHaveLength(0)
     })
@@ -577,10 +659,136 @@ describe('map annotations', () => {
       expect(texts()).toHaveLength(0)
       expect(refs()).toHaveLength(2)
       expect(refNumbers()).toEqual(['1', '2'])
-      expectNear(positionOfRef(refs()[0]), annotationAnchor(lastContext, 'FRA')!)
+      expectNear(positionOfRef(refs()[1]), annotationAnchor(lastContext, 'BRA')!)
       expect(listItems()).toEqual(['Highest rate', 'Lowest rate'])
       const order = q('svg.bc-map').compareDocumentPosition(q('ol.bc-map__annotation-list'))
       expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
+    describe('on a small region', () => {
+      const RADIUS = 9
+      const MAX_LINE = 20
+      const REGIONS: LayerConfig = { kind: 'regions', props: {} }
+
+      const lines = () => all('.bc-map__annotation-ref-line').filter(line => line.hasAttribute('d'))
+      const distance = ([x1, y1]: Point, [x2, y2]: Point) => Math.hypot(x1 - x2, y1 - y2)
+
+      function outlineOf(id: string): Point[] {
+        const region = q(`path.bc-map__region[data-region-id="${id}"]`)
+        const numbers = numbersIn(region.getAttribute('d'))
+        return numbers.flatMap((x, index): Point[] => index % 2 === 0 ? [[x, numbers[index + 1]]] : [])
+      }
+
+      function endOfLine(): Point {
+        const [x, y] = positionOfRef(refs()[0])
+        const [dx, dy] = numbersIn(lines()[0].getAttribute('d')).slice(-2)
+        return [x + dx, y + dy]
+      }
+
+      function drawAfrica(targets: string[], layer = REGIONS): void {
+        const data = { labels: ['NGA', 'BRA'], values: [54, 76] }
+        const annotations = targets.map(target => annotation(target))
+        render(container, data, { basemap: 'world-countries', annotations, layers: [layer] })
+      }
+
+      it('puts the dot beside the region, with a short line to it', () => {
+        drawAfrica(['NGA'])
+        const dot = positionOfRef(refs()[0])
+        const gaps = outlineOf('NGA').map(point => distance(point, dot))
+        expect(Math.min(...gaps)).toBeGreaterThan(RADIUS)
+        expect(lines()).toHaveLength(1)
+        const length = distance(endOfLine(), dot) - RADIUS
+        expect(length).toBeGreaterThan(0)
+        expect(length).toBeLessThan(MAX_LINE)
+        const anchor = annotationAnchor(lastContext, 'NGA')!
+        expect(distance(endOfLine(), anchor)).toBeLessThan(RADIUS)
+      })
+
+      it('leaves the dot on a large region, without a line', () => {
+        drawAfrica(['BRA'])
+        expectNear(positionOfRef(refs()[0]), annotationAnchor(lastContext, 'BRA')!)
+        expect(lines()).toHaveLength(0)
+      })
+
+      it('keeps the dots of neighbors apart and off the place of each other', () => {
+        const targets = ['NGA', 'CMR', 'GHA']
+        drawAfrica(targets)
+        const dots = refs().map(positionOfRef)
+        const anchors = targets.map(target => annotationAnchor(lastContext, target)!)
+        expect(dots).toHaveLength(3)
+        for (const dot of dots) {
+          const others = dots.filter(other => other !== dot)
+          const toOthers = others.map(other => distance(dot, other))
+          const toAnchors = anchors.map(anchor => distance(dot, anchor))
+          expect(Math.min(...toOthers)).toBeGreaterThanOrEqual(2 * RADIUS)
+          expect(Math.min(...toAnchors)).toBeGreaterThan(RADIUS)
+        }
+      })
+
+      it('puts the dot beside the symbol of the region too', () => {
+        drawAfrica(['NGA'], { kind: 'symbols', props: { maxSize: '16' } })
+        const symbol = q('g.bc-map__symbol[data-emphasis-id="NGA"]')
+        const [x, y] = numbersIn(symbol.getAttribute('transform'))
+        const [radius] = numbersIn(symbol.querySelector('path')!.getAttribute('d'))
+        expect(radius).toBeGreaterThan(RADIUS)
+        expect(distance(positionOfRef(refs()[0]), [x, y])).toBeGreaterThan(RADIUS + radius)
+        expect(distance(endOfLine(), [x, y])).toBeGreaterThan(radius)
+      })
+
+      it('keeps the dot off the symbol of another place', () => {
+        drawAfrica(['NGA'])
+        const usual = positionOfRef(refs()[0])
+        const [lon, lat] = lonLatAt(usual).split(',').map(Number)
+        const series = [{ name: 'lon', values: [lon] }, { name: 'lat', values: [lat] }, { name: 'size', values: [3] }]
+        const data = { labels: ['Elsewhere'], values: [lon], series }
+        const layers = [{ kind: 'symbols', props: { at: 'lonlat', lon: 'lon', lat: 'lat', size: 'size', maxSize: '8' } }]
+        render(container, data, { basemap: 'world-countries', crop: 'basemap', annotations: [annotation('NGA')], layers })
+        const symbol = q('g.bc-map__symbol')
+        const [x, y] = numbersIn(symbol.getAttribute('transform'))
+        const [radius] = numbersIn(symbol.querySelector('path')!.getAttribute('d'))
+        expect(lines()).toHaveLength(1)
+        expect(distance(positionOfRef(refs()[0]), [x, y])).toBeGreaterThan(RADIUS + radius)
+      })
+
+      it('hides no other region entirely under the dot', () => {
+        drawAfrica(['FRA'])
+        const dot = positionOfRef(refs()[0])
+        const ids = all('path.bc-map__region[d]').map(region => region.getAttribute('data-region-id')!)
+        const hidden = ids.filter(id => outlineOf(id).every(point => distance(point, dot) <= RADIUS))
+        expect(ids.length).toBeGreaterThan(100)
+        expect(hidden).toEqual([])
+        expect(lines()).toHaveLength(1)
+      })
+
+      it('keeps the line of the dot without the lines of the texts', () => {
+        draw([annotation('NGA', { showLine: false })])
+        expect(lines()).toHaveLength(1)
+      })
+
+      it('keeps the dot on its tile, off the codes of the other tiles', async () => {
+        await loadBasemap('world-countries-tiles')
+        const targets = ['FRA', 'DEU', 'NGA']
+        const annotations = targets.map(target => annotation(target))
+        draw(annotations, { basemap: 'world-countries-tiles' })
+        const dots = refs().map(positionOfRef)
+        expect(dots).toHaveLength(3)
+        targets.forEach((target, index) => {
+          const otherCodes = all(`.bc-map__tile-label:not([data-emphasis-id="${target}"])`)
+          const gaps = otherCodes.map(code => distance(positionOf(code), dots[index]))
+          expect(Math.min(...gaps)).toBeGreaterThan(RADIUS)
+          expectNear(dots[index], annotationAnchor(lastContext, target)!)
+        })
+        expect(lines()).toHaveLength(0)
+      })
+
+      it('puts the dot back on the region once it is large enough', () => {
+        const annotations = [annotation('NGA', { key: 'a' })]
+        draw(annotations)
+        expect(lines()).toHaveLength(1)
+        draw(annotations, { center: '8,9', zoom: '5' }, true)
+        expectNear(positionOfRef(refs()[0]), annotationAnchor(lastContext, 'NGA')!)
+        expect(lines()).toHaveLength(0)
+      })
     })
 
     it('keeps the annotations on the map from 480 px', () => {
