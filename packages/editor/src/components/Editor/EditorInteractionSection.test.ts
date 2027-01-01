@@ -3,11 +3,13 @@ import EditorInteractionSection from './EditorInteractionSection.vue'
 
 const scenes = ref<unknown[]>([])
 const layout = ref<Record<string, unknown>>({})
+const availableOptionKeys = ref<string[]>([])
+const hasMovableView = ref(true)
 
 vi.mock('@/stores/chartTypeOptions', () => ({
   useChartTypeOptions: () => ({
     currentOptions: ref({}),
-    availableOptionKeys: ref<string[]>([]),
+    availableOptionKeys,
     setOption: vi.fn(),
   }),
 }))
@@ -18,6 +20,10 @@ vi.mock('@/stores/chartConfig', () => ({
 
 vi.mock('@/stores/scenes', () => ({
   useScenes: () => ({ scenes }),
+}))
+
+vi.mock('@/composables/useMapBasemap', () => ({
+  useMapBasemap: () => ({ hasMovableView }),
 }))
 
 vi.mock('@blueprint-chart/ui', () => ({
@@ -97,5 +103,24 @@ describe('EditorInteractionSection playback controls', () => {
     expect(slider.attributes('min')).toBe('1')
     expect(slider.attributes('max')).toBe('10')
     expect(slider.attributes('step')).toBe('0.5')
+  })
+})
+
+describe('EditorInteractionSection zoom and pan', () => {
+  const hint = () => mount(EditorInteractionSection).find('[data-label="Zoom and pan"]').attributes('data-description')
+
+  beforeEach(() => {
+    scenes.value = []
+    availableOptionKeys.value = ['interactive']
+    hasMovableView.value = true
+  })
+
+  it('says that the author can always move the map in the editor', () => {
+    expect(hint()).toBe('Readers can move the map. You always can here.')
+  })
+
+  it('leaves the editor out for a map that has a fixed view there', () => {
+    hasMovableView.value = false
+    expect(hint()).toBe('Readers can move the map.')
   })
 })
