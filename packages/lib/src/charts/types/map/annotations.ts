@@ -210,11 +210,12 @@ function boundsOf(outline: Point[][]): [Point, Point] {
   return [[d3.min(xs)!, d3.min(ys)!], [d3.max(xs)!, d3.max(ys)!]]
 }
 
-/** On its place, or beside a region it would hide when there is room for it. */
+/** On its place, or beside a region it would hide when there is room for it. Tiles are packed: beside one is another. */
 function placeDot(ctx: MapContext, { annotation, anchor }: ListedAnnotation, obstacles: DotObstacles): Pick<AnnotationRef, 'x' | 'y' | 'lineEnd'> {
   const { target } = annotation
   const onPlace = keepDotInPlot(ctx, anchor)
-  const region = coordinatesOf(ctx, target) ? undefined : targetRegion(ctx, target)
+  const isOnPlace = ctx.basemap?.entry.planar || coordinatesOf(ctx, target)
+  const region = isOnPlace ? undefined : targetRegion(ctx, target)
   const outline = region ? regionOutline(ctx, region) : []
   if (outline.length === 0) {
     return onPlace

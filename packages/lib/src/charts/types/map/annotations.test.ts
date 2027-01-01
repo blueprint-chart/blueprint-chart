@@ -750,6 +750,22 @@ describe('map annotations', () => {
         expect(distance(positionOfRef(refs()[0]), [x, y])).toBeGreaterThan(RADIUS + radius)
       })
 
+      it('keeps the dot on its tile, off the codes of the other tiles', async () => {
+        await loadBasemap('world-countries-tiles')
+        const targets = ['FRA', 'DEU', 'NGA']
+        const annotations = targets.map(target => annotation(target))
+        draw(annotations, { basemap: 'world-countries-tiles' })
+        const dots = refs().map(positionOfRef)
+        expect(dots).toHaveLength(3)
+        targets.forEach((target, index) => {
+          const otherCodes = all(`.bc-map__tile-label:not([data-emphasis-id="${target}"])`)
+          const gaps = otherCodes.map(code => distance(positionOf(code), dots[index]))
+          expect(Math.min(...gaps)).toBeGreaterThan(RADIUS)
+          expectNear(dots[index], annotationAnchor(lastContext, target)!)
+        })
+        expect(lines()).toHaveLength(0)
+      })
+
       it('puts the dot back on the region once it is large enough', () => {
         const annotations = [annotation('NGA', { key: 'a' })]
         draw(annotations)
