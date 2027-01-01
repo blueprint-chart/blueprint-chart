@@ -85,7 +85,8 @@ for (const theme of THEMES) {
     expect(references.filter(reference => !/^["']?(#|data:|&quot;#)/.test(reference))).toEqual([])
 
     await page.goto(`data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`)
-    await expect(page.locator('path.bc-map__region')).toHaveCount(207)
+    await expect(page.locator('path.bc-map__region')).toHaveCount(206)
+    await expect(page.locator('path.bc-map__region[data-region-id="ATA"]')).toHaveCount(0)
     expect(await strokeOf()).toBe(stroke)
   })
 }

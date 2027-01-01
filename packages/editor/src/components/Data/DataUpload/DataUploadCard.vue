@@ -100,8 +100,17 @@
         </div>
       </div>
     </div>
+    <ButtonIcon
+      v-if="isBlank"
+      class="upload-card__map"
+      :icon-left="IPhMapPin"
+      label="Start a map without data"
+      variant="outline-secondary"
+      size="sm"
+      @click="$emit('map')"
+    />
     <section
-      v-if="showSamples"
+      v-if="isBlank"
       class="upload-card__samples"
       :aria-labelledby="samplesHeadingId"
     >
@@ -124,6 +133,7 @@ import { useParseOptions } from '@/stores/parseOptions'
 import { useScenes } from '@/stores/scenes'
 import { resolveScene } from '@/utils/scenes'
 import { usePlatformShortcut } from '@/composables/usePlatformShortcut'
+import IPhMapPin from '~icons/ph/map-pin'
 
 const pasteHintId = useId()
 const samplesHeadingId = useId()
@@ -136,6 +146,7 @@ defineEmits<{
   loaded: [content: string, sourceLabel: string]
   bpc: [content: string, sourceLabel: string]
   sample: [sample: import('@blueprint-chart/lib').ChartSample]
+  map: []
   cancel: []
 }>()
 
@@ -151,7 +162,7 @@ function hasSceneData(): boolean {
   return !!resolved?.data
 }
 
-const showSamples = computed(() => columns.value.length === 0 && activeIndex.value < 0)
+const isBlank = computed(() => columns.value.length === 0 && activeIndex.value < 0)
 
 function withDecimalSeparator(cell: string): string {
   const isDecimal = /^-?\d+\.\d+%?$/.test(cell)
@@ -244,6 +255,10 @@ const tabOptions = [
     &:hover {
       opacity: 0.8;
     }
+  }
+
+  &__map {
+    margin-top: 1rem;
   }
 
   &__samples {
