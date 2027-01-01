@@ -354,6 +354,20 @@ unmatched.forEach(label => console.log(label, suggestRegions(label, features, ke
 
 `key` is `auto` by default: it picks the key that matches the most labels. `suggestRegions` returns the 5 nearest regions, unless you set `limit`.
 
+### Basemap suggestion
+
+```ts
+function suggestBasemap(labels: string[]): Promise<BasemapSuggestion | undefined>
+
+interface BasemapSuggestion {
+  entry: BasemapEntry
+  /** How many labels match one of its regions exactly. */
+  matched: number
+}
+```
+
+`suggestBasemap` finds the basemap of `CORE_BASEMAPS` that matches the most labels, tile grids left out. It returns `undefined` when none matches more than half of them, or when the labels are short enough to match by chance, such as "No", "In" or ranks. Labels of up to three characters and numbers of four digits need at least three matches and 90% of the labels. A label that comes back counts once. It loads the basemaps one by one until one matches every label, and skips those that cannot be loaded.
+
 ### Uploaded geometry
 
 ```ts

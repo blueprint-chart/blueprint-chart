@@ -622,6 +622,22 @@ test('switch to US states and to a searched country',async ({ page }) => {
   await expect(region.or(notice).first()).toBeVisible({ timeout: 30_000 })
 })
 
+test('a new map of US states opens its basemap in one click', async ({ page }) => {
+  await createMap(page, 'State\tRate\nCalifornia\t5.1\nTexas\t4.2\nGeorgia\t3.4\nOhio\t4.8')
+  const offer = page.getByRole('button', { name: 'Use US states' })
+  await expect(offer).toBeInViewport({ ratio: 1 })
+  await offer.click()
+  await expect(page.locator(CALIFORNIA)).toBeVisible()
+  await expect(page.locator(CALIFORNIA)).not.toHaveClass(/bc-map__region--no-data/)
+  await expect(offer).toHaveCount(0)
+})
+
+test('the basemap of county codes is offered in view when Map is the last card', async ({ page }) => {
+  await createMap(page, 'County\tRate\n06037\t5.1\n17031\t4.2\n48201\t3.4')
+  const offer = page.getByRole('button', { name: 'Use US counties' })
+  await expect(offer).toBeInViewport({ ratio: 1 })
+})
+
 test('upload a basemap and keep it after a reload', async ({ page }) => {
   await createMap(page, TSV)
   await page.locator('[aria-label="Layers"]').click()
