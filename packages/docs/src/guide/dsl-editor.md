@@ -185,6 +185,7 @@ The DSL language module ships inside `@blueprint-chart/editor`:
 
 - `packages/editor/src/dsl-lang/bpc.grammar` — Lezer grammar source.
 - `packages/editor/src/dsl-lang/bpc-parser.js` — generated Lezer parser (committed to the repo).
+- `packages/editor/src/dsl-lang/layer-kinds.ts` — tells the parser which words open a map layer, from the `LAYER_KINDS` of the lib.
 - `packages/editor/src/dsl-lang/build.mjs` — grammar build script.
 - `packages/editor/src/dsl-lang/index.ts` — exports `bpcLanguage()`, `bpcHighlighter`, `highlightDsl()`.
 - `packages/editor/src/dsl-lang/highlight.scss` — token-class colour definitions, driven by `--bc-syn-*` CSS variables.
