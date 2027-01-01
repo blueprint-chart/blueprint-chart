@@ -9,6 +9,14 @@ export interface TileLabelStyle {
   field: string
   size: number
   priority: number
+  fontWeight?: number
+  /** In px. */
+  letterSpacing?: number
+  isUppercase?: boolean
+  /** What can move the name from its point. A region has no exact point, so that other names can move its own too. */
+  movedBy?: 'markers' | 'anything'
+  /** Instead of the usual color of the labels. */
+  color?: string
 }
 
 export interface TileRule {
@@ -53,6 +61,7 @@ interface Palette {
   rail: string
   boundary: string
   label: string
+  labelMuted: string
 }
 
 const LIGHT: Palette = {
@@ -69,6 +78,7 @@ const LIGHT: Palette = {
   rail: '#c5c1bb',
   boundary: '#a39d94',
   label: '#5b5750',
+  labelMuted: '#736e66',
 }
 
 const DARK: Palette = {
@@ -85,6 +95,7 @@ const DARK: Palette = {
   rail: '#3a3d42',
   boundary: '#777b82',
   label: '#c3c6cb',
+  labelMuted: '#979ba2',
 }
 
 const MINIMAL: Palette = {
@@ -94,6 +105,7 @@ const MINIMAL: Palette = {
   roadMajor: '#e0e0e0',
   boundary: '#b5b5b5',
   label: '#6b6b6b',
+  labelMuted: '#737373',
 }
 
 const TERRAIN: Palette = {
@@ -110,6 +122,7 @@ const TERRAIN: Palette = {
   rail: '#b5aa98',
   boundary: '#8a7d68',
   label: '#4d4637',
+  labelMuted: '#6f6652',
 }
 
 const LABEL_FIELD = 'name:latin'
@@ -134,13 +147,14 @@ function isLandBoundary(minLevel: number, maxLevel: number): TileRule['filter'] 
   }
 }
 
-/** Lets a theme override each color of the tiles. */
+/** Lets a theme override each color of the tiles. The lighter tone follows the color of the labels, unless it has its own. */
 function toVariables(palette: Palette): Palette {
   const entries = Object.entries(palette).map(([role, color]) => {
     const name = role.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`)
     return [role, `var(--bc-map-tiles-${name}, ${color})`]
   })
-  return Object.fromEntries(entries)
+  const labelMuted = `var(--bc-map-tiles-label-muted, var(--bc-map-tiles-label, ${palette.labelMuted}))`
+  return { ...Object.fromEntries(entries), labelMuted }
 }
 
 /** How a line is drawn at a zoom of the map. */
@@ -195,12 +209,15 @@ function boundaryRules({ boundary }: Palette): TileRule[] {
   ]
 }
 
-function placeRules(): TileRule[] {
+function placeRules({ labelMuted }: Palette): TileRule[] {
   const field = LABEL_FIELD
+  const country: TileLabelStyle = { field, size: 11, priority: 6, letterSpacing: 1.5, isUppercase: true }
+  const city: TileLabelStyle = { field, size: 12, priority: 5, fontWeight: 600, movedBy: 'markers' }
+  const region: TileLabelStyle = { field, size: 11, priority: 4, letterSpacing: 0.5, color: labelMuted, movedBy: 'anything' }
   return [
-    { layer: 'place', filter: hasClass('country'), label: { field, size: 13, priority: 6 } },
-    { layer: 'place', filter: hasClass('city'), label: { field, size: 12, priority: 5 } },
-    { layer: 'place', filter: hasClass('state', 'province'), minzoom: 5, label: { field, size: 11, priority: 4 } },
+    { layer: 'place', filter: hasClass('country'), label: country },
+    { layer: 'place', filter: hasClass('city'), label: city },
+    { layer: 'place', filter: hasClass('state', 'province'), minzoom: 5, label: region },
     { layer: 'place', filter: hasClass('town'), minzoom: 8, label: { field, size: 11, priority: 3 } },
     { layer: 'place', filter: hasClass('village'), minzoom: 10, label: { field, size: 10, priority: 2 } },
     { layer: 'place', filter: hasClass('suburb', 'quarter', 'neighbourhood'), minzoom: 12, label: { field, size: 10, priority: 1 } },
@@ -215,7 +232,7 @@ function createStyle(name: TileStyleName, palette: Palette, isDetailed = true): 
     ...(isDetailed ? detailRules(colors) : []),
     ...mainRoadRules(colors),
     ...boundaryRules(colors),
-    ...placeRules(),
+    ...placeRules(colors),
   ]
   const { background, label, roof, wall } = colors
   return { name, background, ground: palette.background, labelColor: label, roof, wall, rules }

@@ -8,6 +8,7 @@
     </template>
     <template #actions>
       <ListItemActions
+        :actions="actions"
         @duplicate="$emit('duplicate')"
         @remove="$emit('remove')"
       />
@@ -22,6 +23,7 @@ defineProps<{
   kindLabel: string
   summary: string
   collapsed: boolean
+  actions?: ('duplicate' | 'remove')[]
 }>()
 
 defineEmits<{

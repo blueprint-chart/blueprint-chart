@@ -134,7 +134,7 @@ export function useRegionMatch() {
     return suggestRegions(label, basemap.value.features, result.value.key)
   }
 
-  return { status, result, matchedCount, availableKeys, suggestions, canRename, renameRow }
+  return { status, labels, result, matchedCount, availableKeys, suggestions, canRename, renameRow }
 }
 
 /** What validation says when the regions on the map are colored by totals. */

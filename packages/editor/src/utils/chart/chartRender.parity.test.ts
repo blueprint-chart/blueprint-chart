@@ -1,4 +1,4 @@
-import { samples } from '@blueprint-chart/lib'
+import { astToDefinition, parse, resolveScene, samples } from '@blueprint-chart/lib'
 import { useChartConfig } from '@/composables/useChartConfig'
 import { readRenderSnapshot } from '@/composables/useChartPreview'
 import { useChartTypeOptions } from '@/composables/useChartTypeOptions'
@@ -118,6 +118,34 @@ describe('buildChartRender parity', () => {
     const storeOverlays = storeRender.kind === 'chart' ? storeRender.definition.overlays : undefined
     expect(stateOverlays?.filter(overlay => !overlay.hidden)).toHaveLength(1)
     expect(storeOverlays).toEqual(stateOverlays)
+  })
+
+  it('draws the data of the published chart when several scenes have transforms', () => {
+    const dsl = `chart bar-grouped {
+  data {
+    series = "X","Y"
+    "A" = 3,4
+    "B" = 1,2
+  }
+  scene "First" {
+    transform hide-columns {
+      columns = "X"
+    }
+  }
+  scene "Second" {
+    transform sort {
+      column = "Y"
+    }
+  }
+}`
+    const snapshot = snapshotFromState(parseChartState(dsl))
+    const render = buildChartRender({ ...snapshot, activeIndex: 1 })
+    const definition = astToDefinition(parse(dsl))
+    const published = resolveScene(definition, 1)
+    const drawn = render.kind === 'chart' ? render.definition.data : undefined
+    expect(drawn?.labels).toEqual(published.data.labels)
+    expect(drawn?.values).toEqual(published.data.values)
+    expect(drawn?.series).toEqual(published.data.series)
   })
 
   it.each([

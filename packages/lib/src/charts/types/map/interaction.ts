@@ -5,6 +5,7 @@ import { labelSize, reserveBoxes, type LabelBox } from './labels'
 import { currentView, isMovable, moveView, zoomOf } from './projection'
 import { takenCorners } from './scale-bar'
 import { groundPoint, tiltPoint } from './tilt'
+import { appendTouchArea, TOUCH_AREA_CLASS, TOUCH_SIZE } from './touch-area'
 
 type Point = [number, number]
 
@@ -86,7 +87,8 @@ const MAX_CENTER_LATITUDE = 85
 const PAN_SHARE = 0.15
 const MAX_AIM_TURNS = 20
 const AIM_TOLERANCE_PX = 0.01
-const HINT_TEXT = 'Use ctrl + scroll to zoom'
+const WHEEL_HINT = 'Use ctrl + scroll to zoom'
+const TOUCH_HINT = 'Use two fingers to move the map'
 const HINT_MS = 1500
 const HINT_FONT_PX = 14
 const HINT_PADDING_X = 10
@@ -413,17 +415,31 @@ function isMeantForMap(svg: SVGSVGElement, event: WheelEvent): boolean {
   return event.ctrlKey || event.metaKey || hasFocus(svg)
 }
 
-function acceptsGesture(svg: SVGSVGElement, event: MouseEvent): boolean {
+function isOnControls({ target }: Event): boolean {
+  return (target as Element).closest(`.${CONTROLS_CLASS}`) !== null
+}
+
+function countFingers(svg: SVGSVGElement, { touches }: TouchEvent): number {
+  return [...touches].filter(({ target }) => svg.contains(target as Element)).length
+}
+
+/** One finger scrolls the page, as the wheel does. */
+function acceptsGesture(svg: SVGSVGElement, event: MouseEvent | TouchEvent): boolean {
   if (event.type === 'wheel') {
     return isMeantForMap(svg, event as WheelEvent)
   }
-  const isOnControls = (event.target as Element).closest(`.${CONTROLS_CLASS}`) !== null
-  return !isOnControls && !event.ctrlKey && !event.button
+  if (isOnControls(event)) {
+    return false
+  }
+  if ('touches' in event) {
+    return countFingers(svg, event) > 1
+  }
+  return !event.ctrlKey && !event.button
 }
 
 /** Centred on 0,0. */
-function appendHint(enter: d3.Selection<d3.EnterElement, null, SVGGElement, unknown>) {
-  const text = labelSize(HINT_TEXT, HINT_FONT_PX)
+function appendHint(enter: d3.Selection<d3.EnterElement, string, SVGGElement, unknown>, message: string) {
+  const text = labelSize(message, HINT_FONT_PX)
   const width = text.width + 2 * HINT_PADDING_X
   const height = text.height + 2 * HINT_PADDING_Y
   const hint = enter.append('g')
@@ -444,17 +460,17 @@ function appendHint(enter: d3.Selection<d3.EnterElement, null, SVGGElement, unkn
     .attr('text-anchor', 'middle')
     .attr('font-size', `${HINT_FONT_PX}px`)
     .attr('fill', TEXT_COLOR)
-    .text(HINT_TEXT)
+    .text(message)
   return hint
 }
 
-function showHint(reader: Reader): void {
+function showHint(reader: Reader, message: string): void {
   const { ctx } = reader.drawn!
   clearTimeout(reader.hintTimer)
   const hint = d3.select(ctx.plane.parentNode as SVGGElement)
-    .selectAll<SVGGElement, null>(`g.${HINT_CLASS}`)
-    .data([null])
-    .join(appendHint)
+    .selectAll<SVGGElement, string>(`g.${HINT_CLASS}`)
+    .data([message], text => text)
+    .join(enter => appendHint(enter, message))
   const [x, y] = middleOf(ctx)
   hint.attr('transform', `translate(${x},${y})`)
   reader.hintTimer = setTimeout(() => hint.remove(), HINT_MS)
@@ -537,10 +553,6 @@ function createZoom({ container, width, height }: MapContext): d3.ZoomBehavior<H
     })
     .on('end', () => {
       d3.select(container).property('__zoom', d3.zoomIdentity)
-      const reader = readers.get(container)
-      if (reader) {
-        releaseTouched(reader)
-      }
     })
 }
 
@@ -555,12 +567,28 @@ function listenToReader(ctx: MapContext, reader: Reader): void {
     // Before those of the zoom, which stop the events it handles.
     .on('wheel.reader', (event) => {
       if (!isMeantForMap(svg, event)) {
-        showHint(reader)
+        showHint(reader, WHEEL_HINT)
       }
     })
     .on('touchstart.reader', (event) => {
-      if (acceptsGesture(svg, event)) {
-        reader.touched.push(event.target)
+      if (!isOnControls(event)) {
+        const fingers = [...event.changedTouches] as Touch[]
+        const targets = fingers.map(({ target }) => target as Element)
+        const onMap = targets.filter(target => svg.contains(target))
+        currentReader(container)?.touched.push(...onMap)
+      }
+    })
+    .on('touchmove.reader', (event) => {
+      const current = currentReader(container)
+      const isAlone = current?.touched.length === 1 && countFingers(svg, event) === 1
+      if (isAlone && current.drawn) {
+        showHint(current, TOUCH_HINT)
+      }
+    })
+    .on('touchend.reader touchcancel.reader', (event) => {
+      const current = currentReader(container)
+      if (current && countFingers(svg, event) === 0) {
+        releaseTouched(current)
       }
     })
   d3.select(container)
@@ -616,6 +644,7 @@ function appendControl(parent: SVGGElement, container: HTMLElement, { name, labe
         run(container)
       }
     })
+  appendTouchArea(button, 'path')
   button.append('rect')
     .attr('width', CONTROL_SIZE)
     .attr('height', CONTROL_SIZE)
@@ -637,6 +666,17 @@ function appendControls({ svg, container }: MapContext): void {
   CONTROLS.forEach(control => appendControl(group, container, control))
 }
 
+/** The buttons stand too close for 44 px each: the middle one takes the gaps, the others reach out of the group. */
+function controlTouchArea(index: number, isRow: boolean): string {
+  const across = (TOUCH_SIZE - CONTROL_SIZE) / 2
+  const outward = TOUCH_SIZE - CONTROL_SIZE
+  const extents = [[outward, 0], [CONTROL_GAP, CONTROL_GAP], [0, outward]]
+  const [before, after] = extents[index]
+  const [left, top] = isRow ? [before, across] : [across, before]
+  const [right, bottom] = isRow ? [after, across] : [across, after]
+  return `M${-left},${-top}H${CONTROL_SIZE + right}V${CONTROL_SIZE + bottom}H${-left}Z`
+}
+
 function cornerPlace(ctx: MapContext, [originX, originY]: Point): Point {
   const { x, y } = controlsBox(ctx)
   return [originX + x, originY + y]
@@ -646,14 +686,17 @@ function cornerPlace(ctx: MapContext, [originX, originY]: Point): Point {
 export function placeControls(ctx: MapContext, origin: Point): void {
   const [x, y] = ctx.controlsRow ?? cornerPlace(ctx, origin)
   const isRow = isSideBySide(ctx)
-  d3.select(ctx.svg)
-    .select(`g.${CONTROLS_CLASS}`)
+  const controls = d3.select(ctx.svg).select(`g.${CONTROLS_CLASS}`)
+  controls
     .attr('transform', `translate(${x},${y})`)
     .selectAll('[role="button"]')
     .attr('transform', (_, index) => {
       const offset = index * (CONTROL_SIZE + CONTROL_GAP)
       return isRow ? `translate(${offset},0)` : `translate(0,${offset})`
     })
+  controls
+    .selectAll(`.${TOUCH_AREA_CLASS}`)
+    .attr('d', (_, index) => controlTouchArea(index, isRow))
 }
 
 function drawControls(ctx: MapContext): void {
