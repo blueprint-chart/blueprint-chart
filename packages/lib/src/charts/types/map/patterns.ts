@@ -4,10 +4,10 @@ import type { RegionFeature } from './basemaps'
 import { columnValues } from './columns'
 import { layersOf, PATTERN_TYPES } from './config'
 import { registerMapLayer, type MapContext } from './context'
-import { NO_DATA_FILL } from './legend'
+import { defaultNoDataFill } from './legend'
 import { findRegion } from './match'
 import { ensurePattern, noDataHatch, type PatternType } from './pattern-defs'
-import { hasColumn, matchRows, regionData, textProp } from './regions'
+import { hasColumn, matchRows, noDataFillOf, regionData, textProp } from './regions'
 import { labelFill } from './tile-labels'
 import { followOutlines } from './view-tween'
 
@@ -82,7 +82,7 @@ function regionFills(ctx: MapContext, layer: LayerConfig | undefined): Map<strin
   if (!layer) {
     return new Map()
   }
-  const noDataFill = textProp(layer, 'noDataColor') ?? NO_DATA_FILL
+  const noDataFill = noDataFillOf(ctx, layer)
   const { regions } = regionData(ctx, layer)
   return new Map(regions.map(({ id, color }) => [id, color ?? noDataFill]))
 }
@@ -117,7 +117,7 @@ function drawNoDataHatch(ctx: MapContext, group: SVGGElement, layer: LayerConfig
   if (hatched.length === 0) {
     return
   }
-  const hatch = noDataHatch(ctx.svg)
+  const hatch = noDataHatch(ctx.svg, ctx.config)
   drawOverRegions(ctx, group, 'bc-map__no-data-hatch', hatched, () => hatch)
 }
 
@@ -138,7 +138,7 @@ function drawPatterns(ctx: MapContext): void {
   const fills = regionFills(ctx, regionsLayer)
   const patternFill = ({ properties }: RegionFeature) => {
     const { type, color } = patterns.get(properties.id)!
-    const regionFill = fills.get(properties.id) ?? NO_DATA_FILL
+    const regionFill = fills.get(properties.id) ?? defaultNoDataFill(ctx.config)
     const id = ensurePattern(ctx.svg, type, color ?? labelFill(regionFill))
     return `url(#${id})`
   }

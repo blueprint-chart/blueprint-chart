@@ -1,5 +1,5 @@
 import chroma from 'chroma-js'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parse } from '../../../dsl/parser'
 import { astToDefinition } from '../../../render/ast-to-definition'
 import { loadGeoAsset } from '../../../render/backends/geo-loader'
@@ -10,9 +10,12 @@ import type { RenderOptions } from '../../../render/types'
 import { contrastTextColor, wcagContrastRatio } from '../../contrast'
 import { clearAssets, setAssetLoader } from './asset-store'
 import { loadBasemap } from './basemaps'
+import { stubTileServer } from './test-helpers'
 
 const GROUND = '#1c1c1c'
 const DARK: RenderOptions = { theme: 'dark' }
+/** Share of a hatched region that its lines cover. */
+const HATCH_SHARE = 1 / 6
 const IDS = ['FRA', 'DEU', 'ESP', 'BRA', 'USA']
 
 const mapOf = (body: string, values = [1, 2, 3, 4, 5]) => {
@@ -45,6 +48,10 @@ describe('color ramps in dark mode', () => {
     await loadBasemap('world-countries')
     container = document.createElement('div')
     document.body.replaceChildren(container)
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
   })
 
   it('makes low values recede and high values stand out', () => {
@@ -93,6 +100,13 @@ describe('color ramps in dark mode', () => {
     expect(middle).toBeLessThan(high)
   })
 
+  it('makes the classes of a diverging scale stand out more the further they are from its midpoint', () => {
+    draw(mapOf('regions { classes = 4 steps = "quantize" }', [-4, -1, 1, 4, 4]))
+    const [lowest, low, high, highest] = fills().map(contrast)
+    expect(low).toBeLessThan(lowest)
+    expect(high).toBeLessThan(highest)
+  })
+
   it('keeps the colors of categories', () => {
     const source = mapOf('regions { scale = "categorical" }')
     draw(source, {})
@@ -121,12 +135,44 @@ describe('color ramps in dark mode', () => {
     expect(label.getAttribute('fill')).toBe(contrastTextColor(fill('FRA')))
   })
 
-  it('keeps regions without data below the middle of the ramp and apart from every class', () => {
+  it('keeps regions without data at or below the lowest class, and hatched to tell them apart', () => {
     draw(mapOf('regions { }'))
     const noData = themeColor('--bc-map-no-data', 'dark')!
-    expect(contrast(noData)).toBeLessThan(contrast(fill('ESP')))
-    const distances = fills().map(color => chroma.deltaE(color, noData))
-    expect(Math.min(...distances)).toBeGreaterThan(5)
+    const hatch = container.querySelector('.bc-map__no-data-hatch')!
+    const line = container.querySelector(`${hatch.getAttribute('fill')!.slice('url('.length, -1)} rect`)!.getAttribute('fill')!
+    const lineColor = chroma.mix(noData, chroma(line).alpha(1), chroma(line).alpha(), 'rgb')
+    const luminance = chroma(noData).luminance() * (1 - HATCH_SHARE) + lineColor.luminance() * HATCH_SHARE
+    expect(luminance).toBeLessThanOrEqual(chroma(fill('FRA')).luminance())
+    expect(chroma.contrast(lineColor, noData)).toBeGreaterThan(1.3)
+    expect(container.querySelector('.bc-map__legend__no-data-hatch')).not.toBeNull()
+  })
+
+  describe.each([
+    ['light', false],
+    ['minimal', false],
+    ['terrain', false],
+    ['dark', true],
+  ])('over %s tiles', (tiles, isDark) => {
+    const source = mapOf(`tiles = "${tiles}" center = "2,47" zoom = 4 regions { labels = "value" }`)
+
+    beforeEach(() => {
+      stubTileServer()
+    })
+
+    it.each(['light', 'dark'])('goes by the tiles, not by the %s page', (theme) => {
+      draw(source, { theme })
+      expect(isRising(fills())).toBe(isDark)
+      expect(isRising(fills().reverse())).toBe(!isDark)
+      expect(swatches().slice(0, IDS.length)).toEqual(fills())
+    })
+
+    it('suits the color of missing data to the tiles', () => {
+      draw(source, { theme: isDark ? 'light' : 'dark' })
+      const noData = fill('ITA')
+      const expected = isDark ? themeColor('--bc-map-no-data', 'dark') : '#bdbdb9'
+      expect(noData).toBe(expected)
+      expect(swatches().at(-1)).toBe(noData)
+    })
   })
 
   it('colors symbols with the same ramp', () => {

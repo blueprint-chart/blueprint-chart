@@ -63,6 +63,38 @@ describe('map export in Node', () => {
     expect(colors.filter(color => color === fillOf('FRA'))).toHaveLength(2)
   })
 
+  it('writes readable labels on low values in dark mode', async () => {
+    const source = 'chart map { center = "2,47" zoom = 5 data { "FRA" = 1 "DEU" = 2 "ESP" = 3 } regions { labels = "value" } }'
+    const handle = await render(source, { theme: 'dark' })
+    const page = new JSDOM(await handle.toSvg()).window.document
+    const label = [...page.querySelectorAll('.bc-map__overlay text')].find(({ textContent }) => textContent === '1')!
+    expect(label.getAttribute('fill')).toBe('#fff')
+  })
+
+  it('draws the gradient of a continuous legend from dark to light in dark mode', async () => {
+    const source = 'chart map { data { "FRA" = 1 "DEU" = 2 "ESP" = 3 } regions { steps = "continuous" } }'
+    const handle = await render(source, { theme: 'dark' })
+    const page = new JSDOM(await handle.toSvg()).window.document
+    const stops = [...page.querySelectorAll('linearGradient stop')].map(stop => chroma(stop.getAttribute('stop-color')!).luminance())
+    expect(stops.length).toBeGreaterThan(1)
+    expect(stops).toEqual([...stops].sort((a, b) => a - b))
+  })
+
+  it('paints the dark ramp in toPng()', async () => {
+    const source = 'chart map { data { "RUS" = 1 "USA" = 2 "BRA" = 3 } regions { } }'
+    const handle = await render(source, { theme: 'dark' })
+    const page = new JSDOM(await handle.toSvg()).window.document
+    const fills = ['RUS', 'USA', 'BRA'].map(id => page.querySelector(`[data-region-id="${id}"]`)!.getAttribute('fill')!)
+    const png = await handle.toPng()
+    const { data } = await nodeImageCodec.decode(new Uint8Array(png).buffer)
+    const painted = new Set<string>()
+    for (let index = 0; index < data.length; index += 4) {
+      painted.add(chroma(data[index], data[index + 1], data[index + 2]).hex())
+    }
+    expect(new Set(fills).size).toBe(3)
+    expect(fills.filter(fill => !painted.has(fill))).toEqual([])
+  })
+
   it('awaits the background tiles in toSvg()', async () => {
     const tile = readFileSync(TILE_PATH)
     vi.stubGlobal('fetch', async (url: string) => new Response(url === TILE_JSON_URL ? TILE_JSON : tile))

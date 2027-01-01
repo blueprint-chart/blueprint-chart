@@ -980,12 +980,19 @@ function canReaderMove(stage: MapStage): boolean {
 }
 
 /** Ignores the theme of a frameless map, which does not get its class: only the surface tells. */
-function isOnDark(svg: SVGSVGElement, { frame, theme }: ChartOptions): boolean {
+function isPageDark(svg: SVGSVGElement, { frame, theme }: ChartOptions): boolean {
   if (frame !== null && theme === 'dark') {
     return true
   }
   const ground = resolveBackgroundColor(svg)
   return chroma.valid(ground) && chroma(ground).luminance() < 0.5
+}
+
+/** The tiles are the ground of the map. Without them, the page is. */
+function setGround(config: MapConfig, svg: SVGSVGElement, options: ChartOptions): void {
+  const isDarkPage = isPageDark(svg, options)
+  config.isDark = config.tiles === 'none' ? isDarkPage : config.tiles === 'dark'
+  config.isUnlikePage = config.isDark !== isDarkPage
 }
 
 /** A transition leads to another scene, which starts from its own view. */
@@ -1051,7 +1058,7 @@ export function render(
   const hasFreeHeight = canFollowShape(body, options, config)
   const canvas = createCanvas(body, NO_MARGIN)
   canvas.svg.classList.add('bc-map')
-  config.isDark = isOnDark(canvas.svg, options)
+  setGround(config, canvas.svg, options)
   const stage: MapStage = { container, ...canvas, data, config, options, drawCount: 0, noticeLines, hasListInside, hasFreeHeight, isFlying: false }
   if (isExplorable(stage)) {
     canvas.svg.setAttribute('role', 'group')

@@ -1,5 +1,5 @@
 import * as d3 from 'd3'
-import type { PATTERN_TYPES } from './config'
+import type { MapConfig, PATTERN_TYPES } from './config'
 
 export type PatternType = typeof PATTERN_TYPES[number]
 
@@ -8,6 +8,8 @@ const LINE_PX = 1
 const DOT_RADIUS = 1.2
 /** Pale, unlike the pattern of an author, which contrasts with the region. */
 const NO_DATA_LINE = 'rgba(255, 255, 255, 0.5)'
+/** Faint, or missing data would outshine the low values. */
+const DARK_NO_DATA_LINE = 'rgba(255, 255, 255, 0.13)'
 
 let patternCounter = 0
 
@@ -44,7 +46,8 @@ export function ensurePattern(svg: SVGSVGElement, type: PatternType, color: stri
 }
 
 /** Paint that goes over the default fill of what has no data. */
-export function noDataHatch(svg: SVGSVGElement): string {
-  const id = ensurePattern(svg, 'hatch', NO_DATA_LINE)
+export function noDataHatch(svg: SVGSVGElement, { isDark }: MapConfig): string {
+  const line = isDark ? DARK_NO_DATA_LINE : NO_DATA_LINE
+  const id = ensurePattern(svg, 'hatch', line)
   return `url(#${id})`
 }

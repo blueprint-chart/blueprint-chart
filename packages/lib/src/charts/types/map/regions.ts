@@ -14,7 +14,7 @@ import { registerMapLayer, registerMapLegend, type LegendContext, type MapContex
 import { highlightedRegionIds } from './emphasis'
 import { fillOverMap } from './ink'
 import { TEXT_FILL } from './labels'
-import { drawColorLegend, NO_DATA_FILL, NO_DATA_KEY, NO_DATA_LABEL, type ColorLegendOptions } from './legend'
+import { defaultNoDataFill, drawColorLegend, NO_DATA_KEY, NO_DATA_LABEL, type ColorLegendOptions } from './legend'
 import { MATCH_KEYS, matchRegions, type MatchResult } from './match'
 import { clippedRegion, drawRegionLabels, type RegionLabel } from './region-labels'
 import { drawTileLabels, tileCode } from './tile-labels'
@@ -302,8 +302,8 @@ function labelText(region: RegionDatum, content: LabelContent, numberFormat?: st
   return lines.join('\n')
 }
 
-export function noDataFillOf(layer: LayerConfig): string {
-  return textProp(layer, 'noDataColor') ?? NO_DATA_FILL
+export function noDataFillOf({ config }: Pick<MapContext, 'config'>, layer: LayerConfig): string {
+  return textProp(layer, 'noDataColor') ?? defaultNoDataFill(config)
 }
 
 /** A color d3 cannot read, such as a CSS variable, counts as opaque. */
@@ -320,7 +320,7 @@ export function coversView(ctx: MapContext): boolean {
   if (!basemap || !layer || !hasColumn(ctx, layer) || hasHighlights) {
     return false
   }
-  const noDataFill = noDataFillOf(layer)
+  const noDataFill = noDataFillOf(ctx, layer)
   const { regions } = regionData(ctx, layer)
   if (!regions.every(({ color }) => isOpaque(color ?? noDataFill))) {
     return false
@@ -341,7 +341,7 @@ export function coversView(ctx: MapContext): boolean {
 function drawColoredRegions(ctx: MapContext, layer: LayerConfig, regions: RegionDatum[]): void {
   const features = ctx.basemap?.features ?? []
   const marks = regions.map((region, index): RegionMark => ({ ...region, feature: features[index] }))
-  const noDataFill = noDataFillOf(layer)
+  const noDataFill = noDataFillOf(ctx, layer)
   const stroke = textProp(layer, 'stroke') ?? BORDER_STROKE
   const strokeWidth = textProp(layer, 'strokeWidth') ?? BORDER_WIDTH
   const borderOf = borderStyle(ctx, stroke, strokeWidth)

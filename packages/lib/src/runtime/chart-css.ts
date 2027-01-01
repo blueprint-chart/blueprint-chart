@@ -293,7 +293,7 @@ export const CHART_CSS = `
 [data-bs-theme="dark"] .bc-map:not([data-bs-theme="dark"] [data-bs-theme="light"] *) {
   --bc-map-land: #3a3a3a;
   --bc-map-border: #1c1c1c;
-  --bc-map-no-data: #404040;
+  --bc-map-no-data: #222222;
   --bc-map-tile-label: #fff;
   --bc-map-legend-background: #1c1c1c;
   --bc-map-halo: #1c1c1c;

@@ -83,7 +83,7 @@ function coloredGrounds(ctx: MapContext): Ground[] {
   const clipRegion = clippedRegion(ctx)
   const highlighted = highlightedRegionIds(ctx)
   const isFading = hasHighlight(ctx, highlighted)
-  const noDataFill = noDataFillOf(layer)
+  const noDataFill = noDataFillOf(ctx, layer)
   const visibleFill = fillOverMap(ctx)
   return features.flatMap((feature, index) => {
     const { id, color } = regions[index]

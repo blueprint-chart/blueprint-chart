@@ -15,7 +15,7 @@ import { emphasisMembers } from './emphasis'
 import { loadGazetteer, peekGazetteer } from './gazetteer'
 import { labelInk } from './ink'
 import { drawLabels, HALO_WIDTH, labelSize, POSITIONS_AROUND, reserveBoxes, type LabelBox, type LabelCandidate, type LabelledMark } from './labels'
-import { drawColorLegend, drawSizeLegend, NO_DATA_FILL } from './legend'
+import { defaultNoDataFill, drawColorLegend, drawSizeLegend } from './legend'
 import type { NamedPlace } from './named-places'
 import { clippedRegion, keepRegionLabelsOff, regionCentre } from './region-labels'
 import { addTooltips, afterJoin, describeRows, formatCell, legendKeyOf, matchRows, noticeRows, textProp, type RegionSource } from './regions'
@@ -374,7 +374,7 @@ export function symbolData(ctx: MapContext, layer: LayerConfig): SymbolLayerData
   const outside = outsideRows.map(({ row }) => ctx.data.labels[row])
   const symbols = projected.map(({ row, ...mark }): SymbolDatum => {
     const colorValue = colorColumn?.[row]
-    const scaledColor = colorScale?.color(colorValue) ?? NO_DATA_FILL
+    const scaledColor = colorScale?.color(colorValue) ?? defaultNoDataFill(ctx.config)
     return {
       ...mark,
       lonLat: placeOf(ctx, mark),

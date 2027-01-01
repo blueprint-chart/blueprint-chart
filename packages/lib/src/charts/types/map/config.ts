@@ -43,6 +43,8 @@ export interface MapConfig {
   layers: LayerConfig[]
   /** Set by the renderer, which alone knows the ground of the map. */
   isDark?: boolean
+  /** Set by the renderer when the tiles are dark on a light page, or the other way around: the colors of the theme do not suit them. */
+  isUnlikePage?: boolean
 }
 
 function parseNumber(value: string | number | undefined): number | undefined {

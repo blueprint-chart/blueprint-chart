@@ -6,6 +6,7 @@ import { estimateLegendSize } from '../../legend/legend-size'
 import { measureTextWidth, truncateToWidth } from '../../text-measure'
 import type { Margin } from '../../types'
 import type { ColorBin, ColorScale } from './color-scale'
+import type { MapConfig } from './config'
 import type { LegendContext } from './context'
 import { emphasizeFromLegend } from './emphasis'
 import type { LabelBox } from './labels'
@@ -14,7 +15,10 @@ import { symbolExtent, symbolPath, type SymbolExtent, type SymbolShapeName } fro
 
 export const NO_DATA_KEY = 'no-data'
 export const NO_DATA_LABEL = 'No data'
-export const NO_DATA_FILL = 'var(--bc-map-no-data, #bdbdb9)'
+const LIGHT_NO_DATA_COLOR = '#bdbdb9'
+/** The same as in the stylesheet. */
+const DARK_NO_DATA_COLOR = '#222222'
+export const NO_DATA_FILL = `var(--bc-map-no-data, ${LIGHT_NO_DATA_COLOR})`
 
 const TEXT_FILL = 'var(--bc-text-color, #555)'
 const BACKGROUND_FILL = 'var(--bc-map-legend-background, #fff)'
@@ -114,6 +118,14 @@ function isRow(position: MapLegendPosition): position is typeof ROW_POSITIONS[nu
 
 function isCorner(position: MapLegendPosition): position is CornerPosition {
   return CORNER_POSITIONS.some(corner => corner === position)
+}
+
+/** Follows the theme, unless the tiles do not. */
+export function defaultNoDataFill({ isDark, isUnlikePage }: MapConfig): string {
+  if (!isUnlikePage) {
+    return NO_DATA_FILL
+  }
+  return isDark ? DARK_NO_DATA_COLOR : LIGHT_NO_DATA_COLOR
 }
 
 /** Unknown positions go above the map, and so does any but a row on a narrow container. */
@@ -386,13 +398,13 @@ function drawGradient(parent: SVGGElement, scale: ColorScale, x: number, top: nu
   appendText(group, formatValueLabel(max, numberFormat), { x: GRADIENT_WIDTH, anchor: Anchor.End }, GRADIENT_LABEL_BASELINE, GRADIENT_FONT_PX)
 }
 
-function hatchSwatch(svg: SVGSVGElement, item: SVGGElement): void {
+function hatchSwatch({ svg, config }: LegendContext, item: SVGGElement): void {
   d3.select(item)
     .insert('rect', 'text')
     .attr('class', 'bc-map__legend__no-data-hatch')
     .attr('width', SWATCH_PX)
     .attr('height', SWATCH_PX)
-    .attr('fill', noDataHatch(svg))
+    .attr('fill', noDataHatch(svg, config))
 }
 
 function drawEntries(ctx: LegendContext, parent: SVGGElement, entries: LegendEntry[], anchor: Anchor, top: number): void {
@@ -407,7 +419,7 @@ function drawEntries(ctx: LegendContext, parent: SVGGElement, entries: LegendEnt
     .each((_, index, nodes) => emphasizeFromLegend(ctx, nodes[index], entries[index]))
   legendItems
     .filter((_, index) => entries[index].isHatched === true)
-    .each((_, index, nodes) => hatchSwatch(ctx.svg, nodes[index]))
+    .each((_, index, nodes) => hatchSwatch(ctx, nodes[index]))
 }
 
 /** Along the plot the anchor moves each row; beside it, it moves the whole stack down. */
@@ -493,7 +505,8 @@ export function drawSizeLegend(ctx: LegendContext, values: number[], radius: (va
 
 export function drawColorLegend(ctx: LegendContext, scale: ColorScale, opts: ColorLegendOptions): void {
   const position = positionOf(ctx)
-  const content = measureContent(scale, opts, position, ctx.width)
+  const noDataColor = opts.noDataColor ?? defaultNoDataFill(ctx.config)
+  const content = measureContent(scale, { ...opts, noDataColor }, position, ctx.width)
   if (content.height === 0) {
     return
   }
