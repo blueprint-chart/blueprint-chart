@@ -428,6 +428,7 @@ The editor needs these exports. They are not part of the public API and can chan
 | `geometryFeatures` | Reads the shapes of a `geometry` block. |
 | `MARKER_ICONS` | Outlines of the marker icons. |
 | `LAYER_KINDS` | Names of the layer blocks. |
+| `LayerKind` | Type of one of these names. |
 | `LAYER_KEYS` | Keys that each layer block accepts. |
 | `settleAssets` | Waits for the files a drawn chart needs. The exports of `render()` already do. |
 
