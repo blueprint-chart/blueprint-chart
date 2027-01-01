@@ -102,11 +102,11 @@ describe('MapBasemapSection', () => {
     })
 
     it.each([
-      ['in mercator', { basemap: CANADA, projection: 'mercator' }],
-      ['over street tiles', { basemap: CANADA, tiles: 'light' }],
-      ['over the relief', { basemap: CANADA, relief: true }],
-    ])('shows for a large country %s', (_, options) => {
-      expect(openWith(options).find(WARNING).text()).toContain('conic-equal-area')
+      ['in mercator', { basemap: CANADA, projection: 'mercator' }, 'conic-equal-area'],
+      ['over street tiles', { basemap: CANADA, tiles: 'light' }, 'Street tiles and relief'],
+      ['over the relief', { basemap: CANADA, relief: true }, 'Street tiles and relief'],
+    ])('shows for a large country %s', (_, options, advice) => {
+      expect(openWith(options).find(WARNING).text()).toContain(advice)
     })
 
     it.each([

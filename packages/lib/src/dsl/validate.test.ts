@@ -1350,13 +1350,18 @@ describe('map area distortion', () => {
     ['as a whole', MERCATOR_CANADA],
     ['cropped to its data', `${MERCATOR_CANADA} crop = "data"`],
     ['with a saved view', `${MERCATOR_CANADA} center = "-96,62" zoom = 3.5`],
-    ['over street tiles', 'basemap = "gb:CAN-ADM1" tiles = "light"'],
+    ['picked over street tiles', `${MERCATOR_CANADA} tiles = "light"`],
   ])('warns when a choropleth of a large or northern country uses mercator (%s)', (_, properties) => {
     expect(distortionIssues(`${properties}\n  regions { }`)).toEqual([{
       code: 'map-area-distortion',
       path: 'chart.projection',
       message: 'Mercator inflates areas far from the equator. Use an equal-area projection such as conic-equal-area for a choropleth of this country.',
     }])
+  })
+
+  it.each(['tiles = "light"', 'relief = true'])('names the background when it sets mercator (%s)', (background) => {
+    const [issue] = distortionIssues(`basemap = "gb:CAN-ADM1" ${background}\n  regions { }`)
+    expect(issue.message).toBe('Mercator inflates areas far from the equator. Street tiles and relief set this projection. Remove them for a choropleth of this country.')
   })
 
   it.each([
