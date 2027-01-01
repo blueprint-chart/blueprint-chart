@@ -432,6 +432,31 @@ test.describe('an interactive map', () => {
     await expectParisAt(page, x, y)
     await context.close()
   })
+
+  test('leaves the scroll of the page to one finger', async ({ browser, baseURL }) => {
+    const viewport = { width: 375, height: 667 }
+    const context = await browser.newContext({ hasTouch: true, isMobile: true, baseURL, viewport })
+    const page = await context.newPage()
+    await gotoRender(page, source)
+    await expect(page.locator('.bc-map__controls .bc-map__touch-area').first()).toHaveCSS('display', 'inline')
+    await page.evaluate(() => {
+      const article = document.createElement('div')
+      article.style.height = '2000px'
+      document.body.append(article)
+    })
+    const { x, y } = await centerOf(page)
+    const outline = await page.locator(FRANCE).getAttribute('d')
+    const session = await context.newCDPSession(page)
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+    for (const distance of [30, 60, 90, 120]) {
+      await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - distance }] })
+    }
+    await expect(page.locator('.bc-map__hint')).toHaveText('Use two fingers to move the map')
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(50)
+    expect(await page.locator(FRANCE).getAttribute('d')).toBe(outline)
+    await context.close()
+  })
 })
 
 test('the tooltip of a region goes away with its map', async ({ page }) => {
@@ -595,6 +620,22 @@ test('switch to US states and to a searched country',async ({ page }) => {
   const region = page.locator('.bc-frame-body path.bc-map__region').first()
   const notice = page.locator('.bc-frame-body .bc-map__notice').filter({ hasText: 'Could not load' })
   await expect(region.or(notice).first()).toBeVisible({ timeout: 30_000 })
+})
+
+test('a new map of US states opens its basemap in one click', async ({ page }) => {
+  await createMap(page, 'State\tRate\nCalifornia\t5.1\nTexas\t4.2\nGeorgia\t3.4\nOhio\t4.8')
+  const offer = page.getByRole('button', { name: 'Use US states' })
+  await expect(offer).toBeInViewport({ ratio: 1 })
+  await offer.click()
+  await expect(page.locator(CALIFORNIA)).toBeVisible()
+  await expect(page.locator(CALIFORNIA)).not.toHaveClass(/bc-map__region--no-data/)
+  await expect(offer).toHaveCount(0)
+})
+
+test('the basemap of county codes is offered in view when Map is the last card', async ({ page }) => {
+  await createMap(page, 'County\tRate\n06037\t5.1\n17031\t4.2\n48201\t3.4')
+  const offer = page.getByRole('button', { name: 'Use US counties' })
+  await expect(offer).toBeInViewport({ ratio: 1 })
 })
 
 test('upload a basemap and keep it after a reload', async ({ page }) => {

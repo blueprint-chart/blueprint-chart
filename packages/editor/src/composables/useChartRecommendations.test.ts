@@ -1,9 +1,18 @@
-import { ChartType } from '@blueprint-chart/lib'
+import { flushPromises } from '@vue/test-utils'
+import { ChartType, findBasemapEntry, suggestBasemap } from '@blueprint-chart/lib'
 import { useDataTable } from './useDataTable'
 import { useChartRecommendations } from './useChartRecommendations'
 
+vi.mock('@blueprint-chart/lib', async (importOriginal) => {
+  const lib = await importOriginal<typeof import('@blueprint-chart/lib')>()
+  return { ...lib, suggestBasemap: vi.fn() }
+})
+
+const WORLD_MATCH = { entry: findBasemapEntry('world-countries')!, matched: 2 }
+
 describe('useChartRecommendations', () => {
   beforeEach(() => {
+    vi.mocked(suggestBasemap).mockReset().mockResolvedValue(undefined)
     setActivePinia(createPinia())
     useDataTable().reset()
   })
@@ -74,5 +83,31 @@ describe('useChartRecommendations', () => {
     const { recommendations } = useChartRecommendations()
     const types = recommendations.value.map(r => r.chartType)
     expect(types).toContain(ChartType.Donut)
+  })
+
+  it('recommends a map when the first column holds places', async () => {
+    vi.mocked(suggestBasemap).mockResolvedValue(WORLD_MATCH)
+    useDataTable().loadParsed({
+      columns: ['Country', 'Rate'],
+      rows: [['France', '42'], ['Japan', '58']],
+      columnTypes: ['string', 'number'],
+    })
+    const { recommendations } = useChartRecommendations()
+    await flushPromises()
+    expect(suggestBasemap).toHaveBeenCalledWith(['France', 'Japan'])
+    expect(recommendations.value[0]).toMatchObject({ chartType: ChartType.Map, fitness: 'best' })
+  })
+
+  it('does not take numbers in the first column for the codes of places', async () => {
+    vi.mocked(suggestBasemap).mockResolvedValue(WORLD_MATCH)
+    useDataTable().loadParsed({
+      columns: ['Rank', 'Rate'],
+      rows: [['1', '42'], ['2', '58']],
+      columnTypes: ['number', 'number'],
+    })
+    const { recommendations } = useChartRecommendations()
+    await flushPromises()
+    expect(suggestBasemap).not.toHaveBeenCalled()
+    expect(recommendations.value.map(rec => rec.chartType)).not.toContain(ChartType.Map)
   })
 })
