@@ -361,6 +361,7 @@ describe('initBlueprint', () => {
       ['a map and a renamed runtime with a path in its query', MAP, 'runtime.js?from=a/b.js', 'lib.maps.iife.js?from=a/b.js'],
       ['a chart without a map and a renamed runtime', BAR, 'runtime.js', 'runtime.js'],
       ['a map and the runtime of maps', MAP, 'lib.maps.iife.js', 'lib.maps.iife.js'],
+      ['a map and the runtime of maps with a hash', MAP, 'lib.maps.iife-abc123.js', 'lib.maps.iife-abc123.js'],
     ])('loads the right file for %s', (_, dsl, given, loaded) => {
       expect(firstRuntime(dsl, `${BASE}/${given}`)).toBe(`${BASE}/${loaded}`)
     })

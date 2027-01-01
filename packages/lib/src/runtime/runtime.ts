@@ -190,8 +190,8 @@ function readPlayerConfig(ast: ChartNode, properties: ReturnType<typeof property
   return { type, position, total: ast.scenes.length + 1, ...settings }
 }
 
-/** The folder of an address, then its file name, whatever it is. */
-const RUNTIME_FILE = /^([^?#]*\/)?[^/?#]*/
+/** The folder of an address, then any file name but the one of maps, which bundlers can hash. */
+const RUNTIME_FILE = /^([^?#]*\/)?(?!lib\.maps\.iife)[^/?#]*(?=$|[?#])/
 
 function scriptTag(url: string): string {
   const src = escapeAttr(url)
