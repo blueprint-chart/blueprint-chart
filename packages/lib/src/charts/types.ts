@@ -317,6 +317,7 @@ export interface ChartOptions {
   buildings?: boolean
   scaleBar?: boolean
   interactive?: boolean
+  rowNotice?: boolean
 }
 
 export type ChartRenderer = (
@@ -445,6 +446,7 @@ export interface ChartTypeOptions {
   buildings: boolean
   scaleBar: boolean
   interactive: boolean
+  rowNotice: boolean
 }
 
 export type ChartTypeOptionKey = keyof ChartTypeOptions

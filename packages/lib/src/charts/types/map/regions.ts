@@ -121,6 +121,11 @@ export function textProp(layer: LayerConfig, key: string): string | undefined {
   return String(layer.props[key] ?? '') || undefined
 }
 
+/** Whether the basemap is `none`, which leaves nothing to color. */
+function hasNoRegions({ basemap }: RegionSource): boolean {
+  return basemap?.features.length === 0
+}
+
 export function hasColumn(source: RegionSource, layer: LayerConfig): boolean {
   return columnValues(source.data, layer.props.value) !== undefined
 }
@@ -136,7 +141,7 @@ function legendOptions(layer: LayerConfig, regions: RegionDatum[]): ColorLegendO
 }
 
 function drawRegionsLegend(ctx: LegendContext, [layer]: LayerConfig[]): void {
-  if (!hasColumn(ctx, layer)) {
+  if (hasNoRegions(ctx) || !hasColumn(ctx, layer)) {
     return
   }
   const { regions, scale } = regionData(ctx, layer)
@@ -306,17 +311,36 @@ function describeName(name: string): string {
   return isAmbiguous ? JSON.stringify(name) : name
 }
 
-/** Says which data rows are left out of the map, and why. */
-export function noticeRows(ctx: MapContext, labels: string[], problem: string, noun = 'row'): void {
+/** One message, or none without labels. */
+export function describeRows(labels: string[], problem: string, noun = 'row'): string[] {
   if (labels.length === 0) {
-    return
+    return []
   }
   const rows = labels.length === 1 ? `1 ${noun}` : `${labels.length} ${noun}s`
   const names = labels.slice(0, MAX_LISTED_ROWS).map(describeName)
   const listed = names.join(', ')
   const hiddenCount = labels.length - MAX_LISTED_ROWS
   const more = hiddenCount > 0 ? ` and ${hiddenCount} more` : ''
-  ctx.notice(`${rows} ${problem}: ${listed}${more}`)
+  return [`${rows} ${problem}: ${listed}${more}`]
+}
+
+/** Says which data rows are left out of the map, unless the author hides it. */
+export function noticeRows(ctx: MapContext, messages: string[]): void {
+  if (ctx.config.rowNotice) {
+    messages.forEach(ctx.notice)
+  }
+}
+
+function describeUnmatched({ unmatched }: MatchResult): string[] {
+  return describeRows(unmatched, 'not matched')
+}
+
+export function regionRowNotices(source: RegionSource, layer: LayerConfig): string[] {
+  if (!hasColumn(source, layer)) {
+    return []
+  }
+  const match = matchRows(source, layer)
+  return describeUnmatched(match)
 }
 
 /** `color` is undefined for a value the scale knows nothing about. */
@@ -367,7 +391,7 @@ export function afterJoin({ container }: Pick<MapContext, 'container'>, work: ()
 function drawRegions(ctx: MapContext, layers: LayerConfig[]): void {
   removeTooltips(ctx.container)
   const [layer] = layers
-  if (!layer) {
+  if (!layer || hasNoRegions(ctx)) {
     drawLand(ctx)
     return
   }
@@ -383,7 +407,7 @@ function drawRegions(ctx: MapContext, layers: LayerConfig[]): void {
     const name = textProp(layer, 'value') ?? ctx.data.series?.[0]?.name
     ctx.notice(`Column "${name}" has no numbers`)
   }
-  noticeRows(ctx, match.unmatched, 'not matched')
+  noticeRows(ctx, describeUnmatched(match))
   if (ctx.options.tooltips) {
     afterJoin(ctx, () => addRegionTooltips(ctx, regions, textProp(layer, 'numberFormat')))
   }

@@ -14,7 +14,7 @@ import IPhPlus from '~icons/ph/plus'
 const { layers, selectLayer, removeLayerAt, setLayerPropAt } = useMapLayers()
 const { markerRows, selectedIndex } = useListedLayers()
 const { hasProjection } = useMapBasemap()
-const { canPlace, addMarker } = useMapMarkers()
+const { canPlace, addPlace } = useMapMarkers()
 const { startPlacing } = useMarkerPlacementStore()
 const { selectTab } = useEditorPanel()
 const { mode: panelMode } = usePanel()
@@ -37,12 +37,15 @@ async function focusRow(position: number) {
 }
 
 function pick({ label, lonLat }: PlaceResult) {
-  addMarker(label, formatLonLat(lonLat))
+  const at = formatLonLat(lonLat)
+  addPlace(label, at)
   isSearching.value = false
   focusRow(rows.value.length - 1)
 }
 
+/** The search closes with its button, so "Add marker" is what gets the focus back from the map. */
 function placeOnMap() {
+  sectionRef.value?.querySelector<HTMLElement>('.map-markers-section__add')?.focus()
   isSearching.value = false
   startPlacing()
   if (panelMode.value === 'drawer') {

@@ -424,6 +424,7 @@ The editor needs these exports. They are not part of the public API and can chan
 | `parseLonLat` | Reads a "longitude, latitude" text. |
 | `columnValues` | Reads a data column by name. |
 | `matchRows` | Matches the data of a chart to its basemap. |
+| `loadRowNotices` | What a map says about the data rows it leaves out. |
 | `geometryName` | Name of the block that `basemap = "geometry:name"` refers to. |
 | `inlineBasemap` | Basemap made from a `geometry` block. |
 | `geometryFeatures` | Reads the shapes of a `geometry` block. |
