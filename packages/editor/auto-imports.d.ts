@@ -362,6 +362,7 @@ declare global {
   const useRefHistory: typeof import('@vueuse/core').useRefHistory
   const useRegionMatch: typeof import('./src/composables/useRegionMatch').useRegionMatch
   const useResizeObserver: typeof import('@vueuse/core').useResizeObserver
+  const useRowNotices: typeof import('./src/composables/useRowNotices').useRowNotices
   const useSSRWidth: typeof import('@vueuse/core').useSSRWidth
   const useSavedChartPreview: typeof import('./src/composables/useSavedChartPreview').useSavedChartPreview
   const useSavedChartThumbnails: typeof import('./src/composables/useSavedChartThumbnails').useSavedChartThumbnails
