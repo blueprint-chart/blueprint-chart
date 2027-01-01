@@ -13,6 +13,7 @@ declare global {
   const DropdownEntriesKey: typeof import('../ui/src/composables/injection-keys').DropdownEntriesKey
   const EffectScope: typeof import('vue').EffectScope
   const IconRailEntriesKey: typeof import('../ui/src/composables/injection-keys').IconRailEntriesKey
+  const NO_BASEMAP: typeof import('./src/composables/useMapBasemap').NO_BASEMAP
   const NULL_VALUE: typeof import('./src/composables/useDataTransforms').NULL_VALUE
   const PaletteEntriesKey: typeof import('../ui/src/composables/injection-keys').PaletteEntriesKey
   const StepperEntriesKey: typeof import('../ui/src/composables/injection-keys').StepperEntriesKey
