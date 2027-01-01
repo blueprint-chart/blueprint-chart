@@ -190,7 +190,8 @@ function readPlayerConfig(ast: ChartNode, properties: ReturnType<typeof property
   return { type, position, total: ast.scenes.length + 1, ...settings }
 }
 
-const RUNTIME_FILE = /(^|\/)lib\.iife\.js(?=$|[?#])/
+/** The folder of an address, then its file name, whatever it is. */
+const RUNTIME_FILE = /^([^?#]*\/)?[^/?#]*/
 
 function scriptTag(url: string): string {
   const src = escapeAttr(url)
@@ -203,7 +204,7 @@ function runtimeTags(runtimeUrl: string, hasMap: boolean): string {
   if (!hasMap || mapRuntimeUrl === runtimeUrl) {
     return runtimeTag
   }
-  // An older release has no file for maps, but draws them by itself.
+  // An older release and a renamed copy of the map file draw maps by themselves.
   const fallback = serializeForScript(runtimeTag)
   return [
     scriptTag(mapRuntimeUrl),

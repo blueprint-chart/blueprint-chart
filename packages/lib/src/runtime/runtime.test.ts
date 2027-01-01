@@ -357,7 +357,9 @@ describe('initBlueprint', () => {
       ['a map', MAP, 'lib.iife.js', 'lib.maps.iife.js'],
       ['a chart with a map in a scene', MAP_SCENE, 'lib.iife.js', 'lib.maps.iife.js'],
       ['a map and an address with a query', MAP, 'lib.iife.js?v=2', 'lib.maps.iife.js?v=2'],
-      ['a map and a renamed runtime', MAP, 'runtime.js', 'runtime.js'],
+      ['a map and a renamed runtime', MAP, 'runtime.js', 'lib.maps.iife.js'],
+      ['a map and a renamed runtime with a path in its query', MAP, 'runtime.js?from=a/b.js', 'lib.maps.iife.js?from=a/b.js'],
+      ['a chart without a map and a renamed runtime', BAR, 'runtime.js', 'runtime.js'],
       ['a map and the runtime of maps', MAP, 'lib.maps.iife.js', 'lib.maps.iife.js'],
     ])('loads the right file for %s', (_, dsl, given, loaded) => {
       expect(firstRuntime(dsl, `${BASE}/${given}`)).toBe(`${BASE}/${loaded}`)
@@ -437,7 +439,7 @@ describe('initBlueprint', () => {
       vi.stubGlobal('BlueprintChart', runtime)
       const srcdoc = buildSrcdoc(MAP, 'https://example.com/runtime.js', 'light', SOURCES)
       const page = new DOMParser().parseFromString(srcdoc, 'text/html')
-      const script = page.querySelector('script:not([src])')!
+      const script = page.querySelector('script:last-of-type')!
       document.body.innerHTML = '<div id="chart"></div>'
       new Function(script.textContent!)()
     }

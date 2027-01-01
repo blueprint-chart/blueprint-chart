@@ -114,7 +114,7 @@ cp node_modules/@blueprint-chart/lib/dist/lib/lib.maps.iife.js public/vendor/
 <script src="/vendor/lib.iife.js"></script>
 ```
 
-A chart with a map loads `lib.maps.iife.js` by itself, from the same folder. Keep both files together, from the same version and with their names. If you need to rename the runtime, rename a copy of `lib.maps.iife.js`, which draws every chart type.
+A chart with a map loads `lib.maps.iife.js` by itself, from the same folder. Keep both files together and from the same version. You can rename `lib.iife.js`, but not `lib.maps.iife.js`.
 
 Maps also download geometry, and tiles when they show them. To host those files too, set their addresses with the `data-map-sources` attribute:
 
