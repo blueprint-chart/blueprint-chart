@@ -5,6 +5,7 @@ import { useListedLayers } from '@/composables/useListedLayers'
 import { useMapBasemap } from '@/composables/useMapBasemap'
 import { useMapLayers } from '@/stores/mapLayers'
 import { useScenes } from '@/stores/scenes'
+import type { ListedKind } from '@/utils/map/layers'
 import IPhFilmStrip from '~icons/ph/film-strip'
 import IPhFrameCorners from '~icons/ph/frame-corners'
 import IPhGlobe from '~icons/ph/globe'
@@ -16,7 +17,7 @@ import MapRegionsSection from './MapRegionsSection.vue'
 import MapShapeSection from './MapShapeSection.vue'
 import MapSymbolsSection from './MapSymbolsSection.vue'
 
-const SETTINGS: Record<string, Component> = {
+const SETTINGS: Record<ListedKind, Component> = {
   regions: MapRegionsSection,
   symbols: MapSymbolsSection,
   area: MapShapeSection,

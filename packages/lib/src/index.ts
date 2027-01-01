@@ -124,6 +124,7 @@ export { prefersReducedMotion } from './charts/motion'
 export { propertyMap, extractChartTypeOptions, dataEntriesToString, extractSceneOverrides, convertColorizes, convertHighlights, convertAreaFills, convertLayers, convertOverlays, convertAnnotations, convertSeriesOverrides } from './dsl/converter'
 export type { AnnotationNode, PointAnnotationNode, RangeAnnotationNode, FreeAnnotationNode, AreaFillNode, ChartNode, DataNode, ColorizeNode, HighlightNode, LayerNode, OverlayNode, PropertyNode, SceneNode, SeriesNode, TransformNode } from './dsl/types'
 export { LAYER_KEYS, LAYER_KINDS } from './dsl/layer-keys'
+export type { LayerKind } from './dsl/layer-keys'
 export { validateChart } from './dsl/validate'
 export type { ValidationIssue, ValidationResult } from './dsl/validate'
 

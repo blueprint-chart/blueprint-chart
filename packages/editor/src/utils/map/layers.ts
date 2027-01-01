@@ -1,5 +1,5 @@
 import type { Component } from 'vue'
-import type { LayerConfig } from '@blueprint-chart/lib'
+import { LAYER_KINDS, type LayerConfig, type LayerKind } from '@blueprint-chart/lib'
 import IPhMapPin from '~icons/ph/map-pin'
 import IPhMapTrifold from '~icons/ph/map-trifold'
 import IPhPath from '~icons/ph/path'
@@ -9,8 +9,11 @@ import IPhShapes from '~icons/ph/shapes'
 
 export type LayerProps = LayerConfig['props']
 
+/** The other kinds draw nothing by themselves. */
+export type ListedKind = Exclude<LayerKind, 'geometry' | 'pattern'>
+
 export interface LayerKindEntry {
-  kind: string
+  kind: ListedKind
   label: string
   icon: Component
   /** The map draws a single layer of this kind. */
@@ -24,18 +27,24 @@ export interface ListedLayer extends LayerKindEntry {
   isVisible: boolean
 }
 
-const REGIONS: LayerKindEntry = { kind: 'regions', label: 'Regions', icon: IPhMapTrifold, isUnique: true }
-const AREA: LayerKindEntry = { kind: 'area', label: 'Highlighted area', icon: IPhPolygon, isUnique: false }
-const PATH: LayerKindEntry = { kind: 'path', label: 'Line', icon: IPhPath, isUnique: false }
-const SYMBOLS: LayerKindEntry = { kind: 'symbols', label: 'Symbols', icon: IPhShapes, isUnique: true }
-const MARKER: LayerKindEntry = { kind: 'marker', label: 'Marker', icon: IPhMapPin, isUnique: false }
-const INSET: LayerKindEntry = { kind: 'inset', label: 'Inset', icon: IPhPictureInPicture, isUnique: true }
-
 /** From back to front, whatever their order in the chart. */
-const DRAWING_ORDER = [REGIONS, AREA, PATH, SYMBOLS, MARKER, INSET]
+const ENTRIES: Record<ListedKind, LayerKindEntry> = {
+  regions: { kind: 'regions', label: 'Regions', icon: IPhMapTrifold, isUnique: true },
+  area: { kind: 'area', label: 'Highlighted area', icon: IPhPolygon, isUnique: false },
+  path: { kind: 'path', label: 'Line', icon: IPhPath, isUnique: false },
+  symbols: { kind: 'symbols', label: 'Symbols', icon: IPhShapes, isUnique: true },
+  marker: { kind: 'marker', label: 'Marker', icon: IPhMapPin, isUnique: false },
+  inset: { kind: 'inset', label: 'Inset', icon: IPhPictureInPicture, isUnique: true },
+}
 
-/** The layers the panel can add and edit. */
-export const EDITABLE_KINDS = [REGIONS, SYMBOLS, AREA, PATH, INSET]
+const DRAWING_ORDER = Object.values(ENTRIES)
+
+function isAddable(kind: LayerKind): kind is ListedKind {
+  return kind in ENTRIES && kind !== 'marker'
+}
+
+/** The layers the panel can add and edit. Markers have a section of their own. */
+export const EDITABLE_KINDS = LAYER_KINDS.filter(isAddable).map(kind => ENTRIES[kind])
 
 export function isEditable({ kind }: ListedLayer): boolean {
   return EDITABLE_KINDS.some(entry => entry.kind === kind)

@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url'
 
 const dir = dirname(fileURLToPath(import.meta.url))
 const grammar = readFileSync(join(dir, 'bpc.grammar'), 'utf-8')
-const { parser } = buildParserFile(grammar)
+const { parser, terms } = buildParserFile(grammar)
 
 writeFileSync(join(dir, 'bpc-parser.js'), parser)
-console.log('Built bpc-parser.js')
+writeFileSync(join(dir, 'bpc-parser.terms.js'), terms)
+console.log('Built bpc-parser.js and bpc-parser.terms.js')
