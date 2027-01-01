@@ -9,6 +9,7 @@ import { useChartTypeOptions } from '@/stores/chartTypeOptions'
 import { useDataTable } from '@/stores/dataTable'
 import { TransformType, useDataTransforms } from '@/stores/dataTransforms'
 import { useScenes } from '@/stores/scenes'
+import { resolveScene } from '@/utils/scenes'
 import WizardShell from './WizardShell.vue'
 
 describe('WizardShell', () => {
@@ -126,6 +127,26 @@ describe('WizardShell with a scene being edited', () => {
     await goTo('data')
     await goTo('visualize')
     expect(scenes.value[1].transforms).toBeUndefined()
+  })
+
+  it('gives a scene its inherited transforms back when its only step is removed', async () => {
+    const { goTo } = await openWizard('visualize', `chart bar-vertical {
+      data { "A" = 1 "B" = 2 }
+      scene "One" { transform hide-columns { columns = "B" } }
+      scene "Two" { transform sort { column = "value" } }
+    }`)
+    const { scenes, setActive } = useScenes()
+    const { steps, removeStep } = useDataTransforms()
+    const shownTypes = () => typesOf(resolveScene(scenes.value, 1)?.transforms)
+    setActive(1)
+    await goTo('data')
+    removeStep(steps.value[0].id)
+    await goTo('visualize')
+    expect(shownTypes()).toEqual(['hide-columns'])
+
+    const dsl = useDslOutput().generateDsl()
+    useDslSync().applyDsl(dsl)
+    expect(shownTypes()).toEqual(['hide-columns'])
   })
 
   it('does not give the transforms of a removed scene to the next one', async () => {

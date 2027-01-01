@@ -246,7 +246,6 @@ function openSceneTransforms() {
 function closeSceneTransforms(sceneId: string | undefined) {
   const sceneSteps = transforms.exitScene()
   const index = scenes.value.findIndex(({ id }) => id === sceneId)
-  // An empty list would drop the transforms inherited from the scenes before.
   const hasOwnSteps = sceneSteps?.length || scenes.value[index]?.transforms
   if (sceneSteps && hasOwnSteps) {
     scenesComposable.update(index, { transforms: sceneSteps })
