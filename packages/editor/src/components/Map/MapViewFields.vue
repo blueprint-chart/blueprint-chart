@@ -25,6 +25,7 @@ const centerText = computed(() => centerDraft.value ?? center.value)
 const zoomText = computed(() => zoomDraft.value ?? zoom.value)
 
 const isFramed = computed(() => center.value !== '' || zoom.value !== '')
+const showsData = computed(() => isZoomedToData.value && !isFramed.value)
 const centerError = computed(() => {
   const isValid = !centerText.value || parseLonLat(centerText.value)
   return isValid ? undefined : 'Enter a longitude and a latitude, such as 2.35,48.85.'
@@ -81,7 +82,7 @@ function zoomToData(isOn: boolean) {
     <template v-if="hasMovableView">
       <FormControlCheckbox
         label="Zoom to data"
-        :model-value="isZoomedToData"
+        :model-value="showsData"
         @update:model-value="zoomToData"
       />
       <FormControlTextInput

@@ -109,6 +109,16 @@ describe('MapViewFields', () => {
     expect(useDslOutput().generateDsl()).not.toContain('crop = "data"')
   })
 
+  it.each([['center', '2,48'], ['zoom', '5']])('no longer says it zooms to the data once a %s wins over it', async (name, text) => {
+    const { wrapper, type } = open()
+    const checkbox = findCheckbox(wrapper, 'Zoom to data')
+    await checkbox.setValue(true)
+    await type(name, text)
+    expect(checkbox.element.checked).toBe(false)
+    await findButton(wrapper, 'Fit automatically').trigger('click')
+    expect(checkbox.element.checked).toBe(true)
+  })
+
   it('shows the whole map in a scene of a map zoomed to its data', async () => {
     const { wrapper, options } = open()
     options.setOption('crop', 'data')
