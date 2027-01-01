@@ -203,11 +203,11 @@ Maps are part of the main package, with no separate import. The script-tag runti
 | File | Size | With gzip | Loaded by |
 | --- | --- | --- | --- |
 | `lib.iife.js` | 513 KB | 160 KB | The page, and the frame of every chart without a map |
-| `lib.maps.iife.js` | 732 KB | 240 KB | The frame of a chart with a map, in any of its scenes |
+| `lib.maps.iife.js` | 733 KB | 240 KB | The frame of a chart with a map, in any of its scenes |
 
 The second file draws every chart type. If all the charts of your page are maps, use it in your script tag, and the page loads nothing else.
 
-No geometry is included in these files, and `lib.iife.js` has a size limit: checks in our build make sure of both. A page without a map downloads no map file.
+No geometry is included in these files, and each has a size limit: checks in our build make sure of both. A page without a map downloads no map file.
 
 ## Follow the reader
 
