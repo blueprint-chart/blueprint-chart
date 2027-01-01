@@ -57,7 +57,7 @@ Beside the [frame and layout keys](/reference/dsl/properties) every chart shares
 
 When several keys frame the map, the order is `fit`, then `crop = "data"`, then `clip`, then the whole basemap. `center` and `zoom` apply on top of that.
 
-Without any of these keys, a world map leaves out Antarctica, and the NUTS basemaps are framed without Svalbard, Madeira and the Azores. Such a place stays on the map when it has its own row, a marker, an annotation or a highlight.
+Without any of these keys, a world map leaves out Antarctica, and the NUTS basemaps are framed without Svalbard, Madeira and the Azores. Such a place stays on the map when it has its own row, a marker, an annotation or a highlight. Antarctica also comes back once a reader moves an interactive map.
 
 The height of a map follows its shape, up to 400 px, unless `heightMode` sets it. It stays at 400 px with `center`, `zoom`, `tilt`, `tiles` or scenes.
 

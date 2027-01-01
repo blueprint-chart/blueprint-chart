@@ -499,20 +499,30 @@ describe('map chart', () => {
       expect(svgHeight()).toBe(height)
     })
 
+    it('brings Antarctica back once the reader moves the map, at the same height', async () => {
+      const { height } = await draw(`interactive = true ${MAP}`)
+      expect(region('ATA')).toBeNull()
+      setReaderView(container, { center: [0, -70], zoom: 2 })
+      await vi.waitFor(() => expect(region('ATA')).not.toBeNull())
+      expect(svgHeight()).toBe(height)
+    })
+
     it('is never more than the default', async () => {
       await draw(MAP, 1400)
       expect(svgHeight()).toBe(400)
     })
 
     it.each([
-      ['above', NARROW, 'top'],
-      ['beside', WIDE, 'right'],
-      ['over', WIDE, 'top-left'],
-    ])('leaves room for a long legend %s the map', async (_, width, position) => {
-      const ids = ['FRA', 'JPN', 'BRA', 'DEU', 'ITA', 'ESP', 'CHN', 'IND', 'CAN', 'USA', 'MEX', 'ARG']
+      ['above', 240, 'top', 10],
+      ['beside', WIDE, 'right', 12],
+      ['over', WIDE, 'top-left', 12],
+    ])('leaves room for a long legend %s the map', async (_, width, position, count) => {
+      const countries = ['FRA', 'JPN', 'BRA', 'DEU', 'ITA', 'ESP', 'CHN', 'IND', 'CAN', 'USA', 'MEX', 'ARG']
+      const ids = countries.slice(0, count)
       const rows = ids.map((id, index) => `"${id}" = 1,"Category number ${index}"`).join(' ')
       await draw(`legendPosition = "${position}" regions { value = "Kind" } data { series = "Rate","Kind" ${rows} }`, width)
-      expect(container.querySelectorAll('.bc-map__legend__item').length).toBeGreaterThanOrEqual(12)
+      expect(container.querySelectorAll('.bc-map__legend__item').length).toBeGreaterThanOrEqual(count)
+      expect(svgHeight()).toBeLessThan(400)
     })
 
     it.each([
@@ -695,6 +705,7 @@ describe('map chart', () => {
       const FRANCE: ChartData = { labels: ['FRA'], values: [1] }
       const LONGYEARBYEN: [number, number] = [15.65, 78.22]
       const FUNCHAL: [number, number] = [-16.92, 32.65]
+      const PONTA_DELGADA: [number, number] = [-25.67, 37.74]
       const markerAt = (at: string) => ({ kind: 'marker', target: 'Place', props: { at } })
 
       function isInPlot(ctx: MapContext, place: [number, number]): boolean {
@@ -742,6 +753,14 @@ describe('map chart', () => {
         expect(crete - northCape).toBeGreaterThan(ctx.height * 0.85)
         expect(isInPlot(ctx, [-9.14, 38.72])).toBe(true)
         expect(isInPlot(ctx, LONGYEARBYEN)).toBe(false)
+      })
+
+      it.each(['nuts-0', 'nuts-1', 'nuts-2'])('leaves Madeira and the Azores out of a narrow frame (%s)', async (basemap) => {
+        container.dataset.bcContentWidth = '300'
+        const ctx = await drawEurope(basemap, { frame: null })
+        expect(isInPlot(ctx, [-9.14, 38.72])).toBe(true)
+        expect(isInPlot(ctx, FUNCHAL)).toBe(false)
+        expect(isInPlot(ctx, PONTA_DELGADA)).toBe(false)
       })
 
       it('leaves out the distant parts of a country with data', async () => {

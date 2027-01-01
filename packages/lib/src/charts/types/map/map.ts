@@ -327,10 +327,11 @@ function hasMainLand({ config }: MapStage, { entry }: Basemap): boolean {
   return entry.mainBox !== undefined && config.projection !== 'orthographic'
 }
 
-/** An author who sets the view chooses what it shows. */
+/** An author who sets the view chooses what it shows, and so does a reader who moves the map. */
 function shownBasemap(stage: MapStage, basemap: Basemap): Basemap {
   const { view } = stage.config
-  const hasOwnView = [view.fit, view.clip, view.center, view.zoom].some(value => value !== undefined)
+  const readerView = getReaderView(stage.container)
+  const hasOwnView = [view.fit, view.clip, view.center, view.zoom, readerView].some(value => value !== undefined)
   if (hasOwnView || !hasMainLand(stage, basemap)) {
     return basemap
   }
