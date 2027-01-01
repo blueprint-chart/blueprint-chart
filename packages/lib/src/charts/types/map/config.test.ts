@@ -48,6 +48,10 @@ describe('readMapConfig', () => {
     const extras = { tiles: 'none', relief: false, buildings: false, scaleBar: false, interactive: false, layers: [] }
     expect(readMapConfig({})).toMatchObject(extras)
   })
+
+  it('names the rows left out by default', () => {
+    expect(readMapConfig({}).rowNotice).toBe(true)
+  })
 })
 
 describe('parseLonLat', () => {

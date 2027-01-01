@@ -57,6 +57,10 @@ Beside the [frame and layout keys](/reference/dsl/properties) every chart shares
 
 When several keys frame the map, the order is `fit`, then `crop = "data"`, then `clip`, then the whole basemap. `center` and `zoom` apply on top of that.
 
+Without any of these keys, a world map leaves out Antarctica, and the NUTS basemaps are framed without Svalbard, Madeira and the Azores. Such a place stays on the map when it has its own row, a marker, an annotation or a highlight. Antarctica also comes back once a reader moves an interactive map.
+
+The height of a map follows its shape, up to 400 px, unless `heightMode` sets it. It stays at 400 px with `center`, `zoom`, `tilt`, `tiles` or scenes.
+
 `fit`, `clip` and `crop = "data"` leave out the small parts of a region that are far from the rest of it (500 km or more, and further for a large country), so that the main part fills the map. `fit = "France"` shows mainland France and Corsica, without French Guiana. On `nuts-0`, `fit = "Portugal"` leaves out Madeira and the Azores. Archipelagos such as Indonesia, Japan and New Zealand stay whole. To show a part that is left out, set `center` and `zoom`. With `crop = "data"`, the view also keeps a distant part that is a region with its own row, and the markers placed on a part that is left out.
 
 `albers-usa` and the tile grids have a fixed view: `center` and `zoom` do nothing there.
@@ -70,6 +74,7 @@ When several keys frame the map, the order is `fit`, then `crop = "data"`, then 
 | `buildings` | boolean | `false` | Draws buildings, raised when the map is tilted | `buildings = true` |
 | `scaleBar` | boolean | `false` | Shows a distance in meters or kilometers | `scaleBar = true` |
 | `interactive` | boolean | `false` | Lets readers zoom and pan | `interactive = true` |
+| `rowNotice` | boolean | `true` | Names the data rows that are not on the map | `rowNotice = false` |
 
 Some of these only work in certain views. The map says so in a short notice, with two exceptions: the scale bar, and tiles on a tile grid, stay hidden without one. Without a `zoom`, the automatic one depends on the width of the map: the same map can show tiles when it is wide and none when it is narrow. Set `zoom` to 3 or more to keep the tiles at any width.
 
@@ -140,22 +145,25 @@ Colors each region by a value. This is a choropleth.
 | `classes` | number | `5` | How many colors, 1 or more, for `quantile`, `quantize` and `natural` | `classes = 4` |
 | `breaks` | numbers | (unset) | Limits between colors, with `steps = "custom"` | `breaks = "10,20,50"` |
 | `midpoint` | number | `0`, or the middle of the data | Neutral value of a diverging scale | `midpoint = 50` |
+| `sharedScale` | boolean | `false` | `true` sets the scale from the data of all scenes, so a value keeps its color | `sharedScale = true` |
 | `palette` | text | Chart colors | The name of a [palette](/guide/palettes) | `palette = "Egypt"` |
-| `noDataColor` | color | Light grey | Any CSS color | `noDataColor = "#eeeeee"` |
+| `noDataColor` | color | Hatched grey | Any CSS color | `noDataColor = "#eeeeee"` |
 | `stroke` | color | White | Color of the borders | `stroke = "#333333"` |
 | `strokeWidth` | number | `0.5` | Pixels, 0 or more | `strokeWidth = 1` |
 | `labels` | text | `none` | `none`, `name`, `value`, `both` | `labels = "name"` |
 | `pattern` | column | (none) | Hatches the regions where this column says yes | `pattern = "Estimate"` |
-| `legendTitle` | text | (none) | Any text | `legendTitle = "Cases per 100,000"` |
+| `legendTitle` | text | Name of the `value` column | Any text. An empty text removes the title | `legendTitle = "Cases per 100,000"` |
 | `numberFormat` | text | `,` | A [d3-format](https://d3js.org/d3-format) pattern | `numberFormat = ".1f"` |
 | `visible` | boolean | `true` | `true`, `false` | `visible = false` |
 
 - **Default scale.** Text gives a categorical scale. Numbers on both sides of zero give a diverging one. Other numbers give a sequential one.
+- **Limit at the midpoint.** With `quantile`, `quantize` and `natural`, a diverging scale of 2 classes or more always has a limit at its midpoint, so a fall and a rise never share a color. Custom breaks stay as you write them.
+- **Rounded limits.** The limits between colors have as many decimals as your data, or fewer when it has very long decimals. Custom breaks and `numberFormat` stay as you write them.
 - **Which colors are used.** A sequential scale goes from a pale tint to the *first* color. A diverging scale goes from the first color to the second, through a neutral one. A categorical scale uses them in order.
 - **Labels** that do not fit inside their region are left out.
 - **Hatched cells.** Empty, `0`, `false` and `no` mean no. Anything else means yes.
 - **Names or codes, not both.** With `key = "auto"`, the map picks the one kind that matches the most rows and uses it for all of them. If most rows are names, a row such as `"TCD"` matches nothing.
-- **Spelling.** Common variants match (`Ivory Coast`, `Türkiye`, `DRC`), and so does a name with a single typo. Rows that match nothing are named in a notice on the map.
+- **Spelling.** Common variants match (`Ivory Coast`, `Türkiye`, `DRC`), and so does a name with a single typo. Rows that match nothing are named in a notice on the map, which readers see too. `rowNotice = false` hides it.
 
 ### `symbols`
 

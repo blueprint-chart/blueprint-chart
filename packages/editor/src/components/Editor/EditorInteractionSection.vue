@@ -11,6 +11,7 @@
       v-if="hasZoom"
       :model-value="currentOptions.interactive ?? false"
       label="Zoom and pan"
+      :description="zoomHint"
       @update:model-value="(v) => setOption('interactive', v)"
     />
 
@@ -91,6 +92,7 @@
 import { useChartTypeOptions } from '@/stores/chartTypeOptions'
 import { useChartConfig } from '@/stores/chartConfig'
 import { useScenes } from '@/stores/scenes'
+import { useMapBasemap } from '@/composables/useMapBasemap'
 import { FormControlCheckbox, FormControlColorInput, FormControlButtonGroup, FormControlDropdown, FormControlSliderInput } from '@blueprint-chart/ui'
 import { SCENE_DURATION_MIN, SCENE_DURATION_MAX } from '@blueprint-chart/lib'
 import IPhArrowsOutCardinal from '~icons/ph/arrows-out-cardinal'
@@ -103,9 +105,13 @@ import IFluentLineDotted from '~icons/fluent/line-horizontal-1-dot-20-filled'
 const { currentOptions, availableOptionKeys, setOption } = useChartTypeOptions()
 const { layout } = useChartConfig()
 const { scenes } = useScenes()
+const { hasMovableView } = useMapBasemap()
 
 const hasTooltips = computed(() => availableOptionKeys.value.includes('tooltips'))
 const hasZoom = computed(() => availableOptionKeys.value.includes('interactive'))
+const zoomHint = computed(() => hasMovableView.value
+  ? 'Readers can move the map. You always can here.'
+  : 'Readers can move the map.')
 const hasCrosshair = computed(() => availableOptionKeys.value.includes('crosshair'))
 const hasScenes = computed(() => scenes.value.length >= 1)
 

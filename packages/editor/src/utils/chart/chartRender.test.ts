@@ -156,6 +156,26 @@ describe('buildChartRender', () => {
     expect(layersAt(1)).toEqual([{ kind: 'regions', props: { value: 'Total', steps: 'natural', visible: 'false' } }, paris])
   })
 
+  it.each([-1, 0, 1])('passes the data of every map scene to a map that shares its scale (scene %i)', (activeIndex) => {
+    const state = parseChartState(`chart map {
+      data { "France" = 1 }
+      regions { sharedScale = true }
+      scene { data { "France" = 2 } }
+      scene { regions { stroke = "red" } }
+      scene { type = bar-vertical }
+    }`)
+    const render = buildChartRender({ ...snapshotFromState(state), activeIndex })
+    const frames = render.kind === 'chart' ? render.definition.mapFrames ?? [] : []
+    expect(frames.map(({ data }) => data.values)).toEqual([[1], [2], [2]])
+    expect(frames.map(({ layers }) => layers[0].props.stroke)).toEqual([undefined, undefined, 'red'])
+  })
+
+  it('passes no other scene to a map that does not share its scale', () => {
+    const state = parseChartState('chart map { data { "France" = 1 } regions { } scene { data { "France" = 2 } } }')
+    const render = buildChartRender(snapshotFromState(state))
+    expect(render.kind === 'chart' && render.definition.mapFrames).toBeUndefined()
+  })
+
   it('passes the map layers of the DSL to the renderer', () => {
     const state = parseChartState('chart map {\n  data {\n    "France" = 1\n  }\n  regions {\n    steps = "natural"\n  }\n}')
     const render = buildChartRender(snapshotFromState(state))

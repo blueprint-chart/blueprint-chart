@@ -1,9 +1,14 @@
 <script setup lang="ts">
-import { SettingsSection } from '@blueprint-chart/ui'
+import { ButtonIcon, SettingsSection } from '@blueprint-chart/ui'
 import { useRawCountsWarning, useRegionMatch } from '@/composables/useRegionMatch'
 import { useMapLayers } from '@/stores/mapLayers'
 import { MATCH_KEY_LABELS } from '@/utils/map/matchKeys'
 import IPhLinkSimple from '~icons/ph/link-simple'
+
+const emit = defineEmits<{
+  /** With the placement that suits the rows, or none for the regions. */
+  switchToSymbols: [at?: string]
+}>()
 
 const { getLayer, setLayerProp } = useMapLayers()
 const { status, result, matchedCount, availableKeys, suggestions, canRename, renameRow } = useRegionMatch()
@@ -23,6 +28,12 @@ const isClean = computed(() => fuzzy.value.length === 0 && duplicates.value.leng
 
 function setMatchKey(key: string) {
   setLayerProp('regions', undefined, 'key', key || undefined)
+}
+
+/** Rows that match no region are likely cities. */
+function switchToSymbols() {
+  const hasNoRegion = status.value === 'ready' && matchedCount.value === 0
+  emit('switchToSymbols', hasNoRegion ? 'place' : undefined)
 }
 </script>
 
@@ -88,7 +99,15 @@ function setMatchKey(key: string) {
         v-if="rawCountsWarning"
         class="map-match-section__body__hint"
         :message="rawCountsWarning"
-      />
+      >
+        <ButtonIcon
+          class="map-match-section__body__hint__switch mt-2"
+          label="Switch to symbols"
+          variant="outline-secondary"
+          size="sm"
+          @click="switchToSymbols"
+        />
+      </MapWarningHint>
     </div>
   </SettingsSection>
 </template>

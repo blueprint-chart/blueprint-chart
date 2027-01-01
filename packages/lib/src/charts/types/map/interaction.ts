@@ -67,6 +67,9 @@ const ROOM_ORDER = 4
 const CONTROLS_ORDER = 95
 const CONTROL_SIZE = 32
 const CONTROL_GAP = 4
+/** With a gap on each side, which the focus ring runs over. */
+export const CONTROLS_ROW_HEIGHT = CONTROL_SIZE + 2 * CONTROL_GAP
+const NARROW_BELOW_WIDTH = 480
 const CORNER_RADIUS = 4
 const BACKGROUND_FILL = 'var(--bc-map-legend-background, #fff)'
 const BACKGROUND_STROKE = 'var(--bc-map-inset-frame, #b5b5b2)'
@@ -565,15 +568,34 @@ function listenToReader(ctx: MapContext, reader: Reader): void {
     .on('dblclick.zoom', null)
 }
 
-/** A map too short for a column of buttons sets them side by side. */
-function isShort({ height }: MapContext): boolean {
+function isShort({ height }: Pick<MapContext, 'height'>): boolean {
   return height < CONTROLS_LENGTH + 2 * MARGIN
+}
+
+export function isNarrow({ width }: Pick<MapContext, 'width'>): boolean {
+  return width < NARROW_BELOW_WIDTH
+}
+
+/** Buttons over a narrow map would cover too much of it, unless it is too short to give up a row. */
+export function needsControlsRow({ width, height }: Pick<MapContext, 'width' | 'height'>): boolean {
+  const heightLeft = height - CONTROLS_ROW_HEIGHT
+  return isNarrow({ width }) && !isShort({ height: heightLeft })
+}
+
+/** From the bottom right corner of the map to the buttons below it. */
+export function controlsRowBelow([right, bottom]: Point): Point {
+  return [right - CONTROLS_LENGTH - CONTROL_GAP, bottom + CONTROL_GAP]
+}
+
+/** A map too short or too narrow for a column of buttons sets them side by side. */
+function isSideBySide(ctx: MapContext): boolean {
+  return ctx.isNarrow || isShort(ctx)
 }
 
 function controlsBox(ctx: MapContext): LabelBox {
   const taken = takenCorners(ctx)
   const corner = CORNERS.find(name => !taken.includes(name))!
-  const [width, height] = isShort(ctx) ? [CONTROLS_LENGTH, CONTROL_SIZE] : [CONTROL_SIZE, CONTROLS_LENGTH]
+  const [width, height] = isSideBySide(ctx) ? [CONTROLS_LENGTH, CONTROL_SIZE] : [CONTROL_SIZE, CONTROLS_LENGTH]
   const marginY = Math.min(MARGIN, (ctx.height - height) / 2)
   const x = corner.endsWith('left') ? MARGIN : ctx.width - width - MARGIN
   const y = corner.startsWith('top') ? marginY : ctx.height - height - marginY
@@ -615,13 +637,18 @@ function appendControls({ svg, container }: MapContext): void {
   CONTROLS.forEach(control => appendControl(group, container, control))
 }
 
-/** In a corner of the plot, whose origin is in the SVG. */
-export function placeControls(ctx: MapContext, [originX, originY]: Point): void {
+function cornerPlace(ctx: MapContext, [originX, originY]: Point): Point {
   const { x, y } = controlsBox(ctx)
-  const isRow = isShort(ctx)
+  return [originX + x, originY + y]
+}
+
+/** In their row, or in a corner of the plot, whose origin is in the SVG. */
+export function placeControls(ctx: MapContext, origin: Point): void {
+  const [x, y] = ctx.controlsRow ?? cornerPlace(ctx, origin)
+  const isRow = isSideBySide(ctx)
   d3.select(ctx.svg)
     .select(`g.${CONTROLS_CLASS}`)
-    .attr('transform', `translate(${originX + x},${originY + y})`)
+    .attr('transform', `translate(${x},${y})`)
     .selectAll('[role="button"]')
     .attr('transform', (_, index) => {
       const offset = index * (CONTROL_SIZE + CONTROL_GAP)
@@ -645,7 +672,7 @@ function drawControls(ctx: MapContext): void {
 }
 
 function reserveRoom(ctx: MapContext): void {
-  if (readers.has(ctx.container)) {
+  if (readers.has(ctx.container) && !ctx.controlsRow) {
     reserveBoxes(ctx, [controlsBox(ctx)])
   }
 }

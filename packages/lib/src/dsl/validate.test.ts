@@ -1037,9 +1037,40 @@ describe('map raw counts', () => {
   })
 
   it.each([
-    ['decimals', mapSource(['2500.5', '1200'])],
-    ['small values', mapSource(['100', '12'])],
-    ['a normalized column name', mapSource(['250000', '1200'], 'Cases per million')],
+    ['a name with "per" inside a word', mapSource(['250000', '1200'], 'Persons displaced')],
+    ['a name with "ratio" inside a word', mapSource(['250000', '1200'], 'Immigration')],
+    ['a name that starts with "ratio"', mapSource(['250000', '1200'], 'Rations')],
+    ['decimals', mapSource(['2500.5', '1200'], 'Amount')],
+    ['small totals', mapSource(['100', '12'])],
+    ['small totals with decimals', mapSource(['68.2', '83.1'], 'Population (millions)')],
+    ['a small total in snake case', mapSource(['100', '12'], 'total_deaths')],
+    ['a small total in camel case', mapSource(['100', '12'], 'numberOfVotes')],
+  ])('warns for %s', (_, source) => {
+    expect(countIssues(source)).toHaveLength(1)
+  })
+
+  it.each([
+    'Cases per million',
+    'Rate',
+    'Death rates',
+    'death_rate',
+    'birthRate',
+    'Deaths, %',
+    'Percentage of people',
+    'People (pct)',
+    'Share of votes',
+    'Population density',
+    'Cases/100k',
+    'Average number of children',
+  ])('does not warn for the rate "%s"', (column) => {
+    expect(countIssues(mapSource(['2500.5', '12'], column))).toEqual([])
+    expect(countIssues(mapSource(['82.5', '12'], column))).toEqual([])
+  })
+
+  it.each([
+    ['small values under a name that says nothing', mapSource(['82.5', '74'], 'Life expectancy')],
+    ['small values under a year', mapSource(['82.5', '74'], '2023')],
+    ['a small growth', mapSource(['1.2', '-0.4'], 'Population growth')],
     ['a map without regions', mapSource(['250000', '1200'], 'Cases', '')],
     ['a hidden layer', mapSource(['250000', '1200'], 'Cases', 'regions { value = "Cases" visible = false }')],
   ])('does not warn for %s', (_, source) => {
