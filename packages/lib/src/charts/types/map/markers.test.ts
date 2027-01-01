@@ -601,7 +601,8 @@ describe('markers layer', () => {
 
         it('takes the ink of a region without data', async () => {
           await renderOnSahel(marker('A', { at: '3,22' }))
-          expect(colorsOf('A')).toEqual(['var(--bc-map-tile-label, #333)', fillOf('DZA')])
+          const fill = fillOf('DZA')
+          expect(colorsOf('A')).toEqual([contrastTextColor(fill), fill])
         })
 
         it.each<[string, string, Props]>([
