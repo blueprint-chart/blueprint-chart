@@ -80,5 +80,5 @@ export function withoutAntarctica(basemap: Basemap, { regionIds, points }: DataE
     return basemap
   }
   const features = basemap.features.filter(({ properties }) => !ANTARCTICA_IDS.includes(properties.id))
-  return { ...basemap, features }
+  return { ...basemap, features, whole: basemap }
 }

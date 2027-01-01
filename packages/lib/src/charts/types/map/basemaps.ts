@@ -39,6 +39,8 @@ export interface BasemapEntry {
 export interface Basemap {
   entry: BasemapEntry
   features: RegionFeature[]
+  /** The basemap with every region, when this one leaves some out. */
+  whole?: Basemap
 }
 
 export type BasemapState
