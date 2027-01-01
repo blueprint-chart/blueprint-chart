@@ -21,7 +21,7 @@ import { clippedRegion, keepRegionLabelsOff, regionCentre } from './region-label
 import { addTooltips, afterJoin, describeRows, formatCell, legendKeyOf, matchRows, noticeRows, textProp, type RegionSource } from './regions'
 import { buildSizeScale, sizeLegendValues, type SizeScale } from './size-scale'
 import { outlineReach, symbolCrossing, symbolGap, symbolSlide } from './symbol-gap'
-import { fitMarks, type MarkReach, type ViewFit } from './symbol-room'
+import type { MarkReach } from './symbol-room'
 import { resolveShape, symbolExtent, symbolPath, type SymbolShapeName } from './symbol-shapes'
 import { labelFill } from './tile-labels'
 import { groundPoint } from './tilt'
@@ -532,12 +532,11 @@ export function allSymbols(ctx: MapContext): SymbolDatum[] {
   return drawable.flatMap(layer => symbolData(ctx, layer).symbols)
 }
 
-/** How to shrink a fitted map for the symbols in sight to be whole. Undefined when none is cut. */
-export function fitSymbols(ctx: MapContext, minRatio: number): ViewFit | undefined {
+/** Of the symbols in sight. */
+export function symbolReaches(ctx: MapContext): MarkReach[] {
   const symbols = allSymbols(ctx)
   const shown = symbols.filter(symbol => isInView(ctx, symbol))
-  const reaches = shown.map(symbolReach)
-  return fitMarks(reaches, [ctx.width, ctx.height], minRatio)
+  return shown.map(symbolReach)
 }
 
 interface SymbolMark extends LabelledMark {

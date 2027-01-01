@@ -21,14 +21,15 @@ import { mapInk } from './ink'
 import { labelSize, MAP_BACKGROUND, reserveBoxes } from './labels'
 import { clearLegends, floatingLegendBox, layoutLegends, minLegendHeight, raiseLegends } from './legend'
 import { mainLand, namedPlaces, withoutAntarctica, type DataExtent } from './main-land'
-import { MARKER_GROUPS_SELECTOR, markerBoxes } from './markers'
+import { MARKER_GROUPS_SELECTOR, markerBoxes, markerReaches } from './markers'
 import { findRegion } from './match'
 import { toPlanarConfig } from './planar'
 import { applyView, canDraw, createProjection, framedHeight, hasFixedView, isMovable, shrinkView, viewTarget, zoomOf } from './projection'
 import { applyReaderView, CONTROLS_ROW_HEIGHT, controlsRowBelow, forgetReader, getReaderView, isNarrow, needsControlsRow, placeControls, readerTransform, trackReader } from './interaction'
 import { afterJoin, describeRows, matchRows, REGION_SELECTOR } from './regions'
 import { SHAPE_GROUPS_SELECTOR } from './shapes'
-import { clusterTolerance, fitSymbols, isPlacedByCoordinates, limitSymbolSizes, SYMBOL_GROUP_SELECTOR, symbolPoints } from './symbols'
+import { fitMarks } from './symbol-room'
+import { clusterTolerance, isPlacedByCoordinates, limitSymbolSizes, SYMBOL_GROUP_SELECTOR, symbolPoints, symbolReaches } from './symbols'
 import { groundPoint, tiltMatrix, tiltPoint } from './tilt'
 import { RELIEF_SELECTOR } from './tiles/relief'
 import { TILES_SELECTOR } from './tiles/tile-layer'
@@ -50,8 +51,8 @@ const PLANE_MARKS_SELECTOR = `${REGION_SELECTOR}, ${SHAPE_GROUPS_SELECTOR}`
 /** The relief may also be a part of the tiles, which then move it. */
 const GROUND_SELECTOR = [TILES_SELECTOR, RELIEF_SELECTOR].map(name => `.bc-map__plane > ${name}`).join()
 const OVERLAY_MARKS_SELECTOR = `${SYMBOL_GROUP_SELECTOR}, ${MARKER_GROUPS_SELECTOR}, ${ANNOTATION_GROUPS_SELECTOR}`
-/** On a very small map, cut symbols are better than hardly any map. */
-const MIN_SYMBOL_FIT_RATIO = 0.5
+/** On a very small map, cut marks are better than hardly any map. */
+const MIN_MARK_FIT_RATIO = 0.5
 /** Shrinking the map brings more symbols into view and merges others into larger ones, which may then need more room. */
 const MAX_FIT_PASSES = 5
 
@@ -390,14 +391,16 @@ function hasClusters(config: MapConfig): boolean {
   return symbolLayers.some(layer => clusterTolerance(layer) > 0)
 }
 
-function makeRoomForSymbols(ctx: MapContext): void {
+/** Shrinks a fitted map until the symbols and the markers in sight are whole. */
+function makeRoomForMarks(ctx: MapContext): void {
   const { projection, config, width, height } = ctx
   if (hasFixedView(projection, config.view)) {
     return
   }
   let shrunk = 1
   for (let pass = 0; pass < MAX_FIT_PASSES; pass += 1) {
-    const fit = fitSymbols(ctx, MIN_SYMBOL_FIT_RATIO / shrunk)
+    const reaches = [...symbolReaches(ctx), ...markerReaches(ctx)]
+    const fit = fitMarks(reaches, [width, height], MIN_MARK_FIT_RATIO / shrunk)
     if (!fit) {
       return
     }
@@ -456,7 +459,7 @@ function createContext(stage: MapStage, plot: MapPlot, basemap: Basemap, transit
   const groundTransform = tiltMatrix(config.view.tilt, [width, height])
   plot.plane.setAttribute('transform', groundTransform)
   const ctx: MapContext = { container, svg, ...plot, noticeHeight, width, height, projection, path, project, readerTransform: d3.zoomIdentity, basemap, data, config, options, transition }
-  makeRoomForSymbols(ctx)
+  makeRoomForMarks(ctx)
   // Before the reader moves the map, or the inset would change corner.
   ctx.inset = findInsetPlace(ctx)
   return ctx
@@ -526,7 +529,9 @@ function fitHeight(stage: MapStage, basemap: Basemap): void {
   if (!stage.hasFreeHeight) {
     return
   }
-  const { stage: plotStage, legendContext, inset } = layOutPlot({ ...stage, height: DEFAULT_HEIGHT }, basemap)
+  const tallestStage = makeRoomForControls({ ...stage, height: DEFAULT_HEIGHT })
+  const controlsHeight = DEFAULT_HEIGHT - tallestStage.height
+  const { stage: plotStage, legendContext, inset } = layOutPlot(tallestStage, basemap)
   legendContext.legend.remove()
   const ignore = () => {}
   const projection = chooseProjection(plotStage.config, basemap, ignore)
@@ -536,7 +541,7 @@ function fitHeight(stage: MapStage, basemap: Basemap): void {
   const plotHeight = Math.min(mapHeight, plotStage.height)
   const minHeight = Math.max(minLegendHeight(legendContext), DEFAULT_HEIGHT * MIN_PLOT_SHARE)
   const height = Math.max(inset.top + plotHeight + inset.bottom, minHeight)
-  stage.height = Math.ceil(height)
+  stage.height = Math.ceil(height) + controlsHeight
   stage.svg.setAttribute('height', String(stage.height))
 }
 
@@ -563,7 +568,9 @@ function shortenStage(stage: MapStage, listHeight: number): MapStage {
 
 /** The author may be the only one with buttons, whose map keeps the room it will be published with. */
 function makeRoomForControls(stage: MapStage): MapStage {
-  if (!canReaderMove(stage) || !needsControlsRow(stage)) {
+  // A height that follows the map grows by the row, which then takes nothing from the map.
+  const needsRow = stage.hasFreeHeight ? isNarrow(stage) : needsControlsRow(stage)
+  if (!canReaderMove(stage) || !needsRow) {
     return stage
   }
   const height = stage.height - CONTROLS_ROW_HEIGHT

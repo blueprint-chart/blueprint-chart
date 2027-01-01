@@ -17,6 +17,7 @@ import { withoutDistantParts } from './distant-parts'
 import { setReaderView } from './interaction'
 import { labelSize } from './labels'
 import { render } from './map'
+import { markerBoxes } from './markers'
 import { groundPoint, tiltMatrix } from './tilt'
 import { importGeometry } from './upload'
 
@@ -494,18 +495,30 @@ describe('map chart', () => {
     })
 
     it('stays the same when the map is drawn again', async () => {
-      const { height } = await draw(`interactive = true ${MAP}`)
+      await draw(`interactive = true ${MAP}`)
+      const height = svgHeight()
       setReaderView(container, { center: [2.35, 48.86], zoom: 5 })
       await new Promise(resolve => setTimeout(resolve, 100))
       expect(svgHeight()).toBe(height)
     })
 
     it('brings Antarctica back once the reader moves the map, at the same height', async () => {
-      const { height } = await draw(`interactive = true ${MAP}`)
+      await draw(`interactive = true ${MAP}`)
+      const height = svgHeight()
       expect(region('ATA')).toBeNull()
       setReaderView(container, { center: [0, -70], zoom: 2 })
       await vi.waitFor(() => expect(region('ATA')).not.toBeNull())
       expect(svgHeight()).toBe(height)
+    })
+
+    it.each([240, NARROW])('has room for the buttons below a map %s px wide', async (width) => {
+      const ctx = await draw(`interactive = true ${MAP}`, width)
+      const [landWidth, landHeight] = landSize(ctx)
+      const [, buttonsTop] = ctx.controlsRow!
+      expect(buttonsTop).toBeGreaterThanOrEqual(ctx.height)
+      expect(svgHeight()).toBeGreaterThan(buttonsTop)
+      expect(landWidth).toBeGreaterThan(width - 2)
+      expect(ctx.height - landHeight).toBeLessThan(2)
     })
 
     it('is never more than the default', async () => {
@@ -792,6 +805,25 @@ describe('map chart', () => {
       ] as [string, ChartOptions, ChartData, [number, number]][])('keeps a distant place with %s in the frame', async (_, options, data, place) => {
         const ctx = await drawEurope('nuts-2', options, data)
         expect(isInPlot(ctx, place)).toBe(true)
+      })
+
+      it.each([
+        ['pin on Svalbard', 'nuts-0', '15.6,78.2', 'pin', 6],
+        ['dot on Svalbard', 'nuts-0', '15.6,78.2', 'dot', 6],
+        ['large icon on Svalbard', 'nuts-0', '15.6,78.2', 'icon', 12],
+        ['pin on the North Cape', 'nuts-0', '25.78,71.17', 'pin', 6],
+        ['dot on Las Palmas', 'nuts-0', '-15.43,28.12', 'dot', 6],
+        ['dot on Antarctica', 'world-countries', '106.8,-78.5', 'dot', 6],
+      ])('draws a whole %s', async (_, basemap, at, style, size) => {
+        await loadBasemap(basemap)
+        const place = { kind: 'marker', target: 'Place', props: { at, style, size } }
+        const ctx = await draw({ basemap, layers: [REGIONS, place] }, { labels: ['FR', 'NO', 'PT', 'ES'], values: [1, 2, 3, 4] })
+        const [box] = markerBoxes(ctx)
+        const outline = 0.74
+        expect(box.x).toBeGreaterThanOrEqual(outline)
+        expect(box.y).toBeGreaterThanOrEqual(outline)
+        expect(box.x + box.width).toBeLessThanOrEqual(ctx.width - outline)
+        expect(box.y + box.height).toBeLessThanOrEqual(ctx.height - outline)
       })
     })
 
