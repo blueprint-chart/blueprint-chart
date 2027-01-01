@@ -432,6 +432,31 @@ test.describe('an interactive map', () => {
     await expectParisAt(page, x, y)
     await context.close()
   })
+
+  test('leaves the scroll of the page to one finger', async ({ browser, baseURL }) => {
+    const viewport = { width: 375, height: 667 }
+    const context = await browser.newContext({ hasTouch: true, isMobile: true, baseURL, viewport })
+    const page = await context.newPage()
+    await gotoRender(page, source)
+    await expect(page.locator('.bc-map__controls .bc-map__touch-area').first()).toHaveCSS('display', 'inline')
+    await page.evaluate(() => {
+      const article = document.createElement('div')
+      article.style.height = '2000px'
+      document.body.append(article)
+    })
+    const { x, y } = await centerOf(page)
+    const outline = await page.locator(FRANCE).getAttribute('d')
+    const session = await context.newCDPSession(page)
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+    for (const distance of [30, 60, 90, 120]) {
+      await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - distance }] })
+    }
+    await expect(page.locator('.bc-map__hint')).toHaveText('Use two fingers to move the map')
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(50)
+    expect(await page.locator(FRANCE).getAttribute('d')).toBe(outline)
+    await context.close()
+  })
 })
 
 test('the tooltip of a region goes away with its map', async ({ page }) => {
