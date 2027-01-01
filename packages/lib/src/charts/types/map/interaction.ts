@@ -572,7 +572,10 @@ function listenToReader(ctx: MapContext, reader: Reader): void {
     })
     .on('touchstart.reader', (event) => {
       if (!isOnControls(event)) {
-        currentReader(container)?.touched.push(event.target)
+        const fingers = [...event.changedTouches] as Touch[]
+        const targets = fingers.map(({ target }) => target as Element)
+        const onMap = targets.filter(target => svg.contains(target))
+        currentReader(container)?.touched.push(...onMap)
       }
     })
     .on('touchmove.reader', (event) => {

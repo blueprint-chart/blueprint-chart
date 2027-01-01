@@ -321,9 +321,9 @@ describe('interactive map', () => {
         }
       })
 
-      it('the buttons of a row too', () => {
+      it.each(['65', '400'])('the buttons of a row too, on a phone map %s px high', (height) => {
         container.dataset.bcContentWidth = '343'
-        container.dataset.bcContentHeight = '65'
+        container.dataset.bcContentHeight = height
         draw({ ...EUROPE, frame: null })
         const areas = touchAreas()
         expect(areas.map(sizeOf)).toEqual([[44, 44], [40, 44], [44, 44]])
@@ -666,6 +666,25 @@ describe('interactive map', () => {
         touch('touchend', [second], [first])
         touch('touchmove', [finger(0, svg(), [150, 150])])
         expect(hint()).toBeNull()
+      })
+
+      it('nor after both were put down at once', () => {
+        draw()
+        const [first, second] = twoFingers(svg(), [200, 150])
+        touch('touchstart', [first, second])
+        touch('touchmove', twoFingers(svg(), [220, 150]))
+        touch('touchend', [second], [first])
+        touch('touchmove', [finger(0, svg(), [150, 150])])
+        expect(hint()).toBeNull()
+      })
+
+      it('shows the hint again after the browser has taken a swipe over', () => {
+        draw()
+        touch('touchstart', [finger(0, svg(), [200, 250])])
+        touch('touchcancel', [finger(0, svg(), [200, 250])], [])
+        expect(hint()).toBeNull()
+        swipe(svg())
+        expect(hint()?.textContent).toBe(TOUCH_HINT)
       })
 
       it('the browser may scroll the page, but not zoom it', () => {
