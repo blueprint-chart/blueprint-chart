@@ -76,6 +76,15 @@ describe('useMarkerDrag', () => {
     expect(document.activeElement).toBe(container)
   })
 
+  it('grabs a marker by the area around it on a touch screen', () => {
+    open(['Paris'])
+    const area = marker(0).querySelector('.bc-map__touch-area')!
+    expect(point(area, 'touchstart', 115, 100).defaultPrevented).toBe(true)
+    point(area, 'pointerdown', 115, 100)
+    point(container, 'pointerup', 125, 100)
+    expect(placeOf(1)).toBe('11,10')
+  })
+
   it('grabs a marker by its label too', () => {
     open(['Paris'])
     point(label(0).firstElementChild!, 'pointerdown', 150, 100)

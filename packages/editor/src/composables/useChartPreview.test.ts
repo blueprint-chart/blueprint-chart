@@ -221,7 +221,7 @@ describe('resolveScene', () => {
     expect(result.properties).toEqual({ width: 100, color: 'blue' })
   })
 
-  it('transforms from later scene replace earlier scene', () => {
+  it('adds the transforms of a scene to the ones it inherits', () => {
     const earlyTransforms: TransformStep[] = [{ id: 't1', type: TransformType.Filter, config: { column: 'A', value: '1' } }]
     const lateTransforms: TransformStep[] = [{ id: 't2', type: TransformType.Sort, config: { column: 'B', value: 'asc' } }]
     const scenes = [
@@ -229,7 +229,7 @@ describe('resolveScene', () => {
       scene({ transforms: lateTransforms }),
     ]
     const result = resolveScene(scenes, 1)!
-    expect(result.transforms).toEqual(lateTransforms)
+    expect(result.transforms).toEqual([...earlyTransforms, ...lateTransforms])
   })
 
   it('inherits a chart-type option from a prior scene, so the preview sees a folded sortMode', () => {

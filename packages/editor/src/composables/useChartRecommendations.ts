@@ -1,5 +1,5 @@
 import { computed } from 'vue'
-import { recommendCharts, type ChartRecommendation } from '@blueprint-chart/lib'
+import { recommendCharts, suggestBasemap, type ChartRecommendation } from '@blueprint-chart/lib'
 import { useDataTable } from './useDataTable'
 
 export type { ChartRecommendation } from '@blueprint-chart/lib'
@@ -25,9 +25,21 @@ export function useChartRecommendations() {
     return parts.length > 0 ? `${parts.join(' + ')} column${types.length !== 1 ? 's' : ''}` : 'No data'
   })
 
-  const recommendations = computed<ChartRecommendation[]>(() =>
-    recommendCharts(displayColumnTypes.value as Array<'string' | 'number' | 'date'>, displayRows.value.length),
-  )
+  /** Numbers can match the codes of places by chance. */
+  const hasPlaces = computedAsync(async () => {
+    if (displayColumnTypes.value[0] !== 'string') {
+      return false
+    }
+    const labels = displayRows.value.map(([label]) => label)
+    const suggestion = await suggestBasemap(labels)
+    return suggestion !== undefined
+  }, false)
+
+  const recommendations = computed<ChartRecommendation[]>(() => {
+    const columnTypes = displayColumnTypes.value as Array<'string' | 'number' | 'date'>
+    const rowCount = displayRows.value.length
+    return recommendCharts(columnTypes, rowCount, undefined, hasPlaces.value)
+  })
 
   return { recommendations, dataSummary }
 }
