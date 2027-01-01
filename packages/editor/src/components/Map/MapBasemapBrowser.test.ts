@@ -62,6 +62,12 @@ describe('MapBasemapBrowser', () => {
     expect(wrapper.emitted('update:open')).toEqual([[false]])
   })
 
+  it('picking "None" removes the basemap', async () => {
+    const wrapper = open()
+    await cardOf(wrapper, 'None').find('button').trigger('click')
+    expect(useChartTypeOptions().currentOptions.value.basemap).toBe('none')
+  })
+
   it('a failed catalog load shows a message and keeps the core list', async () => {
     vi.mocked(loadCatalog).mockRejectedValue(new Error('offline'))
     const wrapper = open()

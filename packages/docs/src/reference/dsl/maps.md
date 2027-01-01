@@ -70,6 +70,7 @@ When several keys frame the map, the order is `fit`, then `crop = "data"`, then 
 | `buildings` | boolean | `false` | Draws buildings, raised when the map is tilted | `buildings = true` |
 | `scaleBar` | boolean | `false` | Shows a distance in meters or kilometers | `scaleBar = true` |
 | `interactive` | boolean | `false` | Lets readers zoom and pan | `interactive = true` |
+| `rowNotice` | boolean | `true` | Names the data rows that are not on the map | `rowNotice = false` |
 
 Some of these only work in certain views. The map says so in a short notice, with two exceptions: the scale bar, and tiles on a tile grid, stay hidden without one. Without a `zoom`, the automatic one depends on the width of the map: the same map can show tiles when it is wide and none when it is narrow. Set `zoom` to 3 or more to keep the tiles at any width.
 
@@ -157,7 +158,7 @@ Colors each region by a value. This is a choropleth.
 - **Labels** that do not fit inside their region are left out.
 - **Hatched cells.** Empty, `0`, `false` and `no` mean no. Anything else means yes.
 - **Names or codes, not both.** With `key = "auto"`, the map picks the one kind that matches the most rows and uses it for all of them. If most rows are names, a row such as `"TCD"` matches nothing.
-- **Spelling.** Common variants match (`Ivory Coast`, `Türkiye`, `DRC`), and so does a name with a single typo. Rows that match nothing are named in a notice on the map.
+- **Spelling.** Common variants match (`Ivory Coast`, `Türkiye`, `DRC`), and so does a name with a single typo. Rows that match nothing are named in a notice on the map, which readers see too. `rowNotice = false` hides it.
 
 ### `symbols`
 

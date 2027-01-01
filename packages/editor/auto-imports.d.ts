@@ -13,6 +13,7 @@ declare global {
   const DropdownEntriesKey: typeof import('../ui/src/composables/injection-keys').DropdownEntriesKey
   const EffectScope: typeof import('vue').EffectScope
   const IconRailEntriesKey: typeof import('../ui/src/composables/injection-keys').IconRailEntriesKey
+  const NO_BASEMAP: typeof import('./src/composables/useMapBasemap').NO_BASEMAP
   const NULL_VALUE: typeof import('./src/composables/useDataTransforms').NULL_VALUE
   const PaletteEntriesKey: typeof import('../ui/src/composables/injection-keys').PaletteEntriesKey
   const StepperEntriesKey: typeof import('../ui/src/composables/injection-keys').StepperEntriesKey
@@ -362,6 +363,7 @@ declare global {
   const useRefHistory: typeof import('@vueuse/core').useRefHistory
   const useRegionMatch: typeof import('./src/composables/useRegionMatch').useRegionMatch
   const useResizeObserver: typeof import('@vueuse/core').useResizeObserver
+  const useRowNotices: typeof import('./src/composables/useRowNotices').useRowNotices
   const useSSRWidth: typeof import('@vueuse/core').useSSRWidth
   const useSavedChartPreview: typeof import('./src/composables/useSavedChartPreview').useSavedChartPreview
   const useSavedChartThumbnails: typeof import('./src/composables/useSavedChartThumbnails').useSavedChartThumbnails

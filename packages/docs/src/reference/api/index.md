@@ -423,11 +423,13 @@ The editor needs these exports. They are not part of the public API and can chan
 | `columnValues` | Reads a data column by name. |
 | `matchRows` | Matches the data of a chart to its basemap. |
 | `hasSharedScale` | Tells if the regions keep one color scale in every scene. |
+| `loadRowNotices` | What a map says about the data rows it leaves out. |
 | `geometryName` | Name of the block that `basemap = "geometry:name"` refers to. |
 | `inlineBasemap` | Basemap made from a `geometry` block. |
 | `geometryFeatures` | Reads the shapes of a `geometry` block. |
 | `MARKER_ICONS` | Outlines of the marker icons. |
 | `LAYER_KINDS` | Names of the layer blocks. |
+| `LayerKind` | Type of one of these names. |
 | `LAYER_KEYS` | Keys that each layer block accepts. |
 | `settleAssets` | Waits for the files a drawn chart needs. The exports of `render()` already do. |
 
