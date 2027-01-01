@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ButtonIcon, FormControlSliderInput, FormControlTextInput } from '@blueprint-chart/ui'
+import { ButtonIcon, FormControlCheckbox, FormControlSliderInput, FormControlTextInput } from '@blueprint-chart/ui'
 import { parseInRange, ZOOM_RANGE } from '@blueprint-chart/lib'
 import { useLatLonDraft } from '@/composables/useLatLonDraft'
 import { useMapBasemap } from '@/composables/useMapBasemap'
@@ -12,7 +12,7 @@ import { isNumberText, toNumberProp } from '@/utils/map/layers'
 const MAX_TILT = 60
 const [MIN_ZOOM, MAX_ZOOM] = ZOOM_RANGE
 
-const { center, zoom, tilt, setView, setCenter, setZoom } = useMapViewOptions()
+const { center, zoom, tilt, isZoomedToData, setView, setCenter, setZoom } = useMapViewOptions()
 const { hasMovableView } = useMapBasemap()
 const { activeIndex } = useScenes()
 const { containerRef } = usePreviewContainer()
@@ -26,6 +26,7 @@ const zoomDraft = shallowRef<string>()
 const zoomText = computed(() => zoomDraft.value ?? zoom.value)
 
 const isFramed = computed(() => center.value !== '' || zoom.value !== '')
+const showsData = computed(() => isZoomedToData.value && !isFramed.value)
 const zoomError = computed(() => {
   const isValid = !zoomText.value || parseInRange(zoomText.value, ZOOM_RANGE) !== undefined
   return isValid ? undefined : `Enter a number from ${MIN_ZOOM} to ${MAX_ZOOM}.`
@@ -56,11 +57,24 @@ function clear() {
   dropDrafts()
   clearView()
 }
+
+/** A center or a zoom would win over the data. */
+function zoomToData(isOn: boolean) {
+  if (isOn) {
+    clear()
+  }
+  setView({ crop: isOn ? 'data' : 'basemap' })
+}
 </script>
 
 <template>
   <div class="map-view-fields d-flex flex-column gap-3">
     <template v-if="hasMovableView">
+      <FormControlCheckbox
+        label="Zoom to data"
+        :model-value="showsData"
+        @update:model-value="zoomToData"
+      />
       <FormControlTextInput
         id="map-view-center"
         label="Center (latitude, longitude)"

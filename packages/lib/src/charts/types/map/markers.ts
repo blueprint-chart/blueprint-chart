@@ -11,6 +11,7 @@ import { arrangeInOverlay, AUTHORED_LABEL, boxMark, drawPlacement, labelSize, MA
 import { MARKER_ICONS } from './marker-icons'
 import { addTooltips, afterJoin, textProp } from './regions'
 import { symbolCrossing } from './symbol-gap'
+import type { MarkReach } from './symbol-room'
 import { isInView, isOutsideProjection } from './symbols'
 import { labelFill } from './tile-labels'
 import { followPlaces } from './view-tween'
@@ -150,6 +151,24 @@ export function markerBoxes(ctx: MapContext): LabelBox[] {
   const { markers } = markerData(ctx)
   const shown = markers.filter(marker => isInView(ctx, marker) && !isMarkerCovered(ctx, marker))
   return shown.map(markerBox)
+}
+
+function markerReach(marker: MarkerDatum): MarkReach {
+  const { x, y, style } = marker
+  const { rise, halfWidth, halfHeight } = roomOf(marker)
+  const ring = style === 'text' ? 0 : RING
+  const side = halfWidth + ring
+  return {
+    x: { place: x, before: side, after: side },
+    y: { place: y, before: halfHeight + rise + ring, after: halfHeight - rise + ring },
+  }
+}
+
+/** Of the markers in sight. */
+export function markerReaches(ctx: MapContext): MarkReach[] {
+  const { markers } = markerData(ctx)
+  const shown = markers.filter(marker => isInView(ctx, marker))
+  return shown.map(markerReach)
 }
 
 /** Whether the inset or the legend hides the middle of the marker. */
