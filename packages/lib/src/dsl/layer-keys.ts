@@ -57,6 +57,7 @@ export const LAYER_KEY_SPECS: Record<LayerKind, Record<string, LayerKeySpec>> = 
     key: MATCH_KEY,
     value: COLUMN,
     midpoint: { type: 'number', rule: NUMBER_RULE },
+    sharedScale: BOOLEAN,
     noDataColor: COLOR,
     stroke: COLOR,
     strokeWidth: STROKE_WIDTH,

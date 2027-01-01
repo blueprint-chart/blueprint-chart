@@ -106,6 +106,73 @@ describe('regions layer', () => {
     expect(q('.bc-map__legend__item rect').getAttribute('fill')).toBe(fill('FRA'))
   })
 
+  describe('in scenes with different data', () => {
+    const SCENE_DATA = 'scene { data { "FRA" = 20 "DEU" = 40 "ITA" = 80 "World" = 9999 } }'
+    const legendTexts = () => legendItems().map(item => item.textContent)
+
+    function renderScene(props: string, sceneIndex: number | undefined, scenes = SCENE_DATA): void {
+      const data = 'data { "FRA" = 10 "DEU" = 20 "ITA" = 30 }'
+      const chart = parse(`chart map { ${data} regions { ${props} } ${scenes} }`)
+      renderChart(container, astToDefinition(chart), { sceneIndex })
+    }
+
+    it.each(['quantile', 'quantize', 'natural'])('shares one %s scale when asked to', (steps) => {
+      const props = `steps = "${steps}" sharedScale = true`
+      renderScene(props, undefined)
+      const baseFill = fill('DEU')
+      const baseLegend = legendTexts()
+      renderScene(props, 0)
+      expect(fill('FRA')).toBe(baseFill)
+      expect(fill('ITA')).not.toBe(baseFill)
+      expect(legendTexts()).toEqual(baseLegend)
+    })
+
+    it('shares the kind and the midpoint of the scale', () => {
+      const scenes = 'scene { data { "FRA" = -20 "DEU" = 20 "ITA" = 5 } }'
+      renderScene('sharedScale = true', undefined, scenes)
+      const baseFill = fill('DEU')
+      renderScene('sharedScale = true', 0, scenes)
+      expect(fill('DEU')).toBe(baseFill)
+    })
+
+    it('reads the column that each scene shows', () => {
+      const data = 'data { series = "Old","New" "FRA" = 10,20 "DEU" = 20,40 "ITA" = 30,80 }'
+      const chart = parse(`chart map { ${data} regions { value = "Old" sharedScale = true } scene { regions { value = "New" } } }`)
+      const definition = astToDefinition(chart)
+      renderChart(container, definition)
+      const baseFill = fill('DEU')
+      renderChart(container, definition, { sceneIndex: 0 })
+      expect(fill('FRA')).toBe(baseFill)
+    })
+
+    it('counts the values of a scene that keeps the data once', () => {
+      renderScene('sharedScale = true', 0)
+      const legend = legendTexts()
+      renderScene('sharedScale = true', 1, `scene { highlight "FRA" } ${SCENE_DATA}`)
+      expect(legendTexts()).toEqual(legend)
+    })
+
+    it('leaves out a scene of another chart type', () => {
+      renderScene('sharedScale = true', undefined, '')
+      const legend = legendTexts()
+      renderScene('sharedScale = true', undefined, 'scene { type = bar-vertical data { "FRA" = 900 } }')
+      expect(legendTexts()).toEqual(legend)
+    })
+
+    it('keeps numbers readable next to a scene that shows text', () => {
+      const scenes = 'scene { data { series = "Side" "FRA" = "Left" "DEU" = "Right" } }'
+      renderScene('sharedScale = true', 0, scenes)
+      expect(legendTexts()).toEqual(['Left', 'Right', 'No data'])
+    })
+
+    it('gives each scene its own scale otherwise', () => {
+      renderScene('', undefined)
+      const baseLegend = legendTexts()
+      renderScene('', 0)
+      expect(legendTexts()).not.toEqual(baseLegend)
+    })
+  })
+
   describe('no data', () => {
     const hatches = () => [...container.querySelectorAll('.bc-map__no-data-hatch')]
     const hatchedIds = () => hatches().map(hatch => hatch.getAttribute('data-emphasis-id'))

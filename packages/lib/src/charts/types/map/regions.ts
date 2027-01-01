@@ -7,9 +7,9 @@ import { DEFAULT_COLORS } from '../../palettes'
 import { createTooltipPlugin } from '../../plugins/tooltip'
 import type { LayerConfig } from '../../types'
 import type { RegionFeature } from './basemaps'
-import { buildColorScale, colorScaleSpec, type ColorScale } from './color-scale'
+import { buildColorScale, colorScaleSpec, isTextOnly, type ColorScale } from './color-scale'
 import { columnValues, hasUnreadNumbers } from './columns'
-import { layersOf, REGION_LABELS } from './config'
+import { hasSharedScale, layersOf, REGION_LABELS } from './config'
 import { registerMapLayer, registerMapLegend, type LegendContext, type MapContext } from './context'
 import { highlightedRegionIds } from './emphasis'
 import { fillOverMap } from './ink'
@@ -98,21 +98,42 @@ export function matchRows({ data, basemap }: Pick<RegionSource, 'data' | 'basema
   return matchRegions(data.labels, features, matchKey)
 }
 
-export function regionData(source: RegionSource, layer: LayerConfig): RegionLayerData {
-  const { data, options, basemap } = source
-  const { props } = layer
+/** One value for each region. A row that is not on the map, such as a "World" total, must not stretch the scale. */
+function regionValues({ data, basemap }: Pick<RegionSource, 'data' | 'basemap'>, layer: LayerConfig, match: MatchResult): RegionDatum['value'][] {
   const features = basemap?.features ?? []
-  const match = matchRows(source, layer)
-  const cells = columnValues(data, props.value) ?? []
+  const cells = columnValues(data, layer.props.value) ?? []
   const column = hasUnreadNumbers(cells, layer) ? [] : cells
-  const valueOf = ({ properties }: RegionFeature) => {
+  return features.map(({ properties }) => {
     const row = match.rowByRegion.get(properties.id)
     return row === undefined ? undefined : column[row]
+  })
+}
+
+/** The values of every scene that shares the scale. Those of a scene that keeps the data count once, or they would weigh on the quantiles. */
+function scaleValues({ basemap, options }: RegionSource, layer: LayerConfig, ownValues: RegionDatum['value'][]): RegionDatum['value'][] {
+  if (!hasSharedScale([layer])) {
+    return ownValues
   }
-  // A row that is not on the map, such as a "World" total, must not stretch the scale.
-  const values = features.map(valueOf)
-  const spec = colorScaleSpec(props, options.colors ?? DEFAULT_COLORS, values)
-  const scale = buildColorScale(values, spec)
+  const isText = isTextOnly(ownValues)
+  const sharing = (options.mapFrames ?? []).filter(({ layers }) => hasSharedScale(layers))
+  const valueLists = sharing.map(({ data, layers }) => {
+    const [regions] = layersOf({ layers }, 'regions')
+    const match = matchRows({ data, basemap }, regions)
+    return regionValues({ data, basemap }, regions, match)
+  })
+  const alike = valueLists.filter(values => isTextOnly(values) === isText)
+  const distinct = new Map(alike.map(values => [JSON.stringify(values), values]))
+  return distinct.size > 0 ? [...distinct.values()].flat() : ownValues
+}
+
+export function regionData(source: RegionSource, layer: LayerConfig): RegionLayerData {
+  const { options, basemap } = source
+  const features = basemap?.features ?? []
+  const match = matchRows(source, layer)
+  const values = regionValues(source, layer, match)
+  const valuesOfScale = scaleValues(source, layer, values)
+  const spec = colorScaleSpec(layer.props, options.colors ?? DEFAULT_COLORS, valuesOfScale)
+  const scale = buildColorScale(valuesOfScale, spec)
   const regions = features.map((feature, index) => toDatum(feature, values[index], scale))
   return { regions, match, scale }
 }

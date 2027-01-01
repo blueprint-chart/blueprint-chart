@@ -140,6 +140,7 @@ Colors each region by a value. This is a choropleth.
 | `classes` | number | `5` | How many colors, 1 or more, for `quantile`, `quantize` and `natural` | `classes = 4` |
 | `breaks` | numbers | (unset) | Limits between colors, with `steps = "custom"` | `breaks = "10,20,50"` |
 | `midpoint` | number | `0`, or the middle of the data | Neutral value of a diverging scale | `midpoint = 50` |
+| `sharedScale` | boolean | `false` | `true` sets the scale from the data of all scenes, so a value keeps its color | `sharedScale = true` |
 | `palette` | text | Chart colors | The name of a [palette](/guide/palettes) | `palette = "Egypt"` |
 | `noDataColor` | color | Hatched grey | Any CSS color | `noDataColor = "#eeeeee"` |
 | `stroke` | color | White | Color of the borders | `stroke = "#333333"` |

@@ -1,7 +1,8 @@
 import type { ChartDefinition, RenderOptions } from './types'
 import type { ChartOptions, FrameOptions } from '../charts/types'
 import { keepMapFocus, type MapContainer } from '../charts/types/map/a11y'
-import { resolveScene } from './resolve-scene'
+import { hasSharedScale } from '../charts/types/map/config'
+import { resolveMapFrames, resolveScene } from './resolve-scene'
 import { applyLayoutConstraints } from './layout-constraints'
 import { snapshotIfTypeChanged, commitCrossTypeFade, clearCrossTypeMarker } from './cross-type-fade'
 import { drawEmptyColumn, findEmptyColumn } from './empty-column'
@@ -115,6 +116,9 @@ function drawChart(
     orch.beginCommit()
   }
 
+  const sharesScale = state.chartType === ChartType.Map && hasSharedScale(state.layers)
+  const mapFrames = sharesScale ? definition.mapFrames ?? resolveMapFrames(filteredDef) : undefined
+
   const renderOptions: ChartOptions = {
     frame,
     sort: state.sort,
@@ -128,6 +132,7 @@ function drawChart(
     highlights: state.highlights.length > 0 ? state.highlights : undefined,
     areaFills: state.areaFills.length > 0 ? state.areaFills : undefined,
     layers: state.layers,
+    mapFrames,
     overlays: state.overlays.length > 0 ? contrastOverlayColors(state.overlays, state.options, bg) : undefined,
     annotations: state.annotations.length > 0 ? state.annotations : undefined,
     seriesOverrides: state.seriesOverrides.length > 0 ? state.seriesOverrides : undefined,

@@ -119,6 +119,12 @@ export function layersOf(config: Pick<MapConfig, 'layers'>, kind: string): Layer
   return config.layers.filter(layer => layer.kind === kind && isVisible(layer))
 }
 
+/** Whether the regions keep one color scale in all the scenes that ask for it. */
+export function hasSharedScale(layers: LayerConfig[]): boolean {
+  const [regions] = layersOf({ layers }, 'regions')
+  return regions?.props.sharedScale === 'true'
+}
+
 /** The first visible inset, read like a small map of its own. */
 export function readInsetConfig({ layers }: Pick<MapConfig, 'layers'>): MapConfig | undefined {
   const [inset] = layersOf({ layers }, 'inset')

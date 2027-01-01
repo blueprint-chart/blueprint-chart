@@ -277,7 +277,7 @@ export function buildColorScale(values: Cell[], spec: ColorScaleSpec): ColorScal
     : buildNumericScale(values, spec)
 }
 
-function isTextOnly(values: Cell[]): boolean {
+export function isTextOnly(values: Cell[]): boolean {
   const hasText = values.some(value => typeof value === 'string' && value !== '')
   return hasText && !values.some(isNumeric)
 }
