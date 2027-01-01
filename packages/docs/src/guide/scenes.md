@@ -220,7 +220,7 @@ chart map {
 ```
 
 - Layers stay from one scene to the next. Hide one with `visible = false`.
-- Each scene sets its own color limits from its own data. Add `sharedScale = true` to the `regions` layer to keep the same colors and legend in every scene.
+- Each scene sets its own color limits from its own data. Add `sharedScale = true` to the `regions` layer to keep the same colors and legend in every scene that uses the same basemap.
 - Readers who ask for reduced motion go straight to the new view.
 - With `albers-usa` and the tile grids, the view is fixed. Colors and symbols still change.
 
