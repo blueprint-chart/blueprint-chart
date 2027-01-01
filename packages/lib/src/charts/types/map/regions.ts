@@ -5,8 +5,8 @@ import type { AttrMap } from '../../../transitions/types'
 import { formatValueLabel } from '../../format-helpers'
 import { DEFAULT_COLORS } from '../../palettes'
 import { createTooltipPlugin } from '../../plugins/tooltip'
-import type { LayerConfig } from '../../types'
-import type { RegionFeature } from './basemaps'
+import type { LayerConfig, MapFrame } from '../../types'
+import type { Basemap, RegionFeature } from './basemaps'
 import { buildColorScale, colorScaleSpec, isTextOnly, type ColorScale } from './color-scale'
 import { columnValues, hasUnreadNumbers } from './columns'
 import { hasSharedScale, layersOf, REGION_LABELS } from './config'
@@ -44,6 +44,8 @@ export interface RegionDatum {
   legendKey: string
 }
 
+type RegionValues = RegionDatum['value'][]
+
 /** What coloring needs: the map does not have to be projected yet. */
 export type RegionSource = Pick<MapContext, 'basemap' | 'data' | 'options' | 'config'>
 
@@ -65,6 +67,9 @@ class MarkTooltips extends D3Blueprint<unknown[]> {}
 
 /** Marks outlive a render, so the listeners of the previous one must go. */
 const tooltipsByContainer = new WeakMap<HTMLElement, MarkTooltips[]>()
+
+/** Every part of a map reads the scale, at each step of a drag: the scenes are matched once. */
+const sharedValuesByBasemap = new WeakMap<Basemap, WeakMap<MapFrame[], RegionValues[]>>()
 
 export function legendKeyOf(scale: ColorScale, value: RegionDatum['value']): string {
   if (scale.color(value) === undefined) {
@@ -99,7 +104,7 @@ export function matchRows({ data, basemap }: Pick<RegionSource, 'data' | 'basema
 }
 
 /** One value for each region. A row that is not on the map, such as a "World" total, must not stretch the scale. */
-function regionValues({ data, basemap }: Pick<RegionSource, 'data' | 'basemap'>, layer: LayerConfig, match: MatchResult): RegionDatum['value'][] {
+function regionValues({ data, basemap }: Pick<RegionSource, 'data' | 'basemap'>, layer: LayerConfig, match: MatchResult): RegionValues {
   const features = basemap?.features ?? []
   const cells = columnValues(data, layer.props.value) ?? []
   const column = hasUnreadNumbers(cells, layer) ? [] : cells
@@ -109,21 +114,37 @@ function regionValues({ data, basemap }: Pick<RegionSource, 'data' | 'basemap'>,
   })
 }
 
-/** The values of every scene that shares the scale. Those of a scene that keeps the data count once, or they would weigh on the quantiles. */
-function scaleValues({ basemap, options }: RegionSource, layer: LayerConfig, ownValues: RegionDatum['value'][]): RegionDatum['value'][] {
-  if (!hasSharedScale([layer])) {
-    return ownValues
+/** The values of each scene that shares the scale, region by region. */
+function sharedValues(basemap: Basemap, frames: MapFrame[]): RegionValues[] {
+  const byFrames = sharedValuesByBasemap.get(basemap) ?? new WeakMap<MapFrame[], RegionValues[]>()
+  sharedValuesByBasemap.set(basemap, byFrames)
+  const known = byFrames.get(frames)
+  if (known) {
+    return known
   }
-  const isText = isTextOnly(ownValues)
-  const sharing = (options.mapFrames ?? []).filter(({ layers }) => hasSharedScale(layers))
+  const sharing = frames.filter(({ layers }) => hasSharedScale(layers))
   const valueLists = sharing.map(({ data, layers }) => {
     const [regions] = layersOf({ layers }, 'regions')
     const match = matchRows({ data, basemap }, regions)
     return regionValues({ data, basemap }, regions, match)
   })
+  byFrames.set(frames, valueLists)
+  return valueLists
+}
+
+/** The values that set the scale. One that a region keeps in several scenes counts once, or it would weigh on the quantiles. */
+function scaleValues({ basemap, options }: RegionSource, layer: LayerConfig, ownValues: RegionValues): RegionValues {
+  if (!basemap || !options.mapFrames || !hasSharedScale([layer])) {
+    return ownValues
+  }
+  const isText = isTextOnly(ownValues)
+  const valueLists = sharedValues(basemap, options.mapFrames)
   const alike = valueLists.filter(values => isTextOnly(values) === isText)
-  const distinct = new Map(alike.map(values => [JSON.stringify(values), values]))
-  return distinct.size > 0 ? [...distinct.values()].flat() : ownValues
+  const distinct = alike.flatMap((values, index) => {
+    const earlier = alike.slice(0, index)
+    return values.filter((value, region) => !earlier.some(list => list[region] === value))
+  })
+  return distinct.length > 0 ? distinct : ownValues
 }
 
 export function regionData(source: RegionSource, layer: LayerConfig): RegionLayerData {

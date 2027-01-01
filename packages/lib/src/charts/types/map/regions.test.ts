@@ -1,6 +1,6 @@
 import chroma from 'chroma-js'
 import * as d3 from 'd3'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { parse } from '../../../dsl/parser'
 import { astToDefinition } from '../../../render/ast-to-definition'
 import { loadGeoAsset } from '../../../render/backends/geo-loader'
@@ -156,6 +156,40 @@ describe('regions layer', () => {
       const legend = legendTexts()
       renderScene('sharedScale = true', 1, `scene { highlight "FRA" } ${SCENE_DATA}`)
       expect(legendTexts()).toEqual(legend)
+    })
+
+    it('counts the rows that a scene keeps or filters once', () => {
+      renderScene('sharedScale = true', undefined, '')
+      const legend = legendTexts()
+      renderScene('sharedScale = true', undefined, 'scene { data { "FRA" = 10 "DEU" = 20 } } scene { data { "FRA" = 10 } }')
+      expect(legendTexts()).toEqual(legend)
+    })
+
+    it('reads the scenes of a definition that only lists its map frames', () => {
+      const layers = [{ kind: 'regions', props: { sharedScale: 'true' } }]
+      const first: ChartData = { labels: ['FRA', 'DEU', 'ITA'], values: [10, 20, 30] }
+      const second: ChartData = { labels: ['FRA', 'DEU', 'ITA'], values: [20, 40, 80] }
+      const mapFrames = [{ data: first, layers }, { data: second, layers }]
+      const definition = { ...astToDefinition(parse('chart map { }')), layers, mapFrames }
+      renderChart(container, { ...definition, data: first })
+      const baseFill = fill('DEU')
+      const baseLegend = legendTexts()
+      renderChart(container, { ...definition, data: second })
+      expect(fill('FRA')).toBe(baseFill)
+      expect(legendTexts()).toEqual(baseLegend)
+    })
+
+    it('matches the data of each scene once in a render', () => {
+      const props = { ...TWO_BINS, sharedScale: 'true' }
+      const readData = vi.fn(() => DATA)
+      const frame = {
+        layers: [{ kind: 'regions', props }],
+        get data() {
+          return readData()
+        },
+      }
+      renderMap(props, { mapFrames: [frame] })
+      expect(readData).toHaveBeenCalledTimes(1)
     })
 
     it('leaves out a scene of another chart type', () => {

@@ -117,7 +117,9 @@ function drawChart(
   }
 
   const sharesScale = state.chartType === ChartType.Map && hasSharedScale(state.layers)
-  const mapFrames = sharesScale ? definition.mapFrames ?? resolveMapFrames(filteredDef) : undefined
+  const frames = sharesScale ? definition.mapFrames ?? resolveMapFrames(filteredDef) : undefined
+  // A copy, as the map caches what it reads from this list and the caller may change its own.
+  const mapFrames = frames?.slice()
 
   const renderOptions: ChartOptions = {
     frame,
