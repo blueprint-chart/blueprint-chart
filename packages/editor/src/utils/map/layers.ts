@@ -78,6 +78,17 @@ export function withProp(props: LayerProps, key: string, value: string | number 
   return next
 }
 
+/** Symbols can only be labelled by name. */
+const SYMBOL_LABELS = new Map<unknown, string>([['both', 'name'], ['value', 'none']])
+
+/** What symbols can keep from regions: the column, and the settings both kinds share. */
+export function toSymbolsProps({ value, key, labels, legendTitle, numberFormat, visible }: LayerProps): LayerProps {
+  const symbolLabels = SYMBOL_LABELS.get(labels) ?? labels
+  const props = { size: value, key, labels: symbolLabels, legendTitle, numberFormat, visible }
+  const written = Object.entries(props).filter(([, prop]) => prop !== undefined)
+  return Object.fromEntries(written)
+}
+
 /** Also true for a number still being typed, such as "0.", and for no text at all. */
 export function isNumberText(value: string | number, min = 0): boolean {
   const isWritten = /^(\d+\.?\d*|\.\d+)?$/.test(String(value))

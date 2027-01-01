@@ -1,5 +1,6 @@
 <template>
   <div class="export-embed-panel">
+    <ExportRowNotice />
     <!-- Live link leads once the chart can use it -->
     <template v-if="state === 'published'">
       <ExportEmbedBlock
@@ -106,6 +107,7 @@
 <script setup lang="ts">
 import { RESIZE_MESSAGE } from '@blueprint-chart/lib'
 import ExportEmbedBlock from './ExportEmbedBlock.vue'
+import ExportRowNotice from './ExportRowNotice.vue'
 import { useChartConfig } from '@/stores/chartConfig'
 import { useAccount } from '@/stores/account'
 import { useCloudCharts } from '@/stores/cloudCharts'
