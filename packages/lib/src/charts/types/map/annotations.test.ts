@@ -996,6 +996,24 @@ describe('map annotations', () => {
         expect(list.style.overflowY).toBe('auto')
       })
 
+      it.each([1, 20])('sets the zoom buttons of a phone between the map and a list of %i texts', (count) => {
+        const phone = new DOMRect(0, 0, 343, 400)
+        const measure = vi.spyOn(proto, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+          return this.matches('.bc-frame-body') ? phone : new DOMRect()
+        })
+        onTestFinished(() => measure.mockRestore())
+        const annotations = Array.from({ length: count }, (_, index) => annotation(FRANCE_VIEW.center, { key: `note-${index}` }))
+        draw(annotations, { ...FRANCE_VIEW, interactive: true })
+        const list = q('ol.bc-map__annotation-list') as HTMLElement
+        const maxHeight = parseFloat(list.style.maxHeight) || Infinity
+        const listTop = phone.height - Math.min(count * LINE_PX, maxHeight)
+        const [, buttonsTop] = q('.bc-map__controls').getAttribute('transform')!.match(/-?[\d.]+/g)!.map(Number)
+        expect(listItems()).toHaveLength(count)
+        expect(buttonsTop).toBeGreaterThanOrEqual(lastContext.height)
+        expect(buttonsTop + 32).toBeLessThanOrEqual(listTop)
+        expect(lastContext.height).toBeGreaterThanOrEqual(phone.height / 4)
+      })
+
       it('keeps the same room while the reader moves the map', async () => {
         draw([annotation('FRA'), annotation('JPN')], { ...FRANCE_VIEW, interactive: true })
         const { height } = lastContext

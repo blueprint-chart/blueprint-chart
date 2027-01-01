@@ -24,7 +24,7 @@ import { MARKER_GROUPS_SELECTOR, markerBoxes } from './markers'
 import { findRegion } from './match'
 import { toPlanarConfig } from './planar'
 import { applyView, canDraw, createProjection, hasFixedView, isMovable, shrinkView, viewTarget, zoomOf } from './projection'
-import { applyReaderView, forgetReader, getReaderView, placeControls, readerTransform, trackReader } from './interaction'
+import { applyReaderView, CONTROLS_ROW_HEIGHT, controlsRowBelow, forgetReader, getReaderView, isNarrow, needsControlsRow, placeControls, readerTransform, trackReader } from './interaction'
 import { afterJoin, describeRows, matchRows, REGION_SELECTOR } from './regions'
 import { SHAPE_GROUPS_SELECTOR } from './shapes'
 import { clusterTolerance, fitSymbols, isPlacedByCoordinates, limitSymbolSizes, SYMBOL_GROUP_SELECTOR, symbolPoints } from './symbols'
@@ -507,6 +507,16 @@ function shortenStage(stage: MapStage, listHeight: number): MapStage {
   return { ...stage, height: Math.max(height - listHeight, minHeight) }
 }
 
+/** The author may be the only one with buttons, whose map keeps the room it will be published with. */
+function makeRoomForControls(stage: MapStage): MapStage {
+  if (!canReaderMove(stage) || !needsControlsRow(stage)) {
+    return stage
+  }
+  const height = stage.height - CONTROLS_ROW_HEIGHT
+  const bottom = stage.margin.bottom + CONTROLS_ROW_HEIGHT
+  return { ...stage, height, margin: { ...stage.margin, bottom } }
+}
+
 /** The room stays the same while the reader moves the map, whatever annotations come into view. */
 function makeRoomForList(stage: MapStage, basemap: Basemap): MapStage {
   if (!stage.hasListInside) {
@@ -743,16 +753,22 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
     notice('Loading map…')
     return
   }
-  const roomyStage = makeRoomForList(stage, state.value)
+  const mapStage = makeRoomForControls(stage)
+  const roomyStage = makeRoomForList(mapStage, state.value)
   const { stage: plotStage, legendContext, inset, hasLegendRoom, notices } = layOutPlot(roomyStage, state.value)
   const plot = resetPlot(plotStage, legendContext.legend)
   notices.forEach(plot.notice)
   const ctx = createContext(plotStage, plot, state.value, transition)
+  ctx.isNarrow = isNarrow(stage)
+  if (mapStage !== stage) {
+    const { left, top } = stage.margin
+    ctx.controlsRow = controlsRowBelow([left + stage.width, top + roomyStage.height])
+  }
   moveToReader(ctx, plotStage, state.value)
   drawnPlots.set(stage.container, { ctx, margin: plotStage.margin, stage })
   redrawClusterLegends({ ...legendContext, project: ctx.project }, inset)
-  const listHeight = stage.height - roomyStage.height
-  const shot: Shot = { view: viewOf(ctx), inset: { ...inset, bottom: inset.bottom + listHeight } }
+  const roomBelow = stage.height - roomyStage.height
+  const shot: Shot = { view: viewOf(ctx), inset: { ...inset, bottom: inset.bottom + roomBelow } }
   const start = takeOffShot(ctx, shot, prior)
   const isFlight = isLinked(start?.view, shot.view)
   const ground = isFlight ? prior.ground : []

@@ -332,6 +332,7 @@
     "useMapColumns": true,
     "useMapMarkers": true,
     "useMapView": true,
+    "useMapViewBarPlace": true,
     "useMapViewOptions": true,
     "useMarkerDrag": true,
     "useMarkerPlacement": true,
