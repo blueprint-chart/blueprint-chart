@@ -530,6 +530,50 @@ test('every step stays open for a map without data', async ({ page }) => {
   await expect(step('Visualize')).toHaveAttribute('aria-disabled', 'true')
 })
 
+test('start a map without data, then pin a place to see its streets', async ({ page }) => {
+  const step = (name: string) => page.locator('.navigation-stepper-tabs__step', { hasText: name })
+  const place = { type: 'Feature', properties: { name: 'Port of Beirut' }, geometry: { type: 'Point', coordinates: [35.5189, 33.9033] } }
+  await page.route('https://tiles.openfreemap.org/**', route => route.abort())
+  await page.route('https://photon.komoot.io/**', route => route.fulfill({
+    headers: { 'Access-Control-Allow-Origin': '*' },
+    json: { type: 'FeatureCollection', features: [place] },
+  }))
+  await page.goto('/#/new')
+  await page.getByRole('button', { name: 'Start a map without data' }).click()
+  await expect(page).toHaveURL(/\/visualize$/)
+  await expect(page.locator(FRANCE)).toBeVisible()
+  await expect(step('Export')).not.toHaveAttribute('aria-disabled', 'true')
+
+  await page.locator('[aria-label="Layers"]').click()
+  await expect(page.locator('.map-layer-list')).toBeVisible()
+  await expect(page.locator('.map-layer-row')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Add marker' }).click()
+  await page.getByRole('searchbox', { name: 'Search a place' }).fill('Port of Beirut')
+  await page.locator('.map-place-search__results__item__place').click()
+  await expect(page.locator('.bc-frame-body g.bc-map__marker')).toHaveCount(1)
+  await expect(page.locator('.bc-frame-source')).toContainText('OpenFreeMap')
+
+  await page.locator('.chart-edit-toolbar [aria-label="View options"]').click()
+  await page.locator('.canvas-view-picker').getByText('BPC', { exact: true }).click()
+  const code = page.locator('.cm-content')
+  await expect(code).toContainText('center = "35.5189,33.9033"')
+  await expect(code).toContainText('zoom = "14"')
+  await expect(code).not.toContainText('regions')
+  await expect(code).not.toContainText('data {')
+})
+
+test('a map without data keeps its markers when it is started again from the data step', async ({ page }) => {
+  const marker = page.locator('.bc-frame-body g.bc-map__marker')
+  const encoded = urlSafeB64Encode('chart map { marker "Paris" { at = "2.35,48.85" } }')
+  await page.goto(`/#/copy?bpc64=${encoded}`)
+  await expect(marker).toHaveCount(1)
+  await page.locator('.navigation-stepper-tabs__step', { hasText: 'Data' }).click()
+  await page.getByRole('button', { name: 'Start a map without data' }).click()
+  await expect(page).toHaveURL(/\/visualize$/)
+  await expect(page.locator(FRANCE)).toBeVisible()
+  await expect(marker).toHaveCount(1)
+})
+
 test('switch to US states and to a searched country',async ({ page }) => {
   await createMap(page, TSV)
   await page.locator('[aria-label="Layers"]').click()
@@ -873,4 +917,45 @@ test('place a marker by a tap on a narrow screen', async ({ page }) => {
   await page.mouse.click(map.x + map.width / 2, map.y + map.height / 2)
   await expect(hint).toBeHidden()
   await expect(page.locator('.bc-frame-body g.bc-map__marker')).toHaveCount(1)
+})
+
+test('the whole chart can be scrolled above the bottom bar of a phone', async ({ page }) => {
+  await createMap(page, TSV)
+  await page.setViewportSize({ width: 390, height: 664 })
+  const dock = page.locator('.layout-narrow-dock')
+  await expect(dock).toBeVisible()
+  await page.locator('.chart-edit-panel__canvas').evaluate((canvas) => {
+    canvas.scrollTop = canvas.scrollHeight
+  })
+  const dockTop = (await dock.boundingBox())!.y
+  await expect.poll(async () => {
+    const card = (await page.locator('.chart-card').boundingBox())!
+    return card.y + card.height
+  }).toBeLessThanOrEqual(dockTop)
+})
+
+test('the prompt to place a marker is in sight on a phone', async ({ browser, baseURL }) => {
+  const viewport = { width: 390, height: 664 }
+  const context = await browser.newContext({ hasTouch: true, isMobile: true, baseURL, viewport })
+  const page = await context.newPage()
+  const encoded = urlSafeB64Encode('chart map { projection = "mercator" marker "Paris" { at = "2.35,48.85" } }')
+  await page.goto(`/#/copy?bpc64=${encoded}`)
+  await expect(page.locator(FRANCE)).toBeVisible()
+  await page.getByRole('button', { name: 'Edit panel' }).click()
+  const drawer = page.locator('.layout-bottom-drawer')
+  await drawer.getByText('Layers', { exact: true }).click()
+  await drawer.getByRole('button', { name: 'Add marker' }).click()
+  await drawer.getByRole('button', { name: 'Place on map' }).click()
+  await expect(drawer).toBeHidden()
+
+  const hint = page.locator('.preview-placing-hint')
+  const cancel = hint.getByRole('button', { name: 'Cancel' })
+  await expect(hint).toContainText('Tap the map to place the marker')
+  const dockTop = (await page.locator('.layout-narrow-dock').boundingBox())!.y
+  const hintBox = (await hint.boundingBox())!
+  expect(hintBox.y).toBeGreaterThan(0)
+  expect(hintBox.y + hintBox.height).toBeLessThanOrEqual(dockTop)
+  await cancel.tap()
+  await expect(hint).toBeHidden()
+  await context.close()
 })

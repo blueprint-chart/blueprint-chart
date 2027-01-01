@@ -52,6 +52,7 @@ export type {
   FrameOptions,
   AreaFillConfig,
   LayerConfig,
+  MapFrame,
   OverlayConfig,
   AnnotationConfig,
   PointAnnotationConfig,
@@ -82,10 +83,11 @@ export { resolveScatterMapping, numericColumns, MAPPING_NONE, type ScatterMappin
 export { resolveDotPlotMapping, detectRangeColumn, type DotPlotMapping, type DotPlotMode, type ResolvedDotPlot } from './charts/types/dot-plot/mapping'
 export { matchRegions, suggestRegions, type MatchResult, type RegionSuggestion } from './charts/types/map/match'
 export { matchRows } from './charts/types/map/regions'
+export { loadRowNotices } from './charts/types/map/row-notices'
 export { columnValues } from './charts/types/map/columns'
 export { configureMapSources, type MapSources } from './charts/types/map/asset-store'
 export { CORE_BASEMAPS, findBasemapEntry, geometryName, inlineBasemap, loadBasemap, type Basemap, type BasemapEntry, type MatchKey } from './charts/types/map/basemaps'
-export { DEFAULT_BASEMAP, parseInRange, parseLonLat, readMapConfig, ZOOM_RANGE } from './charts/types/map/config'
+export { DEFAULT_BASEMAP, hasSharedScale, parseInRange, parseLonLat, readMapConfig, ZOOM_RANGE } from './charts/types/map/config'
 export { getReaderView, setReaderView, MAP_VIEW_EVENT, type MapViewDetail, type ReaderView } from './charts/types/map/interaction'
 export { mapLonLatAt } from './charts/types/map/map'
 export { loadCatalog, searchCatalog, type CatalogEntry } from './charts/types/map/catalog'
@@ -124,6 +126,7 @@ export { prefersReducedMotion } from './charts/motion'
 export { propertyMap, extractChartTypeOptions, dataEntriesToString, extractSceneOverrides, convertColorizes, convertHighlights, convertAreaFills, convertLayers, convertOverlays, convertAnnotations, convertSeriesOverrides } from './dsl/converter'
 export type { AnnotationNode, PointAnnotationNode, RangeAnnotationNode, FreeAnnotationNode, AreaFillNode, ChartNode, DataNode, ColorizeNode, HighlightNode, LayerNode, OverlayNode, PropertyNode, SceneNode, SeriesNode, TransformNode } from './dsl/types'
 export { LAYER_KEYS, LAYER_KINDS } from './dsl/layer-keys'
+export type { LayerKind } from './dsl/layer-keys'
 export { validateChart } from './dsl/validate'
 export type { ValidationIssue, ValidationResult } from './dsl/validate'
 

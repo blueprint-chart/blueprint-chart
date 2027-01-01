@@ -26,7 +26,7 @@ Divide first:
 
 If the total itself is the story, use [symbols](/charts/map#symbols). A circle over a country does not claim that the whole territory shares the value.
 
-`validateChart` warns you with `map-raw-counts` when a column looks like totals.
+`validateChart` warns you with `map-raw-counts` when a column looks like totals. In the editor, one click on this warning turns the regions into symbols.
 
 ## Beware of large, empty places
 

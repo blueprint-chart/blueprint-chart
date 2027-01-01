@@ -38,6 +38,8 @@ export interface MapConfig {
   buildings: boolean
   scaleBar: boolean
   interactive: boolean
+  /** Whether the map names the data rows it leaves out. */
+  rowNotice: boolean
   layers: LayerConfig[]
 }
 
@@ -101,6 +103,7 @@ export function readMapConfig(options: ChartOptions): MapConfig {
     buildings: options.buildings ?? false,
     scaleBar: options.scaleBar ?? false,
     interactive: options.interactive ?? false,
+    rowNotice: options.rowNotice ?? true,
     layers: options.layers ?? [],
   }
 }
@@ -117,6 +120,12 @@ export function isPlacedByName(layer: LayerConfig): boolean {
 /** Visible layers of one kind, in document order. */
 export function layersOf(config: Pick<MapConfig, 'layers'>, kind: string): LayerConfig[] {
   return config.layers.filter(layer => layer.kind === kind && isVisible(layer))
+}
+
+/** Whether the regions keep one color scale in all the scenes that ask for it. */
+export function hasSharedScale(layers: LayerConfig[]): boolean {
+  const [regions] = layersOf({ layers }, 'regions')
+  return regions?.props.sharedScale === 'true'
 }
 
 /** The first visible inset, read like a small map of its own. */

@@ -22,12 +22,22 @@ describe('MapViewFields', () => {
     useScenes().add()
     useScenes().setActive(0)
     await nextTick()
-    expect(field('center').element.value).toBe('10,10')
-    await type('center', '2.35, 48.85')
+    expect(field('center').element.value).toBe('10, 10')
+    await type('center', '48.85, 2.35')
     await type('zoom', '5.5')
     await field('tilt').setValue('45')
-    expect(useScenes().scenes.value[0].chartTypeOptions).toEqual({ center: '2.35, 48.85', zoom: '5.5', tilt: '45' })
+    expect(useScenes().scenes.value[0].chartTypeOptions).toEqual({ center: '2.35,48.85', zoom: '5.5', tilt: '45' })
     expect(options.baseOptions.value).toMatchObject({ center: '10,10', zoom: '' })
+  })
+
+  it('reads and shows the center latitude first, as the marker search does', async () => {
+    const { wrapper, options, field, type } = open()
+    expect(wrapper.find('label[for="map-view-center"]').text()).toBe('Center (latitude, longitude)')
+    await type('center', '48.85, 2.35')
+    expect(options.currentOptions.value.center).toBe('2.35,48.85')
+    expect(field('center').element.value).toBe('48.85, 2.35')
+    await type('center', '')
+    expect(options.currentOptions.value.center).toBe('')
   })
 
   it('keeps what is set in a scene, even when the scene inherits the same', async () => {
@@ -48,15 +58,23 @@ describe('MapViewFields', () => {
     useDslSync().applyDsl('chart map { basemap = "none" scene { center = "200,95" zoom = "99" } }')
     useScenes().setActive(0)
     await nextTick()
-    expect(wrapper.text()).toContain('Enter a longitude and a latitude, such as 2.35,48.85.')
+    expect(wrapper.text()).toContain('Enter a latitude and a longitude, such as 48.85, 2.35.')
     expect(wrapper.text()).toContain('Enter a number from 0 to 20.')
+  })
+
+  it('refuses a center of the BPC that is valid only in the other order', async () => {
+    const { wrapper, options, field } = open()
+    options.setOption('center', '10,120')
+    await nextTick()
+    expect(field('center').element.value).toBe('120, 10')
+    expect(wrapper.text()).toContain('Enter a latitude and a longitude, such as 48.85, 2.35.')
   })
 
   it('refuses what is out of range, and says why', async () => {
     const { wrapper, options, type } = open()
-    for (const center of ['200,10', '10', 'Paris']) {
+    for (const center of ['10, 200', '95, 10', '10', 'Paris']) {
       await type('center', center)
-      expect(wrapper.text()).toContain('Enter a longitude and a latitude, such as 2.35,48.85.')
+      expect(wrapper.text()).toContain('Enter a latitude and a longitude, such as 48.85, 2.35.')
     }
     for (const zoom of ['21', '-1', 'close']) {
       await type('zoom', zoom)

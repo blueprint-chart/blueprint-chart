@@ -31,20 +31,9 @@ AreaFill { kw<"area-fill"> String String "{" Property* "}" }
 
 // Layer keywords double as property keys, values and chart types (`area`,
 // `pattern = "x"`), so they use @extend like `note` and `series`.
-Layer { layerKind String? "{" Property* "}" }
+Layer { LayerKind String? "{" Property* "}" }
 
-layerKind {
-  layerKw<"regions"> |
-  layerKw<"symbols"> |
-  layerKw<"marker"> |
-  layerKw<"area"> |
-  layerKw<"path"> |
-  layerKw<"inset"> |
-  layerKw<"geometry"> |
-  layerKw<"pattern">
-}
-
-layerKw<term> { @extend[@name={term}]<Identifier, term> }
+@external extend { Identifier } layerKind from "./layer-kinds" { LayerKind }
 
 Overlay { kw<"overlay"> String+ "{" Property* "}" }
 

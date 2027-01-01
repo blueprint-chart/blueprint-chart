@@ -204,9 +204,57 @@ describe('interactive map', () => {
       })
 
       it('keeps the buttons in a column on a taller map', () => {
-        drawIn(343, 300)
+        drawIn(640, 300)
         const lefts = buttonCorners().map(([x]) => x)
         expect(new Set(lefts).size).toBe(1)
+      })
+
+      describe('on a phone', () => {
+        const LEGEND: ChartOptions = { layers: [{ kind: 'regions', props: {} }], legendPosition: 'bottom' }
+        const VALUES: ChartData = { labels: ['FRA', 'DEU'], values: [1, 2] }
+
+        function plotBottom({ svg, height }: MapContext): number {
+          const area = svg.querySelector('.bc-map__plane')!.parentElement!
+          return offsetOf(area)[1] + height
+        }
+
+        function expectRowBelow(ctx: MapContext, bottom: number): void {
+          const corners = buttonCorners()
+          expect(new Set(corners.map(([, y]) => y)).size).toBe(1)
+          for (const [x, y] of corners) {
+            expect(y).toBeGreaterThanOrEqual(bottom)
+            expect(y + SIZE).toBeLessThanOrEqual(400)
+            expect(x + SIZE).toBeLessThanOrEqual(343)
+          }
+        }
+
+        it('sets the buttons in a row below the map, where they stay once it is zoomed', async () => {
+          const ctx = drawIn(343, 400)
+          expectRowBelow(ctx, plotBottom(ctx))
+          const corners = buttonCorners()
+          click('zoom-in')
+          await nextFrame()
+          expect(buttonCorners()).toEqual(corners)
+          expect(latest().height).toBe(ctx.height)
+        })
+
+        it('sets the row below a legend at the bottom', () => {
+          container.dataset.bcContentWidth = '343'
+          container.dataset.bcContentHeight = '400'
+          const plain = draw({ ...EUROPE, frame: null }, VALUES)
+          const fullBottom = plotBottom(plain)
+          const ctx = draw({ ...EUROPE, ...LEGEND, frame: null }, VALUES)
+          expect(plotBottom(ctx)).toBeLessThan(fullBottom)
+          expectRowBelow(ctx, fullBottom)
+        })
+
+        it('lays out the map of an author as it will be published, with the buttons in a row above it', () => {
+          container.dataset.bcAuthoring = ''
+          const ctx = drawIn(343, 400)
+          expect(ctx.height).toBe(400)
+          const tops = buttonCorners().map(([, y]) => y)
+          expect(new Set(tops)).toEqual(new Set([12]))
+        })
       })
 
       it('reaches the three actions with the keyboard', async () => {

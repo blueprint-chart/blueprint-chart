@@ -17,6 +17,8 @@ const SEARCH_DELAY_MS = 300
 const TIMEOUT_MS = 5000
 const MIN_LENGTH = 3
 const MAX_RESULTS = 6
+/** Browsers ask the server for permission first when the header is over 128 characters. */
+const MAX_LANGUAGES = 5
 const COORDINATES = /^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/
 
 /** Latitude first, the order web maps copy. */
@@ -51,7 +53,10 @@ function toPlace({ geometry, properties }: PlaceFeature): PlaceResult {
 
 async function fetchPlaces(text: string, signal: AbortSignal): Promise<PlaceResult[]> {
   const url = `${getPlaceSearchUrl()}?q=${encodeURIComponent(text)}&limit=${MAX_RESULTS}`
-  const response = await fetch(url, { signal })
+  // Not the `lang` parameter, as the service refuses the languages it does not know.
+  const languages = navigator.languages.slice(0, MAX_LANGUAGES)
+  const headers = { 'Accept-Language': languages.join(',') }
+  const response = await fetch(url, { signal, headers })
   if (!response.ok) {
     throw new Error(`Place search answered ${response.status}`)
   }
