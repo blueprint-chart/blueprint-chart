@@ -2,6 +2,8 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { loadBasemap } from '@blueprint-chart/lib'
 import { useDslOutput } from '@/composables/useDslOutput'
 import { useDslSync } from '@/composables/useDslSync'
+import { useChartConfig } from '@/stores/chartConfig'
+import { useChartTypeOptions } from '@/stores/chartTypeOptions'
 import { useMapLayers } from '@/stores/mapLayers'
 import { useScenes } from '@/stores/scenes'
 import { WORLD } from '@/utils/map/testBasemap'
@@ -15,8 +17,8 @@ vi.mock('@blueprint-chart/lib', async (importOriginal) => {
   return { ...lib, loadBasemap: vi.fn() }
 })
 
-async function open() {
-  const wrapper = mount(MapLayersSection, { global: { stubs: { MapBasemapBrowser: true } } })
+async function open(options: { attachTo?: Element } = {}) {
+  const wrapper = mount(MapLayersSection, { ...options, global: { stubs: { MapBasemapBrowser: true } } })
   await flushPromises()
   return wrapper
 }
@@ -154,6 +156,75 @@ describe('MapLayersSection', () => {
     await findButton(wrapper, 'Remove Regions').trigger('click')
     expect(wrapper.find('.map-match-section').exists()).toBe(false)
     expect(wrapper.find('.map-layer-row').exists()).toBe(false)
+  })
+
+  describe('one click on the raw count warning', () => {
+    async function switchToSymbols(data: string) {
+      useChartConfig().data.value = data
+      const wrapper = await open({ attachTo: document.body })
+      await findButton(wrapper, 'Switch to symbols').trigger('click')
+      await flushPromises()
+      return wrapper
+    }
+
+    it('turns the regions into symbols and removes the matching', async () => {
+      const wrapper = await switchToSymbols('series = "Cases"\n"France" = 68000\n"Japan" = 12000')
+      expect(useMapLayers().layers.value).toEqual([{ kind: 'symbols', props: {} }])
+      expect(wrapper.find('.map-match-section').exists()).toBe(false)
+      expect(wrapper.find('.map-symbols-section').exists()).toBe(true)
+      expect(document.activeElement).toBe(findButton(wrapper, 'Symbols').element)
+      wrapper.unmount()
+    })
+
+    it('places the symbols by city when no row is a region', async () => {
+      const wrapper = await switchToSymbols('series = "Cases"\n"Paris" = 68000\n"Tokyo" = 12000')
+      expect(useMapLayers().layers.value).toEqual([{ kind: 'symbols', props: { at: 'place' } }])
+      wrapper.unmount()
+    })
+  })
+
+  describe('data that no layer shows', () => {
+    const HINT = '.map-unshown-data'
+
+    it.each([
+      ['Add regions', 'regions', '.map-regions-section'],
+      ['Add symbols', 'symbols', '.map-symbols-section'],
+    ])('is reported, and "%s" shows it', async (button, kind, settings) => {
+      const wrapper = await open()
+      expect(wrapper.find(HINT).exists()).toBe(false)
+      await findButton(wrapper, 'Remove Regions').trigger('click')
+      expect(wrapper.find(HINT).text()).toContain('The map does not show your data.')
+      await findButton(wrapper, button).trigger('click')
+      expect(useMapLayers().layers.value.map(layer => layer.kind)).toEqual([kind])
+      expect(wrapper.find(HINT).exists()).toBe(false)
+      expect(wrapper.find(settings).exists()).toBe(true)
+    })
+
+    it('is not reported on a map without data', async () => {
+      useMapLayers().removeLayer('regions')
+      useChartConfig().data.value = ''
+      const wrapper = await open()
+      expect(wrapper.find(HINT).exists()).toBe(false)
+    })
+
+    it('is not reported in a scene that adds a layer for it', async () => {
+      useMapLayers().removeLayer('regions')
+      const { add, update, setActive } = useScenes()
+      add()
+      update(0, { layers: [{ kind: 'symbols', props: {} }] })
+      const wrapper = await open()
+      expect(wrapper.find(HINT).exists()).toBe(true)
+      setActive(0)
+      await nextTick()
+      expect(wrapper.find(HINT).exists()).toBe(false)
+    })
+
+    it('can only be shown by symbols on a map without a basemap', async () => {
+      useChartTypeOptions().setOption('basemap', 'none')
+      const wrapper = await open()
+      const buttons = wrapper.findAll(`${HINT} button`).map(button => button.text())
+      expect(buttons).toEqual(['Add symbols'])
+    })
   })
 
   it('opens the layers of the active scene', async () => {
