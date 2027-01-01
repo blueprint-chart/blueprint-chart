@@ -105,13 +105,16 @@ If you need one of these now, the pattern is small enough to write inline: load 
 The `unpkg.com` URL is convenient for prototyping; for production embeds, host the bundle yourself to avoid the third-party request and to pin a known version.
 
 ```bash
-# Copy the IIFE bundle into your site's static assets directory
+# Copy both files of the runtime into your site's static assets directory
 cp node_modules/@blueprint-chart/lib/dist/lib/lib.iife.js public/vendor/
+cp node_modules/@blueprint-chart/lib/dist/lib/lib.maps.iife.js public/vendor/
 ```
 
 ```html
 <script src="/vendor/lib.iife.js"></script>
 ```
+
+A chart with a map loads `lib.maps.iife.js` by itself, from the same folder. Keep both files together, from the same version and with their names. If you need to rename the runtime, rename a copy of `lib.maps.iife.js`, which draws every chart type.
 
 Maps also download geometry, and tiles when they show them. To host those files too, set their addresses with the `data-map-sources` attribute:
 

@@ -1,5 +1,7 @@
 .PHONY: help install dev dev-story dev-docs build build-lib build-ui build-editor build-story build-docs preview preview-story preview-docs lint lint-fix test test-lib check-lib-types check-lib-bundle test-editor test-watch test-e2e build-parser clean release release-patch release-minor release-major _release-bump
 
+RUNTIME_GZIP_LIMIT := 165000
+
 help: ## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
 
@@ -64,8 +66,11 @@ test-lib: ## Run lib tests once
 check-lib-types: build-lib ## Typecheck the lib's published types under nodenext
 	pnpm --filter @blueprint-chart/lib check:types
 
-check-lib-bundle: build-lib ## Check that no geometry is bundled
+check-lib-bundle: build-lib ## Check that no geometry is bundled and that the script-tag runtime stays small
 	! grep -rqE 'arcs\\?":' packages/lib/dist --include='*.js'
+	@size=$$(gzip -c packages/lib/dist/lib/lib.iife.js | wc -c); \
+	echo "lib.iife.js: $$size bytes gzip, limit $(RUNTIME_GZIP_LIMIT)"; \
+	test $$size -le $(RUNTIME_GZIP_LIMIT)
 
 test-editor: build-lib build-ui ## Run editor tests once
 	pnpm --filter @blueprint-chart/editor test

@@ -3,6 +3,7 @@ import { mapSources, type MapSources } from '../charts/types/map/asset-store'
 import { propertyMap, toBool } from '../dsl/converter'
 import { parse } from '../dsl/parser'
 import type { ChartNode } from '../dsl/types'
+import { ChartType } from '../enums'
 import { CHART_CSS } from './chart-css'
 import { ERROR_MESSAGE, RESIZE_MESSAGE, isErrorMessage, readResizeHeight } from './messages'
 import { readPlaybackSettings } from './playback'
@@ -154,6 +155,7 @@ function pickChoice<T extends string>(value: unknown, choices: readonly T[], fal
 interface EmbedSettings {
   allowDarkMode: boolean
   player: PlayerConfig | null
+  hasMap: boolean
 }
 
 function readEmbedSettings(dsl: string): EmbedSettings {
@@ -163,12 +165,18 @@ function readEmbedSettings(dsl: string): EmbedSettings {
   }
   catch {
     // An unparsable chart renders its own error message; no player then.
-    return { allowDarkMode: true, player: null }
+    return { allowDarkMode: true, player: null, hasMap: false }
   }
   const properties = propertyMap(ast.properties)
   const allowDarkMode = toBool(properties.get('allowDarkMode') ?? true)
   const player = readPlayerConfig(ast, properties)
-  return { allowDarkMode, player }
+  const hasMap = drawsMap(ast)
+  return { allowDarkMode, player, hasMap }
+}
+
+function drawsMap({ chartType, scenes }: ChartNode): boolean {
+  const sceneTypes = scenes.map(({ properties }) => propertyMap(properties).get('type'))
+  return [chartType, ...sceneTypes].includes(ChartType.Map)
 }
 
 function readPlayerConfig(ast: ChartNode, properties: ReturnType<typeof propertyMap>): PlayerConfig | null {
@@ -182,15 +190,33 @@ function readPlayerConfig(ast: ChartNode, properties: ReturnType<typeof property
   return { type, position, total: ast.scenes.length + 1, ...settings }
 }
 
-export function buildSrcdoc(dsl: string, runtimeUrl: string, theme?: EmbedTheme, sources?: Partial<MapSources>): string {
-  const runtimeScriptTag = runtimeUrl
-    ? `<script src="${escapeAttr(runtimeUrl)}"></script>`
-    : ''
+const RUNTIME_FILE = /(^|\/)lib\.iife\.js(?=$|[?#])/
 
+function scriptTag(url: string): string {
+  const src = escapeAttr(url)
+  return `<script src="${src}"></script>`
+}
+
+function runtimeTags(runtimeUrl: string, hasMap: boolean): string {
+  const runtimeTag = scriptTag(runtimeUrl)
+  const mapRuntimeUrl = runtimeUrl.replace(RUNTIME_FILE, '$1lib.maps.iife.js')
+  if (!hasMap || mapRuntimeUrl === runtimeUrl) {
+    return runtimeTag
+  }
+  // An older release has no file for maps, but draws them by itself.
+  const fallback = serializeForScript(runtimeTag)
+  return [
+    scriptTag(mapRuntimeUrl),
+    `<script>window.BlueprintChart || document.write(${fallback});</script>`,
+  ].join('\n')
+}
+
+export function buildSrcdoc(dsl: string, runtimeUrl: string, theme?: EmbedTheme, sources?: Partial<MapSources>): string {
   // The chart owns its theme colors (see CHART_CSS). We only flip the switch:
   // data-bs-theme="dark" activates the dark palette and, via the dark frame
   // background, the renderer's resolveBackgroundColor adapts data marks too.
-  const { allowDarkMode, player } = readEmbedSettings(dsl)
+  const { allowDarkMode, player, hasMap } = readEmbedSettings(dsl)
+  const runtimeScriptTags = runtimeUrl ? runtimeTags(runtimeUrl, hasMap) : ''
   const isDark = theme === 'dark' && allowDarkMode
   const htmlOpenTag = isDark ? '<html data-bs-theme="dark">' : '<html>'
 
@@ -259,7 +285,7 @@ export function buildSrcdoc(dsl: string, runtimeUrl: string, theme?: EmbedTheme,
     `<style>${PLAYER_CSS}</style>`,
     '</head><body>',
     '<div id="chart" class="blueprint-chart-container"></div>',
-    runtimeScriptTag,
+    runtimeScriptTags,
     '<script>',
     `var __BPC_SRC__ = ${serializeForScript(dsl)};`,
     // Safe unescaped: only enum values and a number.
