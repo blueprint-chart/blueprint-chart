@@ -147,7 +147,7 @@ export function useRegionMatch() {
     setOption('leaveOff', labelsOff)
   }
 
-  return { status, result, matchedCount, availableKeys, suggestions, canRename, renameRow, leaveOff }
+  return { status, labels, result, matchedCount, availableKeys, suggestions, canRename, renameRow, leaveOff }
 }
 
 /** What validation says when the regions on the map are colored by totals. */

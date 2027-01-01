@@ -11,7 +11,14 @@
     </BFormGroup>
 
     <BFormGroup label="Target">
+      <MapAnnotationTarget
+        v-if="isMap"
+        :model-value="annotation.target"
+        :labels="labels"
+        @update:model-value="(v) => update('target', v)"
+      />
       <BFormSelect
+        v-else
         :model-value="annotation.target"
         :options="targetOptions"
         @update:model-value="(v) => update('target', v)"

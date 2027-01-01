@@ -27,6 +27,9 @@ type RegionLookup = (label: string) => RegionFeature | undefined
 /** A value shared by several regions, such as a county name, maps to undefined. */
 type RegionIndex = Map<string, RegionFeature | undefined>
 
+/** The regions of a basemap never change, but each edit of the data matches them again. */
+const indexesByFeatures = new WeakMap<RegionFeature[], Map<MatchKey, RegionIndex>>()
+
 /** In tie-break order. */
 export const MATCH_KEYS: MatchKey[] = ['iso3', 'iso2', 'fips', 'nuts', 'name']
 const MIN_FUZZY_LENGTH = 5
@@ -146,11 +149,19 @@ function addAliases(index: RegionIndex, features: RegionFeature[]): void {
   }
 }
 
-function indexSpellings(features: RegionFeature[], key: MatchKey): RegionIndex {
+function buildIndex(features: RegionFeature[], key: MatchKey): RegionIndex {
   const index = indexRegions(features, key)
   if (key === 'name') {
     addAliases(index, features)
   }
+  return index
+}
+
+function indexSpellings(features: RegionFeature[], key: MatchKey): RegionIndex {
+  const indexes = indexesByFeatures.get(features) ?? new Map<MatchKey, RegionIndex>()
+  const index = indexes.get(key) ?? buildIndex(features, key)
+  indexes.set(key, index)
+  indexesByFeatures.set(features, indexes)
   return index
 }
 
@@ -173,18 +184,21 @@ function fuzzyLookup(features: RegionFeature[]): RegionLookup {
   }
 }
 
-function detectKey(labels: string[], features: RegionFeature[]): MatchKey {
-  let bestKey: MatchKey = 'name'
-  let bestCount = 0
+function detectKey(labels: string[], features: RegionFeature[]): { key: MatchKey, matches: string[] } {
+  let best: { key: MatchKey, matches: string[] } = { key: 'name', matches: [] }
   for (const key of MATCH_KEYS) {
     const index = indexSpellings(features, key)
-    const count = labels.filter(label => index.get(normalizeLabel(label, key))).length
-    if (count > bestCount) {
-      bestKey = key
-      bestCount = count
+    const matches = labels.filter(label => index.get(normalizeLabel(label, key)))
+    if (matches.length > best.matches.length) {
+      best = { key, matches }
     }
   }
-  return bestKey
+  return best
+}
+
+/** The labels that match a region exactly, by the key that suits them best. */
+export function exactMatches(labels: string[], features: RegionFeature[]): string[] {
+  return detectKey(labels, features).matches
 }
 
 function claimRegions(rowByRegion: Map<string, number>, regions: (RegionFeature | undefined)[]): void {
@@ -202,7 +216,7 @@ function claimRegions(rowByRegion: Map<string, number>, regions: (RegionFeature 
  * exact matches, or `'name'` when nothing matches.
  */
 export function matchRegions(labels: string[], features: RegionFeature[], key: MatchKey | 'auto' = 'auto'): MatchResult {
-  const resolvedKey = key === 'auto' ? detectKey(labels, features) : key
+  const resolvedKey = key === 'auto' ? detectKey(labels, features).key : key
   const index = indexSpellings(features, resolvedKey)
   const findFuzzy = fuzzyLookup(features)
   const spellings = labels.map(label => normalizeLabel(label, resolvedKey))

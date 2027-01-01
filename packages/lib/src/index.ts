@@ -83,6 +83,7 @@ export { resolveScatterMapping, numericColumns, MAPPING_NONE, type ScatterMappin
 export { resolveDotPlotMapping, detectRangeColumn, type DotPlotMapping, type DotPlotMode, type ResolvedDotPlot } from './charts/types/dot-plot/mapping'
 export { matchRegions, suggestRegions, type MatchResult, type RegionSuggestion } from './charts/types/map/match'
 export { addLeftOff, leftOffLabels, withoutLeftOff } from './charts/types/map/left-off'
+export { suggestBasemap, type BasemapSuggestion } from './charts/types/map/suggest-basemap'
 export { matchRows } from './charts/types/map/regions'
 export { loadRowNotices } from './charts/types/map/row-notices'
 export { columnValues } from './charts/types/map/columns'
