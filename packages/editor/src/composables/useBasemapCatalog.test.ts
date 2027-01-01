@@ -57,6 +57,11 @@ describe('useBasemapCatalog', () => {
     expect(loadCatalog).not.toHaveBeenCalled()
   })
 
+  it('offers no basemap at all', () => {
+    const [core] = open().groups.value
+    expect(core.items[0]).toMatchObject({ id: 'none', label: 'None' })
+  })
+
   it('searching "kenya" shows the hosted ADM0, ADM1 and ADM2 entries', async () => {
     const catalog = open()
     catalog.query.value = 'kenya'
