@@ -17,7 +17,7 @@ import { TEXT_FILL } from './labels'
 import { drawColorLegend, NO_DATA_FILL, NO_DATA_KEY, NO_DATA_LABEL, type ColorLegendOptions } from './legend'
 import { MATCH_KEYS, matchRegions, type MatchResult } from './match'
 import { clippedRegion, drawRegionLabels, type RegionLabel } from './region-labels'
-import { regionDot, regionOutline } from './small-regions'
+import { isSmallerThanDot, regionDot, regionOutline } from './small-regions'
 import { drawTileLabels, tileCode } from './tile-labels'
 import { RELIEF_SELECTOR } from './tiles/relief'
 import { TILES_SELECTOR, visiblePlaces } from './tiles/tile-layer'
@@ -242,19 +242,37 @@ function hasDot(ctx: MapContext, { feature, color }: RegionShape): boolean {
   return color !== undefined && regionDot(ctx, feature) !== undefined
 }
 
-/** The borders of the regions drawn after a highlighted one would cover its outline. Any region would cover the dots inside it. */
+function isSmallShape(ctx: MapContext, { feature, color }: RegionShape): boolean {
+  return color !== undefined && isSmallerThanDot(ctx, feature)
+}
+
+/** The borders of the regions drawn after a highlighted one would cover its outline. Any region would cover the dots inside it, and the dots would cover the smallest regions. */
 function raiseRegions(ctx: MapContext, shapes: RegionShape[]): void {
   const ids = highlightedRegionIds(ctx)
   const regions = [...ctx.plane.querySelectorAll<SVGElement>(REGION_SELECTOR)]
   const highlighted = regions.filter(({ dataset }) => ids.has(dataset.regionId!))
   const dotIds = new Set(shapes.filter(shape => hasDot(ctx, shape)).map(({ id }) => id))
   const dots = regions.filter(({ dataset }) => dotIds.has(dataset.regionId!))
-  const others = highlighted.filter(region => !dots.includes(region))
-  regions.at(-1)?.after(...others, ...dots)
+  const smallIds = new Set(shapes.filter(shape => dots.length > 0 && isSmallShape(ctx, shape)).map(({ id }) => id))
+  const small = regions.filter(({ dataset }) => smallIds.has(dataset.regionId!) && !dotIds.has(dataset.regionId!))
+  const others = highlighted.filter(region => !dots.includes(region) && !small.includes(region))
+  regions.at(-1)?.after(...others, ...dots, ...small)
 }
 
 export function outlineOf(ctx: MapContext, { feature, color }: RegionShape): string {
   return color === undefined ? ctx.path(feature) ?? '' : regionOutline(ctx, feature)
+}
+
+/** The dot of a region with data, on the plane. */
+export function drawnDot(ctx: MapContext, feature: RegionFeature): [number, number] | undefined {
+  const [layer] = layersOf(ctx.config, 'regions')
+  const dot = regionDot(ctx, feature)
+  if (!dot || !layer || !hasColumn(ctx, layer)) {
+    return undefined
+  }
+  const { regions } = regionData(ctx, layer)
+  const region = regions.find(({ id }) => id === feature.properties.id)
+  return region?.color === undefined ? undefined : dot
 }
 
 /** Leaves at least half of a small region in the color of its data, unless the borders are wider. */

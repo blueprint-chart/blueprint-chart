@@ -119,7 +119,7 @@ The corner positions (`top-left` and so on) float over the map. The others take 
 | `none` | No regions, for a map of tiles or markers | Nothing | `mercator` |
 
 - The levels of a `gb:` basemap go from the whole country (`ADM0`) to small districts (`ADM2`). Not every country has all three.
-- On `world-countries`, a small state with data, such as Singapore or Malta, is drawn as a dot until its shape is large enough to be seen.
+- On `world-countries`, a small state with data, such as Singapore or Malta, is drawn as a dot until its shape is large enough to be seen. Dots that would overlap stand side by side, a few pixels from their place.
 - European names are local ones: write `Deutschland` or `DE`, not `Germany`.
 - The three **tile grids** are drawings, not geography. They leave out tiles, relief, buildings, tilt, markers, paths, insets, and anything placed by coordinates or by city name.
 
