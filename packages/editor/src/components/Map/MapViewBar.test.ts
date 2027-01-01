@@ -70,11 +70,12 @@ describe('MapViewBar', () => {
       mapTop: number
       legend: DOMRect
       controls: DOMRect
+      previewTop?: number
     }
 
-    function stubLayout({ width, mapTop, legend, controls }: Screen) {
+    function stubLayout({ width, mapTop, legend, controls, previewTop = 0 }: Screen) {
       const boxes: [string, DOMRect][] = [
-        ['preview-chart', new DOMRect(0, 0, width, 500)],
+        ['preview-chart', new DOMRect(0, previewTop, width, 500)],
         ['bc-map', new DOMRect(0, mapTop, width, 400)],
         ['bc-map__legend', legend],
         ['bc-map__controls', controls],
@@ -113,6 +114,30 @@ describe('MapViewBar', () => {
         const isAboveOrBelow = box.bottom <= top || box.top >= top + BAR_HEIGHT
         expect(isBeside || isAboveOrBelow).toBe(true)
       }
+    })
+
+    it('stays on the map beside a legend as tall as the map', async () => {
+      stubLayout({ ...phone, legend: new DOMRect(0, 60, 120, 395) })
+      await pan()
+      await settle()
+      const bar = wrapper.find<HTMLElement>('.map-view-bar').element
+      const top = parseFloat(bar.style.top)
+      expect(top).toBeGreaterThanOrEqual(phone.mapTop)
+      expect(top + BAR_HEIGHT).toBeLessThanOrEqual(phone.mapTop + 400)
+    })
+
+    it('is placed from its own parent when the preview is further down the page', async () => {
+      const PAGE_TOP = 150
+      const PARENT_PADDING = 16
+      const mapTop = PAGE_TOP + 60
+      const legend = new DOMRect(0, mapTop, 310, 70)
+      stubLayout({ ...phone, mapTop, legend, previewTop: PAGE_TOP })
+      vi.spyOn(canvas(), 'offsetTop', 'get').mockReturnValue(PARENT_PADDING)
+      await pan()
+      await settle()
+      const bar = wrapper.find<HTMLElement>('.map-view-bar').element
+      const gap = 8
+      expect(bar.style.top).toBe(`${PARENT_PADDING + 60 + 70 + gap}px`)
     })
   })
 
