@@ -1,7 +1,7 @@
 import type { ChartDefinition, ResolvedChartState } from './types'
-import type { ChartTypeOptions, FrameOptions, AnnotationConfig, LayerConfig, OverlayConfig } from '../charts/types'
+import type { ChartTypeOptions, FrameOptions, AnnotationConfig, LayerConfig, OverlayConfig, MapFrame } from '../charts/types'
 import type { SceneNode, ColorizeNode, HighlightNode, AreaFillNode, SeriesNode, TransformNode } from '../dsl/types'
-import { LabelPosition, SortMode } from '../enums'
+import { ChartType, LabelPosition, SortMode } from '../enums'
 import { extractChartTypeOptions, propertyMap, dataEntriesToString, convertColorizes, convertHighlights, convertAreaFills, convertLayers, convertOverlays, convertAnnotations, convertSeriesOverrides } from '../dsl/converter'
 import { getChartTypeDefaults, resolveChartTypeOptions } from '../charts/resolve'
 import { parseData } from '../charts/chart-helpers'
@@ -259,6 +259,13 @@ export function resolveScenes(def: ChartDefinition): ResolvedChartState[] {
     foldScene(fold, scene, def.chartType)
     return resolveFolded(def, base, fold, items, i)
   })
+}
+
+/** The chart and its scenes, where they are maps. */
+export function resolveMapFrames(def: ChartDefinition): MapFrame[] {
+  const states = [resolveScene(def, undefined), ...resolveScenes(def)]
+  const maps = states.filter(({ chartType }) => chartType === ChartType.Map)
+  return maps.map(({ data, layers }) => ({ data, layers }))
 }
 
 function resolveFolded(

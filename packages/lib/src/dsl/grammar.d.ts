@@ -1,3 +1,7 @@
 import type { ChartNode } from './types'
 
-export function parse(input: string): ChartNode
+export interface ParseOptions {
+  layerKinds: readonly string[]
+}
+
+export function parse(input: string, options: ParseOptions): ChartNode
