@@ -154,7 +154,9 @@ function scaleValues({ basemap, options }: RegionSource, layer: LayerConfig, own
   if (!basemap || !options.mapFrames || !hasSharedScale([layer])) {
     return ownValues
   }
-  const { texts, numbers } = sharedValues(basemap, options.mapFrames)
+  // Other scenes may have data for a region that this one leaves out.
+  const wholeBasemap = basemap.whole ?? basemap
+  const { texts, numbers } = sharedValues(wholeBasemap, options.mapFrames)
   const shared = isTextOnly(ownValues) ? texts : numbers
   return shared.length > 0 ? shared : ownValues
 }
