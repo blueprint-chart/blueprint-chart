@@ -210,6 +210,18 @@ function boundsOf(outline: Point[][]): [Point, Point] {
   return [[d3.min(xs)!, d3.min(ys)!], [d3.max(xs)!, d3.max(ys)!]]
 }
 
+/** On a map clipped to one region, the others are not drawn. */
+function drawnOutlines(ctx: MapContext): Point[][][] {
+  const clipRegion = clippedRegion(ctx)
+  const regions = clipRegion ? [clipRegion] : ctx.basemap?.features ?? []
+  const outlines = regions.map(region => regionOutline(ctx, region))
+  return outlines.filter(outline => outline.length > 0)
+}
+
+function isUnderDot([x, y]: Point, outline: Point[][]): boolean {
+  return outline.flat().every(([pointX, pointY]) => Math.hypot(pointX - x, pointY - y) <= REF_RADIUS)
+}
+
 /** On its place, or beside a region it would hide when there is room for it. Tiles are packed: beside one is another. */
 function placeDot(ctx: MapContext, { annotation, anchor }: ListedAnnotation, obstacles: DotObstacles): Pick<AnnotationRef, 'x' | 'y' | 'lineEnd'> {
   const { target } = annotation
@@ -227,9 +239,11 @@ function placeDot(ctx: MapContext, { annotation, anchor }: ListedAnnotation, obs
   }
   const symbols = targetSymbols(ctx, target, obstacles.symbols)
   const dots = dotsBeside(bounds)
-  const clearOfAll = dots.find(point => isDotClear(ctx, point, obstacles))
-  // On a crowded map, better over the symbol of another place than over its own region.
-  const dot = clearOfAll ?? dots.find(point => isDotClear(ctx, point, { ...obstacles, symbols }))
+  const clearDots = dots.filter(point => isDotClear(ctx, point, obstacles))
+  const outlines = drawnOutlines(ctx)
+  const hidingNone = clearDots.find(point => !outlines.some(other => isUnderDot(point, other)))
+  // On a crowded map, better over another place than over its own region.
+  const dot = hidingNone ?? clearDots[0] ?? dots.find(point => isDotClear(ctx, point, { ...obstacles, symbols }))
   if (!dot) {
     return onPlace
   }

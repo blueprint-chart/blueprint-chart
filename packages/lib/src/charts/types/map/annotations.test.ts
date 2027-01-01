@@ -750,6 +750,21 @@ describe('map annotations', () => {
         expect(distance(positionOfRef(refs()[0]), [x, y])).toBeGreaterThan(RADIUS + radius)
       })
 
+      it('hides no other region entirely under the dot', () => {
+        drawAfrica(['FRA'])
+        const dot = positionOfRef(refs()[0])
+        const ids = all('path.bc-map__region[d]').map(region => region.getAttribute('data-region-id')!)
+        const hidden = ids.filter(id => outlineOf(id).every(point => distance(point, dot) <= RADIUS))
+        expect(ids.length).toBeGreaterThan(100)
+        expect(hidden).toEqual([])
+        expect(lines()).toHaveLength(1)
+      })
+
+      it('keeps the line of the dot without the lines of the texts', () => {
+        draw([annotation('NGA', { showLine: false })])
+        expect(lines()).toHaveLength(1)
+      })
+
       it('keeps the dot on its tile, off the codes of the other tiles', async () => {
         await loadBasemap('world-countries-tiles')
         const targets = ['FRA', 'DEU', 'NGA']
