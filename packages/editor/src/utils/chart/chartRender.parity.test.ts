@@ -132,6 +132,15 @@ describe('buildChartRender parity', () => {
       values: [[10], [10], [20]],
     },
     {
+      name: 'a scene that leaves a row off the map',
+      dsl: `chart map {
+  data { "France" = 10 "World" = 90 }
+  regions { sharedScale = true }
+  scene { leaveOff = "World" }
+}`,
+      values: [[10, 90], [10]],
+    },
+    {
       name: 'a chart that is only a map in a scene',
       dsl: `chart bar-vertical {
   data { "France" = 10 }

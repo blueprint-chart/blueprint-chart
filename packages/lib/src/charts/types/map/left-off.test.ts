@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { extractChartTypeOptions } from '../../../dsl/converter'
 import { parse } from '../../../dsl/parser'
 import { quoteDslString } from '../../../dsl/quoting'
-import { addLeftOff, isLeftOff, withoutLeftOff } from './left-off'
+import { addLeftOff, leftOffLabels, withoutLeftOff } from './left-off'
 
 describe('rows left off the map', () => {
   it('keeps any label in one piece through the text of a chart', () => {
@@ -10,9 +10,7 @@ describe('rows left off the map', () => {
     const written = labels.reduce(addLeftOff, '')
     const { properties } = parse(`chart map {\nleaveOff = ${quoteDslString(written)}\n}`)
     const { leaveOff } = extractChartTypeOptions('map', properties)
-    const missing = labels.filter(label => !isLeftOff(label, leaveOff))
-    expect(missing).toEqual([])
-    expect(isLeftOff('Portland', leaveOff)).toBe(false)
+    expect(leftOffLabels(leaveOff)).toEqual(labels)
   })
 
   it('writes plain names without quotes', () => {
@@ -21,8 +19,13 @@ describe('rows left off the map', () => {
   })
 
   it('leaves nothing off by default, not even an empty label', () => {
-    expect(isLeftOff('', undefined)).toBe(false)
-    expect(isLeftOff('', '')).toBe(false)
+    expect(leftOffLabels(undefined)).toEqual([])
+    expect(leftOffLabels('')).toEqual([])
+  })
+
+  it('removes the repeats of a name, but not another name that ends with a number', () => {
+    const data = { labels: ['Atlantis', 'Atlantis (2)', 'Group (2)'], values: [1, 2, 3] }
+    expect(withoutLeftOff(data, 'Atlantis,Group').labels).toEqual(['Group (2)'])
   })
 
   it('removes the same rows from every column', () => {

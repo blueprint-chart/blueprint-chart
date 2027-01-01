@@ -424,8 +424,9 @@ The editor needs these exports. They are not part of the public API and can chan
 | `parseLonLat` | Reads a "longitude, latitude" text. |
 | `columnValues` | Reads a data column by name. |
 | `matchRows` | Matches the data of a chart to its basemap. |
-| `isLeftOff` | Whether the `leaveOff` option names a row. |
+| `leftOffLabels` | Reads the labels in the `leaveOff` option. |
 | `addLeftOff` | Adds a row to the `leaveOff` option. |
+| `withoutLeftOff` | The data without the rows in the `leaveOff` option. |
 | `hasSharedScale` | Tells if the regions keep one color scale in every scene. |
 | `loadRowNotices` | What a map says about the data rows it leaves out. |
 | `geometryName` | Name of the block that `basemap = "geometry:name"` refers to. |

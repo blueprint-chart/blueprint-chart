@@ -1,4 +1,4 @@
-import { addLeftOff, geometryName, inlineBasemap, isLeftOff, loadBasemap, matchRows, parse, quoteDslString, serializeTableData, suggestRegions, validateChart } from '@blueprint-chart/lib'
+import { addLeftOff, geometryName, inlineBasemap, leftOffLabels, loadBasemap, matchRows, parse, quoteDslString, serializeTableData, suggestRegions, validateChart } from '@blueprint-chart/lib'
 import type { Basemap, MatchKey, MatchResult, RegionSuggestion } from '@blueprint-chart/lib'
 import { parseBpcData } from '@/composables/useDataParser'
 import { readRenderSnapshot } from '@/composables/useChartPreview'
@@ -121,7 +121,8 @@ export function useRegionMatch() {
   const labels = computed(() => {
     const { rows } = parseBpcData(mappedData.value)
     const allLabels = rows.map(([label]) => label)
-    return allLabels.filter(label => !isLeftOff(label, leftOff.value))
+    const labelsOff = leftOffLabels(leftOff.value)
+    return allLabels.filter(label => !labelsOff.includes(label))
   })
 
   const result = computed<MatchResult | undefined>(() => {
@@ -153,6 +154,7 @@ export function useRegionMatch() {
 export function useRawCountsWarning() {
   const { getLayer } = useMapLayers()
   const mappedData = useMappedData()
+  const { currentOptions } = useChartTypeOptions()
   const valueColumn = computed(() => String(getLayer('regions')?.props.value ?? ''))
 
   return computed(() => {
@@ -160,7 +162,8 @@ export function useRawCountsWarning() {
       return undefined
     }
     const regions = `regions {\nvalue = ${quoteDslString(valueColumn.value)}\n}`
-    const chart = parse(`chart map {\n${regions}\ndata {\n${mappedData.value}\n}\n}`)
+    const leaveOff = quoteDslString(currentOptions.value.leaveOff ?? '')
+    const chart = parse(`chart map {\nleaveOff = ${leaveOff}\n${regions}\ndata {\n${mappedData.value}\n}\n}`)
     const { warnings } = validateChart(chart)
     return warnings.find(({ code }) => code === 'map-raw-counts')?.message
   })

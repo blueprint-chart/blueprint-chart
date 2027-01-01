@@ -5,6 +5,7 @@ import { ChartType, LabelPosition, SortMode } from '../enums'
 import { extractChartTypeOptions, propertyMap, dataEntriesToString, convertColorizes, convertHighlights, convertAreaFills, convertLayers, convertOverlays, convertAnnotations, convertSeriesOverrides } from '../dsl/converter'
 import { getChartTypeDefaults, resolveChartTypeOptions } from '../charts/resolve'
 import { parseData } from '../charts/chart-helpers'
+import { withoutLeftOff } from '../charts/types/map/left-off'
 import { applyTransformNodesToChartData, TRANSFORM_TYPES } from '../transforms'
 
 // A scene that changes chart type keeps every inherited option except the two
@@ -265,7 +266,10 @@ export function resolveScenes(def: ChartDefinition): ResolvedChartState[] {
 export function resolveMapFrames(def: ChartDefinition): MapFrame[] {
   const states = [resolveScene(def, undefined), ...resolveScenes(def)]
   const maps = states.filter(({ chartType }) => chartType === ChartType.Map)
-  return maps.map(({ data, layers }) => ({ data, layers }))
+  return maps.map(({ data, layers, options }) => {
+    const mappedData = withoutLeftOff(data, options.leaveOff)
+    return { data: mappedData, layers }
+  })
 }
 
 function resolveFolded(

@@ -213,6 +213,14 @@ describe('useRawCountsWarning', () => {
     expect(warning.value).toBeUndefined()
   })
 
+  it('does not read the rows left off the map', () => {
+    loadRows([['France', '12'], ['World', '8000000']], ['Country', 'Amount'])
+    const warning = useRawCountsWarning()
+    expect(warning.value).toContain('Normalize the values')
+    useChartTypeOptions().setOption('leaveOff', 'World')
+    expect(warning.value).toBeUndefined()
+  })
+
   it('reads a column whose name has quotes, and a chart without data', () => {
     const warning = useRawCountsWarning()
     expect(warning.value).toBeUndefined()

@@ -1,4 +1,4 @@
-import { applyTransformSteps, ChartType, hasSharedScale, OVERLAY_CHART_TYPES, parseData, resolveChartTypeOptions, serializeTableData } from '@blueprint-chart/lib'
+import { applyTransformSteps, ChartType, hasSharedScale, OVERLAY_CHART_TYPES, parseData, resolveChartTypeOptions, serializeTableData, withoutLeftOff } from '@blueprint-chart/lib'
 import type { AnnotationConfig, AreaFillConfig, ChartDefinition, HighlightConfig, LayerConfig, MapFrame, OverlayConfig, SeriesOverride, SortDirection } from '@blueprint-chart/lib'
 import type { ChartColorize, ChartLayout } from '@/composables/useChartConfig'
 import type { ChartTypeOptions } from '@/composables/useChartTypeOptions'
@@ -115,7 +115,10 @@ function resolveMapFrames(s: RenderSnapshot): MapFrame[] {
       return []
     }
     const dataString = resolveDataString(s, scene)
-    return [{ data: parseData(dataString), layers }]
+    const data = parseData(dataString)
+    // Not from the current options: they are those of the scene on screen.
+    const leaveOff = scene?.chartTypeOptions?.leaveOff ?? s.optionOverrides[chartType]?.leaveOff
+    return [{ data: withoutLeftOff(data, leaveOff), layers }]
   })
 }
 

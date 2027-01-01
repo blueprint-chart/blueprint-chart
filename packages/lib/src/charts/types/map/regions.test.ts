@@ -218,6 +218,13 @@ describe('regions layer', () => {
       expect(readData).toHaveBeenCalledTimes(1)
     })
 
+    it('does not count the rows that a scene leaves off the map', () => {
+      renderScene('sharedScale = true', undefined, '')
+      const legend = legendTexts()
+      renderScene('sharedScale = true', undefined, 'scene { leaveOff = "FRA" data { "FRA" = 900 } }')
+      expect(legendTexts()).toEqual(legend)
+    })
+
     it('leaves out a scene of another chart type', () => {
       renderScene('sharedScale = true', undefined, '')
       const legend = legendTexts()
