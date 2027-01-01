@@ -14,6 +14,7 @@ vi.mock('@blueprint-chart/lib', async (importOriginal) => {
 })
 
 const STATES = ['California', 'Texas', 'Ohio']
+const scrollIntoView = vi.fn()
 const US_STATES: Basemap = {
   entry: findBasemapEntry('us-states')!,
   features: STATES.map(name => ({ ...WORLD.features[0], properties: { id: name, name } })),
@@ -23,11 +24,11 @@ function suggest(id: string, matched: number) {
   vi.mocked(suggestBasemap).mockResolvedValue({ entry: findBasemapEntry(id)!, matched })
 }
 
-async function open(labels: string[]) {
+async function open(labels: string[], props: { reveal?: boolean } = {}) {
   const table = useDataTable()
   table.loadParsed({ columns: ['Place', 'Rate'], rows: labels.map(label => [label, '1.5']) })
   useChartConfig()._base.data.value = table.serialize()
-  const wrapper = mount(MapBasemapSuggestion)
+  const wrapper = mount(MapBasemapSuggestion, { props })
   await flushPromises()
   return wrapper
 }
@@ -35,6 +36,8 @@ async function open(labels: string[]) {
 describe('MapBasemapSuggestion', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    scrollIntoView.mockReset()
+    Element.prototype.scrollIntoView = scrollIntoView
     vi.mocked(loadBasemap).mockReset().mockResolvedValue(WORLD)
     vi.mocked(suggestBasemap).mockReset().mockResolvedValue(undefined)
     useMapLayers()
@@ -53,6 +56,24 @@ describe('MapBasemapSuggestion', () => {
     expect(useChartTypeOptions().currentOptions.value.basemap).toBe('us-states')
     await flushPromises()
     expect(wrapper.find('button').exists()).toBe(false)
+  })
+
+  it('scrolls to the offer when it has to be revealed', async () => {
+    suggest('us-states', 3)
+    await open(STATES, { reveal: true })
+    expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' })
+  })
+
+  it('leaves the panel where it is otherwise', async () => {
+    suggest('us-states', 3)
+    await open(STATES)
+    expect(scrollIntoView).not.toHaveBeenCalled()
+  })
+
+  it('keeps a long basemap name inside the box', async () => {
+    suggest('nuts-1', 2)
+    const wrapper = await open(['Bretagne', 'Corse'])
+    expect(wrapper.find('button').classes()).toContain('button-icon--truncate')
   })
 
   it('never replaces the basemap by itself', async () => {

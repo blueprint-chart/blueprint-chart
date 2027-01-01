@@ -2,7 +2,7 @@
 import { ChartType } from '@blueprint-chart/lib'
 import { useChartConfig } from '@/stores/chartConfig'
 import { useChartRecommendations } from '@/composables/useChartRecommendations'
-import { CHART_TYPE_GROUPS, type ChartTypeChoice } from './editorChartTypeGroups'
+import { CHART_TYPE_GROUPS, type ChartTypeChoice, type ChartTypeGroup } from './editorChartTypeGroups'
 import IPhCheck from '~icons/ph/check'
 
 const ALIASES: Record<string, string> = {
@@ -15,10 +15,28 @@ const { recommendations } = useChartRecommendations()
 
 const currentType = computed(() => ALIASES[chartType.value] ?? chartType.value)
 const isMap = computed(() => currentType.value === ChartType.Map)
+const hasPicked = shallowRef(false)
 
 const bestMatchTypes = computed(() => {
   return recommendations.value.filter(rec => rec.fitness === 'best').map(rec => rec.chartType)
 })
+
+const groups = computed(() => {
+  if (!bestMatchTypes.value.includes(ChartType.Map)) {
+    return CHART_TYPE_GROUPS
+  }
+  const maps = CHART_TYPE_GROUPS.filter(isMapGroup)
+  const others = CHART_TYPE_GROUPS.filter(group => !isMapGroup(group))
+  return [...maps, ...others]
+})
+
+function isMapGroup({ choices }: ChartTypeGroup) {
+  return choices.some(({ value }) => value === ChartType.Map)
+}
+
+function hasOffer(group: ChartTypeGroup) {
+  return isMap.value && isMapGroup(group)
+}
 
 function isBestMatch(choice: ChartTypeChoice) {
   return bestMatchTypes.value.includes(choice.value)
@@ -31,6 +49,7 @@ function isSelected(choice: ChartTypeChoice) {
 function pick(choice: ChartTypeChoice) {
   if (!isSelected(choice)) {
     chartType.value = choice.value
+    hasPicked.value = true
   }
 }
 
@@ -44,7 +63,7 @@ function cardClassList(choice: ChartTypeChoice) {
 <template>
   <div class="editor-chart-type-picker">
     <fieldset
-      v-for="group in CHART_TYPE_GROUPS"
+      v-for="group in groups"
       :key="group.title"
       class="editor-chart-type-picker__group"
     >
@@ -86,11 +105,12 @@ function cardClassList(choice: ChartTypeChoice) {
           </span>
         </button>
       </div>
+      <MapBasemapSuggestion
+        v-if="hasOffer(group)"
+        class="mt-3"
+        :reveal="hasPicked"
+      />
     </fieldset>
-    <MapBasemapSuggestion
-      v-if="isMap"
-      class="mt-3"
-    />
   </div>
 </template>
 
@@ -158,7 +178,7 @@ function cardClassList(choice: ChartTypeChoice) {
             font-size: 0.75rem;
             font-weight: 600;
             line-height: 1rem;
-            padding: 0 0.375rem;
+            padding: 0 0.25rem;
             border-radius: var(--bs-border-radius-pill);
             background: var(--bc-thumb-badge-bg);
             color: var(--bc-thumb-badge-ink);
