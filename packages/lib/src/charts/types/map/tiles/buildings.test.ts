@@ -269,6 +269,37 @@ describe('buildings layer', () => {
       expect(block.walls[0]).toHaveLength(2)
     })
 
+    it('keeps them together when the ring starts in the middle of a wall', async () => {
+      await draw(TILTED)
+      const [northWest, northEast, southEast, southWest] = NEAR_CENTER
+      const southMiddle: Point = [southWest[0] + SIDE / 2, southWest[1]]
+      const ring = [southMiddle, southWest, northWest, northEast, southEast, southMiddle]
+      const [block] = buildingBlocks([building([ring])], lastContext)
+      expect(block.walls).toHaveLength(1)
+      expect(block.walls[0]).toHaveLength(1)
+    })
+
+    it('draws no edge along a round wall, only where a wall turns', async () => {
+      await draw(TILTED)
+      const [lon, lat] = MIDDLE
+      const round = d3.range(49).map((step): Point => {
+        const angle = step / 48 * 2 * Math.PI
+        return [lon + SIDE * Math.cos(angle), lat + SIDE * Math.sin(angle)]
+      })
+      const [block] = buildingBlocks([building([round])], lastContext)
+      expect(block.walls).toHaveLength(1)
+      expect(block.walls[0]).toHaveLength(1)
+    })
+
+    it('draws walls that cannot hide each other as one shape', async () => {
+      await draw(TILTED)
+      const wing = (west: number) => squareRing(west, -0.0001, 0.0001).reverse()
+      const courtyards = [wing(0.0001), wing(0.0003)]
+      const [block] = buildingBlocks([building([NEAR_CENTER, ...courtyards])], lastContext)
+      const faceCounts = block.walls.map(faces => faces.length)
+      expect(faceCounts).toEqual([2, 1])
+    })
+
     it('paints the walls of a building far to near, so that no edge shows through', async () => {
       await draw(TILTED)
       const courtyard = squareRing(0.0001, -0.0001, SIDE - 0.0002).reverse()
