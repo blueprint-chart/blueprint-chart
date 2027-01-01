@@ -1,4 +1,5 @@
 import * as d3 from 'd3'
+import { topology } from 'topojson-server'
 import { describe, expect, it } from 'vitest'
 import type { ChartData, ChartOptions, LayerConfig } from '../../types'
 import type { MapContext } from './context'
@@ -68,6 +69,15 @@ describe('groundInk', () => {
     expect(inkAt(BETWEEN)).toBeUndefined()
   })
 
+  it('suits the color a region takes from its value', () => {
+    const data: ChartData = { ...DATA, labels: ['LEFT'] }
+    const layer: LayerConfig = { kind: 'regions', props: { value: 'Rate', scale: 'categorical', noDataColor: '#000000' } }
+    const ctx = mapOf(layer, { colors: ['#ffff00'] }, { data })
+    const inkAt = groundInk(ctx)
+    expect(inkAt(IN_LEFT)).toEqual({ color: '#333', halo: '#ffff00' })
+    expect(inkAt(IN_RIGHT)).toEqual(BLACK_INK)
+  })
+
   it('tells the outline of a region from its bounds', () => {
     const triangle = regionOf('TRIANGLE', [[[0, 0], [50, 0], [0, 50], [0, 0]]])
     const ctx = mapOf(regionsLayer('#000000'), {}, { basemap: flatContext([triangle]).basemap })
@@ -117,6 +127,22 @@ describe('groundInk', () => {
   it('ignores every region when the highlight is on a marker', () => {
     const marker: LayerConfig = { kind: 'marker', target: 'Station', props: { at: '10,10' } }
     const ctx = mapOf(regionsLayer('#000000'), { layers: [marker], highlights: [{ target: 'Station' }] })
+    expect(groundInk(ctx)(IN_LEFT)).toBeUndefined()
+  })
+
+  it('ignores every region when the highlight is on a symbol', () => {
+    const series = [{ name: 'Rate', values: [1] }, { name: 'Lon', values: [10] }, { name: 'Lat', values: [10] }]
+    const symbols: LayerConfig = { kind: 'symbols', props: { at: 'lonlat', lon: 'Lon', lat: 'Lat', size: 'Rate' } }
+    const options = { layers: [symbols], highlights: [{ target: 'Elsewhere' }] }
+    const ctx = mapOf(regionsLayer('#000000'), options, { data: { ...DATA, series } })
+    expect(groundInk(ctx)(IN_LEFT)).toBeUndefined()
+  })
+
+  it('ignores every region when the highlight is on a shape', () => {
+    const zone = topology({ zone: LEFT.geometry })
+    const geometry: LayerConfig = { kind: 'geometry', target: 'zone', props: { topojson: JSON.stringify(zone) } }
+    const area: LayerConfig = { kind: 'area', props: { geometry: 'zone' } }
+    const ctx = mapOf(regionsLayer('#000000'), { layers: [geometry, area], highlights: [{ target: 'zone' }] })
     expect(groundInk(ctx)(IN_LEFT)).toBeUndefined()
   })
 

@@ -178,6 +178,53 @@ describe('drawRegionLabels', () => {
     expect(placeOf(ctx)).toEqual([100, 50])
   })
 
+  it('leaves out a label when the only rows clear of the marks are too narrow for it', () => {
+    const upperHalf: [number, number][] = [[50, 60], [50, 40], [98, 40], [98, 0], [102, 0], [102, 40], [150, 40]]
+    const lowerHalf: [number, number][] = [[150, 60], [102, 60], [102, 100], [98, 100], [98, 60], [50, 60]]
+    const cross = regionOf('CROSS', [[...upperHalf, ...lowerHalf]])
+    const free = flatContext([cross])
+    const marked = flatContext([cross])
+    keepRegionLabelsOff(marked, [{ x: 50, y: 40, width: 100, height: 20 }])
+    drawRegionLabels(free, [label(cross)])
+    drawRegionLabels(marked, [label(cross)])
+    expect(idsOf(free)).toEqual(['CROSS'])
+    expect(idsOf(marked)).toEqual([])
+  })
+
+  it.each([
+    ['top', -40, 2, 77],
+    ['bottom', 40, 70, 23],
+  ])('skips a nearer row out of sight past the %s of the plot', (_, moveY, markY, row) => {
+    const readerTransform = d3.zoomIdentity.translate(0, moveY)
+    const ctx = flatContext([SQUARE], {}, { readerTransform })
+    keepRegionLabelsOff(ctx, [{ x: 90, y: markY, width: 20, height: 28 }])
+    drawRegionLabels(ctx, [label(SQUARE)])
+    expect(placeOf(ctx)).toEqual([100, row])
+  })
+
+  it('looks for a clear row at each pixel of the screen when the reader zooms in', () => {
+    const readerTransform = d3.zoomIdentity.translate(-300, -150).scale(4)
+    const ctx = flatContext([SQUARE], {}, { readerTransform })
+    keepRegionLabelsOff(ctx, [{ x: 90, y: 40, width: 20, height: 24 }])
+    drawRegionLabels(ctx, [label(SQUARE)])
+    expect(placeOf(ctx)).toEqual([100, 45.75])
+  })
+
+  it('finds the marks where the tilt moves the map', () => {
+    const high = regionOf('HIGH', [squareRing(50, 0, 80)])
+    const ctx = flatContext([high], { tilt: '60' })
+    keepRegionLabelsOff(ctx, [{ x: 80, y: 49, width: 20, height: 4 }])
+    drawRegionLabels(ctx, [label(high)])
+    expect(placeOf(ctx)).toEqual([90, 34])
+  })
+
+  it('keeps the label of the larger region when two of them collide', () => {
+    const enclave = regionOf('ENCLAVE', [squareRing(80, 30, 40)])
+    const ctx = flatContext([enclave, SQUARE])
+    drawRegionLabels(ctx, [label(enclave), label(SQUARE)])
+    expect(idsOf(ctx)).toEqual(['SQUARE'])
+  })
+
   it('leaves out a label the marks leave no room for', () => {
     const ctx = flatContext([SQUARE])
     keepRegionLabelsOff(ctx, [{ x: 50, y: 0, width: 100, height: 100 }])
