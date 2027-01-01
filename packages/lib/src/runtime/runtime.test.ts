@@ -340,6 +340,47 @@ describe('initBlueprint', () => {
     })
   })
 
+  describe('runtime of maps', () => {
+    const BASE = 'https://example.com/vendor'
+    const BAR = 'chart bar-vertical { data { "A" = 10 } }'
+    const MAP = 'chart map { basemap = "world-countries" }'
+    const MAP_SCENE = BAR.replace(/}$/, 'scene "Where" { type = "map" } }')
+
+    function firstRuntime(dsl: string, runtimeUrl: string): string | null | undefined {
+      const srcdoc = buildSrcdoc(dsl, runtimeUrl)
+      const page = new DOMParser().parseFromString(srcdoc, 'text/html')
+      return page.querySelector('script[src]')?.getAttribute('src')
+    }
+
+    it.each([
+      ['a chart without a map', BAR, 'lib.iife.js', 'lib.iife.js'],
+      ['a map', MAP, 'lib.iife.js', 'lib.maps.iife.js'],
+      ['a chart with a map in a scene', MAP_SCENE, 'lib.iife.js', 'lib.maps.iife.js'],
+      ['a map and an address with a query', MAP, 'lib.iife.js?v=2', 'lib.maps.iife.js?v=2'],
+      ['a map and a renamed runtime', MAP, 'runtime.js', 'lib.maps.iife.js'],
+      ['a map and a renamed runtime with a path in its query', MAP, 'runtime.js?from=a/b.js', 'lib.maps.iife.js?from=a/b.js'],
+      ['a chart without a map and a renamed runtime', BAR, 'runtime.js', 'runtime.js'],
+      ['a map and the runtime of maps', MAP, 'lib.maps.iife.js', 'lib.maps.iife.js'],
+      ['a map and the runtime of maps with a hash', MAP, 'lib.maps.iife-abc123.js', 'lib.maps.iife-abc123.js'],
+    ])('loads the right file for %s', (_, dsl, given, loaded) => {
+      expect(firstRuntime(dsl, `${BASE}/${given}`)).toBe(`${BASE}/${loaded}`)
+    })
+
+    function writtenScripts(runtime?: object): string[] {
+      const srcdoc = buildSrcdoc(MAP, `${BASE}/lib.iife.js`)
+      const page = new DOMParser().parseFromString(srcdoc, 'text/html')
+      const fallback = page.querySelector('script:not([src])')!
+      const write = vi.fn()
+      new Function('window', 'document', fallback.textContent!)({ BlueprintChart: runtime }, { write })
+      return write.mock.calls.flat()
+    }
+
+    it('falls back to the given runtime when the one of maps is missing', () => {
+      expect(writtenScripts()).toEqual([`<script src="${BASE}/lib.iife.js"></script>`])
+      expect(writtenScripts({})).toEqual([])
+    })
+  })
+
   describe('map sources', () => {
     const MAP = 'chart map { basemap = "world-countries" }'
     const SOURCES = { assetBase: 'https://maps.test/geo/' }
@@ -399,7 +440,7 @@ describe('initBlueprint', () => {
       vi.stubGlobal('BlueprintChart', runtime)
       const srcdoc = buildSrcdoc(MAP, 'https://example.com/runtime.js', 'light', SOURCES)
       const page = new DOMParser().parseFromString(srcdoc, 'text/html')
-      const script = page.querySelector('script:not([src])')!
+      const script = page.querySelector('script:last-of-type')!
       document.body.innerHTML = '<div id="chart"></div>'
       new Function(script.textContent!)()
     }

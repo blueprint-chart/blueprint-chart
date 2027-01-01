@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ButtonIcon, FormControlCheckbox, FormControlSliderInput, FormControlTextInput } from '@blueprint-chart/ui'
-import { parseInRange, parseLonLat, ZOOM_RANGE } from '@blueprint-chart/lib'
+import { parseInRange, ZOOM_RANGE } from '@blueprint-chart/lib'
+import { useLatLonDraft } from '@/composables/useLatLonDraft'
 import { useMapBasemap } from '@/composables/useMapBasemap'
 import { useMapView } from '@/composables/useMapView'
 import { useMapViewOptions } from '@/composables/useMapViewOptions'
@@ -17,37 +18,26 @@ const { activeIndex } = useScenes()
 const { containerRef } = usePreviewContainer()
 const { clearView } = useMapView(containerRef)
 
-/** The texts being typed, which the map only takes once they are complete. */
-const centerDraft = shallowRef<string>()
+const { text: centerText, error: centerError, setDraft: setCenterDraft, dropDraft: dropCenterDraft, saveDraft: saveCenter } = useLatLonDraft(() => center.value, setCenter)
+
+/** The text being typed, which the map only takes once it is complete. */
 const zoomDraft = shallowRef<string>()
 
-const centerText = computed(() => centerDraft.value ?? center.value)
 const zoomText = computed(() => zoomDraft.value ?? zoom.value)
 
 const isFramed = computed(() => center.value !== '' || zoom.value !== '')
 const showsData = computed(() => isZoomedToData.value && !isFramed.value)
-const centerError = computed(() => {
-  const isValid = !centerText.value || parseLonLat(centerText.value)
-  return isValid ? undefined : 'Enter a longitude and a latitude, such as 2.35,48.85.'
-})
 const zoomError = computed(() => {
   const isValid = !zoomText.value || parseInRange(zoomText.value, ZOOM_RANGE) !== undefined
   return isValid ? undefined : `Enter a number from ${MIN_ZOOM} to ${MAX_ZOOM}.`
 })
 
 function dropDrafts() {
-  centerDraft.value = undefined
+  dropCenterDraft()
   zoomDraft.value = undefined
 }
 
 watch([center, zoom, activeIndex], dropDrafts)
-
-function saveCenter() {
-  if (centerDraft.value !== undefined && !centerError.value) {
-    setCenter(centerDraft.value.trim())
-    centerDraft.value = undefined
-  }
-}
 
 function saveZoom() {
   if (zoomDraft.value !== undefined && !zoomError.value) {
@@ -87,11 +77,11 @@ function zoomToData(isOn: boolean) {
       />
       <FormControlTextInput
         id="map-view-center"
-        label="Center"
+        label="Center (latitude, longitude)"
         placeholder="Automatic"
         :model-value="centerText"
         :error="centerError"
-        @update:model-value="(value) => centerDraft = value"
+        @update:model-value="setCenterDraft"
         @change="saveCenter"
       />
       <FormControlTextInput

@@ -131,24 +131,22 @@ function itemsLayout(position: MapLegendPosition): string {
   return isRow(position) ? position : LegendPosition.Left
 }
 
-function roundEdge(value: number): number {
-  return Math.abs(value) >= 1000 ? Math.round(value) : Number(value.toPrecision(4))
+/** The same number of decimals on every limit, or the breaks of the author as written. */
+function defaultFormat({ decimals }: ColorScale): string {
+  return decimals === undefined ? ',' : `,.${decimals}f`
 }
 
-function edgeLabel(value: number, numberFormat?: string): string {
-  return numberFormat ? formatValueLabel(value, numberFormat) : formatValueLabel(roundEdge(value), ',')
-}
-
-function binLabel({ from, to }: ColorBin, numberFormat?: string): string {
-  const start = edgeLabel(from, numberFormat)
-  return from === to ? start : `${start} – ${edgeLabel(to, numberFormat)}`
+function binLabel({ from, to }: ColorBin, numberFormat: string): string {
+  const start = formatValueLabel(from, numberFormat)
+  return from === to ? start : `${start} – ${formatValueLabel(to, numberFormat)}`
 }
 
 /** Bins or categories, plus "No data" when some region has none. */
 export function colorLegendEntries(scale: ColorScale, opts: ColorLegendOptions): LegendEntry[] {
+  const numberFormat = opts.numberFormat ?? defaultFormat(scale)
   const bins = scale.bins.map((bin, index) => ({
     key: String(index),
-    label: binLabel(bin, opts.numberFormat),
+    label: binLabel(bin, numberFormat),
     color: bin.color,
   }))
   const categories = scale.categories.map(({ label, color }) => ({ key: label, label, color }))
@@ -371,7 +369,7 @@ function appendGradient(parent: SVGGElement, ramp: string[]): string {
   return id
 }
 
-function drawGradient(parent: SVGGElement, scale: ColorScale, x: number, top: number, numberFormat?: string): void {
+function drawGradient(parent: SVGGElement, scale: ColorScale, x: number, top: number, numberFormat = defaultFormat(scale)): void {
   const [min, max] = scale.domain
   const group = d3.select(parent)
     .append('g')
@@ -384,8 +382,8 @@ function drawGradient(parent: SVGGElement, scale: ColorScale, x: number, top: nu
     .attr('width', GRADIENT_WIDTH)
     .attr('height', GRADIENT_BAR_HEIGHT)
     .attr('fill', `url(#${gradientId})`)
-  appendText(group, edgeLabel(min, numberFormat), { x: 0, anchor: Anchor.Start }, GRADIENT_LABEL_BASELINE, GRADIENT_FONT_PX)
-  appendText(group, edgeLabel(max, numberFormat), { x: GRADIENT_WIDTH, anchor: Anchor.End }, GRADIENT_LABEL_BASELINE, GRADIENT_FONT_PX)
+  appendText(group, formatValueLabel(min, numberFormat), { x: 0, anchor: Anchor.Start }, GRADIENT_LABEL_BASELINE, GRADIENT_FONT_PX)
+  appendText(group, formatValueLabel(max, numberFormat), { x: GRADIENT_WIDTH, anchor: Anchor.End }, GRADIENT_LABEL_BASELINE, GRADIENT_FONT_PX)
 }
 
 function hatchSwatch(svg: SVGSVGElement, item: SVGGElement): void {

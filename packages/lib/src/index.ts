@@ -52,6 +52,7 @@ export type {
   FrameOptions,
   AreaFillConfig,
   LayerConfig,
+  MapFrame,
   OverlayConfig,
   AnnotationConfig,
   PointAnnotationConfig,
@@ -86,7 +87,7 @@ export { loadRowNotices } from './charts/types/map/row-notices'
 export { columnValues } from './charts/types/map/columns'
 export { configureMapSources, type MapSources } from './charts/types/map/asset-store'
 export { CORE_BASEMAPS, findBasemapEntry, geometryName, inlineBasemap, loadBasemap, type Basemap, type BasemapEntry, type MatchKey } from './charts/types/map/basemaps'
-export { DEFAULT_BASEMAP, parseInRange, parseLonLat, readMapConfig, ZOOM_RANGE } from './charts/types/map/config'
+export { DEFAULT_BASEMAP, hasSharedScale, parseInRange, parseLonLat, readMapConfig, ZOOM_RANGE } from './charts/types/map/config'
 export { getReaderView, setReaderView, MAP_VIEW_EVENT, type MapViewDetail, type ReaderView } from './charts/types/map/interaction'
 export { mapLonLatAt } from './charts/types/map/map'
 export { loadCatalog, searchCatalog, type CatalogEntry } from './charts/types/map/catalog'

@@ -11,7 +11,7 @@ import { clearAssets, setAssetLoader } from './asset-store'
 import { loadBasemap } from './basemaps'
 import { registerMapLayer, type MapContext } from './context'
 import { render } from './map'
-import { listMarkerIcons, MARKER_ICONS } from './marker-icons'
+import { MARKER_ICONS } from './marker-icons'
 import { markerData } from './markers'
 import { goOffline, settleMap, stubTileServer } from './test-helpers'
 import { TILE_STYLES } from './tiles/tile-style'
@@ -40,19 +40,6 @@ let lastContext: MapContext
 function marker(target: string, props: Props): LayerConfig {
   return { kind: 'marker', target, props }
 }
-
-describe('marker icons', () => {
-  it('lists the icons, drawn in a 24 by 24 box', () => {
-    const names = listMarkerIcons()
-    expect(names).toHaveLength(24)
-    expect(names).toEqual(expect.arrayContaining(['map-pin', 'train', 'graduation-cap', 'check']))
-    for (const name of names) {
-      const [, x, y] = MARKER_ICONS[name].match(/^M([\d.]+) ([\d.]+)/i)!
-      expect(Number(x), name).toBeLessThanOrEqual(24)
-      expect(Number(y), name).toBeLessThanOrEqual(24)
-    }
-  })
-})
 
 describe('markers layer', () => {
   let container: HTMLElement

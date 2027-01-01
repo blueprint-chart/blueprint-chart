@@ -2,6 +2,7 @@ import * as d3 from 'd3'
 import chroma from 'chroma-js'
 import { parseNumericCell } from '../../number-parse'
 import { DEFAULT_COLORS, resolvePalette } from '../../palettes'
+import { dataDecimals, decimalsOf, outerLimits, roundThresholds, roundUp } from './limits'
 
 export const SCALE_KINDS = ['sequential', 'diverging', 'categorical'] as const
 export const STEPS_KINDS = ['continuous', 'quantize', 'quantile', 'natural', 'custom'] as const
@@ -31,8 +32,10 @@ export interface ColorScale {
   color: (value: number | string | undefined) => string | undefined
   /** Empty when steps is `continuous`, kind is `categorical` or there is no numeric value. */
   bins: ColorBin[]
-  /** `[0, 0]` when there is no numeric value. */
+  /** Rounded outwards. `[0, 0]` when there is no numeric value. */
   domain: [number, number]
+  /** Decimals that every limit needs. Undefined for the breaks of the author, which stay as written. */
+  decimals?: number
   /** Categorical only. */
   categories: { label: string, color: string }[]
   /** Colors at regular intervals along the domain, for a continuous legend gradient. */
@@ -153,18 +156,23 @@ function breakAtMidpoint(thresholds: number[], numbers: number[], midpoint: numb
 function computedEdges(numbers: number[], spec: ColorScaleSpec): number[] {
   const [min, max] = numericDomain(numbers)
   const thresholds = computedThresholds(numbers, spec)
-  const reachable = thresholds.filter(threshold => threshold > min && threshold <= max)
+  const rounded = roundThresholds(thresholds, numbers)
+  const reachable = rounded.filter(threshold => threshold > min && threshold <= max)
   const midpoint = spec.midpoint ?? 0
   const hasBothSides = min < midpoint && midpoint < max
   const inner = spec.kind === 'diverging' && hasBothSides
     ? breakAtMidpoint(reachable, numbers, midpoint)
     : reachable
-  return [min, ...new Set(inner), max]
+  const decimals = decimalsOf(inner, dataDecimals(numbers))
+  const [start, end] = outerLimits([min, max], decimals)
+  return [start, ...new Set(inner), end]
 }
 
 /** Every break makes an edge, even beyond the data, so that the colors hold when the data changes. */
 function customEdges(numbers: number[], breaks: number[]): number[] {
-  const [min, max] = numericDomain([...numbers, ...breaks])
+  const decimals = dataDecimals(numbers)
+  const limits = outerLimits(numericDomain(numbers), decimals)
+  const [min, max] = numericDomain([...limits, ...breaks])
   return [min, ...d3.sort(new Set(breaks)), max]
 }
 
@@ -242,11 +250,13 @@ function buildNumericScale(values: Cell[], spec: ColorScaleSpec): ColorScale {
   const thresholds = bins.slice(1).map(bin => bin.from)
   const binnedColor = d3.scaleThreshold(thresholds, bins.map(bin => bin.color))
   const colorAt = bins.length > 0 ? binnedColor : continuousColor
+  const decimals = decimalsOf(thresholds, dataDecimals(numbers))
   return {
     kind: spec.kind,
     color: value => isNumeric(value) ? colorAt(value) : undefined,
     bins,
-    domain,
+    domain: outerLimits(domain, decimals),
+    decimals: spec.steps === 'custom' ? undefined : decimals,
     categories: [],
     ramp: sampleRamp(domain, continuousColor),
   }
@@ -277,7 +287,7 @@ export function buildColorScale(values: Cell[], spec: ColorScaleSpec): ColorScal
     : buildNumericScale(values, spec)
 }
 
-function isTextOnly(values: Cell[]): boolean {
+export function isTextOnly(values: Cell[]): boolean {
   const hasText = values.some(value => typeof value === 'string' && value !== '')
   return hasText && !values.some(isNumeric)
 }
@@ -288,8 +298,14 @@ function defaultKind(values: Cell[]): ScaleKind {
 }
 
 function defaultMidpoint(values: Cell[]): number {
-  const [min, max] = numericDomain(values.filter(isNumeric))
-  return min <= 0 && max >= 0 ? 0 : (min + max) / 2
+  const numbers = values.filter(isNumeric)
+  const [min, max] = numericDomain(numbers)
+  if (min <= 0 && max >= 0) {
+    return 0
+  }
+  const middle = (min + max) / 2
+  const rounded = roundUp(middle, dataDecimals(numbers))
+  return rounded < max ? rounded : middle
 }
 
 function parseClasses(prop: string | number | undefined): number {

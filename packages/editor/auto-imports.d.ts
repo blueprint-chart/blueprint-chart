@@ -305,6 +305,7 @@ declare global {
   const useIntervalFn: typeof import('@vueuse/core').useIntervalFn
   const useKeyModifier: typeof import('@vueuse/core').useKeyModifier
   const useLastChanged: typeof import('@vueuse/core').useLastChanged
+  const useLatLonDraft: typeof import('./src/composables/useLatLonDraft').useLatLonDraft
   const useLazyTooltip: typeof import('./src/composables/useLazyTooltip').useLazyTooltip
   const useListedLayers: typeof import('./src/composables/useListedLayers').useListedLayers
   const useLoadedBasemap: typeof import('./src/composables/useRegionMatch').useLoadedBasemap
@@ -316,6 +317,7 @@ declare global {
   const useMapColumns: typeof import('./src/composables/useMapColumns').useMapColumns
   const useMapMarkers: typeof import('./src/composables/useMapMarkers').useMapMarkers
   const useMapView: typeof import('./src/composables/useMapView').useMapView
+  const useMapViewBarPlace: typeof import('./src/composables/useMapViewBarPlace').useMapViewBarPlace
   const useMapViewOptions: typeof import('./src/composables/useMapViewOptions').useMapViewOptions
   const useMarkerDrag: typeof import('./src/composables/useMarkerDrag').useMarkerDrag
   const useMarkerPlacement: typeof import('./src/composables/useMarkerPlacement').useMarkerPlacement
