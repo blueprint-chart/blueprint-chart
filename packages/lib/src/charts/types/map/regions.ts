@@ -430,9 +430,9 @@ function removeTooltips(container: HTMLElement): void {
 }
 
 /** The regions layer, which always draws first, removes the tooltips of the previous render. */
-export function addTooltips(ctx: MapContext, group: SVGGElement, marks: unknown[], format: (datum: unknown) => string): void {
+export function addTooltips(ctx: MapContext, group: SVGGElement, marks: unknown[], format: (datum: unknown) => string, anchorSelector?: string): void {
   const tooltips = new MarkTooltips(d3.select(group))
-  tooltips.use(createTooltipPlugin({ format }))
+  tooltips.use(createTooltipPlugin({ format, anchorSelector }))
   tooltips.draw(marks)
   const others = tooltipsByContainer.get(ctx.container) ?? []
   tooltipsByContainer.set(ctx.container, [...others, tooltips])

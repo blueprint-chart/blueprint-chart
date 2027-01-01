@@ -425,13 +425,15 @@ function markerReach(marker: MarkerDatum): number {
 function touchRadius(marker: MarkerDatum, shaped: MarkerDatum[]): number {
   const [x, y] = touchedMiddle(marker)
   const reach = markerReach(marker)
-  const others = shaped.filter(other => other !== marker)
-  const gaps = others.map((other) => {
-    const [otherX, otherY] = touchedMiddle(other)
-    const distance = Math.hypot(otherX - x, otherY - y)
-    return Math.max(0, distance - reach - markerReach(other))
-  })
-  const narrowest = d3.min(gaps) ?? Infinity
+  let narrowest = Infinity
+  for (const other of shaped) {
+    if (other !== marker) {
+      const [otherX, otherY] = touchedMiddle(other)
+      const distance = Math.hypot(otherX - x, otherY - y)
+      const gap = Math.max(0, distance - reach - markerReach(other))
+      narrowest = Math.min(narrowest, gap)
+    }
+  }
   return Math.min(TOUCH_SIZE / 2, reach + narrowest / 2)
 }
 
@@ -443,8 +445,8 @@ function drawTouchAreas(ctx: MapContext, group: SVGGElement, markers: MarkerDatu
     .selectAll<SVGGElement, MarkerDatum>(MARKER_SELECTOR)
     .filter(marker => markers.includes(marker))
   elements.selectAll(`.${TOUCH_AREA_CLASS}`).remove()
-  const touchable = elements.filter(marker => shaped.includes(marker))
   const radii = new Map(shaped.map(marker => [marker, touchRadius(marker, shaped)]))
+  const touchable = elements.filter(marker => radii.has(marker))
   const radiusOf = (marker: MarkerDatum) => radii.get(marker)!
   appendTouchArea(touchable, 'rect')
     .attr('x', marker => -radiusOf(marker))
@@ -478,7 +480,8 @@ function drawMarkers(ctx: MapContext): void {
   afterJoin(ctx, () => hideCovered(ctx, group, markers))
   afterJoin(ctx, () => drawTouchAreas(ctx, group, markers))
   if (ctx.options.tooltips) {
-    afterJoin(ctx, () => addTooltips(ctx, group, markers, datum => markerName(datum as MarkerDatum)))
+    const nameOf = (datum: unknown) => markerName(datum as MarkerDatum)
+    afterJoin(ctx, () => addTooltips(ctx, group, markers, nameOf, BODY_SELECTOR))
   }
 }
 

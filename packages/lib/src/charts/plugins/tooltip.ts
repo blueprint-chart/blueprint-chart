@@ -70,11 +70,6 @@ export function makeDefaultFormat(numberFormat?: string): (d: unknown) => string
   }
 }
 
-/** What is drawn of a mark, without the invisible area around a marker. */
-function shapeOf(mark: SVGElement): SVGElement {
-  return mark.querySelector<SVGElement>('.bc-map__marker__body') ?? mark
-}
-
 /** A mark cut by the edge of the chart, such as a region of a zoomed map, is pointed at in the middle of what is left in view. */
 function anchorOf(mark: SVGElement): ReferenceElement {
   const view = mark.ownerSVGElement!.getBoundingClientRect()
@@ -94,8 +89,11 @@ function anchorOf(mark: SVGElement): ReferenceElement {
 export function createTooltipPlugin<TData = unknown>(options?: {
   format?: (datum: unknown) => string
   numberFormat?: string
+  /** Part of a mark to point at, instead of the whole. */
+  anchorSelector?: string
 }): Plugin<TData> {
   const fmt = options?.format ?? makeDefaultFormat(options?.numberFormat)
+  const anchorSelector = options?.anchorSelector
   let tooltipEl: HTMLDivElement | null = null
   let removalObserver: MutationObserver | null = null
   const cleanups: (() => void)[] = []
@@ -146,7 +144,8 @@ export function createTooltipPlugin<TData = unknown>(options?: {
           document.body.appendChild(tooltipEl)
           hideWithMark(el)
 
-          const anchor = anchorOf(shapeOf(el))
+          const part = anchorSelector ? el.querySelector<SVGElement>(anchorSelector) : null
+          const anchor = anchorOf(part ?? el)
           computePosition(anchor, tooltipEl, {
             placement: 'top',
             middleware: [offset(8), flip(), shift()],
