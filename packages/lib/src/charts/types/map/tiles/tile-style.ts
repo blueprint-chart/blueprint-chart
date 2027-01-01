@@ -12,8 +12,8 @@ export interface TileLabelStyle {
   /** In px. */
   letterSpacing?: number
   isUppercase?: boolean
-  /** Whether the name can go above or below its point when something is in its way. */
-  isMovable?: boolean
+  /** What can move the name from its point. A region has no exact point, so that other names can move its own too. */
+  movedBy?: 'markers' | 'anything'
   /** Instead of the usual color of the labels. */
   color?: string
 }
@@ -139,13 +139,14 @@ function isLandBoundary(minLevel: number, maxLevel: number): TileRule['filter'] 
   }
 }
 
-/** Lets a theme override each color of the tiles. */
+/** Lets a theme override each color of the tiles. The lighter tone follows the color of the labels, unless it has its own. */
 function toVariables(palette: Palette): Palette {
   const entries = Object.entries(palette).map(([role, color]) => {
     const name = role.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`)
     return [role, `var(--bc-map-tiles-${name}, ${color})`]
   })
-  return Object.fromEntries(entries)
+  const labelMuted = `var(--bc-map-tiles-label-muted, var(--bc-map-tiles-label, ${palette.labelMuted}))`
+  return { ...Object.fromEntries(entries), labelMuted }
 }
 
 function landRules({ grass, wood, bare }: Palette): TileRule[] {
@@ -192,8 +193,8 @@ function boundaryRules({ boundary }: Palette): TileRule[] {
 function placeRules({ labelMuted }: Palette): TileRule[] {
   const field = LABEL_FIELD
   const country: TileLabelStyle = { field, size: 11, priority: 6, letterSpacing: 1.5, isUppercase: true }
-  const city: TileLabelStyle = { field, size: 12, priority: 5, fontWeight: 600, isMovable: true }
-  const region: TileLabelStyle = { field, size: 11, priority: 4, color: labelMuted, isMovable: true }
+  const city: TileLabelStyle = { field, size: 12, priority: 5, fontWeight: 600, movedBy: 'markers' }
+  const region: TileLabelStyle = { field, size: 11, priority: 4, letterSpacing: 0.5, color: labelMuted, movedBy: 'anything' }
   return [
     { layer: 'place', filter: hasClass('country'), label: country },
     { layer: 'place', filter: hasClass('city'), label: city },

@@ -870,6 +870,54 @@ describe('tiles layer', () => {
           expect(intersect(boxOf(city, 600), marker)).toBe(false)
         })
 
+        it.each([
+          ['dot', '24'],
+          ['pin', '12'],
+          ['icon', '12'],
+        ])('moves the name of a city off a marker larger than usual (%s of size %s)', async (style, size) => {
+          addPlace([5.37, 43.296], { class: 'city', name: 'Marseille' })
+          await draw(MARSEILLE, [{ kind: 'marker', target: 'Old Port', props: { at: '5.37,43.296', style, size } }])
+          expect(count('Marseille')).toBe(1)
+          const city = boxOf(placeNamed('Marseille'), 600)
+          const [x, y] = lastContext.project([5.37, 43.296])!
+          const radius = style === 'dot' ? 24 : 16
+          const marker = { left: x - radius, right: x + radius, top: y - radius, bottom: y + (style === 'pin' ? 0 : radius) }
+          expect(intersect(city, marker)).toBe(false)
+        })
+
+        it('moves the name of a city beside a column of markers', async () => {
+          addPlace([5.37, 43.296], { class: 'city', name: 'Marseille' })
+          const positions = ['5.37,43.296', '5.37,43.312', '5.37,43.28']
+          const markers = positions.map((position, index) => ({ kind: 'marker', target: `Stop ${index}`, props: { at: position } }))
+          await draw({ ...MARSEILLE, zoom: '11' }, markers)
+          expect(count('Marseille')).toBe(1)
+          const [x, y] = lastContext.project([5.37, 43.296])!
+          const city = placeNamed('Marseille')
+          const distance = Math.hypot(Number(city.getAttribute('x')) - x, Number(city.getAttribute('y')) - y)
+          expect(distance).toBeLessThan(24)
+        })
+
+        it('moves the name of a city off the label of a marker', async () => {
+          addPlace([5.37, 43.296], { class: 'city', name: 'Marseille' })
+          const props = { at: '5.33,43.296', labelPosition: 'E' }
+          await draw(MARSEILLE, [{ kind: 'marker', target: 'The Old Port of the city', props }])
+          const label = boxOf(container.querySelector('.bc-map__marker-label text')!, 600)
+          expect(count('Marseille')).toBe(1)
+          expect(intersect(boxOf(placeNamed('Marseille'), 600), label)).toBe(false)
+        })
+
+        it('leaves out the name of a city rather than move it off the name of another', async () => {
+          await draw(MARSEILLE)
+          addPlace(at(300, 100), { class: 'city', name: 'Ankara' })
+          addPlace(at(310, 94), { class: 'city', name: 'Istanbul' })
+          clearAssets()
+          await draw(MARSEILLE)
+          const shown = ['Ankara', 'Istanbul'].filter(name => names().includes(name))
+          expect(shown).toHaveLength(1)
+          const expected = { Ankara: 100, Istanbul: 94 }[shown[0]]!
+          expect(Number(placeNamed(shown[0]).getAttribute('y'))).toBeCloseTo(expected)
+        })
+
         it('does not name a city outside the map', async () => {
           await draw(MARSEILLE)
           addPlace(at(300, -5), { class: 'city', name: 'Aix' })

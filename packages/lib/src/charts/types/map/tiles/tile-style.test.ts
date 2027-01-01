@@ -76,7 +76,8 @@ describe('tile styles', () => {
     expect(city.fontWeight).toBe(600)
     expect(city.isUppercase).toBeUndefined()
     expect(region.fontWeight).toBeUndefined()
-    expect(region.color).toMatch(COLOR)
+    expect(region.letterSpacing).toBeGreaterThan(0)
+    expect(region.letterSpacing).toBeLessThan(country.letterSpacing!)
     expect(region.color).not.toBe(style.labelColor)
   })
 
@@ -87,7 +88,12 @@ describe('tile styles', () => {
     const [usual] = style.labelColor.match(/#[0-9a-f]+/i)!
     const contrast = wcagContrastRatio(tone, style.ground)
     expect(contrast).toBeGreaterThanOrEqual(4.5)
-    expect(contrast).toBeLessThan(wcagContrastRatio(usual, style.ground))
+    expect(wcagContrastRatio(usual, style.ground) - contrast).toBeGreaterThan(0.5)
+  })
+
+  it.each(NAMES)('%s writes the regions in the label color of a theme that sets no lighter tone', (name) => {
+    const { color } = placeLabel(TILE_STYLES[name], 'state')
+    expect(color).toMatch(/^var\(--bc-map-tiles-label-muted, var\(--bc-map-tiles-label, #[0-9a-f]{6}\)\)$/)
   })
 
   it('draws the streets darker than the buildings they run between', () => {

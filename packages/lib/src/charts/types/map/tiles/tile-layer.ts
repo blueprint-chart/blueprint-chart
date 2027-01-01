@@ -5,10 +5,12 @@ import { MAP_TILES } from '../config'
 import { registerMapLayer, type MapContext } from '../context'
 import { labelInk } from '../ink'
 import { authoredZoom } from '../interaction'
-import { drawLabels, namedPlaces, type LabelCandidate } from '../labels'
+import { drawLabels, labelSize, namedPlaces, overlaps, type LabelBox, type LabelCandidate } from '../labels'
+import { markerRooms } from '../markers'
 import { placeMatcher } from '../named-places'
 import { isMovable, reachesZoom } from '../projection'
 import { clippedRegion } from '../region-labels'
+import type { SymbolExtent } from '../symbol-shapes'
 import { groundRect } from '../tilt'
 import { groundAnchor } from '../view-tween'
 import { coveringTiles, tileZoom, type LonLatBounds, type TileId } from './tile-math'
@@ -43,8 +45,10 @@ const PATH_DIGITS = 1
 const HALO_WIDTH = 3
 /** Wider than a space, for two names not to read as one. */
 const NAME_GAP = 6
-/** From a place to its name once moved. Clears the largest marker of the default size. */
-const MOVED_NAME_OFFSET = 14
+/** From a marker to the name it moves. */
+const MARKER_OFFSET = 3
+/** From the point of a region to its name once moved. */
+const REGION_OFFSET = 14
 /** Two places with the same name nearer than this are one: tiles overlap, and some cities are also regions. */
 const SAME_PLACE_DISTANCE = 60
 const FALLBACK_FIELD = 'name'
@@ -262,10 +266,33 @@ function drawTiles(ctx: MapContext): void {
   }
 }
 
-/** Only a place on the map can have its name moved, for those around the map to stay out. */
-function namePositions({ width, height }: MapContext, [x, y]: Point, { isMovable }: TileLabelStyle): LabelCandidate['positions'] {
-  const isOnMap = x >= 0 && x <= width && y >= 0 && y <= height
-  return isMovable && isOnMap ? ['C', 'N', 'S'] : ['C']
+/** How far the boxes go around a point, with the gap a name needs on its sides. */
+function extentAround([x, y]: Point, markers: LabelBox[], labels: LabelBox[]): SymbolExtent {
+  const boxes = [...markers, ...labels]
+  const tops = boxes.map(box => y - box.y)
+  const bottoms = boxes.map(box => box.y + box.height - y)
+  // A long label would send the name too far to the side.
+  const sides = markers.flatMap(box => [x - box.x, box.x + box.width - x])
+  return { top: Math.max(0, ...tops), bottom: Math.max(0, ...bottoms), halfWidth: Math.max(0, ...sides) + NAME_GAP }
+}
+
+/** Moves a name off the markers, never off other names: nothing would show that it is no longer at its place. */
+function moveOffMarkers(ctx: MapContext, candidate: LabelCandidate): LabelCandidate {
+  const { anchor, text, fontSize, fontWeight, letterSpacing } = candidate
+  const [x, y] = anchor
+  const { width, height } = labelSize(text, fontSize, fontWeight, letterSpacing)
+  const box = { x: x - width / 2, y: y - height / 2, width, height }
+  const isInTheWay = (room: LabelBox) => overlaps(box, room, NAME_GAP)
+  const rooms = markerRooms(ctx)
+  const markers = rooms.markers.filter(isInTheWay)
+  const labels = rooms.labels.filter(isInTheWay)
+  if (markers.length + labels.length === 0) {
+    return candidate
+  }
+  const extent = extentAround(anchor, markers, labels)
+  const isNearerAbove = extent.top <= extent.bottom
+  const positions: LabelCandidate['positions'] = isNearerAbove ? ['N', 'S', 'E', 'W'] : ['S', 'N', 'E', 'W']
+  return { ...candidate, positions, extent, offset: MARKER_OFFSET }
 }
 
 function areNear({ anchor: [ax, ay] }: LabelCandidate, { anchor: [bx, by] }: LabelCandidate): boolean {
@@ -285,6 +312,19 @@ function withoutRepeats(candidates: LabelCandidate[]): LabelCandidate[] {
   return [...keptByName.values()].flat()
 }
 
+/** Only the name of a place on the map can move, for those around the map to stay out. */
+function movable(ctx: MapContext, candidate: LabelCandidate, { movedBy }: TileLabelStyle): LabelCandidate {
+  const [x, y] = candidate.anchor
+  const isOnMap = x >= 0 && x <= ctx.width && y >= 0 && y <= ctx.height
+  if (!movedBy || !isOnMap) {
+    return candidate
+  }
+  if (movedBy === 'markers') {
+    return moveOffMarkers(ctx, candidate)
+  }
+  return { ...candidate, positions: ['C', 'N', 'S'], offset: REGION_OFFSET }
+}
+
 function placeCandidate(ctx: MapContext, place: GeoJSON.Feature, label: TileLabelStyle): LabelCandidate | undefined {
   const properties = place.properties ?? {}
   const name = String(properties[label.field] ?? properties[FALLBACK_FIELD] ?? '')
@@ -297,14 +337,11 @@ function placeCandidate(ctx: MapContext, place: GeoJSON.Feature, label: TileLabe
   const priority = label.priority * PRIORITY_STEP - rank
   const { size: fontSize, fontWeight, letterSpacing, isUppercase, color: tileColor } = label
   const text = isUppercase ? name.toUpperCase() : name
-  const positions = namePositions(ctx, anchor, label)
-  return {
+  const candidate: LabelCandidate = {
     id: name,
     text,
     anchor,
     priority,
-    positions,
-    offset: MOVED_NAME_OFFSET,
     gap: NAME_GAP,
     callout: false,
     fontSize,
@@ -313,6 +350,7 @@ function placeCandidate(ctx: MapContext, place: GeoJSON.Feature, label: TileLabe
     tileColor,
     haloWidth: HALO_WIDTH,
   }
+  return movable(ctx, candidate, label)
 }
 
 function drawPlaces(ctx: MapContext): void {

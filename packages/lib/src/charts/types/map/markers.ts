@@ -46,6 +46,12 @@ interface MarkerData {
   outside: string[]
 }
 
+/** What the markers and their labels take on the map. */
+export interface MarkerRooms {
+  markers: LabelBox[]
+  labels: LabelBox[]
+}
+
 interface MarkerRoom {
   /** From the position up to the middle of the marker. */
   rise: number
@@ -85,6 +91,15 @@ const ROOM: Record<MarkerStyle, MarkerRoom> = {
   pin: { rise: 11, halfWidth: 8, halfHeight: 11 },
   icon: { rise: 0, halfWidth: DISC_RADIUS, halfHeight: DISC_RADIUS },
   text: { rise: 0, halfWidth: 0, halfHeight: 0 },
+}
+
+const NO_ROOMS: MarkerRooms = { markers: [], labels: [] }
+/** The overlay is new on each render, so its rooms never outlive it. */
+const roomsByOverlay = new WeakMap<SVGGElement, MarkerRooms>()
+
+/** Empty until the labels of the markers are placed. */
+export function markerRooms({ overlay }: Pick<MapContext, 'overlay'>): MarkerRooms {
+  return roomsByOverlay.get(overlay) ?? NO_ROOMS
 }
 
 export function markerData(ctx: MapContext): MarkerData {
@@ -329,6 +344,7 @@ function drawMarkerLabels(ctx: MapContext): void {
     return labelCandidate(marker, above, marks, boxes.get(marker), markByMarker.get(marker))
   })
   const arranged = arrangeInOverlay(ctx, candidates)
+  roomsByOverlay.set(ctx.overlay, { markers: [...boxes.values()], labels: arranged.map(({ box }) => box) })
   const inkAt = labelInk(ctx)
   const placements = arranged.map(placement => withInk(placement, inkAt))
   const centered = placements.filter(isOnMarker)
