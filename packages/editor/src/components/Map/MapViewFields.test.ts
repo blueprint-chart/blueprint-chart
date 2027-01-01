@@ -1,7 +1,8 @@
 import { mount } from '@vue/test-utils'
+import { useDslOutput } from '@/composables/useDslOutput'
 import { useDslSync } from '@/composables/useDslSync'
 import { useScenes } from '@/stores/scenes'
-import { findButton, openMap } from '@/utils/map/testMap'
+import { findButton, findCheckbox, openMap } from '@/utils/map/testMap'
 import MapViewFields from './MapViewFields.vue'
 
 describe('MapViewFields', () => {
@@ -22,12 +23,22 @@ describe('MapViewFields', () => {
     useScenes().add()
     useScenes().setActive(0)
     await nextTick()
-    expect(field('center').element.value).toBe('10,10')
-    await type('center', '2.35, 48.85')
+    expect(field('center').element.value).toBe('10, 10')
+    await type('center', '48.85, 2.35')
     await type('zoom', '5.5')
     await field('tilt').setValue('45')
-    expect(useScenes().scenes.value[0].chartTypeOptions).toEqual({ center: '2.35, 48.85', zoom: '5.5', tilt: '45' })
+    expect(useScenes().scenes.value[0].chartTypeOptions).toEqual({ center: '2.35,48.85', zoom: '5.5', tilt: '45' })
     expect(options.baseOptions.value).toMatchObject({ center: '10,10', zoom: '' })
+  })
+
+  it('reads and shows the center latitude first, as the marker search does', async () => {
+    const { wrapper, options, field, type } = open()
+    expect(wrapper.find('label[for="map-view-center"]').text()).toBe('Center (latitude, longitude)')
+    await type('center', '48.85, 2.35')
+    expect(options.currentOptions.value.center).toBe('2.35,48.85')
+    expect(field('center').element.value).toBe('48.85, 2.35')
+    await type('center', '')
+    expect(options.currentOptions.value.center).toBe('')
   })
 
   it('keeps what is set in a scene, even when the scene inherits the same', async () => {
@@ -48,15 +59,23 @@ describe('MapViewFields', () => {
     useDslSync().applyDsl('chart map { basemap = "none" scene { center = "200,95" zoom = "99" } }')
     useScenes().setActive(0)
     await nextTick()
-    expect(wrapper.text()).toContain('Enter a longitude and a latitude, such as 2.35,48.85.')
+    expect(wrapper.text()).toContain('Enter a latitude and a longitude, such as 48.85, 2.35.')
     expect(wrapper.text()).toContain('Enter a number from 0 to 20.')
+  })
+
+  it('refuses a center of the BPC that is valid only in the other order', async () => {
+    const { wrapper, options, field } = open()
+    options.setOption('center', '10,120')
+    await nextTick()
+    expect(field('center').element.value).toBe('120, 10')
+    expect(wrapper.text()).toContain('Enter a latitude and a longitude, such as 48.85, 2.35.')
   })
 
   it('refuses what is out of range, and says why', async () => {
     const { wrapper, options, type } = open()
-    for (const center of ['200,10', '10', 'Paris']) {
+    for (const center of ['10, 200', '95, 10', '10', 'Paris']) {
       await type('center', center)
-      expect(wrapper.text()).toContain('Enter a longitude and a latitude, such as 2.35,48.85.')
+      expect(wrapper.text()).toContain('Enter a latitude and a longitude, such as 48.85, 2.35.')
     }
     for (const zoom of ['21', '-1', 'close']) {
       await type('zoom', zoom)
@@ -95,6 +114,40 @@ describe('MapViewFields', () => {
     await findButton(wrapper, 'Fit automatically').trigger('click')
     expect(options.currentOptions.value.center).toBe('')
     expect(wrapper.find('.map-view-fields__clear').exists()).toBe(false)
+  })
+
+  it('zooms to the data, whatever the view was', async () => {
+    const { wrapper, options, type } = open()
+    await type('center', '2,48')
+    await type('zoom', '5')
+    await findCheckbox(wrapper, 'Zoom to data').setValue(true)
+    expect(options.currentOptions.value).toMatchObject({ crop: 'data', center: '', zoom: '' })
+    expect(useDslOutput().generateDsl()).toContain('crop = "data"')
+    await findCheckbox(wrapper, 'Zoom to data').setValue(false)
+    expect(useDslOutput().generateDsl()).not.toContain('crop = "data"')
+  })
+
+  it.each([['center', '2,48'], ['zoom', '5']])('no longer says it zooms to the data once a %s wins over it', async (name, text) => {
+    const { wrapper, type } = open()
+    const checkbox = findCheckbox(wrapper, 'Zoom to data')
+    await checkbox.setValue(true)
+    await type(name, text)
+    expect(checkbox.element.checked).toBe(false)
+    await findButton(wrapper, 'Fit automatically').trigger('click')
+    expect(checkbox.element.checked).toBe(true)
+  })
+
+  it('shows the whole map in a scene of a map zoomed to its data', async () => {
+    const { wrapper, options } = open()
+    options.setOption('crop', 'data')
+    useScenes().add()
+    useScenes().setActive(0)
+    await nextTick()
+    const checkbox = findCheckbox(wrapper, 'Zoom to data')
+    expect(checkbox.element.checked).toBe(true)
+    await checkbox.setValue(false)
+    expect(useScenes().scenes.value[0].chartTypeOptions).toEqual({ crop: 'basemap' })
+    expect(options.baseOptions.value.crop).toBe('data')
   })
 
   it('keeps the tilt only for a map with a fixed view', async () => {

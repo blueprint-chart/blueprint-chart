@@ -249,7 +249,7 @@ describe('tiles layer', () => {
     await draw(conic)
     expect(tiles() === null).toBe(false)
     expect(notice()).toBe('')
-    container.dataset.bcContentWidth = '264'
+    container.dataset.bcContentWidth = '200'
     await draw(conic)
     expect(tiles() === null).toBe(true)
     expect(notice()).toBe(AUTOMATIC_FAR_NOTICE)
@@ -265,7 +265,7 @@ describe('tiles layer', () => {
   })
 
   it('still blames the width once the reader has moved a map too narrow for the tiles', async () => {
-    container.dataset.bcContentWidth = '264'
+    container.dataset.bcContentWidth = '200'
     await draw({ basemap: 'nuts-0', projection: 'conic-conformal', tiles: 'light', interactive: true, frame: null })
     expect(notice()).toBe(AUTOMATIC_FAR_NOTICE)
     const zoom = zoomOf(lastContext.projection)

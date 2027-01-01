@@ -1,8 +1,10 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { ChartType } from '@blueprint-chart/lib'
 import { useChartConfig } from '@/stores/chartConfig'
+import { useMarkerPlacementStore } from '@/stores/markerPlacement'
 import { useScenes } from '@/stores/scenes'
 import PreviewChart from './PreviewChart.vue'
+import PreviewPlacingHint from './PreviewPlacingHint.vue'
 
 const { renderChart } = vi.hoisted(() => ({ renderChart: vi.fn() }))
 
@@ -53,5 +55,25 @@ describe('PreviewChart', () => {
     expect(counterIn('.bc-frame-footer')).toBe('3 / 3')
     wrapper.unmount()
     renderChart.mockReset()
+  })
+  it.each([
+    ['wide', false],
+    ['narrow', true],
+  ])('leaves the placing hint to the panel on a narrow screen only (%s)', async (_, isNarrow) => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: isNarrow && query.includes('max-width'),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }))
+    setActivePinia(createPinia())
+    const { applyDsl } = useDslSync()
+    applyDsl('chart map { projection = "mercator" marker "Paris" { at = "2.35,48.85" } }')
+    const wrapper = mount(PreviewChart)
+    useMarkerPlacementStore().startPlacing()
+    await flushPromises()
+    expect(useMarkerPlacementStore().placing).toBe(true)
+    expect(wrapper.findComponent(PreviewPlacingHint).exists()).toBe(!isNarrow)
+    wrapper.unmount()
+    vi.unstubAllGlobals()
   })
 })

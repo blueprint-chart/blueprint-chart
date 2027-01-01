@@ -68,6 +68,7 @@ function setUnlessAuto(key: string, value: string | number) {
       @update:model-value="(value) => draft = value"
       @change="rename"
     />
+    <MapMarkerPosition />
     <FormControlButtonGroup
       label="Style"
       :model-value="style"

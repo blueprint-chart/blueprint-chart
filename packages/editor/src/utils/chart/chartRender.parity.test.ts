@@ -148,6 +148,34 @@ describe('buildChartRender parity', () => {
     expect(drawn?.series).toEqual(published.data.series)
   })
 
+  it.each([
+    {
+      name: 'a scene that inherits its data',
+      dsl: `chart map {
+  data { "France" = 10 }
+  regions { sharedScale = true }
+  scene { title = "Same data" }
+  scene { data { "France" = 20 } }
+}`,
+      values: [[10], [10], [20]],
+    },
+    {
+      name: 'a chart that is only a map in a scene',
+      dsl: `chart bar-vertical {
+  data { "France" = 10 }
+  scene { type = map data { "France" = 20 } regions { sharedScale = true } }
+}`,
+      values: [[20]],
+    },
+  ])('shares the scale of every map frame while the last scene is on screen, for $name', ({ dsl, values }) => {
+    expect(useDslSync().applyDsl(dsl).success).toBe(true)
+    const { scenes, setActive } = useScenes()
+    setActive(scenes.value.length - 1)
+    const render = buildChartRender(readRenderSnapshot())
+    const frames = render.kind === 'chart' ? render.definition.mapFrames ?? [] : []
+    expect(frames.map(({ data }) => data.values)).toEqual(values)
+  })
+
   it('hides scene-only annotations in the base state', () => {
     const { dsl } = inline.find(c => c.name === 'scenes with a scene-only annotation')!
     const render = buildChartRender(snapshotFromState(parseChartState(dsl)))

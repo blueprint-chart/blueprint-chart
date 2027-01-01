@@ -7,7 +7,7 @@ import { uniqueName } from '@/utils/map/layers'
 
 const US_PROJECTION = 'albers-usa'
 const MERCATOR_PROJECTION = 'mercator'
-const NO_BASEMAP = 'none'
+export const NO_BASEMAP = 'none'
 
 export function geometryBasemap(name: string): string {
   return `geometry:${name}`

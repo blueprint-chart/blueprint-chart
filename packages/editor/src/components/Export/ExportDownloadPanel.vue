@@ -8,6 +8,13 @@
     >
       {{ error }}
     </BAlert>
+    <ExportRowNotice />
+    <p
+      v-if="scenes.length"
+      class="export-download-panel__scene"
+    >
+      {{ sceneNote }} To export another scene, pick it in the Visualize step. BPC holds them all.
+    </p>
     <ExportDownloadFormatCard
       :selected="selectedFormat === 'png'"
       :icon="IPhImage"
@@ -76,7 +83,10 @@
 <script setup lang="ts">
 import { FormControlSliderInput } from '@blueprint-chart/ui'
 import { triggerDownload } from '@/utils/export/image'
+import { useChartConfig } from '@/stores/chartConfig'
 import { useExportPanel } from '@/stores/exportPanel'
+import { useScenes } from '@/stores/scenes'
+import ExportRowNotice from './ExportRowNotice.vue'
 import IPhImage from '~icons/ph/image'
 import IPhFileCode from '~icons/ph/file-code'
 import IPhFileText from '~icons/ph/file-text'
@@ -89,6 +99,14 @@ const exportPanelStore = useExportPanel()
 const { selectedFormat, pngScale, svgInlineFonts, svgMinify, bpcCompact } = exportPanelStore
 const { setSelectedFormat } = exportPanelStore
 const { dsl } = useDslOutput()
+const { title } = useChartConfig()
+const { scenes, activeIndex } = useScenes()
+
+const sceneNote = computed(() => {
+  const position = `${activeIndex.value + 2} of ${scenes.value.length + 1}`
+  const name = title.value ? `: “${title.value}”` : ''
+  return `PNG and SVG show scene ${position} only${name}.`
+})
 
 const emit = defineEmits<{
   'download-png': [scale: number]
@@ -113,5 +131,12 @@ function onDownloadBpc() {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+
+  &__scene {
+    margin: 0;
+    font-size: var(--bs-font-size-sm);
+    color: var(--bs-secondary-color);
+    line-height: 1.5;
+  }
 }
 </style>
