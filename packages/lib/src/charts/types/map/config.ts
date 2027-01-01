@@ -38,6 +38,8 @@ export interface MapConfig {
   buildings: boolean
   scaleBar: boolean
   interactive: boolean
+  /** Whether the map names the data rows it leaves out. */
+  rowNotice: boolean
   layers: LayerConfig[]
 }
 
@@ -101,6 +103,7 @@ export function readMapConfig(options: ChartOptions): MapConfig {
     buildings: options.buildings ?? false,
     scaleBar: options.scaleBar ?? false,
     interactive: options.interactive ?? false,
+    rowNotice: options.rowNotice ?? true,
     layers: options.layers ?? [],
   }
 }
