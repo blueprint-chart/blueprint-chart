@@ -25,7 +25,7 @@ import { findRegion } from './match'
 import { toPlanarConfig } from './planar'
 import { applyView, canDraw, createProjection, hasFixedView, isMovable, shrinkView, viewTarget, zoomOf } from './projection'
 import { applyReaderView, CONTROLS_ROW_HEIGHT, controlsRowBelow, forgetReader, getReaderView, isNarrow, needsControlsRow, placeControls, readerTransform, trackReader } from './interaction'
-import { afterJoin, matchRows, noticeRows, REGION_SELECTOR } from './regions'
+import { afterJoin, describeRows, matchRows, REGION_SELECTOR } from './regions'
 import { SHAPE_GROUPS_SELECTOR } from './shapes'
 import { clusterTolerance, fitSymbols, isPlacedByCoordinates, limitSymbolSizes, SYMBOL_GROUP_SELECTOR, symbolPoints } from './symbols'
 import { groundPoint, tiltMatrix, tiltPoint } from './tilt'
@@ -203,7 +203,8 @@ function createNotice(stage: MapStage, legend: SVGGElement, maxLines: number): M
 function noticeColors(ctx: MapContext): void {
   const colorizes = ctx.options.colorizes ?? []
   const targets = colorizes.map(({ target }) => target)
-  noticeRows(ctx, targets, 'not drawn on maps', 'color')
+  const messages = describeRows(targets, 'not drawn on maps', 'color')
+  messages.forEach(ctx.notice)
 }
 
 /** Tiles keep their own colors whatever the theme of the page, but may turn out not to load. */

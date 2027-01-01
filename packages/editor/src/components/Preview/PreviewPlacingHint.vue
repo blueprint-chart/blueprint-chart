@@ -11,7 +11,7 @@ defineEmits<{
     class="preview-placing-hint d-flex align-items-center gap-2"
     role="status"
   >
-    <span class="preview-placing-hint__text">Click the map to place the marker</span>
+    <span class="preview-placing-hint__text">Click the map to place the marker, or press Enter to place it at the center</span>
     <ButtonIcon
       class="preview-placing-hint__cancel"
       label="Cancel"
