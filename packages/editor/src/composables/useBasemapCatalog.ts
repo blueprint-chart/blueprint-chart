@@ -1,6 +1,6 @@
-import { CORE_BASEMAPS, loadCatalog, searchCatalog } from '@blueprint-chart/lib'
+import { CORE_BASEMAPS, findBasemapEntry, loadCatalog, searchCatalog } from '@blueprint-chart/lib'
 import type { BasemapEntry, CatalogEntry, LayerConfig } from '@blueprint-chart/lib'
-import { geometryBasemap, useMapBasemap } from '@/composables/useMapBasemap'
+import { geometryBasemap, NO_BASEMAP, useMapBasemap } from '@/composables/useMapBasemap'
 import { useMapLayers } from '@/stores/mapLayers'
 import { hasAreas } from '@/utils/map/geometryFile'
 
@@ -23,7 +23,9 @@ const LEVEL_HINTS: Record<CatalogEntry['level'], string> = {
 }
 
 const toItem = ({ id, label, licenceNote }: BasemapEntry): BasemapItem => ({ id, label, hint: licenceNote })
-const CORE_ITEMS = CORE_BASEMAPS.filter(({ planar }) => !planar).map(toItem)
+const NO_BASEMAP_ENTRY = findBasemapEntry(NO_BASEMAP)!
+const GEOGRAPHIC_BASEMAPS = CORE_BASEMAPS.filter(({ planar }) => !planar)
+const CORE_ITEMS = [NO_BASEMAP_ENTRY, ...GEOGRAPHIC_BASEMAPS].map(toItem)
 const CARTOGRAM_ITEMS = CORE_BASEMAPS.filter(({ planar }) => planar).map(toItem)
 
 function searchItems(items: BasemapItem[], query: string): BasemapItem[] {

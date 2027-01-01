@@ -2,6 +2,7 @@
 import { FormControlColorInput, FormControlNumberFormat, FormControlSliderInput } from '@blueprint-chart/ui'
 import { useMapColumns } from '@/composables/useMapColumns'
 import { useSelectedMapLayer } from '@/composables/useSelectedMapLayer'
+import { useScenes, type SceneOverride } from '@/stores/scenes'
 
 const DEFAULT_STROKE_WIDTH = 0.5
 const MAX_STROKE_WIDTH = 5
@@ -14,12 +15,19 @@ const LABELS_OPTIONS = [
 
 const { props, textProp, setProp, setNumberProp } = useSelectedMapLayer()
 const { columnOptions, isTextColumn } = useMapColumns()
+const { scenes } = useScenes()
 
 const valueOptions = computed(() => columnOptions('First column (auto)'))
 const patternOptions = computed(() => columnOptions('No pattern'))
 const isText = computed(() => isTextColumn(textProp('value')))
 const labels = computed(() => textProp('labels') === 'none' ? '' : textProp('labels'))
 const strokeWidth = computed(() => props.value.strokeWidth ?? DEFAULT_STROKE_WIDTH)
+const canShare = computed(() => scenes.value.some(changesValues))
+
+function changesValues({ data, transforms = [], layers = [] }: SceneOverride): boolean {
+  const hasOwnColumn = layers.some(layer => layer.kind === 'regions' && layer.props.value !== undefined)
+  return data !== undefined || transforms.length > 0 || hasOwnColumn
+}
 </script>
 
 <template>
@@ -35,6 +43,7 @@ const strokeWidth = computed(() => props.value.strokeWidth ?? DEFAULT_STROKE_WID
       v-model="props"
       kind="regions"
       :is-text="isText"
+      :can-share="canShare"
     />
     <FormControlColorInput
       id="map-regions-no-data-color"
