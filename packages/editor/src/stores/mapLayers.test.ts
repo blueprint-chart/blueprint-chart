@@ -118,6 +118,59 @@ describe('mapLayers', () => {
     expect(layers.value).toEqual([])
   })
 
+  describe('regions turned into symbols', () => {
+    function openRegions(props: LayerConfig['props'], sceneLayers?: LayerConfig[]) {
+      const map = useMapLayers()
+      useChartConfig().chartType.value = ChartType.Map
+      map.reset([{ kind: 'inset', props: {} }, { kind: 'regions', props }])
+      const { add, update, scenes } = useScenes()
+      add()
+      update(0, { layers: sceneLayers })
+      return { ...map, sceneLayers: () => scenes.value[0].layers }
+    }
+
+    it('keep the column and what both kinds share, in the same place', () => {
+      const shared = { key: 'iso3', numberFormat: '.2s', legendTitle: 'Cases', labels: 'name' }
+      const { turnRegionsIntoSymbols, layers } = openRegions({ value: 'Cases', ...shared, steps: 'natural', stroke: '#333' })
+      turnRegionsIntoSymbols()
+      expect(layers.value).toEqual([{ kind: 'inset', props: {} }, { kind: 'symbols', props: { size: 'Cases', ...shared } }])
+    })
+
+    it.each([
+      ['both', { labels: 'name' }],
+      ['value', { labels: 'none' }],
+    ])('only keep the names of labels = "%s"', (labels, props) => {
+      const { turnRegionsIntoSymbols, getLayer } = openRegions({ labels })
+      turnRegionsIntoSymbols()
+      expect(getLayer('symbols')?.props).toEqual(props)
+    })
+
+    it('can be placed by the name of a city', () => {
+      const { turnRegionsIntoSymbols, getLayer } = openRegions({ value: 'Cases', key: 'iso3' })
+      turnRegionsIntoSymbols('place')
+      expect(getLayer('symbols')?.props).toEqual({ size: 'Cases', key: 'iso3', at: 'place' })
+    })
+
+    it('take along what a scene changes', () => {
+      const { turnRegionsIntoSymbols, sceneLayers } = openRegions({ value: 'Cases' }, [{ kind: 'regions', props: { value: 'Deaths', classes: 3 } }])
+      turnRegionsIntoSymbols()
+      expect(sceneLayers()).toEqual([{ kind: 'symbols', props: { size: 'Deaths' } }])
+    })
+
+    it('leave the symbols the map already has as they are, and show them', () => {
+      const { turnRegionsIntoSymbols, addLayer, layers } = openRegions({ value: 'Cases' })
+      addLayer('symbols', undefined, { at: 'place', visible: 'false' })
+      turnRegionsIntoSymbols()
+      expect(layers.value).toEqual([{ kind: 'inset', props: {} }, { kind: 'symbols', props: { at: 'place' } }])
+    })
+
+    it('open their settings', () => {
+      const { turnRegionsIntoSymbols, pickedIndex } = openRegions({ value: 'Cases' })
+      turnRegionsIntoSymbols()
+      expect(pickedIndex.value).toBe(1)
+    })
+  })
+
   describe('what scenes change of a layer', () => {
     function openScene(own: LayerConfig[]) {
       const { addLayer, ...rest } = useMapLayers()

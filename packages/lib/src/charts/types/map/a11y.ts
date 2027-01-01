@@ -19,7 +19,16 @@ interface NamedValue {
 
 export interface MapParts {
   basemapLabel: string
-  regions?: { column: string, count: number, min?: NamedValue, max?: NamedValue, categories?: number, numberFormat?: string }
+  regions?: {
+    column: string
+    count: number
+    min?: NamedValue
+    max?: NamedValue
+    categories?: number
+    numberFormat?: string
+    /** Names of the regions without data, which the keyboard does not reach. */
+    missing?: string[]
+  }
   symbols?: { column?: string, count: number }
   markers?: string[]
 }
@@ -49,6 +58,7 @@ interface CurrentMark {
 }
 
 const MAX_LISTED_MARKERS = 5
+const MAX_LISTED_MISSING = 5
 /** Marks this close in height are read from left to right. */
 const ROW_HEIGHT = 40
 const MARK_ATTRIBUTES = ['role', 'aria-label', 'tabindex']
@@ -92,6 +102,11 @@ function describeRegions({ column, count, min, max, categories, numberFormat }: 
   return `${countOf(count, 'region')} colored${by}${range}${groups}.`
 }
 
+function describeMissing(names: string[]): string {
+  const counted = `${countOf(names.length, 'region')} without data`
+  return names.length > MAX_LISTED_MISSING ? `${counted}.` : `${counted}: ${names.join(', ')}.`
+}
+
 function describeSymbols({ column, count }: NonNullable<MapParts['symbols']>): string {
   const by = column ? ` sized by ${column}` : ''
   return `${countOf(count, 'symbol')}${by}.`
@@ -104,11 +119,13 @@ function describeMarkers(names: string[]): string {
   return `${countOf(names.length, 'marker')}: ${listed}${more}.`
 }
 
-/** One or two sentences, e.g. 'Map of World countries. 42 regions colored by Rate, from 1.2 (Niger) to 84.8 (Japan). 12 symbols sized by Population. 3 markers: Paris, Lyon, Marseille.' */
+/** A few sentences, e.g. 'Map of World countries. 42 regions colored by Rate, from 1.2 (Niger) to 84.8 (Japan). 2 regions without data: Ghana, Togo. 12 symbols sized by Population. 3 markers: Paris, Lyon, Marseille.' */
 export function describeMap({ basemapLabel, regions, symbols, markers = [] }: MapParts): string {
+  const missing = regions?.missing ?? []
   const sentences = [
     basemapLabel ? `Map of ${basemapLabel}.` : 'Map.',
     regions && describeRegions(regions),
+    missing.length > 0 && describeMissing(missing),
     symbols && describeSymbols(symbols),
     markers.length > 0 && describeMarkers(markers),
   ]
@@ -117,6 +134,17 @@ export function describeMap({ basemapLabel, regions, symbols, markers = [] }: Ma
 
 function hasData({ color }: RegionDatum): boolean {
   return color !== undefined
+}
+
+/** Leaves out the regions hidden by a clip. */
+function missingRegions(ctx: MapContext, regions: RegionDatum[]): string[] {
+  const features = ctx.basemap?.features ?? []
+  const clipRegion = clippedRegion(ctx)
+  const missing = regions.filter((region, index) => {
+    const isClipped = clipRegion !== undefined && clipRegion !== features[index]
+    return !hasData(region) && !isClipped
+  })
+  return missing.map(({ name }) => name)
 }
 
 function regionParts(ctx: MapContext): MapParts['regions'] {
@@ -131,14 +159,15 @@ function regionParts(ctx: MapContext): MapParts['regions'] {
   }
   const column = textProp(layer, 'value') ?? ctx.data.series?.[0]?.name ?? ''
   const count = colored.length
+  const missing = missingRegions(ctx, regions)
   if (scale.kind === 'categorical') {
-    return { column, count, categories: scale.categories.length }
+    return { column, count, categories: scale.categories.length, missing }
   }
   const values = colored.map(({ name, value }) => ({ name, value: Number(value) }))
   const min = d3.least(values, ({ value }) => value)
   const max = d3.greatest(values, ({ value }) => value)
   const numberFormat = textProp(layer, 'numberFormat')
-  return { column, count, min, max, numberFormat }
+  return { column, count, min, max, numberFormat, missing }
 }
 
 function symbolParts(ctx: MapContext): MapParts['symbols'] {

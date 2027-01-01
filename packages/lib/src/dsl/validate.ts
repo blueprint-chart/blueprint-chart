@@ -829,12 +829,41 @@ function validateCustomSteps(ast: ChartNode, errors: ValidationIssue[]): void {
 }
 
 const COUNT_THRESHOLD = 1000
-const NORMALIZED_NAME = /rate|share|percent|pct|%|per|density|index|ratio|average|mean|median/i
+const NORMALIZED_WORDS = [
+  'rates?', 'shares?', 'percent', 'percentages?', 'percentiles?', 'pct', 'per', 'capita', 'density', 'densities', 'index', 'indexes', 'indices',
+  'ratios?', 'proportions?', 'averages?', 'avg', 'means?', 'medians?',
+]
+/** Small values only look like counts when the name says so. */
+const COUNT_WORDS = [
+  'totals?', 'numbers?', 'counts?', 'population', 'people', 'persons?', 'inhabitants', 'residents', 'households', 'children', 'women', 'men',
+  'cases', 'deaths', 'births', 'victims', 'casualties', 'injuries', 'migrants', 'immigrants', 'emigrants', 'refugees', 'displaced',
+  'migration', 'immigration', 'emigration', 'arrivals', 'visitors', 'tourists', 'voters', 'votes', 'crimes', 'accidents', 'incidents',
+  'doctors', 'hospitals', 'schools', 'students', 'jobs', 'workers', 'employees', 'companies', 'farms', 'cars', 'vehicles',
+]
+const CHANGE_WORDS = ['growth', 'changes?']
+const NORMALIZED_NAME = wholeWords(NORMALIZED_WORDS)
+const COUNT_NAME = wholeWords(COUNT_WORDS)
+const CHANGE_NAME = wholeWords(CHANGE_WORDS)
+/** Such as "Deaths, %", "Cases/100k" and "People/km²", but not "Deaths 2022/2023". */
+const NORMALIZED_UNIT = /%|\/\s*(1[,.\s]?00|km)/i
+
+function wholeWords(words: string[]): RegExp {
+  return new RegExp(`(?<!\\p{L})(${words.join('|')})(?!\\p{L})`, 'iu')
+}
+
+function splitCamelCase(name: string): string {
+  return name.replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2')
+}
 
 function looksLikeCounts(name: string, values: (number | string | undefined)[]): boolean {
+  const words = splitCamelCase(name)
+  if (NORMALIZED_NAME.test(words) || NORMALIZED_UNIT.test(words)) {
+    return false
+  }
   const numbers = values.filter(value => typeof value === 'number')
   const hasLargeValue = numbers.some(value => value > COUNT_THRESHOLD)
-  return hasLargeValue && numbers.every(Number.isInteger) && !NORMALIZED_NAME.test(name)
+  const isNamedCount = COUNT_NAME.test(words) && !CHANGE_NAME.test(words)
+  return hasLargeValue || (isNamedCount && numbers.length > 0)
 }
 
 /** Name of the column the regions are colored by, when it holds raw counts. */

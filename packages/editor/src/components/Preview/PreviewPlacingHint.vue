@@ -6,7 +6,9 @@ defineEmits<{
 }>()
 
 const isTouchScreen = useMediaQuery('(pointer: coarse)')
-const verb = computed(() => isTouchScreen.value ? 'Tap' : 'Click')
+const message = computed(() => isTouchScreen.value
+  ? 'Tap the map to place the marker'
+  : 'Click the map to place the marker, or press Enter to place it at the center')
 </script>
 
 <template>
@@ -14,7 +16,7 @@ const verb = computed(() => isTouchScreen.value ? 'Tap' : 'Click')
     class="preview-placing-hint d-flex align-items-center gap-2"
     role="status"
   >
-    <span class="preview-placing-hint__text">{{ verb }} the map to place the marker</span>
+    <span class="preview-placing-hint__text">{{ message }}</span>
     <ButtonIcon
       class="preview-placing-hint__cancel"
       label="Cancel"

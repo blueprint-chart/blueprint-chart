@@ -4,7 +4,7 @@ import { useChartConfig } from '@/stores/chartConfig'
 import { useChartTypeOptionsStore } from '@/stores/chartTypeOptions'
 import { useScenes, type SceneOverride } from '@/stores/scenes'
 import { defaultColumn, followData, type DataFrame } from '@/utils/map/followData'
-import { withProp, type LayerProps } from '@/utils/map/layers'
+import { toSymbolsProps, withProp, type LayerProps } from '@/utils/map/layers'
 import { joinOverrides, splitOverrides } from '@/utils/map/sceneLayers'
 
 function createLayer(kind: string, target?: string, props: LayerProps = {}): LayerConfig {
@@ -109,6 +109,28 @@ export const useMapLayersStore = defineStore('mapLayers', () => {
     }
   }
 
+  function showSymbols() {
+    const index = indexOfLayer('symbols')
+    setLayerPropAt(index, 'visible', undefined)
+    selectLayer(index)
+  }
+
+  /** A map that already has symbols keeps them as they are, without its regions. */
+  function turnRegionsIntoSymbols(at?: string) {
+    const index = indexOfLayer('regions')
+    if (getLayer('symbols')) {
+      removeLayerAt(index)
+      showSymbols()
+      return
+    }
+    const toSymbols = (layer: LayerConfig) => ({ ...layer, kind: 'symbols', props: toSymbolsProps(layer.props) })
+    const convert = (list: LayerConfig[]) => list.map((layer, i) => i === index ? toSymbols(layer) : layer)
+    editOverrides(convert, layers.value.length)
+    layers.value = convert(layers.value)
+    setLayerPropAt(index, 'at', at)
+    selectLayer(index)
+  }
+
   function reset(next: LayerConfig[] = []) {
     const picked = pickedIndex.value ?? -1
     // Editing the BPC loads the same layers again, so their settings stay open.
@@ -192,7 +214,7 @@ export const useMapLayersStore = defineStore('mapLayers', () => {
     }
   }, { flush: 'sync' })
 
-  return { layers, pickedIndex, getLayer, selectLayer, setLayerProp, setLayerPropAt, updateLayerAt, addLayer, removeLayer, removeLayerAt, reset, replaceSceneData, forgetKeptLayers }
+  return { layers, pickedIndex, getLayer, selectLayer, setLayerProp, setLayerPropAt, updateLayerAt, addLayer, removeLayer, removeLayerAt, turnRegionsIntoSymbols, reset, replaceSceneData, forgetKeptLayers }
 })
 
 export function useMapLayers() {
@@ -209,6 +231,7 @@ export function useMapLayers() {
     addLayer: store.addLayer,
     removeLayer: store.removeLayer,
     removeLayerAt: store.removeLayerAt,
+    turnRegionsIntoSymbols: store.turnRegionsIntoSymbols,
     reset: store.reset,
     replaceSceneData: store.replaceSceneData,
     forgetKeptLayers: store.forgetKeptLayers,

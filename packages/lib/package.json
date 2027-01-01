@@ -51,7 +51,7 @@
     "./player.css": "./src/runtime/player.css",
     "./src/charts/chart.scss": "./src/charts/chart.scss",
     "./geo/*": "./geo/*",
-    "./embed-runtime.js": "./dist/lib/lib.iife.js"
+    "./embed-runtime.js": "./dist/lib/lib.maps.iife.js"
   },
   "files": [
     "dist",
@@ -69,7 +69,7 @@
     "generate:parser": "peggy --format es -o src/dsl/grammar.js src/dsl/grammar.peggy",
     "prebuild": "pnpm run generate:parser",
     "pretest": "pnpm run generate:parser",
-    "build": "vite build && vite build -c vite.lib.config.ts && vite build -c vite.node-backend.config.ts",
+    "build": "vite build && vite build -c vite.lib.config.ts && vite build -c vite.lib.config.ts --mode maps && vite build -c vite.node-backend.config.ts",
     "test": "vitest run",
     "check:types": "tsc -p test/types-nodenext"
   },
