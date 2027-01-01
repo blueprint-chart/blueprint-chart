@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { FormControlPalette, FormControlTextInput } from '@blueprint-chart/ui'
+import { FormControlCheckbox, FormControlPalette, FormControlTextInput } from '@blueprint-chart/ui'
 import { LAYER_KEYS, listPalettes } from '@blueprint-chart/lib'
+import { useScenes, type SceneOverride } from '@/stores/scenes'
 import { withProp } from '@/utils/map/layers'
 import { numberError, numberListError } from '@/utils/map/numberText'
 
@@ -35,6 +36,8 @@ const { kind, isText = false } = defineProps<{
   isText?: boolean
 }>()
 
+const { scenes } = useScenes()
+
 const scale = computed(() => textProp('scale'))
 const steps = computed(() => textProp('steps') || DEFAULT_STEPS)
 const classes = computed(() => model.value.classes ?? DEFAULT_CLASSES)
@@ -44,6 +47,14 @@ const hasBreaks = computed(() => !isCategorical.value && steps.value === 'custom
 const hasMidpoint = computed(() => !isText && scale.value === 'diverging' && LAYER_KEYS[kind].has('midpoint'))
 const midpointError = computed(() => numberError(textProp('midpoint')))
 const breaksError = computed(() => numberListError(textProp('breaks')))
+const isShared = computed(() => textProp('sharedScale') === 'true')
+const canShare = computed(() => LAYER_KEYS[kind].has('sharedScale') && scenes.value.some(changesValues))
+const hasSharing = computed(() => isShared.value || canShare.value)
+
+function changesValues({ data, transforms = [], layers = [] }: SceneOverride): boolean {
+  const hasOwnColumn = layers.some(layer => layer.kind === kind && layer.props.value !== undefined)
+  return data !== undefined || transforms.length > 0 || hasOwnColumn
+}
 
 function textProp(key: string): string {
   return String(model.value[key] ?? '')
@@ -97,6 +108,13 @@ function setProp(key: string, value: string | number) {
       :error="breaksError"
       :model-value="textProp('breaks')"
       @update:model-value="(value) => setProp('breaks', value)"
+    />
+    <FormControlCheckbox
+      v-if="hasSharing"
+      label="Same colors in every scene"
+      description="Otherwise each scene sets its own limits, and one color can stand for different values."
+      :model-value="isShared"
+      @update:model-value="(isOn) => setProp('sharedScale', isOn ? 'true' : '')"
     />
     <FormControlPalette
       :id="`map-${kind}-palette`"

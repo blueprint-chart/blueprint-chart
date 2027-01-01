@@ -12,6 +12,10 @@ function open(modelValue: LayerProps, kind: 'regions' | 'symbols' = 'regions', i
 }
 
 describe('MapColorScaleFields', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
   it('writes its keys next to the other props of the layer, and drops the ones set back to auto', async () => {
     const wrapper = open({ value: 'Rate' })
     await wrapper.find('#map-regions-scale').setValue('sequential')
