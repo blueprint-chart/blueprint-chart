@@ -67,6 +67,7 @@ export function resolveLayers(baseLayers: LayerConfig[], scenes: SceneOverride[]
  * Fold scenes 0..index into a single resolved override.
  * Each field uses "last scene that defined it" semantics, so scene N
  * inherits anything set by scenes 0..N-1 that it doesn't override itself.
+ * Transforms add up instead: those of scene N run after the inherited ones.
  *
  * Note: this operates on the editor's in-memory SceneOverride shape and is
  * used for assembling editor render args. The canonical scene-resolution
@@ -113,7 +114,8 @@ export function resolveScene(scenes: SceneOverride[], index: number): SceneOverr
       resolved.seriesOverrides = s.seriesOverrides
     }
     if (s.transforms !== undefined) {
-      resolved.transforms = s.transforms
+      const inherited = resolved.transforms ?? []
+      resolved.transforms = [...inherited, ...s.transforms]
     }
     if (s.properties !== undefined) {
       resolved.properties = resolved.properties
