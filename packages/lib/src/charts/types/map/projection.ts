@@ -22,10 +22,14 @@ const CONIC_SOUTH_LIMIT = -60
 const WORLD_EXTENT: [[number, number], [number, number]] = [[-180, CONIC_SOUTH_LIMIT], [180, 80]]
 /** Turning the projection reshapes the region, so its middle takes a few turns to settle. */
 const AIM_TURNS = 5
+/** Enough points to find the middle of a region within a pixel, where a detailed outline has hundreds of thousands. */
+const MAX_SKETCH_POINTS = 5000
 const DEGREES_PER_RADIAN = 180 / Math.PI
 const US_REGION_ID = 'USA'
 /** A zoom read back from the projection is not exact. */
 const ZOOM_TOLERANCE = 1e-6
+
+type LonLatBounds = [[number, number], [number, number]]
 
 const PROJECTIONS: Record<ProjectionName, () => d3.GeoProjection> = {
   'equal-earth': d3.geoEqualEarth,
@@ -73,8 +77,7 @@ function isConic(projection: d3.GeoProjection): boolean {
 }
 
 /** Faces the framed area, which may cross the antimeridian or sit on the far side of the globe. */
-function orientTo(projection: d3.GeoProjection, target: GeoJSON.GeoJsonObject): void {
-  const [[west, south], [east, north]] = d3.geoBounds(target as d3.GeoGeometryObjects)
+function orientTo(projection: d3.GeoProjection, [[west, south], [east, north]]: LonLatBounds): void {
   const lonSpan = east < west ? east - west + 360 : east - west
   const latSpan = north - south
   const lon = lonSpan > MAX_LON_SPAN ? 0 : west + lonSpan / 2
@@ -161,32 +164,46 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max)
 }
 
-function spansWorld(target: GeoJSON.GeoJsonObject): boolean {
-  const [[, south], [, north]] = d3.geoBounds(target as d3.GeoGeometryObjects)
+function spansWorld([[, south], [, north]]: LonLatBounds): boolean {
   return north - south > MAX_LAT_SPAN
 }
 
-/** A cone opening to the north sends the south pole to infinity, so the world is framed down to a southern limit. */
-function withoutSouthPole(target: GeoJSON.GeoJsonObject): GeoJSON.MultiPoint {
-  const coordinates: GeoJSON.Position[] = []
+function pointsOf(target: GeoJSON.GeoJsonObject): GeoJSON.Position[] {
+  const points: GeoJSON.Position[] = []
   const ignore = () => {}
   d3.geoStream(target as d3.GeoGeometryObjects, {
     point: (lon, lat) => {
-      if (lat >= CONIC_SOUTH_LIMIT) {
-        coordinates.push([lon, lat])
-      }
+      points.push([lon, lat])
     },
     lineStart: ignore,
     lineEnd: ignore,
     polygonStart: ignore,
     polygonEnd: ignore,
+    sphere: ignore,
   })
+  return points
+}
+
+/** A cone opening to the north sends the south pole to infinity, so the world is framed down to a southern limit. */
+function withoutSouthPole(target: GeoJSON.GeoJsonObject): GeoJSON.MultiPoint {
+  const coordinates = pointsOf(target).filter(([, lat]) => lat >= CONIC_SOUTH_LIMIT)
   return { type: 'MultiPoint', coordinates }
 }
 
+/** A few points spread over a detailed outline, much faster to fit. The target itself when it is light enough. */
+function sketchOf(target: GeoJSON.GeoJsonObject): GeoJSON.GeoJsonObject {
+  const points = pointsOf(target)
+  if (points.length <= MAX_SKETCH_POINTS) {
+    return target
+  }
+  const step = Math.ceil(points.length / MAX_SKETCH_POINTS)
+  const coordinates = points.filter((_, index) => index % step === 0)
+  return { type: 'MultiPoint', coordinates } as GeoJSON.MultiPoint
+}
+
 /** What to fit in the plot: the framed area, or what the projection can show of it. */
-function drawableTarget(projection: d3.GeoProjection, target: GeoJSON.GeoJsonObject): GeoJSON.GeoJsonObject {
-  if (isConic(projection) && spansWorld(target)) {
+function drawableTarget(projection: d3.GeoProjection, target: GeoJSON.GeoJsonObject, isWorld: boolean): GeoJSON.GeoJsonObject {
+  if (isConic(projection) && isWorld) {
     return withoutSouthPole(target)
   }
   return hasFiniteBounds(projection, target) ? target : { type: 'Sphere' } as unknown as GeoJSON.GeoJsonObject
@@ -241,20 +258,26 @@ function centerGlobe(projection: d3.GeoProjection, size: [number, number], paddi
   projection.scale(projection.scale() * ratio).translate(middle)
 }
 
-/** Aims a fitted view like one set by center + zoom, so that currentView can replay it. */
-function aimAtMiddle(projection: d3.GeoProjection, size: [number, number], padding: number, target: GeoJSON.GeoJsonObject): void {
+function turnToMiddle(projection: d3.GeoProjection, size: [number, number]): void {
   const middle = middleOf(size)
-  for (let turn = 0; turn < AIM_TURNS; turn++) {
-    const fitted = projection.invert?.(middle)
-    if (!fitted?.every(Number.isFinite)) {
-      return
-    }
-    rotateTo(projection, fitted)
-    if (isConic(projection)) {
-      setVisibleParallels(projection, fitted[1], size[1])
-    }
-    fitWithin(projection, size, padding, target)
+  const fitted = projection.invert?.(middle)
+  if (!fitted?.every(Number.isFinite)) {
+    return
   }
+  rotateTo(projection, fitted)
+  if (isConic(projection)) {
+    setVisibleParallels(projection, fitted[1], size[1])
+  }
+}
+
+/** Fits a view aimed like one set by center + zoom, so that currentView can replay it. */
+function fitAroundMiddle(projection: d3.GeoProjection, size: [number, number], padding: number, target: GeoJSON.GeoJsonObject): void {
+  const sketch = sketchOf(target)
+  for (let turn = 0; turn < AIM_TURNS; turn++) {
+    fitWithin(projection, size, padding, sketch)
+    turnToMiddle(projection, size)
+  }
+  fitWithin(projection, size, padding, target)
   if (isHemisphere(projection)) {
     centerGlobe(projection, size, padding, target)
   }
@@ -295,21 +318,24 @@ export function framedHeight(projection: d3.GeoProjection, view: MapView, target
 }
 
 function frameView(projection: d3.GeoProjection, view: MapView, size: [number, number], fitTo: GeoJSON.GeoJsonObject): void {
-  const movable = isMovable(projection)
-  if (movable) {
-    orientTo(projection, fitTo)
-  }
   const padding = paddingOf(view)
-  const target = drawableTarget(projection, fitTo)
-  fitWithin(projection, size, padding, target)
-  if (!movable) {
+  if (!isMovable(projection)) {
+    const target = drawableTarget(projection, fitTo, false)
+    fitWithin(projection, size, padding, target)
     return
   }
-  const middle = middleOf(size)
+  const bounds = d3.geoBounds(fitTo as d3.GeoGeometryObjects)
+  const isWorld = spansWorld(bounds)
+  orientTo(projection, bounds)
+  const target = drawableTarget(projection, fitTo, isWorld)
   const needsAim = isConic(projection) || isHemisphere(projection)
-  if (needsAim && !spansWorld(fitTo)) {
-    aimAtMiddle(projection, size, padding, target)
+  if (needsAim && !isWorld) {
+    fitAroundMiddle(projection, size, padding, target)
   }
+  else {
+    fitWithin(projection, size, padding, target)
+  }
+  const middle = middleOf(size)
   const center = view.center ?? projection.invert?.(middle)
   if (view.center) {
     rotateTo(projection, view.center)
