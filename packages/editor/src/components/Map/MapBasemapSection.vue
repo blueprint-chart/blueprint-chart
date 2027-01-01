@@ -2,6 +2,7 @@
 import { ButtonIcon } from '@blueprint-chart/ui'
 import { ChartType, findBasemapEntry, geometryName, getChartOptions, loadCatalog } from '@blueprint-chart/lib'
 import { useMapBasemap } from '@/composables/useMapBasemap'
+import { useDistortionWarning } from '@/composables/useRegionMatch'
 
 const projectionChoices = getChartOptions(ChartType.Map).find(({ key }) => key === 'projection')?.choices ?? []
 const PROJECTION_OPTIONS = [
@@ -10,6 +11,7 @@ const PROJECTION_OPTIONS = [
 ]
 
 const { basemap, projection, hasProjection, setProjection } = useMapBasemap()
+const distortionWarning = useDistortionWarning()
 
 const isBrowsing = shallowRef(false)
 const hostedLabel = shallowRef<string>()
@@ -76,6 +78,11 @@ watch(basemap, async (id) => {
         @update:model-value="(value) => setProjection(String(value))"
       />
     </BFormGroup>
+    <MapWarningHint
+      v-if="distortionWarning"
+      class="map-basemap-section__distortion"
+      :message="distortionWarning"
+    />
     <MapBasemapBrowser v-model:open="isBrowsing" />
   </div>
 </template>
