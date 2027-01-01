@@ -1,12 +1,11 @@
 import * as d3 from 'd3'
-import chroma from 'chroma-js'
 import type { ChartData, ChartOptions, Margin } from '../../types'
 import { needAsset, settleAssets } from '../../../render/assets'
 import { applyChartAccessibility, buildChartAccessibility } from '../../../render/chart-a11y'
 import { getSceneTransition } from '../../../transitions'
 import { contentSize, createCanvas, DEFAULT_HEIGHT, MIN_PLOT_SHARE } from '../../canvas/canvas'
 import { ensureClipPath } from '../../clip-path-helper'
-import { resolveBackgroundColor } from '../../contrast'
+import { contrastTextColor, resolveBackgroundColor } from '../../contrast'
 import { createFrame, keepFooterRoom, keepSourceRoom, updateSourceLine } from '../../frame/frame'
 import { setRenderTransition } from '../../motion'
 import { measureTextWidth, truncateToWidth, wrapToWidth } from '../../text-measure'
@@ -34,7 +33,7 @@ import { fitMarks } from './symbol-room'
 import { clusterTolerance, isPlacedByCoordinates, limitSymbolSizes, SYMBOL_GROUP_SELECTOR, symbolPoints, symbolReaches } from './symbols'
 import { groundPoint, tiltMatrix, tiltPoint } from './tilt'
 import { RELIEF_SELECTOR } from './tiles/relief'
-import { TILES_SELECTOR } from './tiles/tile-layer'
+import { hasTileGround, TILES_SELECTOR } from './tiles/tile-layer'
 import { aimProjection, holdGround, interpolateView, isLinked, isSameInset, isSameView, lastShot, rememberShot, viewOf, type Shot, type ShotView } from './view-tween'
 import { isInsetShown, isOverInset, placeInset, toLonLat, type PlacedInset } from './inset'
 import './patterns'
@@ -489,11 +488,14 @@ function drawLegends(ctx: LegendContext): void {
   }
 }
 
-/** How large the clusters are depends on the projection, which itself depends on the room the legends take. */
-function redrawClusterLegends(ctx: LegendContext, reserved: Margin): void {
-  if (!hasClusters(ctx.config)) {
-    return
-  }
+/** Whether the colors of the map must suit something dark: its tiles, or the page where none are drawn. */
+function isGroundDark(ctx: MapContext): boolean {
+  const { tiles, isPageDark = false } = ctx.config
+  return hasTileGround(ctx) ? tiles === 'dark' : isPageDark
+}
+
+/** The size of the clusters and the ground of the map depend on the projection, which itself depends on the room the legends take. */
+function redrawLegends(ctx: LegendContext, reserved: Margin): void {
   clearLegends(ctx)
   drawLegends(ctx)
   const needed = layoutLegends(ctx)
@@ -831,7 +833,6 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
   }
   moveToReader(ctx, plotStage, basemap)
   drawnPlots.set(stage.container, { ctx, margin: plotStage.margin, stage })
-  redrawClusterLegends({ ...legendContext, project: ctx.project }, inset)
   const roomBelow = stage.height - roomyStage.height
   const shot: Shot = { view: viewOf(ctx), inset: { ...inset, bottom: inset.bottom + roomBelow } }
   const start = takeOffShot(ctx, shot, prior)
@@ -840,6 +841,13 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
   if (isFlight) {
     ctx.flight = []
     ctx.plane.append(...ground)
+  }
+  const { config } = ctx
+  const isDark = isGroundDark(ctx)
+  const hasNewGround = isDark !== config.isDark
+  config.isDark = isDark
+  if (hasNewGround || hasClusters(config)) {
+    redrawLegends({ ...legendContext, config, project: ctx.project }, inset)
   }
   ctx.isTurning = start !== undefined && !isFlight
   stage.isFlying = start !== undefined
@@ -985,14 +993,7 @@ function isPageDark(svg: SVGSVGElement, { frame, theme }: ChartOptions): boolean
     return true
   }
   const ground = resolveBackgroundColor(svg)
-  return chroma.valid(ground) && chroma(ground).luminance() < 0.5
-}
-
-/** The tiles are the ground of the map. Without them, the page is. */
-function setGround(config: MapConfig, svg: SVGSVGElement, options: ChartOptions): void {
-  const isDarkPage = isPageDark(svg, options)
-  config.isDark = config.tiles === 'none' ? isDarkPage : config.tiles === 'dark'
-  config.isUnlikePage = config.isDark !== isDarkPage
+  return contrastTextColor(ground) === '#fff'
 }
 
 /** A transition leads to another scene, which starts from its own view. */
@@ -1058,7 +1059,8 @@ export function render(
   const hasFreeHeight = canFollowShape(body, options, config)
   const canvas = createCanvas(body, NO_MARGIN)
   canvas.svg.classList.add('bc-map')
-  setGround(config, canvas.svg, options)
+  config.isPageDark = isPageDark(canvas.svg, options)
+  config.isDark = config.isPageDark
   const stage: MapStage = { container, ...canvas, data, config, options, drawCount: 0, noticeLines, hasListInside, hasFreeHeight, isFlying: false }
   if (isExplorable(stage)) {
     canvas.svg.setAttribute('role', 'group')

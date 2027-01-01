@@ -58,6 +58,7 @@ export interface LegendEntry {
   label: string
   color: string
   isHatched?: boolean
+  isOutlined?: boolean
 }
 
 export interface ColorLegendOptions {
@@ -67,6 +68,8 @@ export interface ColorLegendOptions {
   noDataColor?: string
   /** Whether the marks without data are hatched. */
   hatchesNoData?: boolean
+  /** Whether they are outlined. */
+  outlinesNoData?: boolean
   /** Tells the keys of this legend from those of the other layers. */
   keyPrefix?: string
 }
@@ -120,12 +123,12 @@ function isCorner(position: MapLegendPosition): position is CornerPosition {
   return CORNER_POSITIONS.some(corner => corner === position)
 }
 
-/** Follows the theme, unless the tiles do not. */
-export function defaultNoDataFill({ isDark, isUnlikePage }: MapConfig): string {
-  if (!isUnlikePage) {
-    return NO_DATA_FILL
+/** The theme only tells the color of a light map on a light page: the tiles, or a page without a theme, may be dark. */
+export function defaultNoDataFill({ isDark, isPageDark }: MapConfig): string {
+  if (isDark) {
+    return DARK_NO_DATA_COLOR
   }
-  return isDark ? DARK_NO_DATA_COLOR : LIGHT_NO_DATA_COLOR
+  return isPageDark ? LIGHT_NO_DATA_COLOR : NO_DATA_FILL
 }
 
 /** Unknown positions go above the map, and so does any but a row on a narrow container. */
@@ -167,6 +170,7 @@ export function colorLegendEntries(scale: ColorScale, opts: ColorLegendOptions):
     label: NO_DATA_LABEL,
     color: opts.noDataColor ?? NO_DATA_FILL,
     isHatched: opts.hatchesNoData,
+    isOutlined: opts.outlinesNoData,
   }
   const entries = [...bins, ...categories, ...(opts.noData ? [noData] : [])]
   const prefix = opts.keyPrefix ?? ''
@@ -420,6 +424,10 @@ function drawEntries(ctx: LegendContext, parent: SVGGElement, entries: LegendEnt
   legendItems
     .filter((_, index) => entries[index].isHatched === true)
     .each((_, index, nodes) => hatchSwatch(ctx, nodes[index]))
+  legendItems
+    .filter((_, index) => entries[index].isOutlined === true)
+    .select('rect')
+    .attr('stroke', TEXT_FILL)
 }
 
 /** Along the plot the anchor moves each row; beside it, it moves the whole stack down. */

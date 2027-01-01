@@ -105,6 +105,22 @@ describe('map export in Node', () => {
     expect(svg).toContain('OpenFreeMap © OpenMapTiles Data from OpenStreetMap')
   })
 
+  it.each([
+    ['dark', 'light'],
+    ['light', 'dark'],
+  ])('suits the regions and the legend to %s tiles on a %s page in toSvg()', async (tiles, theme) => {
+    const tile = readFileSync(TILE_PATH)
+    vi.stubGlobal('fetch', async (url: string) => new Response(url === TILE_JSON_URL ? TILE_JSON : tile))
+    const source = `chart map { tiles = "${tiles}" center = "2,47" zoom = 4 data { "FRA" = 1 "DEU" = 2 "ESP" = 3 } regions { } }`
+    const handle = await render(source, { theme })
+    const page = new JSDOM(await handle.toSvg()).window.document
+    const fillOf = (id: string) => page.querySelector(`[data-region-id="${id}"]`)!.getAttribute('fill')!
+    const [lowest, highest] = ['FRA', 'ESP'].map(id => chroma(fillOf(id)).luminance())
+    const swatch = page.querySelector('.bc-map__legend__item rect')!
+    expect(lowest < highest).toBe(tiles === 'dark')
+    expect(swatch.getAttribute('fill')).toBe(fillOf('FRA'))
+  })
+
   it('relief survives SVG and PNG export', async () => {
     const slope = [128, 0, 0, 255, 134, 64, 0, 255]
     const data = new Uint8ClampedArray([...slope, ...slope])

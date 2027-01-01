@@ -10,16 +10,20 @@ import type { RenderOptions } from '../../../render/types'
 import { contrastTextColor, wcagContrastRatio } from '../../contrast'
 import { clearAssets, setAssetLoader } from './asset-store'
 import { loadBasemap } from './basemaps'
-import { stubTileServer } from './test-helpers'
+import { goOffline, settleMap, stubTileServer } from './test-helpers'
 
 const GROUND = '#1c1c1c'
+const DARK_NO_DATA = '#222222'
+const LIGHT_NO_DATA = '#bdbdb9'
 const DARK: RenderOptions = { theme: 'dark' }
 /** Share of a hatched region that its lines cover. */
 const HATCH_SHARE = 1 / 6
 const IDS = ['FRA', 'DEU', 'ESP', 'BRA', 'USA']
+const STATES = ['06', '48', '36', '12', '53']
+const VALUES = [1, 2, 3, 4, 5]
 
-const mapOf = (body: string, values = [1, 2, 3, 4, 5]) => {
-  const rows = IDS.map((id, index) => `"${id}" = ${values[index]}`)
+const mapOf = (body: string, values = VALUES, ids = IDS) => {
+  const rows = ids.map((id, index) => `"${id}" = ${values[index]}`)
   return `chart map { ${body} data { series = "Rate" ${rows.join('\n')} } }`
 }
 
@@ -36,6 +40,16 @@ describe('color ramps in dark mode', () => {
   const isRising = (colors: string[]) => {
     const contrasts = colors.map(contrast)
     return contrasts.every((ratio, index) => index === 0 || ratio > contrasts[index - 1])
+  }
+
+  const hasTiles = () => container.querySelector('.bc-map__tiles') !== null
+
+  /** From the lowest to the highest value, on the map and in its legend. */
+  function expectRamp(ids: string[], isDark: boolean): void {
+    const colors = ids.map(fill)
+    expect(isRising(colors)).toBe(isDark)
+    expect(isRising(colors.toReversed())).toBe(!isDark)
+    expect(swatches().slice(0, ids.length)).toEqual(colors)
   }
 
   function draw(source: string, options: RenderOptions = DARK): void {
@@ -62,8 +76,16 @@ describe('color ramps in dark mode', () => {
 
   it('goes by the surface of the page when the chart has no theme', () => {
     container.style.backgroundColor = GROUND
-    draw(mapOf('regions { }'), {})
+    draw(mapOf('regions { labels = "name" }'), {})
     expect(isRising(fills())).toBe(true)
+    expect(fill('ITA')).toBe(DARK_NO_DATA)
+    expect(swatches().at(-1)).toBe(DARK_NO_DATA)
+  })
+
+  it.each(['#bbbbbb', '#999999'])('keeps the pale ramp on a mid-grey page (%s)', (surface) => {
+    container.style.backgroundColor = surface
+    draw(mapOf('regions { }'), {})
+    expect(chroma(fill('FRA')).luminance()).toBeGreaterThan(0.8)
   })
 
   it('keeps the pale ramp in light mode', () => {
@@ -159,19 +181,48 @@ describe('color ramps in dark mode', () => {
       stubTileServer()
     })
 
-    it.each(['light', 'dark'])('goes by the tiles, not by the %s page', (theme) => {
+    it.each(['light', 'dark'])('goes by the tiles, not by the %s page', async (theme) => {
       draw(source, { theme })
-      expect(isRising(fills())).toBe(isDark)
-      expect(isRising(fills().reverse())).toBe(!isDark)
-      expect(swatches().slice(0, IDS.length)).toEqual(fills())
+      await settleMap(container)
+      expect(hasTiles()).toBe(true)
+      expectRamp(IDS, isDark)
     })
 
-    it('suits the color of missing data to the tiles', () => {
+    it('suits the color of missing data to the tiles', async () => {
       draw(source, { theme: isDark ? 'light' : 'dark' })
+      await settleMap(container)
       const noData = fill('ITA')
-      const expected = isDark ? themeColor('--bc-map-no-data', 'dark') : '#bdbdb9'
-      expect(noData).toBe(expected)
+      expect(noData).toBe(isDark ? DARK_NO_DATA : LIGHT_NO_DATA)
       expect(swatches().at(-1)).toBe(noData)
+    })
+
+    it('goes by the page until the tiles are loaded', async () => {
+      draw(source, { theme: isDark ? 'light' : 'dark' })
+      expectRamp(IDS, !isDark)
+      await settleMap(container)
+      expectRamp(IDS, isDark)
+    })
+  })
+
+  describe.each([
+    ['below the zoom they need', 'center = "2,47" zoom = 2', stubTileServer],
+    ['offline', 'center = "2,47" zoom = 4', goOffline],
+    ['with the albers-usa projection', 'basemap = "us-states" projection = "albers-usa"', stubTileServer],
+    ['on a planar basemap', 'basemap = "us-states-hex"', stubTileServer],
+  ])('with tiles that are not drawn %s', (_, view, stubServer) => {
+    it.each([
+      ['dark', 'light'],
+      ['light', 'dark'],
+    ])('goes by the %s page, not by the %s tiles', async (theme, tiles) => {
+      const [ids, missing] = view.includes('us-states') ? [STATES, '32'] : [IDS, 'ITA']
+      const isDark = theme === 'dark'
+      stubServer()
+      draw(mapOf(`tiles = "${tiles}" ${view} regions { }`, VALUES, ids), { theme })
+      await settleMap(container)
+      expect(hasTiles()).toBe(false)
+      expectRamp(ids, isDark)
+      expect(fill(missing)).toBe(isDark ? DARK_NO_DATA : `var(--bc-map-no-data, ${LIGHT_NO_DATA})`)
+      expect(swatches().at(-1)).toBe(fill(missing))
     })
   })
 

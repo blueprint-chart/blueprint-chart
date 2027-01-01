@@ -1289,6 +1289,15 @@ describe('symbols layer', () => {
     const legendShapes = () => all('.bc-map__legend__size path')
     const legendTexts = () => all('.bc-map__legend__size text').map(text => text.textContent)
 
+    it('outlines the key of missing data, as on the map, or it would be lost on a dark legend', () => {
+      const [population] = COUNTRIES.series!
+      const data = { ...COUNTRIES, series: [population, { name: 'Growth', values: [1, 2, NaN] }] }
+      renderSymbols({ ...BY_POPULATION, color: 'Growth' }, data)
+      const outlines = all('.bc-map__legend__item').map(item => item.querySelector('rect')!.getAttribute('stroke'))
+      expect(outlines.at(-1)).toBe(TEXT_FILL)
+      expect(outlines.slice(0, -1).every(stroke => stroke === null)).toBe(true)
+    })
+
     it('draws nested circles with formatted values; sizeLegend = false hides it', () => {
       renderSymbols({ ...BY_POPULATION, numberFormat: '|.0f| M' })
       expect(legendTexts()).toEqual(['100 M', '50 M', '10 M'])

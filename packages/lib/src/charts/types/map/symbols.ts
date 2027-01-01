@@ -429,7 +429,7 @@ function drawLayerLegend(ctx: LegendContext, layer: LayerConfig, index: number):
     const colorName = textProp(layer, 'color')
     const title = hasSizeLegend ? colorName : legendTitle ?? colorName
     const noData = placed.some(({ row }) => colorScale.color(colorColumn?.[row]) === undefined)
-    drawColorLegend(ctx, colorScale, { title, noData, keyPrefix: legendKeyPrefix(index) })
+    drawColorLegend(ctx, colorScale, { title, noData, outlinesNoData: true, keyPrefix: legendKeyPrefix(index) })
   }
 }
 
