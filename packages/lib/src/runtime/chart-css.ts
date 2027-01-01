@@ -308,6 +308,7 @@ export const CHART_CSS = `
 
 .bc-map--interactive {
   cursor: grab;
+  touch-action: pan-x pan-y;
 }
 
 .bc-map:focus-visible {
@@ -332,6 +333,12 @@ export const CHART_CSS = `
 .bc-map__controls [role="button"]:focus-visible rect {
   stroke: var(--bc-map-focus-ring, #1a5fb4);
   stroke-width: 3;
+}
+
+@media (any-pointer: coarse) {
+  .bc-map__touch-area {
+    display: inline;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {

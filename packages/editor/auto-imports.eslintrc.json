@@ -220,6 +220,7 @@
     "useAttrs": true,
     "useBase64": true,
     "useBasemapCatalog": true,
+    "useBasemapSuggestion": true,
     "useBattery": true,
     "useBluetooth": true,
     "useBreakpoint": true,

@@ -2,7 +2,7 @@
 export function drawMarkers(ids: string[]): HTMLElement {
   const container = document.createElement('div')
   container.tabIndex = -1
-  const markers = ids.map((id, index) => `<g class="bc-map__marker" data-marker-id="${id}" data-layer-index="${index + 1}"><circle r="6" /></g>`)
+  const markers = ids.map((id, index) => `<g class="bc-map__marker" data-marker-id="${id}" data-layer-index="${index + 1}"><rect class="bc-map__touch-area" /><circle r="6" /></g>`)
   const labels = ids.map((id, index) => `<g class="bc-map__marker-label" data-layer-index="${index + 1}"><text data-label-id="${id}">${id}</text></g>`)
   container.innerHTML = `<svg class="bc-map"><g class="overlay">${markers.join('')}${labels.join('')}</g><g class="bc-map__controls"><g role="button"></g></g></svg>`
   document.body.replaceChildren(container)

@@ -43,4 +43,5 @@ export const CHART_LABELS: Record<string, string> = {
   'pie': 'Pie Chart',
   'donut': 'Donut Chart',
   'scatter': 'Scatter Plot',
+  'map': 'Map',
 }
