@@ -95,6 +95,7 @@ describe('MapMarkersSection', () => {
     await findButton(wrapper, 'Place on map').trigger('click')
     expect(placement.placing).toBe(true)
     expect(activeTab.value).toBe('layers')
+    expect(document.activeElement).toBe(findButton(wrapper, 'Add marker').element)
 
     usePanel().openDrawer()
     await findButton(wrapper, 'Add marker').trigger('click')

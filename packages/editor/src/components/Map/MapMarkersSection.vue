@@ -43,7 +43,9 @@ function pick({ label, lonLat }: PlaceResult) {
   focusRow(rows.value.length - 1)
 }
 
+/** The search closes with its button, so "Add marker" is what gets the focus back from the map. */
 function placeOnMap() {
+  sectionRef.value?.querySelector<HTMLElement>('.map-markers-section__add')?.focus()
   isSearching.value = false
   startPlacing()
   if (panelMode.value === 'drawer') {
