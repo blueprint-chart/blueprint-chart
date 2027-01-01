@@ -7,7 +7,7 @@ vi.mock('./EditorAnnotationHeader.vue', () => ({
   default: {
     name: 'EditorAnnotationHeader',
     template: '<div class="stub-annotation-header" @click="$emit(\'toggleCollapse\')"><slot /></div>',
-    props: ['kindLabel', 'summary', 'collapsed', 'hidden', 'canToggleVisibility'],
+    props: ['kindLabel', 'summary', 'collapsed', 'actions', 'hidden', 'canToggleVisibility'],
     emits: ['duplicate', 'remove', 'toggleCollapse', 'toggleVisibility'],
   },
 }))
@@ -76,7 +76,9 @@ describe('EditorAnnotations', () => {
       const section = rangesSection(w)!
       expect(section.text()).toContain('Maps do not draw ranges.')
       expect(section.findComponent({ name: 'ButtonAdd' }).exists()).toBe(false)
-      section.findComponent({ name: 'EditorAnnotationHeader' }).vm.$emit('remove')
+      const header = section.findComponent({ name: 'EditorAnnotationHeader' })
+      expect(header.props('actions')).toEqual(['remove'])
+      header.vm.$emit('remove')
       expect(w.emitted('update:modelValue')).toEqual([[[]]])
     })
 
@@ -85,6 +87,7 @@ describe('EditorAnnotations', () => {
       await w.setProps({ chartType: 'line' })
       const section = rangesSection(w)!
       expect(section.findComponent({ name: 'ButtonAdd' }).exists()).toBe(true)
+      expect(section.findComponent({ name: 'EditorAnnotationHeader' }).props('actions')).toBeUndefined()
       expect(section.text()).not.toContain('Maps do not draw ranges.')
     })
   })

@@ -52,9 +52,12 @@ describe('MapAnnotationTarget', () => {
     expect(wrapper.emitted('update:modelValue')).toEqual([['Niger']])
   })
 
-  it.each(['FRA', '2.35,48.85'])('shows a target that is not the name of a region (%s)', async (target) => {
+  it.each([
+    ['FRA', 'FRA'],
+    ['2.35,48.85', '48.85, 2.35'],
+  ])('shows a target that is not the name of a region (%s)', async (target, text) => {
     const wrapper = await open(target)
-    expect(optionTexts(wrapper, 'select')).toEqual([...WORLD_NAMES, target])
+    expect(optionTexts(wrapper, 'select')).toEqual([...WORLD_NAMES, text])
     expect(wrapper.find('select').element.value).toBe(target)
   })
 

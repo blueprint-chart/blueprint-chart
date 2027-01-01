@@ -77,6 +77,7 @@
         >
           <template #header>
             <EditorAnnotationHeader
+              :actions="isMap ? ['remove'] : undefined"
               :kind-label="kindLabel(ann)"
               :summary="summaryText(ann)"
               :collapsed="openIndex !== index"
