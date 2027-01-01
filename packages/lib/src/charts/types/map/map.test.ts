@@ -1,5 +1,6 @@
 import * as d3 from 'd3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LAYER_KINDS } from '../../../dsl/layer-kinds'
 import { parse } from '../../../dsl/parser'
 import { serialize } from '../../../dsl/serializer'
 import { needAsset, settleAssets } from '../../../render/assets'
@@ -11,7 +12,7 @@ import { measureTextWidth } from '../../text-measure'
 import type { ChartData, ChartOptions } from '../../types'
 import { clearAssets, setAssetLoader } from './asset-store'
 import { loadBasemap } from './basemaps'
-import { registerMapLayer, type MapContext } from './context'
+import { orderedMapLayers, registerMapLayer, type MapContext } from './context'
 import { withoutDistantParts } from './distant-parts'
 import { setReaderView } from './interaction'
 import { labelSize } from './labels'
@@ -952,6 +953,12 @@ describe('map chart', () => {
     expect(drawView.mock.calls[0][0].config.view).toMatchObject({ center: [10, 15], zoom: 4 })
     expect(region('FRA')).toBe(before)
     expect(regions().length).toBeGreaterThan(170)
+  })
+
+  it('has a renderer for every kind of layer but the geometry, which other layers draw', () => {
+    const registered = orderedMapLayers().map(({ kind }) => kind)
+    const missing = LAYER_KINDS.filter(kind => !registered.includes(kind))
+    expect(missing).toEqual(['geometry'])
   })
 
   it('calls registered layer renderers in order', async () => {

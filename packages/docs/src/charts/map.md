@@ -442,6 +442,7 @@ Every property `map` accepts, beside the [frame and layout keys](/reference/dsl/
 | `buildings` | boolean | `false` |
 | `scaleBar` | boolean | `false` |
 | `interactive` | boolean | `false` |
+| `rowNotice` | boolean | `true` |
 
 <!-- options:end -->
 

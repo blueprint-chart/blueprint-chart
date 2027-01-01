@@ -18,11 +18,15 @@ async function focusRow(position: number) {
   target?.focus()
 }
 
+function focusSelected() {
+  const position = rows.value.findIndex(({ index }) => index === selectedIndex.value)
+  focusRow(position)
+}
+
 function add(kind: string) {
   addLayer(kind)
   selectLayer(layers.value.length - 1)
-  const position = rows.value.findIndex(({ index }) => index === selectedIndex.value)
-  focusRow(position)
+  focusSelected()
 }
 
 function remove(index: number) {
@@ -38,6 +42,8 @@ function remove(index: number) {
 function setVisible(index: number, isVisible: boolean) {
   setLayerPropAt(index, 'visible', isVisible ? undefined : 'false')
 }
+
+defineExpose({ focusSelected })
 </script>
 
 <template>
@@ -45,6 +51,7 @@ function setVisible(index: number, isVisible: boolean) {
     ref="listRef"
     class="map-layer-list d-flex flex-column gap-2"
   >
+    <MapUnshownData @add="add" />
     <ul
       v-if="rows.length"
       class="map-layer-list__rows list-unstyled mb-0"
