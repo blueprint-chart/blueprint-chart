@@ -65,6 +65,8 @@ PNG export and headless SVG in Node require optional native deps (`jsdom`, `@nap
 | --- | --- |
 | `@blueprint-chart/lib` | The ESM API — types, parsing, rendering primitives, registry. |
 | `@blueprint-chart/lib/dist/lib/lib.iife.js` | Standalone IIFE runtime that auto-renders `<script type="application/blueprint-chart">` tags. Exposed globally as `BlueprintChart`. |
+| `@blueprint-chart/lib/dist/lib/lib.maps.iife.js` | The same runtime with maps. The frame of a chart with a map loads it from the folder of `lib.iife.js`. Load it yourself to draw maps with `BlueprintChart.renderBpc`. |
+| `@blueprint-chart/lib/embed-runtime.js` | Alias of `lib.maps.iife.js`, for bundlers that rename files. |
 | `@blueprint-chart/lib/charts.scss` | Base SCSS for chart styling — import once at the app level. |
 
 ## Enums

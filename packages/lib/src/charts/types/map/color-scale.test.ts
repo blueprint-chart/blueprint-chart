@@ -159,6 +159,70 @@ describe('buildColorScale', () => {
     expect(edges(scale)).toEqual([[-6, 20]])
   })
 
+  describe('default limits', () => {
+    const rates = [60.1, 63.4, 66.5, 67.7, 70.3, 72.9, 74.2, 77.5, 80.4, 84.8]
+    const decimalsIn = (value: number) => String(value).split('.')[1]?.length ?? 0
+
+    function expectColorsToMatchLimits(scale: ColorScale, values: number[]) {
+      for (const value of values) {
+        const { from, to } = scale.bins.find(({ color }) => color === scale.color(value))!
+        expect(value).toBeGreaterThanOrEqual(from)
+        expect(value).toBeLessThanOrEqual(to)
+      }
+    }
+
+    it.each(['quantile', 'quantize', 'natural'] as const)('%s limits have the precision of the data', (steps) => {
+      const scale = buildColorScale(rates, { ...seq, steps })
+      expect(scale.decimals).toBe(1)
+      expect(scale.bins).toHaveLength(5)
+      expect(Math.max(...edges(scale).flat().map(decimalsIn))).toBe(1)
+      expectColorsToMatchLimits(scale, rates)
+    })
+
+    it('shorten computed numbers without moving a value to another class', () => {
+      const values = rates.map(rate => rate / 7)
+      const scale = buildColorScale(values, seq)
+      const counts = scale.bins.map(({ color }) => values.filter(value => scale.color(value) === color).length)
+      expect(scale.decimals).toBe(3)
+      expect(counts).toEqual([2, 2, 2, 2, 2])
+      expectColorsToMatchLimits(scale, values)
+    })
+
+    it('take more decimals when values are too close to tell apart', () => {
+      const values = [0.12341, 0.12342, 0.12343, 900]
+      const scale = buildColorScale(values, { ...seq, classes: 4 })
+      const colors = new Set(values.map(value => scale.color(value)))
+      expect(colors.size).toBe(4)
+      expect(scale.decimals).toBe(5)
+    })
+
+    it('ignore the noise of computed decimals', () => {
+      const noisy = 0.1 + 0.2
+      const scale = buildColorScale([0.1, noisy, 0.7], { ...seq, classes: 3 })
+      expect(scale.decimals).toBe(1)
+      expect(scale.color(noisy)).toBe(scale.bins[1].color)
+    })
+
+    it('keep the midpoint of the author as written', () => {
+      const scale = buildColorScale(v, { ...div, midpoint: 5.5 })
+      expect(scale.bins.map(({ from }) => from)).toContain(5.5)
+      expect(scale.decimals).toBe(1)
+    })
+
+    it('round the middle of the data when it is the midpoint', () => {
+      const values = [60.1, 63.4, 70.2, 84.8]
+      const spec = colorScaleSpec({ scale: 'diverging' }, DEFAULT_COLORS, values)
+      expect(spec.midpoint).toBe(72.5)
+      expect(buildColorScale(values, spec).decimals).toBe(1)
+    })
+
+    it('leave the breaks of the author alone', () => {
+      const scale = buildColorScale([1, 100], { ...seq, steps: 'custom', breaks: [12.345, 50] })
+      expect(edges(scale)).toEqual([[1, 12.345], [12.345, 50], [50, 100]])
+      expect(scale.decimals).toBeUndefined()
+    })
+  })
+
   it('categorical assigns palette colors in first-seen order', () => {
     const spec: ColorScaleSpec = { ...seq, kind: 'categorical', colors: ['#111111', '#222222'] }
     const scale = buildColorScale(['a', undefined, 'b', '', 'a', 'c'], spec)
