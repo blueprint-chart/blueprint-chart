@@ -377,6 +377,7 @@
     "useRefHistory": true,
     "useRegionMatch": true,
     "useResizeObserver": true,
+    "useRowNotices": true,
     "useSSRWidth": true,
     "useSceneLayers": true,
     "useScenePlayback": true,
