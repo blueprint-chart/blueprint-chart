@@ -203,6 +203,15 @@ describe('DataUploadCard', () => {
     expect(w.find('.upload-card__samples .samples').exists()).toBe(true)
   })
 
+  it('offers a map without data on a blank chart only', async () => {
+    const w = mountCard()
+    await w.find('.upload-card__map').trigger('click')
+    expect(w.emitted('map')).toHaveLength(1)
+    columnsRef.value = ['a', 'b']
+    await nextTick()
+    expect(w.find('.upload-card__map').exists()).toBe(false)
+  })
+
   it('hides the sample gallery when data is already loaded', () => {
     columnsRef.value = ['a', 'b']
     const w = mountCard()

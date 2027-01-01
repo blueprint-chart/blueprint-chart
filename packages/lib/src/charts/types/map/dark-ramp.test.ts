@@ -87,7 +87,7 @@ describe('color ramps in dark mode', () => {
   })
 
   it('makes the middle of a diverging scale recede', () => {
-    draw(mapOf('regions { classes = 5 steps = "quantize" }', [-5, -2, 0, 2, 5]))
+    draw(mapOf('regions { steps = "continuous" }', [-5, -2, 0, 2, 5]))
     const [low, , middle, , high] = fills().map(contrast)
     expect(middle).toBeLessThan(low)
     expect(middle).toBeLessThan(high)

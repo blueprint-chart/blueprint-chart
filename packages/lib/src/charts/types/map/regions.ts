@@ -5,11 +5,11 @@ import type { AttrMap } from '../../../transitions/types'
 import { formatValueLabel } from '../../format-helpers'
 import { DEFAULT_COLORS } from '../../palettes'
 import { createTooltipPlugin } from '../../plugins/tooltip'
-import type { LayerConfig } from '../../types'
-import type { RegionFeature } from './basemaps'
-import { buildColorScale, colorScaleSpec, type ColorScale } from './color-scale'
+import type { LayerConfig, MapFrame } from '../../types'
+import type { Basemap, RegionFeature } from './basemaps'
+import { buildColorScale, colorScaleSpec, isTextOnly, type ColorScale } from './color-scale'
 import { columnValues, hasUnreadNumbers } from './columns'
-import { layersOf, REGION_LABELS } from './config'
+import { hasSharedScale, layersOf, REGION_LABELS } from './config'
 import { registerMapLayer, registerMapLegend, type LegendContext, type MapContext } from './context'
 import { highlightedRegionIds } from './emphasis'
 import { fillOverMap } from './ink'
@@ -44,6 +44,14 @@ export interface RegionDatum {
   legendKey: string
 }
 
+type RegionValues = RegionDatum['value'][]
+
+/** Apart, since text and numbers never color on one scale. */
+interface SharedValues {
+  texts: RegionValues
+  numbers: RegionValues
+}
+
 /** What coloring needs: the map does not have to be projected yet. */
 export type RegionSource = Pick<MapContext, 'basemap' | 'data' | 'options' | 'config'>
 
@@ -65,6 +73,9 @@ class MarkTooltips extends D3Blueprint<unknown[]> {}
 
 /** Marks outlive a render, so the listeners of the previous one must go. */
 const tooltipsByContainer = new WeakMap<HTMLElement, MarkTooltips[]>()
+
+/** Every part of a map reads the scale, at each step of a drag: the scenes are matched once. */
+const sharedValuesByBasemap = new WeakMap<Basemap, WeakMap<MapFrame[], SharedValues>>()
 
 export function legendKeyOf(scale: ColorScale, value: RegionDatum['value']): string {
   if (scale.color(value) === undefined) {
@@ -98,21 +109,66 @@ export function matchRows({ data, basemap }: Pick<RegionSource, 'data' | 'basema
   return matchRegions(data.labels, features, matchKey)
 }
 
-export function regionData(source: RegionSource, layer: LayerConfig): RegionLayerData {
-  const { data, options, basemap, config } = source
-  const { props } = layer
+/** One value for each region. A row that is not on the map, such as a "World" total, must not stretch the scale. */
+function regionValues({ data, basemap }: Pick<RegionSource, 'data' | 'basemap'>, layer: LayerConfig, match: MatchResult): RegionValues {
   const features = basemap?.features ?? []
-  const match = matchRows(source, layer)
-  const cells = columnValues(data, props.value) ?? []
+  const cells = columnValues(data, layer.props.value) ?? []
   const column = hasUnreadNumbers(cells, layer) ? [] : cells
-  const valueOf = ({ properties }: RegionFeature) => {
+  return features.map(({ properties }) => {
     const row = match.rowByRegion.get(properties.id)
     return row === undefined ? undefined : column[row]
+  })
+}
+
+/** One that a region keeps in several scenes counts once, or it would weigh on the quantiles. */
+function distinctValues(valueLists: RegionValues[]): RegionValues {
+  return valueLists.flatMap((values, index) => {
+    const earlier = valueLists.slice(0, index)
+    return values.filter((value, region) => !earlier.some(list => list[region] === value))
+  })
+}
+
+/** The values of all the scenes that share the scale. */
+function sharedValues(basemap: Basemap, frames: MapFrame[]): SharedValues {
+  const byFrames = sharedValuesByBasemap.get(basemap) ?? new WeakMap<MapFrame[], SharedValues>()
+  sharedValuesByBasemap.set(basemap, byFrames)
+  const known = byFrames.get(frames)
+  if (known) {
+    return known
   }
-  // A row that is not on the map, such as a "World" total, must not stretch the scale.
-  const values = features.map(valueOf)
-  const spec = colorScaleSpec(props, options.colors ?? DEFAULT_COLORS, values, config.isDark)
-  const scale = buildColorScale(values, spec)
+  const sharing = frames.filter(({ layers }) => hasSharedScale(layers))
+  const valueLists = sharing.map(({ data, layers }) => {
+    const [regions] = layersOf({ layers }, 'regions')
+    const match = matchRows({ data, basemap }, regions)
+    return regionValues({ data, basemap }, regions, match)
+  })
+  const texts = valueLists.filter(isTextOnly)
+  const numbers = valueLists.filter(values => !isTextOnly(values))
+  const shared = { texts: distinctValues(texts), numbers: distinctValues(numbers) }
+  byFrames.set(frames, shared)
+  return shared
+}
+
+/** The values that set the scale. */
+function scaleValues({ basemap, options }: RegionSource, layer: LayerConfig, ownValues: RegionValues): RegionValues {
+  if (!basemap || !options.mapFrames || !hasSharedScale([layer])) {
+    return ownValues
+  }
+  // Other scenes may have data for a region that this one leaves out.
+  const wholeBasemap = basemap.whole ?? basemap
+  const { texts, numbers } = sharedValues(wholeBasemap, options.mapFrames)
+  const shared = isTextOnly(ownValues) ? texts : numbers
+  return shared.length > 0 ? shared : ownValues
+}
+
+export function regionData(source: RegionSource, layer: LayerConfig): RegionLayerData {
+  const { options, basemap, config } = source
+  const features = basemap?.features ?? []
+  const match = matchRows(source, layer)
+  const values = regionValues(source, layer, match)
+  const valuesOfScale = scaleValues(source, layer, values)
+  const spec = colorScaleSpec(layer.props, options.colors ?? DEFAULT_COLORS, valuesOfScale, config.isDark)
+  const scale = buildColorScale(valuesOfScale, spec)
   const regions = features.map((feature, index) => toDatum(feature, values[index], scale))
   return { regions, match, scale }
 }
@@ -121,25 +177,41 @@ export function textProp(layer: LayerConfig, key: string): string | undefined {
   return String(layer.props[key] ?? '') || undefined
 }
 
-function hasColumn(source: RegionSource, layer: LayerConfig): boolean {
+/** Whether the basemap is `none`, which leaves nothing to color. */
+function hasNoRegions({ basemap }: RegionSource): boolean {
+  return basemap?.features.length === 0
+}
+
+export function hasColumn(source: RegionSource, layer: LayerConfig): boolean {
   return columnValues(source.data, layer.props.value) !== undefined
 }
 
-function legendOptions(layer: LayerConfig, regions: RegionDatum[]): ColorLegendOptions {
+function columnName({ data }: Pick<RegionSource, 'data'>, layer: LayerConfig): string | undefined {
+  return textProp(layer, 'value') ?? data.series?.[0]?.name
+}
+
+/** An empty title removes the default one. */
+function legendTitle(source: RegionSource, layer: LayerConfig): string | undefined {
+  const { legendTitle: title } = layer.props
+  return title === undefined ? columnName(source, layer) : String(title)
+}
+
+function legendOptions(source: RegionSource, layer: LayerConfig, regions: RegionDatum[]): ColorLegendOptions {
   return {
-    title: textProp(layer, 'legendTitle'),
+    title: legendTitle(source, layer),
     numberFormat: textProp(layer, 'numberFormat'),
     noData: regions.some(region => region.color === undefined),
     noDataColor: textProp(layer, 'noDataColor'),
+    hatchesNoData: !textProp(layer, 'noDataColor'),
   }
 }
 
 function drawRegionsLegend(ctx: LegendContext, [layer]: LayerConfig[]): void {
-  if (!hasColumn(ctx, layer)) {
+  if (hasNoRegions(ctx) || !hasColumn(ctx, layer)) {
     return
   }
   const { regions, scale } = regionData(ctx, layer)
-  const options = legendOptions(layer, regions)
+  const options = legendOptions(ctx, layer, regions)
   drawColorLegend(ctx, scale, options)
 }
 
@@ -305,17 +377,36 @@ function describeName(name: string): string {
   return isAmbiguous ? JSON.stringify(name) : name
 }
 
-/** Says which data rows are left out of the map, and why. */
-export function noticeRows(ctx: MapContext, labels: string[], problem: string, noun = 'row'): void {
+/** One message, or none without labels. */
+export function describeRows(labels: string[], problem: string, noun = 'row'): string[] {
   if (labels.length === 0) {
-    return
+    return []
   }
   const rows = labels.length === 1 ? `1 ${noun}` : `${labels.length} ${noun}s`
   const names = labels.slice(0, MAX_LISTED_ROWS).map(describeName)
   const listed = names.join(', ')
   const hiddenCount = labels.length - MAX_LISTED_ROWS
   const more = hiddenCount > 0 ? ` and ${hiddenCount} more` : ''
-  ctx.notice(`${rows} ${problem}: ${listed}${more}`)
+  return [`${rows} ${problem}: ${listed}${more}`]
+}
+
+/** Says which data rows are left out of the map, unless the author hides it. */
+export function noticeRows(ctx: MapContext, messages: string[]): void {
+  if (ctx.config.rowNotice) {
+    messages.forEach(ctx.notice)
+  }
+}
+
+function describeUnmatched({ unmatched }: MatchResult): string[] {
+  return describeRows(unmatched, 'not matched')
+}
+
+export function regionRowNotices(source: RegionSource, layer: LayerConfig): string[] {
+  if (!hasColumn(source, layer)) {
+    return []
+  }
+  const match = matchRows(source, layer)
+  return describeUnmatched(match)
 }
 
 /** `color` is undefined for a value the scale knows nothing about. */
@@ -366,7 +457,7 @@ export function afterJoin({ container }: Pick<MapContext, 'container'>, work: ()
 function drawRegions(ctx: MapContext, layers: LayerConfig[]): void {
   removeTooltips(ctx.container)
   const [layer] = layers
-  if (!layer) {
+  if (!layer || hasNoRegions(ctx)) {
     drawLand(ctx)
     return
   }
@@ -379,10 +470,10 @@ function drawRegions(ctx: MapContext, layers: LayerConfig[]): void {
   drawColoredRegions(ctx, layer, regions)
   const cells = columnValues(ctx.data, layer.props.value) ?? []
   if (hasUnreadNumbers(cells, layer)) {
-    const name = textProp(layer, 'value') ?? ctx.data.series?.[0]?.name
+    const name = columnName(ctx, layer)
     ctx.notice(`Column "${name}" has no numbers`)
   }
-  noticeRows(ctx, match.unmatched, 'not matched')
+  noticeRows(ctx, describeUnmatched(match))
   if (ctx.options.tooltips) {
     afterJoin(ctx, () => addRegionTooltips(ctx, regions, textProp(layer, 'numberFormat')))
   }

@@ -28,7 +28,7 @@ function snapshotFrom(source: ConfigRefs, activeIndex: number, currentOptions: P
   return {
     scenes: scenes.value,
     activeIndex,
-    chartType: source.chartType.value,
+    chartType: config._base.chartType.value,
     text: {
       title: source.title.value,
       description: source.description.value,
@@ -40,7 +40,7 @@ function snapshotFrom(source: ConfigRefs, activeIndex: number, currentOptions: P
     },
     layout: source.layout.value,
     sort: source.sort.value,
-    data: source.data.value,
+    data: config._base.data.value,
     selectedColumn: source.selectedColumn.value,
     colorizes: source.colorizes.value,
     areaFills: source.areaFills.value,

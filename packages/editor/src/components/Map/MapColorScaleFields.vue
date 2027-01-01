@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { FormControlPalette, FormControlTextInput } from '@blueprint-chart/ui'
+import { FormControlCheckbox, FormControlPalette, FormControlTextInput } from '@blueprint-chart/ui'
 import { LAYER_KEYS, listPalettes } from '@blueprint-chart/lib'
 import { withProp } from '@/utils/map/layers'
 import { numberError, numberListError } from '@/utils/map/numberText'
@@ -29,10 +29,12 @@ const PALETTE_OPTIONS = [
 /** The props of the layer, of which only the color scale is edited here. */
 const model = defineModel<Record<string, string | number>>({ required: true })
 
-const { kind, isText = false } = defineProps<{
+const { kind, isText = false, canShare = false } = defineProps<{
   kind: 'regions' | 'symbols'
   /** Whether the colored column holds text, whose scale is always categorical. */
   isText?: boolean
+  /** Whether the scenes show different values, which can keep the same colors. */
+  canShare?: boolean
 }>()
 
 const scale = computed(() => textProp('scale'))
@@ -44,6 +46,8 @@ const hasBreaks = computed(() => !isCategorical.value && steps.value === 'custom
 const hasMidpoint = computed(() => !isText && scale.value === 'diverging' && LAYER_KEYS[kind].has('midpoint'))
 const midpointError = computed(() => numberError(textProp('midpoint')))
 const breaksError = computed(() => numberListError(textProp('breaks')))
+const isShared = computed(() => textProp('sharedScale') === 'true')
+const hasSharing = computed(() => isShared.value || canShare)
 
 function textProp(key: string): string {
   return String(model.value[key] ?? '')
@@ -97,6 +101,13 @@ function setProp(key: string, value: string | number) {
       :error="breaksError"
       :model-value="textProp('breaks')"
       @update:model-value="(value) => setProp('breaks', value)"
+    />
+    <FormControlCheckbox
+      v-if="hasSharing"
+      label="Same colors in every scene"
+      description="Otherwise each scene sets its own limits, and one color can stand for different values."
+      :model-value="isShared"
+      @update:model-value="(isOn) => setProp('sharedScale', isOn ? 'true' : '')"
     />
     <FormControlPalette
       :id="`map-${kind}-palette`"
