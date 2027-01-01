@@ -238,6 +238,19 @@ describe('ChartEditPanel view modes', () => {
     expect(wrapper.find('.chart-edit-panel__canvas__dsl').exists()).toBe(true)
   })
 
+  it('shows the placing hint on narrow only while the chart is in sight', async () => {
+    isNarrowRef.value = true
+    const { viewMode } = useEditorPanel()
+    viewMode.value = 'dsl'
+    const wrapper = mountPanel()
+    useMarkerPlacementStore().startPlacing()
+    await nextTick()
+    expect(wrapper.findComponent(PreviewPlacingHint).exists()).toBe(false)
+    viewMode.value = 'preview'
+    await nextTick()
+    expect(wrapper.findComponent(PreviewPlacingHint).exists()).toBe(true)
+  })
+
   it('renders the pinned view toolbar in every mode', () => {
     useEditorPanel().viewMode.value = 'dsl'
     const wrapper = mountPanel()

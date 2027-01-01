@@ -53,7 +53,7 @@
       </div>
       <!-- The chart card scrolls out of sight on narrow, so the hint is pinned to the frame. -->
       <PreviewPlacingHint
-        v-if="placing && isNarrow"
+        v-if="placing && isNarrow && chartVisible"
         @cancel="cancel"
       />
     </div>
