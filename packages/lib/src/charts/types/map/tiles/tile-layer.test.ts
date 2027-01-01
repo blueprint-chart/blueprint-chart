@@ -787,7 +787,8 @@ describe('tiles layer', () => {
       const ITALY: ChartOptions = { ...EUROPE, center: '12,43', zoom: '6' }
       const CLOSE_TO_PARIS: ChartOptions = { ...PARIS, center: '2.35,48.85', zoom: '12' }
 
-      const names = () => places().map(place => place.textContent)
+      const names = () => places().map(place => place.getAttribute('data-label-id'))
+      const placeNamed = (name: string) => places().find(place => place.getAttribute('data-label-id') === name)!
       const regionNames = () => all('.bc-map__region-labels text').map(label => label.textContent)
 
       function addPlace(coordinates: [number, number], properties: Record<string, string>): void {
@@ -806,6 +807,132 @@ describe('tiles layer', () => {
         addPlace([13.398, 52.516], { 'class': 'city', 'name': 'Berlin', 'name:latin': 'Berlin' })
         addPlace([12.673, 42.638], { 'class': 'country', 'iso_a2': 'IT', 'name': 'Italia', 'name:latin': 'Italia' })
         addPlace([10.333, 55.671], { 'class': 'country', 'iso_a2': 'DK', 'name': 'Danmark', 'name:latin': 'Danmark' })
+      })
+
+      describe('with a hierarchy', () => {
+        beforeEach(() => {
+          addPlace([12.5, 41.9], { class: 'city', name: 'Roma' })
+          addPlace([12.4, 43.3], { class: 'state', name: 'Umbria' })
+        })
+
+        it('writes countries in spaced capitals, cities in bold and regions in a lighter tone', async () => {
+          await draw(ITALY)
+          const [country, city, region] = ['Italia', 'Roma', 'Umbria'].map(placeNamed)
+          expect([country, city, region].map(({ textContent }) => textContent)).toEqual(['ITALIA', 'Roma', 'Umbria'])
+          expect(parseFloat(country.getAttribute('letter-spacing')!)).toBeGreaterThan(0)
+          expect(city.getAttribute('letter-spacing')).toBeNull()
+          expect([country, city, region].map(place => place.getAttribute('font-weight'))).toEqual([null, '600', null])
+          expect(city.getAttribute('fill')).toBe(TILE_STYLES.light.labelColor)
+          expect(region.getAttribute('fill')).toContain('--bc-map-tiles-label-muted')
+        })
+
+        it('writes a region over a colored country in the ink of that country', async () => {
+          addPlace([8, 45], { class: 'state', name: 'Piemonte' })
+          await drawRegions('value', ITALY)
+          const fill = region('ITA').getAttribute('fill')!
+          expect(placeNamed('Piemonte').getAttribute('fill')).toBe(contrastTextColor(fill))
+        })
+      })
+
+      describe('beside each other', () => {
+        const PIEDMONT: ChartOptions = { ...EUROPE, center: '7.68,45.07', zoom: '8' }
+        const MARSEILLE: ChartOptions = { ...EUROPE, center: '5.37,43.296', zoom: '10' }
+
+        const count = (name: string) => names().filter(other => other === name).length
+        const at = (x: number, y: number) => lastContext.projection.invert!([x, y])!
+
+        it.each([1, 5])('keeps a gap between the names of a city and of its region, %s px apart', async (distance) => {
+          await draw(PIEDMONT)
+          const [x, y] = lastContext.project([7.68, 45.07])!
+          const widths = measureTextWidth('Torino', 12, 600) + measureTextWidth('Piemonte', 11)
+          addPlace([7.68, 45.07], { class: 'city', name: 'Torino' })
+          addPlace(at(x + widths / 2 + distance, y), { class: 'state', name: 'Piemonte' })
+          clearAssets()
+          await draw(PIEDMONT)
+          const [city, state] = [boxOf(placeNamed('Torino'), 600), boxOf(placeNamed('Piemonte'))]
+          expect(intersect({ ...city, right: city.right + 6 }, state)).toBe(false)
+        })
+
+        it.each([
+          ['dot', '5.37,43.296'],
+          ['dot', '5.374,43.295'],
+          ['pin', '5.37,43.296'],
+          ['icon', '5.37,43.296'],
+        ])('moves the name of a city off a marker near its center (%s at %s)', async (style, position) => {
+          addPlace([5.37, 43.296], { class: 'city', name: 'Marseille' })
+          await draw(MARSEILLE, [{ kind: 'marker', target: 'Old Port', props: { at: position, style } }])
+          const marker = boxOf(container.querySelector('.bc-map__marker-label text')!, 600)
+          expect(count('Marseille')).toBe(1)
+          const city = placeNamed('Marseille')
+          const [x, y] = lastContext.project([5.37, 43.296])!
+          expect(Number(city.getAttribute('x'))).toBeCloseTo(x)
+          expect(Math.abs(Number(city.getAttribute('y')) - y)).toBeLessThan(24)
+          expect(intersect(boxOf(city, 600), marker)).toBe(false)
+        })
+
+        it.each([
+          ['dot', '24'],
+          ['pin', '12'],
+          ['icon', '12'],
+        ])('moves the name of a city off a marker larger than usual (%s of size %s)', async (style, size) => {
+          addPlace([5.37, 43.296], { class: 'city', name: 'Marseille' })
+          await draw(MARSEILLE, [{ kind: 'marker', target: 'Old Port', props: { at: '5.37,43.296', style, size } }])
+          expect(count('Marseille')).toBe(1)
+          const city = boxOf(placeNamed('Marseille'), 600)
+          const [x, y] = lastContext.project([5.37, 43.296])!
+          const radius = style === 'dot' ? 24 : 16
+          const marker = { left: x - radius, right: x + radius, top: y - radius, bottom: y + (style === 'pin' ? 0 : radius) }
+          expect(intersect(city, marker)).toBe(false)
+        })
+
+        it('moves the name of a city beside a column of markers', async () => {
+          addPlace([5.37, 43.296], { class: 'city', name: 'Marseille' })
+          const positions = ['5.37,43.296', '5.37,43.312', '5.37,43.28']
+          const markers = positions.map((position, index) => ({ kind: 'marker', target: `Stop ${index}`, props: { at: position } }))
+          await draw({ ...MARSEILLE, zoom: '11' }, markers)
+          expect(count('Marseille')).toBe(1)
+          const [x, y] = lastContext.project([5.37, 43.296])!
+          const city = placeNamed('Marseille')
+          const distance = Math.hypot(Number(city.getAttribute('x')) - x, Number(city.getAttribute('y')) - y)
+          expect(distance).toBeLessThan(24)
+        })
+
+        it('moves the name of a city off the label of a marker', async () => {
+          addPlace([5.37, 43.296], { class: 'city', name: 'Marseille' })
+          const props = { at: '5.33,43.296', labelPosition: 'E' }
+          await draw(MARSEILLE, [{ kind: 'marker', target: 'The Old Port of the city', props }])
+          const label = boxOf(container.querySelector('.bc-map__marker-label text')!, 600)
+          expect(count('Marseille')).toBe(1)
+          expect(intersect(boxOf(placeNamed('Marseille'), 600), label)).toBe(false)
+        })
+
+        it('leaves out the name of a city rather than move it off the name of another', async () => {
+          await draw(MARSEILLE)
+          addPlace(at(300, 100), { class: 'city', name: 'Ankara' })
+          addPlace(at(310, 94), { class: 'city', name: 'Istanbul' })
+          clearAssets()
+          await draw(MARSEILLE)
+          const shown = ['Ankara', 'Istanbul'].filter(name => names().includes(name))
+          expect(shown).toHaveLength(1)
+          const expected = { Ankara: 100, Istanbul: 94 }[shown[0]]!
+          expect(Number(placeNamed(shown[0]).getAttribute('y'))).toBeCloseTo(expected)
+        })
+
+        it('does not name a city outside the map', async () => {
+          await draw(MARSEILLE)
+          addPlace(at(300, -5), { class: 'city', name: 'Aix' })
+          addPlace(at(300, 100), { class: 'city', name: 'Gardanne' })
+          clearAssets()
+          await draw(MARSEILLE)
+          expect(names()).toContain('Gardanne')
+          expect(names()).not.toContain('Aix')
+        })
+
+        it('names a city once when its region has the same name', async () => {
+          addPlace([13.42, 52.5], { class: 'state', name: 'Berlin' })
+          await draw({ ...EUROPE, center: '13.4,52.5', zoom: '7' })
+          expect(count('Berlin')).toBe(1)
+        })
       })
 
       it('leaves out the name of a place under a symbol', async () => {
