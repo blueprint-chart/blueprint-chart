@@ -4,6 +4,11 @@ import { ButtonIcon } from '@blueprint-chart/ui'
 defineEmits<{
   cancel: []
 }>()
+
+const isTouchScreen = useMediaQuery('(pointer: coarse)')
+const message = computed(() => isTouchScreen.value
+  ? 'Tap the map to place the marker'
+  : 'Click the map to place the marker, or press Enter to place it at the center')
 </script>
 
 <template>
@@ -11,7 +16,7 @@ defineEmits<{
     class="preview-placing-hint d-flex align-items-center gap-2"
     role="status"
   >
-    <span class="preview-placing-hint__text">Click the map to place the marker, or press Enter to place it at the center</span>
+    <span class="preview-placing-hint__text">{{ message }}</span>
     <ButtonIcon
       class="preview-placing-hint__cancel"
       label="Cancel"

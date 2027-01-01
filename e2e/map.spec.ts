@@ -918,3 +918,44 @@ test('place a marker by a tap on a narrow screen', async ({ page }) => {
   await expect(hint).toBeHidden()
   await expect(page.locator('.bc-frame-body g.bc-map__marker')).toHaveCount(1)
 })
+
+test('the whole chart can be scrolled above the bottom bar of a phone', async ({ page }) => {
+  await createMap(page, TSV)
+  await page.setViewportSize({ width: 390, height: 664 })
+  const dock = page.locator('.layout-narrow-dock')
+  await expect(dock).toBeVisible()
+  await page.locator('.chart-edit-panel__canvas').evaluate((canvas) => {
+    canvas.scrollTop = canvas.scrollHeight
+  })
+  const dockTop = (await dock.boundingBox())!.y
+  await expect.poll(async () => {
+    const card = (await page.locator('.chart-card').boundingBox())!
+    return card.y + card.height
+  }).toBeLessThanOrEqual(dockTop)
+})
+
+test('the prompt to place a marker is in sight on a phone', async ({ browser, baseURL }) => {
+  const viewport = { width: 390, height: 664 }
+  const context = await browser.newContext({ hasTouch: true, isMobile: true, baseURL, viewport })
+  const page = await context.newPage()
+  const encoded = urlSafeB64Encode('chart map { projection = "mercator" marker "Paris" { at = "2.35,48.85" } }')
+  await page.goto(`/#/copy?bpc64=${encoded}`)
+  await expect(page.locator(FRANCE)).toBeVisible()
+  await page.getByRole('button', { name: 'Edit panel' }).click()
+  const drawer = page.locator('.layout-bottom-drawer')
+  await drawer.getByText('Layers', { exact: true }).click()
+  await drawer.getByRole('button', { name: 'Add marker' }).click()
+  await drawer.getByRole('button', { name: 'Place on map' }).click()
+  await expect(drawer).toBeHidden()
+
+  const hint = page.locator('.preview-placing-hint')
+  const cancel = hint.getByRole('button', { name: 'Cancel' })
+  await expect(hint).toContainText('Tap the map to place the marker')
+  const dockTop = (await page.locator('.layout-narrow-dock').boundingBox())!.y
+  const hintBox = (await hint.boundingBox())!
+  expect(hintBox.y).toBeGreaterThan(0)
+  expect(hintBox.y + hintBox.height).toBeLessThanOrEqual(dockTop)
+  await cancel.tap()
+  await expect(hint).toBeHidden()
+  await context.close()
+})
