@@ -203,6 +203,10 @@ describe('regions layer', () => {
       const scenes = 'scene { data { series = "Side" "FRA" = "Left" "DEU" = "Right" } }'
       renderScene('sharedScale = true', 0, scenes)
       expect(legendTexts()).toEqual(['Left', 'Right', 'No data'])
+      renderScene('sharedScale = true', undefined, scenes)
+      const legend = legendTexts()
+      renderScene('sharedScale = true', undefined, '')
+      expect(legendTexts()).toEqual(legend)
     })
 
     it('gives each scene its own scale otherwise', () => {

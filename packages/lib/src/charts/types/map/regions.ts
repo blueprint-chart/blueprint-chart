@@ -46,6 +46,12 @@ export interface RegionDatum {
 
 type RegionValues = RegionDatum['value'][]
 
+/** Apart, since text and numbers never color on one scale. */
+interface SharedValues {
+  texts: RegionValues
+  numbers: RegionValues
+}
+
 /** What coloring needs: the map does not have to be projected yet. */
 export type RegionSource = Pick<MapContext, 'basemap' | 'data' | 'options' | 'config'>
 
@@ -69,7 +75,7 @@ class MarkTooltips extends D3Blueprint<unknown[]> {}
 const tooltipsByContainer = new WeakMap<HTMLElement, MarkTooltips[]>()
 
 /** Every part of a map reads the scale, at each step of a drag: the scenes are matched once. */
-const sharedValuesByBasemap = new WeakMap<Basemap, WeakMap<MapFrame[], RegionValues[]>>()
+const sharedValuesByBasemap = new WeakMap<Basemap, WeakMap<MapFrame[], SharedValues>>()
 
 export function legendKeyOf(scale: ColorScale, value: RegionDatum['value']): string {
   if (scale.color(value) === undefined) {
@@ -114,9 +120,17 @@ function regionValues({ data, basemap }: Pick<RegionSource, 'data' | 'basemap'>,
   })
 }
 
-/** The values of each scene that shares the scale, region by region. */
-function sharedValues(basemap: Basemap, frames: MapFrame[]): RegionValues[] {
-  const byFrames = sharedValuesByBasemap.get(basemap) ?? new WeakMap<MapFrame[], RegionValues[]>()
+/** One that a region keeps in several scenes counts once, or it would weigh on the quantiles. */
+function distinctValues(valueLists: RegionValues[]): RegionValues {
+  return valueLists.flatMap((values, index) => {
+    const earlier = valueLists.slice(0, index)
+    return values.filter((value, region) => !earlier.some(list => list[region] === value))
+  })
+}
+
+/** The values of all the scenes that share the scale. */
+function sharedValues(basemap: Basemap, frames: MapFrame[]): SharedValues {
+  const byFrames = sharedValuesByBasemap.get(basemap) ?? new WeakMap<MapFrame[], SharedValues>()
   sharedValuesByBasemap.set(basemap, byFrames)
   const known = byFrames.get(frames)
   if (known) {
@@ -128,23 +142,21 @@ function sharedValues(basemap: Basemap, frames: MapFrame[]): RegionValues[] {
     const match = matchRows({ data, basemap }, regions)
     return regionValues({ data, basemap }, regions, match)
   })
-  byFrames.set(frames, valueLists)
-  return valueLists
+  const texts = valueLists.filter(isTextOnly)
+  const numbers = valueLists.filter(values => !isTextOnly(values))
+  const shared = { texts: distinctValues(texts), numbers: distinctValues(numbers) }
+  byFrames.set(frames, shared)
+  return shared
 }
 
-/** The values that set the scale. One that a region keeps in several scenes counts once, or it would weigh on the quantiles. */
+/** The values that set the scale. */
 function scaleValues({ basemap, options }: RegionSource, layer: LayerConfig, ownValues: RegionValues): RegionValues {
   if (!basemap || !options.mapFrames || !hasSharedScale([layer])) {
     return ownValues
   }
-  const isText = isTextOnly(ownValues)
-  const valueLists = sharedValues(basemap, options.mapFrames)
-  const alike = valueLists.filter(values => isTextOnly(values) === isText)
-  const distinct = alike.flatMap((values, index) => {
-    const earlier = alike.slice(0, index)
-    return values.filter((value, region) => !earlier.some(list => list[region] === value))
-  })
-  return distinct.length > 0 ? distinct : ownValues
+  const { texts, numbers } = sharedValues(basemap, options.mapFrames)
+  const shared = isTextOnly(ownValues) ? texts : numbers
+  return shared.length > 0 ? shared : ownValues
 }
 
 export function regionData(source: RegionSource, layer: LayerConfig): RegionLayerData {
