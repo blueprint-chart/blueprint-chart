@@ -276,7 +276,7 @@ interface BasemapEntry {
   label: string
   /** File name in `assetBase`, or a full address. */
   file: string
-  defaultProjection: 'equal-earth' | 'natural-earth' | 'mercator' | 'albers-usa' | 'conic-conformal' | 'orthographic'
+  defaultProjection: 'equal-earth' | 'natural-earth' | 'mercator' | 'albers-usa' | 'conic-conformal' | 'conic-equal-area' | 'orthographic'
   /** What data labels can be matched with. */
   keys: MatchKey[]
   attribution: string

@@ -5,8 +5,6 @@ import { useMapLayers } from '@/stores/mapLayers'
 import { MATCH_KEY_LABELS } from '@/utils/map/matchKeys'
 import IPhLinkSimple from '~icons/ph/link-simple'
 
-const HANDBOOK_URL = 'https://docs.blueprintchart.com/handbook/maps'
-
 const emit = defineEmits<{
   /** With the placement that suits the rows, or none for the regions. */
   switchToSymbols: [at?: string]
@@ -98,44 +96,19 @@ function switchToSymbols() {
       >
         {{ item.label }}
       </MapMatchList>
-      <div
+      <MapWarningHint
         v-if="rawCountsWarning"
         class="map-match-section__body__hint"
+        :message="rawCountsWarning"
       >
-        <p class="map-match-section__body__hint__text mb-2">
-          {{ rawCountsWarning }}
-          <a
-            class="map-match-section__body__hint__text__link"
-            :href="HANDBOOK_URL"
-            target="_blank"
-            rel="noopener"
-          >Read the handbook</a>
-        </p>
         <ButtonIcon
-          class="map-match-section__body__hint__switch"
+          class="map-match-section__body__hint__switch mt-2"
           label="Switch to symbols"
           variant="outline-secondary"
           size="sm"
           @click="switchToSymbols"
         />
-      </div>
+      </MapWarningHint>
     </div>
   </SettingsSection>
 </template>
-
-<style scoped lang="scss">
-.map-match-section {
-  &__body {
-    &__hint {
-      padding: 0.75rem;
-      color: var(--bs-warning-text-emphasis);
-      background: var(--bs-warning-bg-subtle);
-      border-radius: var(--bs-border-radius);
-
-      &__text__link {
-        color: inherit;
-      }
-    }
-  }
-}
-</style>
