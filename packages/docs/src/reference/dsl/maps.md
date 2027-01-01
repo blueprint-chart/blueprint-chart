@@ -147,12 +147,13 @@ Colors each region by a value. This is a choropleth.
 | `strokeWidth` | number | `0.5` | Pixels, 0 or more | `strokeWidth = 1` |
 | `labels` | text | `none` | `none`, `name`, `value`, `both` | `labels = "name"` |
 | `pattern` | column | (none) | Hatches the regions where this column says yes | `pattern = "Estimate"` |
-| `legendTitle` | text | (none) | Any text | `legendTitle = "Cases per 100,000"` |
+| `legendTitle` | text | Name of the `value` column | Any text. An empty text removes the title | `legendTitle = "Cases per 100,000"` |
 | `numberFormat` | text | `,` | A [d3-format](https://d3js.org/d3-format) pattern | `numberFormat = ".1f"` |
 | `visible` | boolean | `true` | `true`, `false` | `visible = false` |
 
 - **Default scale.** Text gives a categorical scale. Numbers on both sides of zero give a diverging one. Other numbers give a sequential one.
 - **Limit at the midpoint.** With `quantile`, `quantize` and `natural`, a diverging scale of 2 classes or more always has a limit at its midpoint, so a fall and a rise never share a color. Custom breaks stay as you write them.
+- **Rounded limits.** The limits between colors have as many decimals as your data, or fewer when it has very long decimals. Custom breaks and `numberFormat` stay as you write them.
 - **Which colors are used.** A sequential scale goes from a pale tint to the *first* color. A diverging scale goes from the first color to the second, through a neutral one. A categorical scale uses them in order.
 - **Labels** that do not fit inside their region are left out.
 - **Hatched cells.** Empty, `0`, `false` and `no` mean no. Anything else means yes.

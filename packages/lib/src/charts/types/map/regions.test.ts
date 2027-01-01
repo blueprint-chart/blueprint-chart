@@ -164,6 +164,48 @@ describe('regions layer', () => {
     expect(texts).toEqual(['Cases', '10', '20', 'No data'])
   })
 
+  it('gives the ends of a gradient legend the same decimals', () => {
+    const data = { labels: ['FRA', 'DEU', 'ESP'], values: [10, 12.5, 20] }
+    renderMap({ steps: 'continuous' }, {}, data)
+    const texts = [...container.querySelectorAll('.bc-map__legend text')].map(text => text.textContent)
+    expect(texts).toEqual(['10.0', '20.0', 'No data'])
+  })
+
+  describe('legend title', () => {
+    const title = () => container.querySelector('.bc-map__legend__title')?.textContent
+    const renderSource = (props: string) => {
+      const source = `chart map { regions { ${props} } data { series = "Rate", "Share" FRA = 1, 3 DEU = 2, 4 } }`
+      const definition = astToDefinition(parse(source))
+      renderChart(container, definition)
+    }
+
+    it('is the name of the column by default', () => {
+      renderSource('value = "Share"')
+      expect(title()).toBe('Share')
+    })
+
+    it('is the name of the first column when the layer names none', () => {
+      renderSource('')
+      expect(title()).toBe('Rate')
+    })
+
+    it('is the text of the author', () => {
+      renderSource('legendTitle = "Cases"')
+      expect(title()).toBe('Cases')
+    })
+
+    it('goes away when it is empty', () => {
+      renderSource('legendTitle = ""')
+      expect(title()).toBeUndefined()
+      expect(legendItems()).not.toHaveLength(0)
+    })
+
+    it('is left out when the column has no name', () => {
+      renderMap({}, {}, { labels: ['FRA', 'DEU'], values: [1, 2] })
+      expect(title()).toBeUndefined()
+    })
+  })
+
   it('hides the legend when legend = false', () => {
     renderMap(TWO_BINS, { legend: false })
     expect(q('.bc-map__legend').childElementCount).toBe(0)

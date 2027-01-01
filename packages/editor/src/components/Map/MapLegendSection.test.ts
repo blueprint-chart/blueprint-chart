@@ -1,4 +1,6 @@
 import { mount } from '@vue/test-utils'
+import { useDslOutput } from '@/composables/useDslOutput'
+import { useDslSync } from '@/composables/useDslSync'
 import { findButton, findCheckbox, openMap } from '@/utils/map/testMap'
 import MapLegendSection from './MapLegendSection.vue'
 
@@ -26,6 +28,26 @@ describe('MapLegendSection', () => {
     await findCheckbox(wrapper, 'Show legend').setValue(false)
     expect(options.currentOptions.value.legend).toBe(false)
     expect(wrapper.find('.direction-picker-handle').exists()).toBe(false)
+  })
+
+  it('shows the name of the column as the title of the regions, until it is cleared', async () => {
+    const { getLayer } = openMap()
+    const wrapper = mount(MapLegendSection)
+    const title = wrapper.find<HTMLInputElement>('#map-legend-title-0')
+    expect(title.element.value).toBe('Rate')
+    await title.setValue('')
+    expect(getLayer('regions')?.props.legendTitle).toBe('')
+    expect(title.element.value).toBe('')
+  })
+
+  it('keeps the empty title of the regions in the code', async () => {
+    const { getLayer } = openMap()
+    const wrapper = mount(MapLegendSection)
+    await wrapper.find('#map-legend-title-0').setValue('')
+    const dsl = useDslOutput().generateDsl()
+    expect(dsl).toContain('legendTitle = ""')
+    expect(useDslSync().applyDsl(dsl).success).toBe(true)
+    expect(getLayer('regions')?.props.legendTitle).toBe('')
   })
 
   it('says when the size values cannot be read', async () => {

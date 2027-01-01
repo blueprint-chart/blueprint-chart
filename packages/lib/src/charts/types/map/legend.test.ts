@@ -40,10 +40,20 @@ describe('colorLegendEntries', () => {
     expect(first.label).toBe('10.0% – 20.0%')
   })
 
-  it('rounds computed edges when there is no number format', () => {
-    const scale = scaleOf([0, 4, 10], { classes: 3 })
-    const [first] = colorLegendEntries(scale, { noData: false })
-    expect(first.label).toBe('0 – 3.333')
+  it('gives computed edges the decimals of the data', () => {
+    const labelsOf = (values: number[]) => {
+      const scale = scaleOf(values, { classes: 3 })
+      const entries = colorLegendEntries(scale, { noData: false })
+      return entries.map(entry => entry.label)
+    }
+    expect(labelsOf([0, 4, 10])).toEqual(['0 – 4', '4 – 7', '7 – 10'])
+    expect(labelsOf([60, 67.7, 84])).toEqual(['60.0 – 68.0', '68.0 – 76.0', '76.0 – 84.0'])
+  })
+
+  it('writes the breaks of the author as they are', () => {
+    const scale = scaleOf([1, 5000], { steps: 'custom', breaks: [12.345, 1234.5] })
+    const labels = colorLegendEntries(scale, { noData: false }).map(entry => entry.label)
+    expect(labels).toEqual(['1 – 12.345', '12.345 – 1,234.5', '1,234.5 – 5,000'])
   })
 
   it('writes a bin holding a single value once', () => {
