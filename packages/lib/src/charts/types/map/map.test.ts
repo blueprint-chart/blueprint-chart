@@ -535,6 +535,11 @@ describe('map chart', () => {
       expect(boxHeight ?? svgHeight()).toBe(pageHeight)
     })
 
+    it('leaves a frame of a fixed height as it is, even before the page gives it room', async () => {
+      const { svg } = await draw(`heightMode = "fixed" fixedHeight = 320 ${MAP}`)
+      expect(svg.hasAttribute('height')).toBe(false)
+    })
+
     it.each([
       ['a center and a zoom', `center = "2,48" zoom = 3 ${MAP}`],
       ['a tilt', `tilt = 40 ${MAP}`],
@@ -762,6 +767,17 @@ describe('map chart', () => {
         expect(isInPlot(ctx, [-9.14, 38.72])).toBe(true)
         expect(isInPlot(ctx, FUNCHAL)).toBe(false)
         expect(isInPlot(ctx, PONTA_DELGADA)).toBe(false)
+      })
+
+      it.each([320, 1280])('keeps Europe whole around a center, %s px wide', async (width) => {
+        container.dataset.bcContentWidth = String(width)
+        const ctx = await drawEurope('nuts-0', { center: '24,55' })
+        const reykjavik: [number, number] = [-21.9, 64.15]
+        const nicosia: [number, number] = [33.36, 35.18]
+        const easternTurkey: [number, number] = [44.5, 39.7]
+        const canaryIslands: [number, number] = [-17.9, 28.6]
+        const places = [reykjavik, nicosia, easternTurkey, canaryIslands]
+        expect(places.filter(place => !isInPlot(ctx, place))).toEqual([])
       })
 
       it('leaves out the distant parts of a country with data', async () => {

@@ -323,17 +323,19 @@ function ownPlaces(stage: MapStage, basemap: Basemap): DataExtent {
   return { regionIds: [...data.regionIds, ...named.regionIds], points: [...data.points, ...named.points] }
 }
 
-/** A globe shows a whole side of the world. */
-function hasMainLand({ config }: MapStage, { entry }: Basemap): boolean {
-  return entry.mainBox !== undefined && config.projection !== 'orthographic'
+/** Not on a globe, which shows a whole side of the world, nor around a center or a zoom, which are chosen for the whole basemap. */
+function framesMainLand({ config }: MapStage, { entry }: Basemap): boolean {
+  const { center, zoom } = config.view
+  const isAimed = center !== undefined || zoom !== undefined
+  return entry.mainBox !== undefined && config.projection !== 'orthographic' && !isAimed
 }
 
 /** An author who sets the view chooses what it shows, and so does a reader who moves the map. */
 function shownBasemap(stage: MapStage, basemap: Basemap): Basemap {
   const { view } = stage.config
   const readerView = getReaderView(stage.container)
-  const hasOwnView = [view.fit, view.clip, view.center, view.zoom, readerView].some(value => value !== undefined)
-  if (hasOwnView || !hasMainLand(stage, basemap)) {
+  const hasOwnView = [view.fit, view.clip, readerView].some(value => value !== undefined)
+  if (hasOwnView || !framesMainLand(stage, basemap)) {
     return basemap
   }
   const places = ownPlaces(stage, basemap)
@@ -356,7 +358,7 @@ function frameMap(projection: d3.GeoProjection, stage: MapStage, basemap: Basema
   const extent = croppedExtent(stage, basemap)
   const view = resolveView(config.view, basemap, extent, notice)
   const subject = framedName(view)
-  const target = subject || !hasMainLand(stage, basemap)
+  const target = subject || !framesMainLand(stage, basemap)
     ? viewTarget(basemap, view, extent.regionIds, extent.points)
     : mainLand(basemap, ownPlaces(stage, basemap))
   const isDrawn = target.features.every(feature => canDraw(projection, basemap, feature))
