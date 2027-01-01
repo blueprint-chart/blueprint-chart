@@ -82,16 +82,6 @@ function regionColors(ctx: MapContext, layer: LayerConfig | undefined): Map<stri
   return new Map(regions.map(({ id, color }) => [id, color]))
 }
 
-/** The regions in the default color of missing data, which a pale class could pass for. */
-function noDataIds(ctx: MapContext, layer: LayerConfig | undefined): Set<string> {
-  if (!layer || !hasColumn(ctx, layer) || textProp(layer, 'noDataColor')) {
-    return new Set()
-  }
-  const { regions } = regionData(ctx, layer)
-  const empty = regions.filter(({ color }) => color === undefined)
-  return new Set(empty.map(({ id }) => id))
-}
-
 function drawOverRegions(ctx: MapContext, group: SVGGElement, className: string, shapes: RegionShape[], fillOf: (shape: RegionShape) => string): void {
   d3.select(group)
     .selectAll(`path.${className}`)
@@ -114,10 +104,18 @@ function regionShapes(ctx: MapContext, layer: LayerConfig | undefined): RegionSh
   })
 }
 
-function drawNoDataHatch(ctx: MapContext, group: SVGGElement, layer: LayerConfig | undefined, patterns: Map<string, RegionPattern>): void {
-  const ids = noDataIds(ctx, layer)
+/** The regions in the default color of missing data, which a pale class could pass for. */
+function noDataShapes(ctx: MapContext, layer: LayerConfig | undefined): RegionShape[] {
+  if (!layer || !hasColumn(ctx, layer) || textProp(layer, 'noDataColor')) {
+    return []
+  }
   const shapes = regionShapes(ctx, layer)
-  const hatched = shapes.filter(({ id }) => ids.has(id) && !patterns.has(id))
+  return shapes.filter(({ color }) => color === undefined)
+}
+
+function drawNoDataHatch(ctx: MapContext, group: SVGGElement, layer: LayerConfig | undefined, patterns: Map<string, RegionPattern>): void {
+  const shapes = noDataShapes(ctx, layer)
+  const hatched = shapes.filter(({ id }) => !patterns.has(id))
   if (hatched.length === 0) {
     return
   }
