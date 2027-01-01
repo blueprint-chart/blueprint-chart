@@ -21,6 +21,8 @@ type Props = LayerConfig['props']
 type Point = [number, number]
 
 const NO_DATA: ChartData = { labels: [], values: [] }
+/** The height no longer follows the shape of the map, which leaves room above the markers. */
+const TALL: ChartOptions = { frame: null }
 const LABEL_FONT_PX = 12
 const LABEL_HEIGHT = LABEL_FONT_PX * 1.2
 /** How far a marker goes from its middle, and how far its middle is above its point. */
@@ -127,7 +129,7 @@ describe('markers layer', () => {
   }
 
   function renderMarkers(layers: LayerConfig[], options: ChartOptions = {}, data = NO_DATA): void {
-    render(container, data, { basemap: 'world-countries', layers, frame: null, ...options })
+    render(container, data, { basemap: 'world-countries', layers, ...options })
   }
 
   /** Coordinates of a point a few pixels away from another. */
@@ -384,11 +386,11 @@ describe('markers layer', () => {
     })
 
     describe('of three dots in a row', () => {
-      function renderRow(gap: number, props: Props = {}): void {
+      function renderRow(gap: number, props: Props = {}, options: ChartOptions = {}): void {
         const names = ['Saint-Denis', 'Montreuil-sous-Bois', 'Vincennes']
-        renderMarkers([])
+        renderMarkers([], options)
         const row = names.map((name, index) => marker(name, { at: lonLatBeside([2, 48], index * gap), ...props }))
-        renderMarkers(row)
+        renderMarkers(row, options)
       }
 
       it.each([14, 20, 30, 40])('writes the middle one right above or below its dot, without a line (%i px apart)', (gap) => {
@@ -404,7 +406,7 @@ describe('markers layer', () => {
       })
 
       it('keeps the lines off the labels when they are pinned to the north', () => {
-        renderRow(20, { labelPosition: 'N' })
+        renderRow(20, { labelPosition: 'N' }, TALL)
         expect(labels()).toHaveLength(3)
         expect(callouts()).toEqual([])
         expect(crossings(6)).toEqual([])
@@ -441,15 +443,15 @@ describe('markers layer', () => {
     })
 
     describe('of a grid of towns', () => {
-      function renderTownGrid(style: string, side: number, gap: number, first: string): void {
-        renderMarkers([])
+      function renderTownGrid(style: string, side: number, gap: number, first: string, options: ChartOptions = {}, origin: Point = [2, 48]): void {
+        renderMarkers([], options)
         const start = TOWNS.indexOf(first)
         const names = [...TOWNS.slice(start), ...TOWNS.slice(0, start)]
         const towns = names.slice(0, side * side).map((name, index) => {
-          const at = lonLatBeside([2, 48], index % side * gap, Math.floor(index / side) * gap)
+          const at = lonLatBeside(origin, index % side * gap, Math.floor(index / side) * gap)
           return marker(name, { at, style })
         })
-        renderMarkers(towns)
+        renderMarkers(towns, options)
       }
 
       it.each([
@@ -459,9 +461,10 @@ describe('markers layer', () => {
         ['pin', 4, 44, 'Arcueil', 3],
         ['dot', 3, 28, 'Arcueil', 0],
         ['pin', 4, 38, 'Arcueil', 0],
-        ['icon', 4, 42, 'Arcueil', 1],
+        ['icon', 4, 42, 'Arcueil', 0],
       ])('draws few lines, and none over another marker or label (%s, %i by row, %i px apart, from %s)', (style, side, gap, first, mostLines) => {
-        renderTownGrid(style, side, gap, first)
+        renderTownGrid(style, side, gap, first, {}, [2, 46])
+        expect(lastContext.height).toBeLessThan(300)
         expect(labels()).toHaveLength(side * side)
         expect(crossings(...ROOM[style])).toEqual([])
         expect(callouts().length).toBeLessThanOrEqual(mostLines)
@@ -485,7 +488,7 @@ describe('markers layer', () => {
         const countsByGap = before.map((count, index) => [24 + index * 2, count])
 
         it.each(countsByGap)('%i px apart', (gap, count) => {
-          renderTownGrid(style, side, gap, first)
+          renderTownGrid(style, side, gap, first, TALL)
           expect(crossings(...ROOM[style]).length).toBeLessThanOrEqual(count)
         })
       })
@@ -493,9 +496,9 @@ describe('markers layer', () => {
 
     // How many crossings each row had before the labels kept off the other markers.
     it.each([[3, 8], [4, 8], [5, 1], [6, 1], [8, 2]])('never has more crossings than it had on a row of ten dots (%i px apart)', (gap, before) => {
-      renderMarkers([])
+      renderMarkers([], TALL)
       const row = TOWNS.slice(0, 10).map((name, index) => marker(name, { at: lonLatBeside([2, 48], index * gap) }))
-      renderMarkers(row)
+      renderMarkers(row, TALL)
       expect(labels()).toHaveLength(10)
       expect(crossings(...ROOM.dot).length).toBeLessThanOrEqual(before)
     })
