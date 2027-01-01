@@ -35,6 +35,10 @@ export interface MapContext {
   hasRelief?: boolean
   /** Only set when there is an inset to draw. */
   inset?: PlacedInset
+  /** Too narrow for a column of buttons beside its content. */
+  isNarrow?: boolean
+  /** Where the zoom buttons are in the SVG, when they have their own row below the map. */
+  controlsRow?: [number, number]
   /**
    * Only set while a scene change moves the view: what to redraw on each frame.
    * Labels, annotations and tiles wait for the map to be drawn again at the end.

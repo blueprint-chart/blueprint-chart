@@ -205,11 +205,11 @@ describe('useRawCountsWarning', () => {
     useChartConfig().chartType.value = ChartType.Map
   })
 
-  it('warns about raw counts and not about small values', () => {
+  it('warns about raw counts and not about rates', () => {
     loadRows([['France', '68000000'], ['Japan', '124000000']], ['Country', 'Population'])
     const warning = useRawCountsWarning()
     expect(warning.value).toContain('Normalize the values')
-    loadRows([['France', '12'], ['Japan', '14']], ['Country', 'Population'])
+    loadRows([['France', '12'], ['Japan', '14']], ['Country', 'Birth rate'])
     expect(warning.value).toBeUndefined()
   })
 

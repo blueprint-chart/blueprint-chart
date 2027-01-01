@@ -19,10 +19,10 @@ import { REPEAT_NUMBER } from './left-off'
 import { drawColorLegend, drawSizeLegend, NO_DATA_FILL } from './legend'
 import type { NamedPlace } from './named-places'
 import { clippedRegion, keepRegionLabelsOff, regionCentre } from './region-labels'
-import { addTooltips, afterJoin, formatCell, legendKeyOf, matchRows, noticeRows, textProp, type RegionSource } from './regions'
+import { addTooltips, afterJoin, describeRows, formatCell, legendKeyOf, matchRows, noticeRows, textProp, type RegionSource } from './regions'
 import { buildSizeScale, sizeLegendValues, type SizeScale } from './size-scale'
 import { outlineReach, symbolCrossing, symbolGap, symbolSlide } from './symbol-gap'
-import { fitMarks, type MarkReach, type ViewFit } from './symbol-room'
+import type { MarkReach } from './symbol-room'
 import { resolveShape, symbolExtent, symbolPath, type SymbolShapeName } from './symbol-shapes'
 import { labelFill } from './tile-labels'
 import { groundPoint } from './tilt'
@@ -532,12 +532,11 @@ export function allSymbols(ctx: MapContext): SymbolDatum[] {
   return drawable.flatMap(layer => symbolData(ctx, layer).symbols)
 }
 
-/** How to shrink a fitted map for the symbols in sight to be whole. Undefined when none is cut. */
-export function fitSymbols(ctx: MapContext, minRatio: number): ViewFit | undefined {
+/** Of the symbols in sight. */
+export function symbolReaches(ctx: MapContext): MarkReach[] {
   const symbols = allSymbols(ctx)
   const shown = symbols.filter(symbol => isInView(ctx, symbol))
-  const reaches = shown.map(symbolReach)
-  return fitMarks(reaches, [ctx.width, ctx.height], minRatio)
+  return shown.map(symbolReach)
 }
 
 interface SymbolMark extends LabelledMark {
@@ -667,6 +666,18 @@ export function symbolText(layer: LayerConfig, colorScale: ColorScale | undefine
   }
 }
 
+function describeLeftOut(layer: LayerConfig, { unmatched, skipped }: Pick<Placement, 'unmatched' | 'skipped'>): string[] {
+  const unknown = isPlacedByName(layer)
+    ? describeRows(unmatched, 'not found', 'place')
+    : describeRows(unmatched, 'not matched')
+  return [...unknown, ...describeRows(skipped, 'could not be placed')]
+}
+
+/** Without the rows that the projection cannot show, which are only known once the map is drawn. */
+export function symbolRowNotices(source: RegionSource, layer: LayerConfig): string[] {
+  return layerIssue(source, layer) ? [] : describeLeftOut(layer, placeRows(source, layer))
+}
+
 function drawLayer(ctx: MapContext, group: SVGGElement, layer: LayerConfig, index: number): SymbolDatum[] {
   const { symbols, skipped, unmatched, colorScale } = symbolData(ctx, layer)
   const opacity = parseInRange(layer.props.opacity, [0, 1]) ?? DEFAULT_OPACITY
@@ -678,13 +689,7 @@ function drawLayer(ctx: MapContext, group: SVGGElement, layer: LayerConfig, inde
     markMembers(group)
   })
   drawSymbolLabels(ctx, layer, symbols)
-  if (isPlacedByName(layer)) {
-    noticeRows(ctx, unmatched, 'not found', 'place')
-  }
-  else {
-    noticeRows(ctx, unmatched, 'not matched')
-  }
-  noticeRows(ctx, skipped, 'could not be placed')
+  noticeRows(ctx, describeLeftOut(layer, { unmatched, skipped }))
   const colorCells = columnValues(ctx.data, layer.props.color) ?? []
   if (layer.props.color && hasUnreadNumbers(colorCells, layer)) {
     ctx.notice(`Column "${layer.props.color}" has no numbers`)

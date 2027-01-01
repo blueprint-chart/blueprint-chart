@@ -226,6 +226,12 @@ export interface SeriesOverride {
   connectGaps?: boolean
 }
 
+/** What a map shows at one step of its story. */
+export interface MapFrame {
+  data: ChartData
+  layers: LayerConfig[]
+}
+
 export interface ChartOptions {
   frame?: FrameOptions | null
   /** Undefined outside of a scene. */
@@ -251,6 +257,8 @@ export interface ChartOptions {
   areaFillBaseline?: 'bottom' | 'zero'
   areaFills?: AreaFillConfig[]
   layers?: LayerConfig[]
+  /** The chart and all its scenes, for the map layers that share one color scale. */
+  mapFrames?: MapFrame[]
   overlays?: OverlayConfig[]
   stacked?: boolean
   stackPercent?: boolean
@@ -318,6 +326,7 @@ export interface ChartOptions {
   buildings?: boolean
   scaleBar?: boolean
   interactive?: boolean
+  rowNotice?: boolean
 }
 
 export type ChartRenderer = (
@@ -447,6 +456,7 @@ export interface ChartTypeOptions {
   buildings: boolean
   scaleBar: boolean
   interactive: boolean
+  rowNotice: boolean
 }
 
 export type ChartTypeOptionKey = keyof ChartTypeOptions

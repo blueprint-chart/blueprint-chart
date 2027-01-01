@@ -649,6 +649,7 @@ const mapLayerOpts: ChartOptionDef[] = [
   { key: 'buildings', type: ChartOptionType.Boolean, label: 'Buildings', default: false },
   { key: 'scaleBar', type: ChartOptionType.Boolean, label: 'Scale bar', default: false },
   { key: 'interactive', type: ChartOptionType.Boolean, label: 'Zoom and pan', default: false },
+  { key: 'rowNotice', type: ChartOptionType.Boolean, label: 'Name the rows left out', default: true },
 ]
 registerChart(ChartType.Map, map, [colorsOpt, paletteOpt, autoContrastOpt, allowDarkModeOpt, legendOpt, mapLegendPositionOpt, legendAnchorOpt, { ...tooltipsOpt, default: true }, ...mapViewOpts, ...mapLayerOpts])
 
