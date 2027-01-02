@@ -34,6 +34,7 @@ const CASES: [string, ChartData, ChartOptions, string[]][] = [
   ['both, once', COUNTRIES, { layers: [REGIONS, BY_REGION] }, ['1 row not matched: Atlantis']],
   ['symbols on coordinates', CITIES, { layers: [BY_LONLAT] }, ['1 row could not be placed: Xyzzyville']],
   ['symbols on cities', CITIES, { layers: [BY_NAME] }, ['1 place not found: Xyzzyville']],
+  ['a row left off the map', COUNTRIES, { layers: [REGIONS, BY_REGION], leaveOff: 'Atlantis' }, []],
   ['no layer that reads the rows', COUNTRIES, {}, []],
   ['a hidden layer', COUNTRIES, { layers: [{ kind: 'regions', props: { visible: 'false' } }] }, []],
 ]

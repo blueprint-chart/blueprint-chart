@@ -322,6 +322,7 @@ export interface ChartOptions {
   fit?: string
   clip?: string
   tilt?: string
+  leaveOff?: string
   tiles?: string
   relief?: boolean
   buildings?: boolean
@@ -451,6 +452,7 @@ export interface ChartTypeOptions {
   fit: string
   clip: string
   tilt: string
+  leaveOff: string
   tiles: string
   relief: boolean
   buildings: boolean

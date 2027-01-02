@@ -15,6 +15,7 @@ import { emphasisMembers } from './emphasis'
 import { loadGazetteer, peekGazetteer } from './gazetteer'
 import { labelInk } from './ink'
 import { drawLabels, HALO_WIDTH, labelSize, POSITIONS_AROUND, reserveBoxes, type LabelBox, type LabelCandidate, type LabelledMark } from './labels'
+import { REPEAT_NUMBER } from './left-off'
 import { defaultNoDataFill, drawColorLegend, drawSizeLegend } from './legend'
 import type { NamedPlace } from './named-places'
 import { clippedRegion, keepRegionLabelsOff, regionCentre } from './region-labels'
@@ -43,7 +44,6 @@ const DEFAULT_OPACITY = 0.75
 const SYMBOL_STROKE = 'var(--bc-map-symbol-stroke, #333)'
 const SYMBOL_STROKE_WIDTH = 1
 const SINGLE_COLOR_KEY = 'single'
-const REPEAT_NUMBER = / \(\d+\)$/
 /** An empty path has nothing to interpolate from. */
 const COLLAPSED_RADIUS = 0.01
 const LABEL_GAP = 3

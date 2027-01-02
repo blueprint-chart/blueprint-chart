@@ -58,6 +58,14 @@ describe('MapBasemapSuggestion', () => {
     expect(wrapper.find('button').exists()).toBe(false)
   })
 
+  it('does not count the rows left off the map', async () => {
+    useChartTypeOptions().setOption('leaveOff', 'Atlantis')
+    suggest('us-states', 3)
+    const wrapper = await open([...STATES, 'Atlantis'])
+    expect(suggestBasemap).toHaveBeenLastCalledWith(STATES)
+    expect(wrapper.text()).toContain('3 of 3 rows match')
+  })
+
   it('scrolls to the offer when it has to be revealed', async () => {
     suggest('us-states', 3)
     await open(STATES, { reveal: true })

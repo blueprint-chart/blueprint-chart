@@ -152,6 +152,19 @@ describe('useRegionMatch', () => {
     expect(suggestions('ATLANTIS')).toEqual([])
   })
 
+  it('leaves a row off the map in the active scene only', async () => {
+    const { add, setActive } = useScenes()
+    add()
+    setActive(0)
+    const { leaveOff, result } = await matchRows([['France', '1'], ['Atlantis', '2']])
+    leaveOff('Atlantis')
+    await nextTick()
+    expect(result.value?.unmatched).toEqual([])
+    setActive(-1)
+    await nextTick()
+    expect(result.value?.unmatched).toEqual(['Atlantis'])
+  })
+
   it('undoing a rename restores the table too', async () => {
     useChartSession().newChart()
     useChartConfig().chartType.value = ChartType.Map
@@ -197,6 +210,14 @@ describe('useRawCountsWarning', () => {
     const warning = useRawCountsWarning()
     expect(warning.value).toContain('Normalize the values')
     loadRows([['France', '12'], ['Japan', '14']], ['Country', 'Birth rate'])
+    expect(warning.value).toBeUndefined()
+  })
+
+  it('does not read the rows left off the map', () => {
+    loadRows([['France', '12'], ['World', '8000000']], ['Country', 'Amount'])
+    const warning = useRawCountsWarning()
+    expect(warning.value).toContain('Normalize the values')
+    useChartTypeOptions().setOption('leaveOff', 'World')
     expect(warning.value).toBeUndefined()
   })
 

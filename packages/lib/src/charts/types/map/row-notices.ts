@@ -2,6 +2,7 @@ import type { ChartData, ChartOptions } from '../../types'
 import { geometryName, loadBasemap, peekMapBasemap } from './basemaps'
 import { isPlacedByName, layersOf, readMapConfig, type MapConfig } from './config'
 import { loadGazetteer } from './gazetteer'
+import { withoutLeftOff } from './left-off'
 import { toPlanarConfig } from './planar'
 import { regionRowNotices, type RegionSource } from './regions'
 import { symbolRowNotices } from './symbols'
@@ -26,7 +27,8 @@ export async function loadRowNotices(data: ChartData, options: ChartOptions): Pr
   }
   const basemap = state.value
   const config = basemap.entry.planar ? toPlanarConfig(authoredConfig).config : authoredConfig
-  const source: RegionSource = { data, options, config, basemap }
+  const mappedData = withoutLeftOff(data, options.leaveOff)
+  const source: RegionSource = { data: mappedData, options, config, basemap }
   const [regionsLayer] = layersOf(config, 'regions')
   const regionNotices = regionsLayer ? regionRowNotices(source, regionsLayer) : []
   const symbolNotices = layersOf(config, 'symbols').flatMap(layer => symbolRowNotices(source, layer))

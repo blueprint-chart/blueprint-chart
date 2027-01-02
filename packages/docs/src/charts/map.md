@@ -437,6 +437,7 @@ Every property `map` accepts, beside the [frame and layout keys](/reference/dsl/
 | `fit` | text | `""` |
 | `clip` | text | `""` |
 | `tilt` | text | `0` |
+| `leaveOff` | text | `""` |
 | `tiles` | select: `none`, `light`, `dark`, `minimal`, `terrain` | `none` |
 | `relief` | boolean | `false` |
 | `buildings` | boolean | `false` |

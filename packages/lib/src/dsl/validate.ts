@@ -18,6 +18,7 @@ import { geometryName, hostedCountry, peekMapBasemap } from '../charts/types/map
 import { columnValues } from '../charts/types/map/columns'
 import { DEFAULT_BASEMAP, layersOf, readMapConfig, TILT_RANGE, ZOOM_RANGE } from '../charts/types/map/config'
 import { UNEVEN_IN_MERCATOR } from '../charts/types/map/distortion'
+import { withoutLeftOff } from '../charts/types/map/left-off'
 import { findRegion } from '../charts/types/map/match'
 import { TRANSFORM_TYPES } from '../transforms'
 import { SCENE_DURATION_MIN, SCENE_DURATION_MAX } from '../runtime/playback'
@@ -868,13 +869,14 @@ function looksLikeCounts(name: string, values: (number | string | undefined)[]):
 }
 
 /** Name of the column the regions are colored by, when it holds raw counts. */
-function mapCountsColumn({ chartType, layers, data }: ResolvedChartState): string | undefined {
+function mapCountsColumn({ chartType, layers, data, options }: ResolvedChartState): string | undefined {
   const [regions] = layersOf({ layers }, 'regions')
   if (chartType !== ChartType.Map || !regions) {
     return undefined
   }
   const name = String(regions.props.value || data.series?.[0]?.name || '')
-  const values = columnValues(data, regions.props.value) ?? []
+  const mappedData = withoutLeftOff(data, options.leaveOff)
+  const values = columnValues(mappedData, regions.props.value) ?? []
   return looksLikeCounts(name, values) ? name : undefined
 }
 

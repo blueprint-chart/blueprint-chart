@@ -1,11 +1,11 @@
-import { geometryName, inlineBasemap, loadBasemap, matchRows, parse, quoteDslString, serializeTableData, suggestRegions, validateChart } from '@blueprint-chart/lib'
+import { addLeftOff, geometryName, inlineBasemap, leftOffLabels, loadBasemap, matchRows, parse, quoteDslString, serializeTableData, suggestRegions, validateChart } from '@blueprint-chart/lib'
 import type { Basemap, MatchKey, MatchResult, RegionSuggestion } from '@blueprint-chart/lib'
 import { parseBpcData } from '@/composables/useDataParser'
 import { readRenderSnapshot } from '@/composables/useChartPreview'
 import { useMapBasemap } from '@/composables/useMapBasemap'
 import { useChartConfig } from '@/stores/chartConfig'
-import { useDataTable } from '@/stores/dataTable'
 import { useChartTypeOptions } from '@/stores/chartTypeOptions'
+import { useDataTable } from '@/stores/dataTable'
 import { useMapLayers } from '@/stores/mapLayers'
 import { useScenes } from '@/stores/scenes'
 import { resolveDataString } from '@/utils/chart/chartRender'
@@ -114,9 +114,16 @@ export function useRegionMatch() {
   const { status, basemap } = useLoadedBasemap()
   const { canRename, renameRow } = useRowLabels()
   const mappedData = useMappedData()
+  const { currentOptions, setOption } = useChartTypeOptions()
+  const leftOff = computed(() => currentOptions.value.leaveOff ?? '')
 
   // The renderer numbers repeated labels ("France (2)"). Here they must stay what the data says.
-  const labels = computed(() => parseBpcData(mappedData.value).rows.map(([label]) => label))
+  const labels = computed(() => {
+    const { rows } = parseBpcData(mappedData.value)
+    const allLabels = rows.map(([label]) => label)
+    const labelsOff = leftOffLabels(leftOff.value)
+    return allLabels.filter(label => !labelsOff.includes(label))
+  })
 
   const result = computed<MatchResult | undefined>(() => {
     if (!basemap.value) {
@@ -135,13 +142,19 @@ export function useRegionMatch() {
     return suggestRegions(label, basemap.value.features, result.value.key)
   }
 
-  return { status, labels, result, matchedCount, availableKeys, suggestions, canRename, renameRow }
+  function leaveOff(label: string) {
+    const labelsOff = addLeftOff(leftOff.value, label)
+    setOption('leaveOff', labelsOff)
+  }
+
+  return { status, labels, result, matchedCount, availableKeys, suggestions, canRename, renameRow, leaveOff }
 }
 
 /** What validation says about the regions on the map, with these map properties. */
 function useRegionsWarning(code: string, properties: () => string[] = () => []) {
   const { getLayer } = useMapLayers()
   const mappedData = useMappedData()
+  const { currentOptions } = useChartTypeOptions()
   const valueColumn = computed(() => String(getLayer('regions')?.props.value ?? ''))
 
   return computed(() => {
@@ -149,7 +162,8 @@ function useRegionsWarning(code: string, properties: () => string[] = () => []) 
       return undefined
     }
     const regions = `regions {\nvalue = ${quoteDslString(valueColumn.value)}\n}`
-    const settings = properties().join('\n')
+    const leaveOff = quoteDslString(currentOptions.value.leaveOff ?? '')
+    const settings = [`leaveOff = ${leaveOff}`, ...properties()].join('\n')
     const chart = parse(`chart map {\n${settings}\n${regions}\ndata {\n${mappedData.value}\n}\n}`)
     const { warnings } = validateChart(chart)
     return warnings.find(warning => warning.code === code)?.message
