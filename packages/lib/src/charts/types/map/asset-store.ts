@@ -1,3 +1,5 @@
+import { version } from '../../../../package.json'
+
 export type AssetState<T = unknown>
   = | { status: 'idle' | 'loading' }
     | { status: 'ready', value: T }
@@ -35,7 +37,7 @@ const jsonEntries: AssetEntries<unknown> = new Map()
 const binaryEntries: AssetEntries<ArrayBuffer> = new Map()
 
 let sources: MapSources = {
-  assetBase: 'https://cdn.jsdelivr.net/npm/@blueprint-chart/lib/geo/',
+  assetBase: `https://cdn.jsdelivr.net/npm/@blueprint-chart/lib@${version}/geo/`,
   catalogTemplate: 'https://www.geoboundaries.org/data/snapshots/1c423398df24ddf6e730b116567d2181c9782778d0459c3f3b76ca2f9f12b6bc/gbOpen/{iso3}/ADM{level}/geoBoundaries-{iso3}-ADM{level}_simplified.topojson',
   tileJsonUrl: 'https://tiles.openfreemap.org/planet',
   tileAttribution: 'OpenFreeMap © OpenMapTiles Data from OpenStreetMap',

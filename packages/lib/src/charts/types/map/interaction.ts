@@ -45,6 +45,9 @@ interface Reader {
   view?: ReaderView
   drawn?: DrawnMap
   isWaitingForFrame: boolean
+  isInGesture?: boolean
+  /** Whether the last draw left something out until the end of the gesture. */
+  hasPostponed?: boolean
   /** Touch events go to the element first touched, even once a redraw has replaced it. */
   touched: Element[]
   hintTimer?: ReturnType<typeof setTimeout>
@@ -178,6 +181,28 @@ function redrawNextFrame(reader: Reader): void {
       redrawNow(reader)
     }
   })
+}
+
+/** Whether to leave out what takes long to draw while the reader drags or zooms the map. It is drawn again at the end of the gesture then. */
+export function postponeInGesture({ container }: Pick<MapContext, 'container'>): boolean {
+  const reader = readers.get(container)
+  if (!reader?.isInGesture) {
+    return false
+  }
+  reader.hasPostponed = true
+  return true
+}
+
+function endGesture(container: HTMLElement): void {
+  const reader = currentReader(container)
+  if (!reader) {
+    return
+  }
+  reader.isInGesture = false
+  if (reader.hasPostponed) {
+    reader.hasPostponed = false
+    redrawNextFrame(reader)
+  }
 }
 
 function clampZoom({ authored, fittedZoom }: DrawnMap, zoom: number): number {
@@ -547,12 +572,14 @@ function createZoom({ container, width, height }: MapContext): d3.ZoomBehavior<H
       if (!reader?.drawn) {
         return
       }
+      reader.isInGesture = true
       const from = toPlot(container, reader, reader.drawn, previous)
       const to = toPlot(container, reader, reader.drawn, pointer)
       moveMap(container, from, to, levels)
     })
     .on('end', () => {
       d3.select(container).property('__zoom', d3.zoomIdentity)
+      endGesture(container)
     })
 }
 
