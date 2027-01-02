@@ -165,6 +165,14 @@ describe('useChartSession › code with a syntax error', () => {
     expect(session.loadUnparsed(ids[0])).toBe(true)
   })
 
+  it('is not mistaken for the other data of the app', () => {
+    const session = useChartSession()
+    for (const slug of ['cloud-index', 'palettes', 'category-colors']) {
+      localStorage.setItem(`blueprint-chart:${slug}`, '[]')
+      expect(session.loadUnparsed(slug)).toBe(false)
+    }
+  })
+
   it('is not found for a missing chart', () => {
     expect(useChartSession().loadUnparsed('missing')).toBe(false)
   })
