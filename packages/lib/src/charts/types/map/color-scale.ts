@@ -51,13 +51,18 @@ type Cell = number | string | undefined
 type Interpolator = (position: number) => string
 
 const DEFAULT_CLASSES = 5
-const NEUTRAL_COLOR = '#dededa'
-const TINT_STRENGTH = 0.12
 const RAMP_STOPS = 11
 const NATURAL_SAMPLE_SIZE = 1000
 export const OTHER_LABEL = 'Other'
 /** All stay apart from "No data" in both themes, and the first one from the default palette. */
 const OTHER_COLORS = ['#a0a0a0', '#7c7c7c', '#3d3d3d']
+
+/** What the ramps add to the chosen colors. Low values are close to the ground, so that they recede. */
+const LIGHT_GROUND = { color: '#fff', neutral: '#dededa', tintStrength: 0.12 }
+/** A tint shows less on a dark ground. */
+const DARK_GROUND = { color: '#1c1c1c', neutral: '#2a2a2a', tintStrength: 0.35 }
+/** Below this contrast with the dark ground, a color is too close to it to stand for high values. */
+const MIN_HIGH_CONTRAST = 2.5
 
 function isNumeric(value: Cell): value is number {
   return typeof value === 'number' && Number.isFinite(value)
@@ -368,7 +373,20 @@ function parseBreaks(prop: string | number): number[] {
   return cells.map(parseNumericCell).filter(isNumeric)
 }
 
-function specColors(kind: ScaleKind, candidates: string[]): string[] {
+function standsOutOnDark(color: string): boolean {
+  return chroma.contrast(color, DARK_GROUND.color) >= MIN_HIGH_CONTRAST
+}
+
+/** From the color that recedes into the ground to the one that stands out. */
+function sequentialColors(color: string, isDark: boolean): string[] {
+  const tintOn = (ground: typeof LIGHT_GROUND) => chroma.mix(ground.color, color, ground.tintStrength, 'lab').hex()
+  if (!isDark) {
+    return [tintOn(LIGHT_GROUND), color]
+  }
+  return standsOutOnDark(color) ? [tintOn(DARK_GROUND), color] : [color, tintOn(LIGHT_GROUND)]
+}
+
+function specColors(kind: ScaleKind, candidates: string[], isDark: boolean): string[] {
   const valid = candidates.filter(color => chroma.valid(color))
   const colors = valid.length > 0 ? valid : DEFAULT_COLORS
   if (kind === 'categorical') {
@@ -376,11 +394,14 @@ function specColors(kind: ScaleKind, candidates: string[]): string[] {
   }
   const [first] = colors
   if (kind === 'sequential') {
-    const tint = chroma.mix('#fff', first, TINT_STRENGTH, 'lab')
-    return [tint.hex(), first]
+    return sequentialColors(first, isDark)
   }
   const second = colors[1] ?? DEFAULT_COLORS.find(color => color !== first)
-  return [first, NEUTRAL_COLOR, second]
+  const ends = [first, second]
+  // A dark end would be lost beside a dark middle.
+  const hasDarkMiddle = isDark && ends.every(standsOutOnDark)
+  const { neutral } = hasDarkMiddle ? DARK_GROUND : LIGHT_GROUND
+  return [first, neutral, second]
 }
 
 /**
@@ -392,6 +413,7 @@ export function colorScaleSpec(
   props: Record<string, string | number>,
   chartColors: string[],
   values: Cell[],
+  isDark = false,
 ): ColorScaleSpec {
   const requestedKind = SCALE_KINDS.find(name => name === props.scale) ?? defaultKind(values)
   const kind = isTextOnly(values) ? 'categorical' : requestedKind
@@ -401,7 +423,7 @@ export function colorScaleSpec(
     kind,
     steps,
     classes: parseClasses(props.classes),
-    colors: specColors(kind, palette ?? chartColors),
+    colors: specColors(kind, palette ?? chartColors, isDark),
   }
   if (props.breaks !== undefined) {
     spec.breaks = parseBreaks(props.breaks)

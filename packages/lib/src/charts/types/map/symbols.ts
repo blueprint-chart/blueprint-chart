@@ -17,7 +17,7 @@ import { labelInk } from './ink'
 import { requiredColumnIssue, styleColumnIssues } from './issues'
 import { drawLabels, HALO_WIDTH, labelSize, POSITIONS_AROUND, reserveBoxes, type LabelBox, type LabelCandidate, type LabelledMark } from './labels'
 import { REPEAT_NUMBER } from './left-off'
-import { drawColorLegend, drawSizeLegend, NO_DATA_FILL } from './legend'
+import { defaultNoDataFill, drawColorLegend, drawSizeLegend } from './legend'
 import type { NamedPlace } from './named-places'
 import { noticeText } from './references'
 import { clippedRegion, keepRegionLabelsOff, regionCentre } from './region-labels'
@@ -301,7 +301,7 @@ function sizeRows({ project }: ScaleSource, layer: LayerConfig, rows: SizedRow[]
 }
 
 function scaleLayer(source: ScaleSource, layer: LayerConfig): ScaledLayer {
-  const { data, options } = source
+  const { data, options, config } = source
   const { props } = layer
   const placement = placeRows(source, layer)
   const sizes = columnValues(data, props.size)
@@ -313,7 +313,7 @@ function scaleLayer(source: ScaleSource, layer: LayerConfig): ScaledLayer {
     return { ...placement, ...sized }
   }
   const colorValues = sized.placed.map(({ row }) => colorColumn[row])
-  const spec = colorScaleSpec(props, options.colors ?? DEFAULT_COLORS, colorValues)
+  const spec = colorScaleSpec(props, options.colors ?? DEFAULT_COLORS, colorValues, config.isDark)
   const colorScale = buildColorScale(colorValues, spec)
   return { ...placement, ...sized, colorColumn, colorScale }
 }
@@ -356,7 +356,7 @@ export function symbolData(ctx: MapContext, layer: LayerConfig): SymbolLayerData
   const outside = outsideRows.map(({ row }) => ctx.data.labels[row])
   const symbols = projected.map(({ row, ...mark }): SymbolDatum => {
     const colorValue = colorColumn?.[row]
-    const scaledColor = colorScale?.color(colorValue) ?? NO_DATA_FILL
+    const scaledColor = colorScale?.color(colorValue) ?? defaultNoDataFill(ctx.config)
     return {
       ...mark,
       lonLat: placeOf(ctx, mark),
@@ -411,7 +411,7 @@ function drawLayerLegend(ctx: LegendContext, layer: LayerConfig, index: number):
     const colorName = textProp(layer, 'color')
     const title = hasSizeLegend ? colorName : legendTitle ?? colorName
     const noData = placed.some(({ row }) => colorScale.color(colorColumn?.[row]) === undefined)
-    drawColorLegend(ctx, colorScale, { title, noData, keyPrefix: legendKeyPrefix(index) })
+    drawColorLegend(ctx, colorScale, { title, noData, outlinesNoData: true, keyPrefix: legendKeyPrefix(index) })
   }
 }
 

@@ -6,6 +6,7 @@ import { estimateLegendSize } from '../../legend/legend-size'
 import { measureTextWidth, truncateToWidth } from '../../text-measure'
 import type { Margin } from '../../types'
 import type { ColorBin, ColorScale } from './color-scale'
+import type { MapConfig } from './config'
 import type { LegendContext } from './context'
 import { emphasizeFromLegend } from './emphasis'
 import type { LabelBox } from './labels'
@@ -14,7 +15,10 @@ import { symbolExtent, symbolPath, type SymbolExtent, type SymbolShapeName } fro
 
 export const NO_DATA_KEY = 'no-data'
 export const NO_DATA_LABEL = 'No data'
-export const NO_DATA_FILL = 'var(--bc-map-no-data, #bdbdb9)'
+const LIGHT_NO_DATA_COLOR = '#bdbdb9'
+/** The same as in the stylesheet. */
+const DARK_NO_DATA_COLOR = '#111111'
+export const NO_DATA_FILL = `var(--bc-map-no-data, ${LIGHT_NO_DATA_COLOR})`
 
 const TEXT_FILL = 'var(--bc-text-color, #555)'
 const BACKGROUND_FILL = 'var(--bc-map-legend-background, #fff)'
@@ -54,6 +58,7 @@ export interface LegendEntry {
   label: string
   color: string
   isHatched?: boolean
+  isOutlined?: boolean
 }
 
 export interface ColorLegendOptions {
@@ -63,6 +68,8 @@ export interface ColorLegendOptions {
   noDataColor?: string
   /** Whether the marks without data are hatched. */
   hatchesNoData?: boolean
+  /** Whether they are outlined. */
+  outlinesNoData?: boolean
   /** Tells the keys of this legend from those of the other layers. */
   keyPrefix?: string
 }
@@ -116,6 +123,14 @@ function isCorner(position: MapLegendPosition): position is CornerPosition {
   return CORNER_POSITIONS.some(corner => corner === position)
 }
 
+/** The theme only tells the color of a light map on a light page: the tiles, or a page without a theme, may be dark. */
+export function defaultNoDataFill({ isDark, isPageDark }: MapConfig): string {
+  if (isDark) {
+    return DARK_NO_DATA_COLOR
+  }
+  return isPageDark ? LIGHT_NO_DATA_COLOR : NO_DATA_FILL
+}
+
 /** Unknown positions go above the map, and so does any but a row on a narrow container. */
 export function resolveLegendPosition(position: string | undefined, width: number): MapLegendPosition {
   const requested = LEGEND_POSITIONS.find(name => name === position) ?? 'top'
@@ -155,6 +170,7 @@ export function colorLegendEntries(scale: ColorScale, opts: ColorLegendOptions):
     label: NO_DATA_LABEL,
     color: opts.noDataColor ?? NO_DATA_FILL,
     isHatched: opts.hatchesNoData,
+    isOutlined: opts.outlinesNoData,
   }
   const entries = [...bins, ...categories, ...(opts.noData ? [noData] : [])]
   const prefix = opts.keyPrefix ?? ''
@@ -386,13 +402,13 @@ function drawGradient(parent: SVGGElement, scale: ColorScale, x: number, top: nu
   appendText(group, formatValueLabel(max, numberFormat), { x: GRADIENT_WIDTH, anchor: Anchor.End }, GRADIENT_LABEL_BASELINE, GRADIENT_FONT_PX)
 }
 
-function hatchSwatch(svg: SVGSVGElement, item: SVGGElement): void {
+function hatchSwatch({ svg, config }: LegendContext, item: SVGGElement): void {
   d3.select(item)
     .insert('rect', 'text')
     .attr('class', 'bc-map__legend__no-data-hatch')
     .attr('width', SWATCH_PX)
     .attr('height', SWATCH_PX)
-    .attr('fill', noDataHatch(svg))
+    .attr('fill', noDataHatch(svg, config))
 }
 
 function drawEntries(ctx: LegendContext, parent: SVGGElement, entries: LegendEntry[], anchor: Anchor, top: number): void {
@@ -407,7 +423,11 @@ function drawEntries(ctx: LegendContext, parent: SVGGElement, entries: LegendEnt
     .each((_, index, nodes) => emphasizeFromLegend(ctx, nodes[index], entries[index]))
   legendItems
     .filter((_, index) => entries[index].isHatched === true)
-    .each((_, index, nodes) => hatchSwatch(ctx.svg, nodes[index]))
+    .each((_, index, nodes) => hatchSwatch(ctx, nodes[index]))
+  legendItems
+    .filter((_, index) => entries[index].isOutlined === true)
+    .select('rect')
+    .attr('stroke', TEXT_FILL)
 }
 
 /** Along the plot the anchor moves each row; beside it, it moves the whole stack down. */
@@ -493,7 +513,8 @@ export function drawSizeLegend(ctx: LegendContext, values: number[], radius: (va
 
 export function drawColorLegend(ctx: LegendContext, scale: ColorScale, opts: ColorLegendOptions): void {
   const position = positionOf(ctx)
-  const content = measureContent(scale, opts, position, ctx.width)
+  const noDataColor = opts.noDataColor ?? defaultNoDataFill(ctx.config)
+  const content = measureContent(scale, { ...opts, noDataColor }, position, ctx.width)
   if (content.height === 0) {
     return
   }

@@ -1,5 +1,6 @@
 import type { ChartData, ChartOptions, Margin } from '../../types'
 import { createCanvas } from '../../canvas/canvas'
+import { contrastTextColor, resolveBackgroundColor } from '../../contrast'
 import { createFrame } from '../../frame/frame'
 import { setCachedChart } from '../../transition-cache'
 import type { MapContainer } from './a11y'
@@ -23,6 +24,15 @@ export { mapLonLatAt } from './reader-moves'
 
 const NO_MARGIN: Margin = { top: 0, right: 0, bottom: 0, left: 0 }
 
+/** Ignores the theme of a frameless map, which does not get its class: only the surface tells. */
+function isPageDark(svg: SVGSVGElement, { frame, theme }: ChartOptions): boolean {
+  if (frame !== null && theme === 'dark') {
+    return true
+  }
+  const ground = resolveBackgroundColor(svg)
+  return contrastTextColor(ground) === '#fff'
+}
+
 export function render(
   container: MapContainer,
   data: ChartData,
@@ -41,6 +51,8 @@ export function render(
   const hasFreeHeight = canFollowShape(body, options, config)
   const canvas = createCanvas(body, NO_MARGIN)
   canvas.svg.classList.add('bc-map')
+  config.isPageDark = isPageDark(canvas.svg, options)
+  config.isDark = config.isPageDark
   const mappedData = withoutLeftOff(data, options.leaveOff)
   const stage: MapStage = { container, ...canvas, data: mappedData, config, options, drawCount: 0, noticeLines, hasListInside, hasFreeHeight, isFlying: false }
   if (isExplorable(stage)) {

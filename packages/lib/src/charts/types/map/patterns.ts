@@ -3,7 +3,7 @@ import type { LayerConfig } from '../../types'
 import { columnValues } from './columns'
 import { layersOf, PATTERN_TYPES } from './config'
 import { registerMapLayer, type MapContext } from './context'
-import { NO_DATA_FILL } from './legend'
+import { defaultNoDataFill } from './legend'
 import { findRegion } from './match'
 import { ensurePattern, noDataHatch, type PatternType } from './pattern-defs'
 import { columnIssue, noticeText } from './references'
@@ -121,7 +121,7 @@ function drawNoDataHatch(ctx: MapContext, group: SVGGElement, layer: LayerConfig
   if (hatched.length === 0) {
     return
   }
-  const hatch = noDataHatch(ctx.svg)
+  const hatch = noDataHatch(ctx.svg, ctx.config)
   drawOverRegions(ctx, group, 'bc-map__no-data-hatch', hatched, () => hatch)
 }
 
@@ -139,7 +139,7 @@ function drawPatterns(ctx: MapContext): void {
   }
   const shapes = regionShapes(ctx, regionsLayer)
   const patterned = shapes.filter(({ id }) => patterns.has(id))
-  const noDataFill = regionsLayer ? noDataFillOf(regionsLayer) : NO_DATA_FILL
+  const noDataFill = regionsLayer ? noDataFillOf(ctx, regionsLayer) : defaultNoDataFill(ctx.config)
   const patternFill = ({ id, color: regionColor }: RegionShape) => {
     const { type, color } = patterns.get(id)!
     const regionFill = regionColor ?? noDataFill

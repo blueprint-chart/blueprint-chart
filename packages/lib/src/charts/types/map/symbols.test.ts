@@ -920,7 +920,7 @@ describe('symbols layer', () => {
     /** The value of a color variable in a light chart is its fallback. */
     function themedColor(color: string, theme: 'light' | 'dark'): string {
       const [, name, fallback] = color.match(/^var\((--[\w-]+), (.+)\)$/)!
-      const darkValues = [...CHART_CSS.matchAll(new RegExp(`${name}:\\s*(#1c1c1c|#5a5a5a|#fff|rgba\\(255, ?255, ?255[^)]*\\))`, 'g'))]
+      const darkValues = [...CHART_CSS.matchAll(new RegExp(`${name}:\\s*(#1c1c1c|#111111|#fff|rgba\\(255, ?255, ?255[^)]*\\))`, 'g'))]
       return theme === 'light' ? fallback : darkValues[0][1]
     }
 
@@ -1302,6 +1302,15 @@ describe('symbols layer', () => {
   describe('size legend', () => {
     const legendShapes = () => all('.bc-map__legend__size path')
     const legendTexts = () => all('.bc-map__legend__size text').map(text => text.textContent)
+
+    it('outlines the key of missing data, as on the map, or it would be lost on a dark legend', () => {
+      const [population] = COUNTRIES.series!
+      const data = { ...COUNTRIES, series: [population, { name: 'Growth', values: [1, 2, NaN] }] }
+      renderSymbols({ ...BY_POPULATION, color: 'Growth' }, data)
+      const outlines = all('.bc-map__legend__item').map(item => item.querySelector('rect')!.getAttribute('stroke'))
+      expect(outlines.at(-1)).toBe(TEXT_FILL)
+      expect(outlines.slice(0, -1).every(stroke => stroke === null)).toBe(true)
+    })
 
     it('draws nested circles with formatted values; sizeLegend = false hides it', () => {
       renderSymbols({ ...BY_POPULATION, numberFormat: '|.0f| M' })

@@ -18,7 +18,7 @@ import { shownBasemap } from './framing'
 import { isInsetShown } from './inset'
 import { controlsRowBelow, isNarrow } from './interaction'
 import { raiseLegends } from './legend'
-import { layOutPlot, redrawClusterLegends, reserveLegend } from './legend-room'
+import { hasClusters, layOutPlot, redrawLegends, reserveLegend } from './legend-room'
 import { createNotice, inkNotice, maxNoticeLines, noticeColors, readNotice, reserveNotice } from './notices'
 import { clipOverlayToPlot, clipPlane, clipPlaneToPlot, isPartOfMap } from './plot-clip'
 import { createContext, moveToReader } from './plot-context'
@@ -26,7 +26,7 @@ import { fitHeight, makeRoomForControls, makeRoomForList } from './plot-room'
 import { isMovable } from './projection'
 import { afterJoin } from './regions'
 import { appendGroup, canReaderMove, drawnPlots, lastStages, type MapPlot, type MapStage } from './stage'
-import { TILES_SELECTOR } from './tiles/tile-layer'
+import { hasTileGround, TILES_SELECTOR } from './tiles/tile-layer'
 import { isLinked, rememberShot, viewOf, type Shot } from './view-tween'
 
 function resetPlot(stage: MapStage, drawnLegend?: SVGGElement): MapPlot {
@@ -40,6 +40,12 @@ function resetPlot(stage: MapStage, drawnLegend?: SVGGElement): MapPlot {
   chartArea.append(legend)
   const maxLines = maxNoticeLines(stage, drawnLegend !== undefined)
   return { plane, overlay, legend, notice: createNotice(stage, legend, maxLines) }
+}
+
+/** Whether the colors of the map must suit something dark: its tiles, or the page where none are drawn. */
+function isGroundDark(ctx: MapContext): boolean {
+  const { tiles, isPageDark = false } = ctx.config
+  return hasTileGround(ctx) ? tiles === 'dark' : isPageDark
 }
 
 function drawLayers(ctx: MapContext): void {
@@ -126,7 +132,6 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
   moveToReader(ctx, plotStage, basemap)
   const planeTransform = ctx.plane.getAttribute('transform')!
   drawnPlots.set(stage.container, { ctx, margin: plotStage.margin, stage, planeTransform })
-  redrawClusterLegends({ ...legendContext, project: ctx.project }, inset)
   const roomBelow = stage.height - roomyStage.height
   const shot: Shot = { view: viewOf(ctx), inset: { ...inset, bottom: inset.bottom + roomBelow } }
   const start = takeOffShot(ctx, shot, prior)
@@ -135,6 +140,13 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
   if (isFlight) {
     ctx.flight = []
     ctx.plane.append(...ground)
+  }
+  const { config } = ctx
+  const isDark = isGroundDark(ctx)
+  const hasNewGround = isDark !== config.isDark
+  config.isDark = isDark
+  if (hasNewGround || hasClusters(config)) {
+    redrawLegends({ ...legendContext, config, project: ctx.project }, inset)
   }
   ctx.isTurning = start !== undefined && !isFlight
   stage.isFlying = start !== undefined

@@ -222,6 +222,16 @@ export function readTiles(ctx: MapContext): DrawnTiles {
   return { zoom: first.z, tiles: tiles.filter(tile => tile !== undefined) }
 }
 
+/** Whether there are tiles under the map: its own, or those of the previous scene, held while the camera moves. */
+export function hasTileGround(ctx: MapContext): boolean {
+  if (ctx.config.tiles === 'none') {
+    return false
+  }
+  const { tiles } = readTiles(ctx)
+  const holdsTiles = ctx.plane.querySelector(TILES_SELECTOR) !== null
+  return tiles.length > 0 || (ctx.hasTiles === true && holdsTiles)
+}
+
 function featuresOf({ layer, filter, minzoom = 0 }: TileRule, { zoom, tiles }: DrawnTiles): GeoJSON.Feature[] {
   if (zoom < minzoom) {
     return []

@@ -234,6 +234,8 @@ export interface MapFrame {
 
 export interface ChartOptions {
   frame?: FrameOptions | null
+  /** The frame only gets the class of its theme once the chart is drawn. */
+  theme?: string
   /** Undefined outside of a scene. */
   sceneIndex?: number
   verticalAxis?: AxisOptions

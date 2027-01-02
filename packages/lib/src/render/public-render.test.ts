@@ -170,7 +170,7 @@ describe('map samples', () => {
 
   it.each([
     ['light', '#ffffff', '#fff', '#bdbdb9'],
-    ['dark', '#1c1c1c', '#1c1c1c', '#5a5a5a'],
+    ['dark', '#1c1c1c', '#1c1c1c', '#111111'],
   ])('theme %s changes the map surface and border colors', async (theme, surface, border, noData) => {
     const page = document.createElement('div')
     page.innerHTML = await svgOf('world-life-expectancy', theme)

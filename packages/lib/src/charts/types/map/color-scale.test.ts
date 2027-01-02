@@ -2,14 +2,16 @@ import { describe, expect, it } from 'vitest'
 import * as d3 from 'd3'
 import chroma from 'chroma-js'
 import { checkCvdColors } from '../../colorblind'
-import { DEFAULT_COLORS, resolvePalette } from '../../palettes'
+import { DEFAULT_COLORS, listPalettes, resolvePalette } from '../../palettes'
 import { buildColorScale, colorScaleSpec } from './color-scale'
 import type { ColorScale, ColorScaleSpec } from './color-scale'
 import { NO_DATA_FILL } from './legend'
 
 const NEUTRAL = '#dededa'
+const DARK_NEUTRAL = '#2a2a2a'
 const PAGE = '#ffffff'
-const DARK_NO_DATA = '#5a5a5a'
+const DARK_PAGE = '#1c1c1c'
+const DARK_NO_DATA = '#111111'
 const v = [1, 2, 3, 4, 5, 6, 7, 8, 9, 100]
 const seq: ColorScaleSpec = { kind: 'sequential', steps: 'quantile', classes: 5, colors: ['#eee', '#00f'] }
 const div: ColorScaleSpec = { ...seq, kind: 'diverging', midpoint: 0, colors: ['#b2182b', NEUTRAL, '#2166ac'] }
@@ -356,6 +358,35 @@ describe('colorScaleSpec', () => {
   it('falls back to the defaults on unknown props', () => {
     const props = { scale: 'nope', steps: 'nope', classes: 0, palette: 'nope' }
     expect(colorScaleSpec(props, DEFAULT_COLORS, v)).toEqual(colorScaleSpec({}, DEFAULT_COLORS, v))
+  })
+
+  it.each(listPalettes().map(({ name, colors }) => [name, colors[0]]))('goes from low to high contrast on a dark ground, with the color of the author as is (%s)', (palette, first) => {
+    const { colors } = colorScaleSpec({ palette }, DEFAULT_COLORS, v, true)
+    const [low, high] = colors.map(color => chroma.contrast(color, DARK_PAGE))
+    expect(colors).toContain(first)
+    expect(high).toBeGreaterThan(2.5)
+    expect(high / low).toBeGreaterThan(2)
+  })
+
+  const tintedPalettes = listPalettes().filter(({ colors: [first] }) => chroma.contrast(first, DARK_PAGE) >= 2.5)
+
+  it.each(tintedPalettes.map(({ name }) => name))('keeps the dark tint apart from missing data (%s)', (palette) => {
+    const { colors: [tint] } = colorScaleSpec({ palette }, DEFAULT_COLORS, v, true)
+    expect(chroma.contrast(tint, DARK_NO_DATA)).toBeGreaterThan(1.4)
+  })
+
+  it.each(listPalettes().map(({ name }) => name))('keeps both sides of a diverging scale apart from its middle on a dark ground (%s)', (palette) => {
+    const props = { palette, scale: 'diverging' }
+    const { colors } = colorScaleSpec(props, DEFAULT_COLORS, v, true)
+    const [low, middle, high] = colors
+    const hasDarkEnd = [low, high].some(color => chroma.contrast(color, DARK_PAGE) < 2.5)
+    if (hasDarkEnd) {
+      expect(colors).toEqual(colorScaleSpec(props, DEFAULT_COLORS, v).colors)
+      return
+    }
+    const contrasts = [low, high].map(color => chroma.contrast(color, middle))
+    expect(middle).toBe(DARK_NEUTRAL)
+    expect(Math.min(...contrasts)).toBeGreaterThan(2)
   })
 
   it('completes missing or invalid chart colors', () => {

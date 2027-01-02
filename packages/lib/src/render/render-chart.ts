@@ -116,6 +116,7 @@ function drawChart(
     orch.beginCommit()
   }
 
+  const theme = options.theme ?? state.theme
   const sharesScale = state.chartType === ChartType.Map && hasSharedScale(state.layers)
   const frames = sharesScale ? definition.mapFrames ?? resolveMapFrames(filteredDef) : undefined
   // A copy, as the map caches what it reads from this list and the caller may change its own.
@@ -125,6 +126,7 @@ function drawChart(
     frame,
     sort: state.sort,
     ...chartOpts,
+    theme,
     sceneIndex: options.sceneIndex,
     // Resolved sortMode (a sort transform, else an explicit property, scene
     // before chart) wins over the option passthrough, without clobbering it
@@ -152,7 +154,6 @@ function drawChart(
     orch.commit({ duration: getDefaultTransitionMs(), mode: options.transitionMode })
   }
 
-  const theme = options.theme ?? state.theme
   const { bcMapParts } = container as MapContainer
   applyPostRender(container, {
     theme,

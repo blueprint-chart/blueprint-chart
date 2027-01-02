@@ -40,6 +40,10 @@ export interface MapConfig {
   /** Whether the map names the data rows it leaves out. */
   rowNotice: boolean
   layers: LayerConfig[]
+  /** Set by the renderer, which alone knows the ground of the map: its tiles once they are drawn, or else the page. */
+  isDark?: boolean
+  /** Set by the renderer. */
+  isPageDark?: boolean
 }
 
 function parseNumber(value: string | number | undefined): number | undefined {

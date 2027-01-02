@@ -17,7 +17,7 @@ interface PlotLayout {
   notices: string[]
 }
 
-function hasClusters(config: MapConfig): boolean {
+export function hasClusters(config: MapConfig): boolean {
   const symbolLayers = layersOf(config, 'symbols')
   return symbolLayers.some(layer => clusterTolerance(layer) > 0)
 }
@@ -34,11 +34,8 @@ function drawLegends(ctx: LegendContext): void {
   }
 }
 
-/** How large the clusters are depends on the projection, which itself depends on the room the legends take. */
-export function redrawClusterLegends(ctx: LegendContext, reserved: Margin): void {
-  if (!hasClusters(ctx.config)) {
-    return
-  }
+/** The size of the clusters and the ground of the map depend on the projection, which itself depends on the room the legends take. */
+export function redrawLegends(ctx: LegendContext, reserved: Margin): void {
   clearLegends(ctx)
   drawLegends(ctx)
   const needed = layoutLegends(ctx)
