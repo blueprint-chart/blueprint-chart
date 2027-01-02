@@ -392,6 +392,10 @@ export function peekInlineBasemap(config: Pick<MapConfig, 'layers'>, name: strin
 
 /** The basemap a map asks for, be it uploaded with the chart or from the catalog. */
 export function peekMapBasemap(config: MapConfig): BasemapState {
+  const issue = basemapIssue(config.layers, config.basemap)
+  if (issue) {
+    return { status: 'error', error: noticeText(issue) }
+  }
   const name = geometryName(config.basemap)
   return name === undefined ? peekBasemap(config.basemap) : peekInlineBasemap(config, name)
 }

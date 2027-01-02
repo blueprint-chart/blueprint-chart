@@ -1358,6 +1358,11 @@ describe('map reference validation', () => {
     expect(errorsOf(body)).toEqual([])
   })
 
+  it('reports the columns of a map without data, as the map does', () => {
+    const [error] = errorsOf('regions { value = "Rate" }')
+    expect(error).toMatchObject({ code: 'unknown-column', path: 'chart.regions[0].value' })
+  })
+
   it('reports a wrong column even when the basemap has no regions to draw', () => {
     const [error] = errorsOf(`basemap = "none" ${DATA} regions { value = "Nope" }`)
     expect(error).toMatchObject({ code: 'unknown-column', path: 'chart.regions[0].value' })
@@ -1396,7 +1401,7 @@ describe('map reference validation', () => {
       code: 'unknown-column',
       path: 'chart.regions[0].value',
       line: 7,
-      message: 'In scene 1: Column "Rate" not found.',
+      message: 'In scene 2: Column "Rate" not found.',
       suggestion: 'Rates',
     }])
   })

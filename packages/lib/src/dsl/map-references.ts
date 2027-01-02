@@ -39,7 +39,8 @@ function layerOrigins(layers: LayerNode[], basePath: string, block: number): Lay
 }
 
 function toIssue({ code, message, suggestion, hint }: MapIssue, { path, line, block }: Origin, index: number): ValidationIssue {
-  const context = index > block ? `In scene ${index}: ` : ''
+  // Readers and authors see the chart itself as scene 1.
+  const context = index > block ? `In scene ${index + 1}: ` : ''
   const advice = hint ? ` ${hint}.` : ''
   return { code, path, message: `${context}${message}.${advice}`, ...(suggestion && { suggestion }), line }
 }

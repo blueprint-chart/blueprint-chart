@@ -1097,6 +1097,13 @@ describe('map chart', () => {
       expect(regions()).toHaveLength(0)
     })
 
+    it('suggests the nearest geometry as a basemap', () => {
+      const { topojson } = importGeometry(collection)
+      const layers = [{ kind: 'geometry', target: 'districts', props: { topojson } }]
+      render(container, NO_DATA, { basemap: 'geometry:district', layers })
+      expect(notice()).toBe('Geometry "district" is not defined. Did you mean "geometry:districts"?')
+    })
+
     it('shows a notice when neither the basemap nor the geometry has a name', () => {
       const { topojson } = importGeometry(collection)
       render(container, NO_DATA, { basemap: 'geometry:', layers: [{ kind: 'geometry', props: { topojson } }] })
