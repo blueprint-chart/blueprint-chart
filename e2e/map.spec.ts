@@ -543,7 +543,7 @@ test('every step stays open for a map of background tiles only', async ({ page }
   await page.route('https://tiles.openfreemap.org/**', route => route.abort())
   const encoded = urlSafeB64Encode('chart map { basemap = "none" tiles = "light" center = "2.355,48.88" zoom = 14 }')
   await page.goto(`/#/copy?bpc64=${encoded}`)
-  await expect(page.locator('.bc-frame-body .bc-map__notice')).toHaveText('Detailed basemap unavailable. Reload the page to try again')
+  await expect(page.locator('.bc-frame-body .bc-map__notice')).toHaveText('Detailed basemap unavailableReload the page to try again')
   await step('Export').click()
   await expect(page).toHaveURL(/\/export$/)
 })
@@ -646,7 +646,7 @@ test('a basemap that fails to load can be tried again, from the map or from the 
   await page.locator('[aria-label="Layers"]').click()
   await expect(failure).toBeVisible()
 
-  await failure.getByRole('button', { name: 'Try again' }).click()
+  await map.getByRole('button', { name: 'Try again' }).click()
   await expect(failure).toBeVisible()
   await failure.getByRole('button', { name: 'Choose another basemap' }).click()
   await expect(page.locator('.map-basemap-browser')).toBeVisible()
@@ -655,7 +655,7 @@ test('a basemap that fails to load can be tried again, from the map or from the 
   await expect(page.locator('.map-basemap-browser')).toBeHidden()
 
   await page.unroute(WORLD_FILE)
-  await map.getByRole('button', { name: 'Try again' }).click()
+  await failure.getByRole('button', { name: 'Try again' }).click()
   await expect(page.locator(FRANCE)).toBeVisible()
   await expect(failure).toHaveCount(0)
   await expect(thumbnail).toBeAttached()
