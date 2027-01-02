@@ -265,6 +265,22 @@ describe('matchRegions', () => {
       ['Solomon Islands', 'SLB'],
       ['Falkland Islands', 'FLK'],
       ['Northern Cyprus', 'CYN'],
+      ['Hong Kong SAR, China', 'HKG'],
+      ['China, Hong Kong SAR', 'HKG'],
+      ['Micronesia, Fed. Sts.', 'FSM'],
+      ['Micronesia (Federated States of)', 'FSM'],
+      ['Federated States of Micronesia', 'FSM'],
+      ['Marshall Islands', 'MHL'],
+      ['St. Kitts and Nevis', 'KNA'],
+      ['Saint Kitts and Nevis', 'KNA'],
+      ['St. Lucia', 'LCA'],
+      ['St. Vincent and the Grenadines', 'VCT'],
+      ['Saint Vincent and the Grenadines', 'VCT'],
+      ['Antigua and Barbuda', 'ATG'],
+      ['Cape Verde', 'CPV'],
+      ['Sao Tome and Principe', 'STP'],
+      ['Holy See', 'VAT'],
+      ['Vatican City', 'VAT'],
     ])('matches %s to %s without guessing', (label, id) => {
       const result = matchRegions([label], world, 'name')
       expect(result.rows[0]?.properties.id).toBe(id)
@@ -272,7 +288,6 @@ describe('matchRegions', () => {
     })
 
     it.each([
-      'Malta',
       'Aruba',
       'Tokyo',
       'Omaha',

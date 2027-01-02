@@ -65,6 +65,8 @@ PNG export and headless SVG in Node require optional native deps (`jsdom`, `@nap
 | --- | --- |
 | `@blueprint-chart/lib` | The ESM API — types, parsing, rendering primitives, registry. |
 | `@blueprint-chart/lib/dist/lib/lib.iife.js` | Standalone IIFE runtime that auto-renders `<script type="application/blueprint-chart">` tags. Exposed globally as `BlueprintChart`. |
+| `@blueprint-chart/lib/dist/lib/lib.maps.iife.js` | The same runtime with maps. The frame of a chart with a map loads it from the folder of `lib.iife.js`. Load it yourself to draw maps with `BlueprintChart.renderBpc`. |
+| `@blueprint-chart/lib/embed-runtime.js` | Alias of `lib.maps.iife.js`, for bundlers that rename files. |
 | `@blueprint-chart/lib/charts.scss` | Base SCSS for chart styling — import once at the app level. |
 
 ## Enums
@@ -274,7 +276,7 @@ interface BasemapEntry {
   label: string
   /** File name in `assetBase`, or a full address. */
   file: string
-  defaultProjection: 'equal-earth' | 'natural-earth' | 'mercator' | 'albers-usa' | 'conic-conformal' | 'orthographic'
+  defaultProjection: 'equal-earth' | 'natural-earth' | 'mercator' | 'albers-usa' | 'conic-conformal' | 'conic-equal-area' | 'orthographic'
   /** What data labels can be matched with. */
   keys: MatchKey[]
   attribution: string
@@ -352,6 +354,20 @@ unmatched.forEach(label => console.log(label, suggestRegions(label, features, ke
 
 `key` is `auto` by default: it picks the key that matches the most labels. `suggestRegions` returns the 5 nearest regions, unless you set `limit`.
 
+### Basemap suggestion
+
+```ts
+function suggestBasemap(labels: string[]): Promise<BasemapSuggestion | undefined>
+
+interface BasemapSuggestion {
+  entry: BasemapEntry
+  /** How many labels match one of its regions exactly. */
+  matched: number
+}
+```
+
+`suggestBasemap` finds the basemap of `CORE_BASEMAPS` that matches the most labels, tile grids left out. It returns `undefined` when none matches more than half of them, or when the labels are short enough to match by chance, such as "No", "In" or ranks. Labels of up to three characters and numbers of four digits need at least three matches and 90% of the labels. A label that comes back counts once. It loads the basemaps one by one until one matches every label, and skips those that cannot be loaded.
+
 ### Uploaded geometry
 
 ```ts
@@ -422,11 +438,14 @@ The editor needs these exports. They are not part of the public API and can chan
 | `parseLonLat` | Reads a "longitude, latitude" text. |
 | `columnValues` | Reads a data column by name. |
 | `matchRows` | Matches the data of a chart to its basemap. |
+| `hasSharedScale` | Tells if the regions keep one color scale in every scene. |
+| `loadRowNotices` | What a map says about the data rows it leaves out. |
 | `geometryName` | Name of the block that `basemap = "geometry:name"` refers to. |
 | `inlineBasemap` | Basemap made from a `geometry` block. |
 | `geometryFeatures` | Reads the shapes of a `geometry` block. |
 | `MARKER_ICONS` | Outlines of the marker icons. |
 | `LAYER_KINDS` | Names of the layer blocks. |
+| `LayerKind` | Type of one of these names. |
 | `LAYER_KEYS` | Keys that each layer block accepts. |
 | `settleAssets` | Waits for the files a drawn chart needs. The exports of `render()` already do. |
 

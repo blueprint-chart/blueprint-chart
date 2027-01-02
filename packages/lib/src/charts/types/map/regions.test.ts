@@ -1,6 +1,6 @@
 import chroma from 'chroma-js'
 import * as d3 from 'd3'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { parse } from '../../../dsl/parser'
 import { astToDefinition } from '../../../render/ast-to-definition'
 import { loadGeoAsset } from '../../../render/backends/geo-loader'
@@ -65,6 +65,12 @@ describe('regions layer', () => {
     expect(fill('FRA')).toMatch(/^#/)
   })
 
+  it('leaves out the legend and the unmatched rows without a basemap', () => {
+    renderMap(TWO_BINS, { basemap: 'none' })
+    expect(notice()).toBe('')
+    expect(legendItems()).toEqual([])
+  })
+
   it('keeps the notice inside the plot that the legend leaves', () => {
     renderMap(TWO_BINS)
     const plotHeight = Number(q('clipPath rect').getAttribute('height'))
@@ -73,8 +79,8 @@ describe('regions layer', () => {
   })
 
   it('shortens a long list of unmatched rows', () => {
-    renderMap({}, {}, { labels: ['FRA', 'Aa', 'Bb', 'Cc', 'Dd', 'Ee'], values: [1, 2, 3, 4, 5, 6] })
-    expect(notice()).toBe('5 rows not matched: Aa, Bb, Cc and 2 more')
+    renderMap({}, {}, { labels: ['FRA', 'Aa', 'Zz', 'Cc', 'Dd', 'Ee'], values: [1, 2, 3, 4, 5, 6] })
+    expect(notice()).toBe('5 rows not matched: Aa, Zz, Cc and 2 more')
   })
 
   it('describes an empty name and keeps a name with a comma in one piece', () => {
@@ -106,12 +112,212 @@ describe('regions layer', () => {
     expect(q('.bc-map__legend__item rect').getAttribute('fill')).toBe(fill('FRA'))
   })
 
+  describe('in scenes with different data', () => {
+    const SCENE_DATA = 'scene { data { "FRA" = 20 "DEU" = 40 "ITA" = 80 "World" = 9999 } }'
+    const legendTexts = () => legendItems().map(item => item.textContent)
+
+    function renderScene(props: string, sceneIndex: number | undefined, scenes = SCENE_DATA): void {
+      const data = 'data { "FRA" = 10 "DEU" = 20 "ITA" = 30 }'
+      const chart = parse(`chart map { ${data} regions { ${props} } ${scenes} }`)
+      renderChart(container, astToDefinition(chart), { sceneIndex })
+    }
+
+    it.each(['quantile', 'quantize', 'natural'])('shares one %s scale when asked to', (steps) => {
+      const props = `steps = "${steps}" sharedScale = true`
+      renderScene(props, undefined)
+      const baseFill = fill('DEU')
+      const baseLegend = legendTexts()
+      renderScene(props, 0)
+      expect(fill('FRA')).toBe(baseFill)
+      expect(fill('ITA')).not.toBe(baseFill)
+      expect(legendTexts()).toEqual(baseLegend)
+    })
+
+    it('shares the kind and the midpoint of the scale', () => {
+      const scenes = 'scene { data { "FRA" = -20 "DEU" = 20 "ITA" = 5 } }'
+      renderScene('sharedScale = true', undefined, scenes)
+      const baseFill = fill('DEU')
+      renderScene('sharedScale = true', 0, scenes)
+      expect(fill('DEU')).toBe(baseFill)
+    })
+
+    it('reads the column that each scene shows', () => {
+      const data = 'data { series = "Old","New" "FRA" = 10,20 "DEU" = 20,40 "ITA" = 30,80 }'
+      const chart = parse(`chart map { ${data} regions { value = "Old" sharedScale = true } scene { regions { value = "New" } } }`)
+      const definition = astToDefinition(chart)
+      renderChart(container, definition)
+      const baseFill = fill('DEU')
+      renderChart(container, definition, { sceneIndex: 0 })
+      expect(fill('FRA')).toBe(baseFill)
+    })
+
+    it('counts the values of a scene that keeps the data once', () => {
+      renderScene('sharedScale = true', 0)
+      const legend = legendTexts()
+      renderScene('sharedScale = true', 1, `scene { highlight "FRA" } ${SCENE_DATA}`)
+      expect(legendTexts()).toEqual(legend)
+    })
+
+    it('counts the value of Antarctica in the scenes that leave it out', () => {
+      const scenes = 'scene { data { "FRA" = 20 "ATA" = 80 } }'
+      const props = 'steps = "quantize" sharedScale = true'
+      renderScene(props, undefined, scenes)
+      const baseLegend = legendTexts()
+      renderScene(props, 0, scenes)
+      expect(legendTexts()).toEqual(baseLegend)
+    })
+
+    it('counts the rows that a scene keeps or filters once', () => {
+      renderScene('sharedScale = true', undefined, '')
+      const legend = legendTexts()
+      renderScene('sharedScale = true', undefined, 'scene { data { "FRA" = 10 "DEU" = 20 } } scene { data { "FRA" = 10 } }')
+      expect(legendTexts()).toEqual(legend)
+    })
+
+    it('reads the scenes of a definition that only lists its map frames', () => {
+      const layers = [{ kind: 'regions', props: { sharedScale: 'true' } }]
+      const first: ChartData = { labels: ['FRA', 'DEU', 'ITA'], values: [10, 20, 30] }
+      const second: ChartData = { labels: ['FRA', 'DEU', 'ITA'], values: [20, 40, 80] }
+      const mapFrames = [{ data: first, layers }, { data: second, layers }]
+      const definition = { ...astToDefinition(parse('chart map { }')), layers, mapFrames }
+      renderChart(container, { ...definition, data: first })
+      const baseFill = fill('DEU')
+      const baseLegend = legendTexts()
+      renderChart(container, { ...definition, data: second })
+      expect(fill('FRA')).toBe(baseFill)
+      expect(legendTexts()).toEqual(baseLegend)
+    })
+
+    it('matches the data of each scene once in a render', () => {
+      const props = { ...TWO_BINS, sharedScale: 'true' }
+      const readData = vi.fn(() => DATA)
+      const frame = {
+        layers: [{ kind: 'regions', props }],
+        get data() {
+          return readData()
+        },
+      }
+      renderMap(props, { mapFrames: [frame] })
+      expect(readData).toHaveBeenCalledTimes(1)
+    })
+
+    it('leaves out a scene of another chart type', () => {
+      renderScene('sharedScale = true', undefined, '')
+      const legend = legendTexts()
+      renderScene('sharedScale = true', undefined, 'scene { type = bar-vertical data { "FRA" = 900 } }')
+      expect(legendTexts()).toEqual(legend)
+    })
+
+    it('keeps numbers readable next to a scene that shows text', () => {
+      const scenes = 'scene { data { series = "Side" "FRA" = "Left" "DEU" = "Right" } }'
+      renderScene('sharedScale = true', 0, scenes)
+      expect(legendTexts()).toEqual(['Left', 'Right', 'No data'])
+      renderScene('sharedScale = true', undefined, scenes)
+      const legend = legendTexts()
+      renderScene('sharedScale = true', undefined, '')
+      expect(legendTexts()).toEqual(legend)
+    })
+
+    it('gives each scene its own scale otherwise', () => {
+      renderScene('', undefined)
+      const baseLegend = legendTexts()
+      renderScene('', 0)
+      expect(legendTexts()).not.toEqual(baseLegend)
+    })
+  })
+
+  describe('no data', () => {
+    const hatches = () => [...container.querySelectorAll('.bc-map__no-data-hatch')]
+    const hatchedIds = () => hatches().map(hatch => hatch.getAttribute('data-emphasis-id'))
+    const legendHatches = () => [...container.querySelectorAll('.bc-map__legend__no-data-hatch')]
+    const patternOf = (hatch: Element) => q(hatch.getAttribute('fill')!.slice('url('.length, -1))
+
+    it('stands out from the palest class, on the map and in the legend', () => {
+      renderMap(TWO_BINS)
+      const swatches = legendItems().map(item => item.querySelector('rect')!.getAttribute('fill')!)
+      expect(swatches.at(-1)).toBe(fill('BRA'))
+      const [noData] = fill('BRA')!.match(/#\w+/)!
+      expect(chroma.contrast(noData, swatches[0])).toBeGreaterThan(1.5)
+    })
+
+    it('is hatched, on the map and in the legend', () => {
+      renderMap(TWO_BINS)
+      expect(hatchedIds()).toContain('BRA')
+      expect(hatchedIds()).not.toContain('FRA')
+      expect(patternOf(hatches()[0]).tagName).toBe('pattern')
+      expect(legendHatches()).toHaveLength(1)
+      expect(legendHatches()[0].getAttribute('fill')).toBe(hatches()[0].getAttribute('fill'))
+      expect(legendHatches()[0].closest('[data-legend-key="no-data"]')).not.toBeNull()
+    })
+
+    it('stays flat in the color the author picks', () => {
+      renderMap({ ...TWO_BINS, noDataColor: '#eeeeee' })
+      expect(fill('BRA')).toBe('#eeeeee')
+      expect(hatches()).toHaveLength(0)
+      expect(legendHatches()).toHaveLength(0)
+    })
+
+    it('leaves the hatch to the pattern of the author', () => {
+      const layers = [{ kind: 'regions', props: TWO_BINS }, { kind: 'pattern', target: 'BRA', props: {} }]
+      render(container, DATA, { basemap: 'world-countries', layers })
+      expect(hatchedIds()).not.toContain('BRA')
+      expect(hatchedIds()).toContain('ARG')
+    })
+
+    it('leaves plain land without a hatch', () => {
+      renderMap({ value: 'Nope' })
+      expect(hatches()).toHaveLength(0)
+    })
+  })
+
   it('draws a gradient legend for continuous steps', () => {
     renderMap({ value: 'Rate', steps: 'continuous', legendTitle: 'Cases' })
     const gradient = q('.bc-map__legend linearGradient')
     expect(q('.bc-map__legend rect').getAttribute('fill')).toBe(`url(#${gradient.id})`)
     const texts = [...container.querySelectorAll('.bc-map__legend text')].map(text => text.textContent)
     expect(texts).toEqual(['Cases', '10', '20', 'No data'])
+  })
+
+  it('gives the ends of a gradient legend the same decimals', () => {
+    const data = { labels: ['FRA', 'DEU', 'ESP'], values: [10, 12.5, 20] }
+    renderMap({ steps: 'continuous' }, {}, data)
+    const texts = [...container.querySelectorAll('.bc-map__legend text')].map(text => text.textContent)
+    expect(texts).toEqual(['10.0', '20.0', 'No data'])
+  })
+
+  describe('legend title', () => {
+    const title = () => container.querySelector('.bc-map__legend__title')?.textContent
+    const renderSource = (props: string) => {
+      const source = `chart map { regions { ${props} } data { series = "Rate", "Share" FRA = 1, 3 DEU = 2, 4 } }`
+      const definition = astToDefinition(parse(source))
+      renderChart(container, definition)
+    }
+
+    it('is the name of the column by default', () => {
+      renderSource('value = "Share"')
+      expect(title()).toBe('Share')
+    })
+
+    it('is the name of the first column when the layer names none', () => {
+      renderSource('')
+      expect(title()).toBe('Rate')
+    })
+
+    it('is the text of the author', () => {
+      renderSource('legendTitle = "Cases"')
+      expect(title()).toBe('Cases')
+    })
+
+    it('goes away when it is empty', () => {
+      renderSource('legendTitle = ""')
+      expect(title()).toBeUndefined()
+      expect(legendItems()).not.toHaveLength(0)
+    })
+
+    it('is left out when the column has no name', () => {
+      renderMap({}, {}, { labels: ['FRA', 'DEU'], values: [1, 2] })
+      expect(title()).toBeUndefined()
+    })
   })
 
   it('hides the legend when legend = false', () => {
@@ -470,7 +676,7 @@ describe('regions layer', () => {
     it('never passes through a broken color on the way to no data', () => {
       const goToScene = renderScenes('regions { value = "B" }')
       goToScene()
-      expect(fill('ESP')).toBe('var(--bc-map-no-data, #d9d9d6)')
+      expect(fill('ESP')).toBe('var(--bc-map-no-data, #bdbdb9)')
     })
 
     it('keeps a category named like a color as the legend key', async () => {

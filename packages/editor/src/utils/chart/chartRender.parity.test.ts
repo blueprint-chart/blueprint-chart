@@ -1,4 +1,4 @@
-import { samples } from '@blueprint-chart/lib'
+import { astToDefinition, parse, resolveScene, samples } from '@blueprint-chart/lib'
 import { useChartConfig } from '@/composables/useChartConfig'
 import { readRenderSnapshot } from '@/composables/useChartPreview'
 import { useChartTypeOptions } from '@/composables/useChartTypeOptions'
@@ -118,6 +118,62 @@ describe('buildChartRender parity', () => {
     const storeOverlays = storeRender.kind === 'chart' ? storeRender.definition.overlays : undefined
     expect(stateOverlays?.filter(overlay => !overlay.hidden)).toHaveLength(1)
     expect(storeOverlays).toEqual(stateOverlays)
+  })
+
+  it('draws the data of the published chart when several scenes have transforms', () => {
+    const dsl = `chart bar-grouped {
+  data {
+    series = "X","Y"
+    "A" = 3,4
+    "B" = 1,2
+  }
+  scene "First" {
+    transform hide-columns {
+      columns = "X"
+    }
+  }
+  scene "Second" {
+    transform sort {
+      column = "Y"
+    }
+  }
+}`
+    const snapshot = snapshotFromState(parseChartState(dsl))
+    const render = buildChartRender({ ...snapshot, activeIndex: 1 })
+    const definition = astToDefinition(parse(dsl))
+    const published = resolveScene(definition, 1)
+    const drawn = render.kind === 'chart' ? render.definition.data : undefined
+    expect(drawn?.labels).toEqual(published.data.labels)
+    expect(drawn?.values).toEqual(published.data.values)
+    expect(drawn?.series).toEqual(published.data.series)
+  })
+
+  it.each([
+    {
+      name: 'a scene that inherits its data',
+      dsl: `chart map {
+  data { "France" = 10 }
+  regions { sharedScale = true }
+  scene { title = "Same data" }
+  scene { data { "France" = 20 } }
+}`,
+      values: [[10], [10], [20]],
+    },
+    {
+      name: 'a chart that is only a map in a scene',
+      dsl: `chart bar-vertical {
+  data { "France" = 10 }
+  scene { type = map data { "France" = 20 } regions { sharedScale = true } }
+}`,
+      values: [[20]],
+    },
+  ])('shares the scale of every map frame while the last scene is on screen, for $name', ({ dsl, values }) => {
+    expect(useDslSync().applyDsl(dsl).success).toBe(true)
+    const { scenes, setActive } = useScenes()
+    setActive(scenes.value.length - 1)
+    const render = buildChartRender(readRenderSnapshot())
+    const frames = render.kind === 'chart' ? render.definition.mapFrames ?? [] : []
+    expect(frames.map(({ data }) => data.values)).toEqual(values)
   })
 
   it('hides scene-only annotations in the base state', () => {

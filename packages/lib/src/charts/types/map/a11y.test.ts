@@ -47,6 +47,16 @@ describe('describeMap', () => {
     expect(describeMap({ basemapLabel: 'Continents', regions })).toBe('Map of Continents. 1 region colored by Bloc, in 2 categories.')
   })
 
+  it('names the regions without data, or counts them when there are more than 5', () => {
+    const regions = { column: 'Bloc', count: 1, categories: 2 }
+    const describeMissing = (missing: string[]) => describeMap({ basemapLabel: 'Africa', regions: { ...regions, missing } })
+    const colored = 'Map of Africa. 1 region colored by Bloc, in 2 categories.'
+    expect(describeMissing([])).toBe(colored)
+    expect(describeMissing(['Ghana'])).toBe(`${colored} 1 region without data: Ghana.`)
+    expect(describeMissing(['Ghana', 'Togo'])).toBe(`${colored} 2 regions without data: Ghana, Togo.`)
+    expect(describeMissing(['A', 'B', 'C', 'D', 'E', 'F'])).toBe(`${colored} 6 regions without data.`)
+  })
+
   it('describes symbols and markers, lists at most 5 marker names then "and N more"', () => {
     const symbols = { column: 'Population', count: 12 }
     const named = describeMap({ basemapLabel: 'World countries', symbols, markers: ['Paris', 'Lyon', 'Marseille'] })
@@ -101,7 +111,7 @@ describe('map accessibility', () => {
   describe('description', () => {
     it('sums up what the map shows', () => {
       draw(`${DATA} ${REGIONS} marker "Paris" { at = "2.3,48.8" }`)
-      expect(desc().textContent).toBe('Map of World countries. 3 regions colored by Rate, from 12.4 (France) to 84.8 (Japan). 1 marker: Paris.')
+      expect(desc().textContent).toMatch(/^Map of World countries\. 3 regions colored by Rate, from 12\.4 \(France\) to 84\.8 \(Japan\)\. \d+ regions without data\. 1 marker: Paris\.$/)
       expect(desc().id).not.toBe('')
       expect(svg().getAttribute('aria-describedby')).toBe(desc().id)
     })
@@ -112,7 +122,14 @@ describe('map accessibility', () => {
       ['a single value', '"France" = 0.5', '1 region colored by Rate: 50% (France).'],
     ])('writes %s in the number format of the regions', (_, rows, expected) => {
       draw(`data { series = "Rate" ${rows} } regions { value = "Rate" numberFormat = ".0%" }`)
-      expect(desc().textContent).toBe(`Map of World countries. ${expected}`)
+      expect(desc().textContent).toContain(`Map of World countries. ${expected}`)
+    })
+
+    it('leaves out the regions without data that a clip hides', () => {
+      draw(`${DATA} ${REGIONS}`)
+      expect(desc().textContent).toContain('regions without data.')
+      draw(`clip = "France" ${DATA} ${REGIONS}`)
+      expect(desc().textContent).not.toContain('without data')
     })
 
     it('counts the rows of a cluster', () => {
@@ -335,7 +352,7 @@ describe('map accessibility', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }))
     const later = `projection = "mercator" center = "10,48" zoom = 3 tilt = 30 ${DATA} regions { value = "Rate" palette = "reds" } symbols { size = "Rate" maxSize = 12 } highlight "France"`
     const shapes = () => [...container.querySelectorAll('.bc-map__region, .bc-map__symbol, .bc-map__symbol__shape')].map(element =>
-      ['d', 'fill', 'transform', 'opacity'].map(name => element.getAttribute(name)))
+      ['data-region-id', 'd', 'fill', 'transform', 'opacity'].map(name => element.getAttribute(name))).sort()
     draw(later)
     const expected = shapes()
     draw(`${DATA} ${REGIONS} symbols { size = "Rate" }`)

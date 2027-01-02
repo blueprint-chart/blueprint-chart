@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve, dirname, basename } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { Plugin } from 'vite'
+import { LAYER_KINDS } from '../../lib/src/dsl/layer-kinds.ts'
 import { mapSilhouette } from './map-silhouette.ts'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -23,7 +24,7 @@ function loadParser(): Promise<(input: string) => ChartNode> {
   if (!parserPromise) {
     const grammarUrl = pathToFileURL(resolve(libSrc, 'dsl/grammar.js')).href
     parserPromise = import(grammarUrl).then(
-      m => (input: string) => m.parse(input) as ChartNode,
+      m => (input: string) => m.parse(input, { layerKinds: LAYER_KINDS }) as ChartNode,
     )
   }
   return parserPromise

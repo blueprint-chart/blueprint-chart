@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { SettingsSection } from '@blueprint-chart/ui'
+import { ButtonIcon, SettingsSection } from '@blueprint-chart/ui'
 import { useRawCountsWarning, useRegionMatch } from '@/composables/useRegionMatch'
 import { useMapLayers } from '@/stores/mapLayers'
 import { MATCH_KEY_LABELS } from '@/utils/map/matchKeys'
 import IPhLinkSimple from '~icons/ph/link-simple'
 
-const HANDBOOK_URL = 'https://docs.blueprintchart.com/handbook/maps'
+const emit = defineEmits<{
+  /** With the placement that suits the rows, or none for the regions. */
+  switchToSymbols: [at?: string]
+}>()
 
 const { getLayer, setLayerProp } = useMapLayers()
 const { status, result, matchedCount, availableKeys, suggestions, canRename, renameRow } = useRegionMatch()
@@ -25,6 +28,12 @@ const isClean = computed(() => fuzzy.value.length === 0 && duplicates.value.leng
 
 function setMatchKey(key: string) {
   setLayerProp('regions', undefined, 'key', key || undefined)
+}
+
+/** Rows that match no region are likely cities. */
+function switchToSymbols() {
+  const hasNoRegion = status.value === 'ready' && matchedCount.value === 0
+  emit('switchToSymbols', hasNoRegion ? 'place' : undefined)
 }
 </script>
 
@@ -52,6 +61,7 @@ function setMatchKey(key: string) {
         :match-key="result?.key"
         :is-clean="isClean"
       />
+      <MapBasemapSuggestion />
       <BFormGroup
         v-if="status === 'ready'"
         class="map-match-section__body__key"
@@ -86,36 +96,19 @@ function setMatchKey(key: string) {
       >
         {{ item.label }}
       </MapMatchList>
-      <p
+      <MapWarningHint
         v-if="rawCountsWarning"
         class="map-match-section__body__hint"
+        :message="rawCountsWarning"
       >
-        {{ rawCountsWarning }}
-        <a
-          class="map-match-section__body__hint__link"
-          :href="HANDBOOK_URL"
-          target="_blank"
-          rel="noopener"
-        >Read the handbook</a>
-      </p>
+        <ButtonIcon
+          class="map-match-section__body__hint__switch mt-2"
+          label="Switch to symbols"
+          variant="outline-secondary"
+          size="sm"
+          @click="switchToSymbols"
+        />
+      </MapWarningHint>
     </div>
   </SettingsSection>
 </template>
-
-<style scoped lang="scss">
-.map-match-section {
-  &__body {
-    &__hint {
-      padding: 0.75rem;
-      margin: 0;
-      color: var(--bs-warning-text-emphasis);
-      background: var(--bs-warning-bg-subtle);
-      border-radius: var(--bs-border-radius);
-
-      &__link {
-        color: inherit;
-      }
-    }
-  }
-}
-</style>

@@ -5,7 +5,7 @@ import { geometryFeatures, GeometryImportError } from './upload'
 
 const GEOMETRY_PREFIX = 'geometry:'
 
-export type ProjectionName = 'equal-earth' | 'natural-earth' | 'mercator' | 'albers-usa' | 'conic-conformal' | 'orthographic'
+export type ProjectionName = 'equal-earth' | 'natural-earth' | 'mercator' | 'albers-usa' | 'conic-conformal' | 'conic-equal-area' | 'orthographic'
 export type MatchKey = 'name' | 'iso2' | 'iso3' | 'fips' | 'nuts'
 
 export interface RegionProps {
@@ -19,6 +19,9 @@ export interface RegionProps {
 
 export type RegionFeature = GeoJSON.Feature<GeoJSON.Geometry, RegionProps>
 
+/** West and south, then east and north. */
+export type LonLatBox = [[number, number], [number, number]]
+
 export interface BasemapEntry {
   id: string
   label: string
@@ -26,12 +29,18 @@ export interface BasemapEntry {
   defaultProjection: ProjectionName
   keys: MatchKey[]
   attribution: string
+  /** Limit on the use of the boundaries, to show to whoever picks them. */
+  licenceNote?: string
   planar?: boolean
+  /** Around the land to frame by default. */
+  mainBox?: LonLatBox
 }
 
 export interface Basemap {
   entry: BasemapEntry
   features: RegionFeature[]
+  /** The basemap with every region, when this one leaves some out. */
+  whole?: Basemap
 }
 
 export type BasemapState
@@ -50,6 +59,12 @@ interface HostedProps {
 
 const HOSTED_ID = /^gb:([A-Z]{3})-ADM([0-2])$/
 
+const NON_COMMERCIAL_NOTE = 'Non-commercial use only'
+/** Without Antarctica. */
+const WORLD_BOX: LonLatBox = [[-180, -60], [180, 90]]
+/** From Iceland to Turkey and from Crete to the North Cape, without Svalbard, Madeira and the Azores. */
+const EUROPE_BOX: LonLatBox = [[-25, 34], [45, 72]]
+
 export const CORE_BASEMAPS: BasemapEntry[] = [
   {
     id: 'world-countries',
@@ -58,6 +73,7 @@ export const CORE_BASEMAPS: BasemapEntry[] = [
     defaultProjection: 'equal-earth',
     keys: ['name', 'iso2', 'iso3'],
     attribution: 'Natural Earth',
+    mainBox: WORLD_BOX,
   },
   {
     id: 'continents',
@@ -66,6 +82,7 @@ export const CORE_BASEMAPS: BasemapEntry[] = [
     defaultProjection: 'equal-earth',
     keys: ['name'],
     attribution: 'Natural Earth',
+    mainBox: WORLD_BOX,
   },
   {
     id: 'us-states',
@@ -90,6 +107,8 @@ export const CORE_BASEMAPS: BasemapEntry[] = [
     defaultProjection: 'conic-conformal',
     keys: ['nuts', 'name', 'iso2'],
     attribution: '© EuroGeographics',
+    licenceNote: NON_COMMERCIAL_NOTE,
+    mainBox: EUROPE_BOX,
   },
   {
     id: 'nuts-1',
@@ -98,6 +117,8 @@ export const CORE_BASEMAPS: BasemapEntry[] = [
     defaultProjection: 'conic-conformal',
     keys: ['nuts', 'name'],
     attribution: '© EuroGeographics',
+    licenceNote: NON_COMMERCIAL_NOTE,
+    mainBox: EUROPE_BOX,
   },
   {
     id: 'nuts-2',
@@ -106,6 +127,8 @@ export const CORE_BASEMAPS: BasemapEntry[] = [
     defaultProjection: 'conic-conformal',
     keys: ['nuts', 'name'],
     attribution: '© EuroGeographics',
+    licenceNote: NON_COMMERCIAL_NOTE,
+    mainBox: EUROPE_BOX,
   },
   {
     id: 'us-states-hex',
@@ -163,7 +186,7 @@ function hostedEntry(id: string): BasemapEntry | undefined {
     id,
     label: `${iso3} ADM${level}`,
     file: countryTemplate.replaceAll('{level}', level),
-    defaultProjection: 'mercator',
+    defaultProjection: 'conic-equal-area',
     keys: ['name', 'iso3'],
     attribution: 'geoBoundaries',
   }
@@ -177,7 +200,12 @@ export function findBasemapEntry(id: string): BasemapEntry | undefined {
   return CORE_BASEMAPS.find(entry => entry.id === id) ?? hostedEntry(id)
 }
 
-function isHosted(entry: BasemapEntry): boolean {
+/** ISO 3 code of the country that a hosted geography shows. */
+export function hostedCountry(id: string): string | undefined {
+  return HOSTED_ID.exec(id)?.[1]
+}
+
+export function isHosted(entry: BasemapEntry): boolean {
   return HOSTED_ID.test(entry.id)
 }
 

@@ -1037,9 +1037,40 @@ describe('map raw counts', () => {
   })
 
   it.each([
-    ['decimals', mapSource(['2500.5', '1200'])],
-    ['small values', mapSource(['100', '12'])],
-    ['a normalized column name', mapSource(['250000', '1200'], 'Cases per million')],
+    ['a name with "per" inside a word', mapSource(['250000', '1200'], 'Persons displaced')],
+    ['a name with "ratio" inside a word', mapSource(['250000', '1200'], 'Immigration')],
+    ['a name that starts with "ratio"', mapSource(['250000', '1200'], 'Rations')],
+    ['decimals', mapSource(['2500.5', '1200'], 'Amount')],
+    ['small totals', mapSource(['100', '12'])],
+    ['small totals with decimals', mapSource(['68.2', '83.1'], 'Population (millions)')],
+    ['a small total in snake case', mapSource(['100', '12'], 'total_deaths')],
+    ['a small total in camel case', mapSource(['100', '12'], 'numberOfVotes')],
+  ])('warns for %s', (_, source) => {
+    expect(countIssues(source)).toHaveLength(1)
+  })
+
+  it.each([
+    'Cases per million',
+    'Rate',
+    'Death rates',
+    'death_rate',
+    'birthRate',
+    'Deaths, %',
+    'Percentage of people',
+    'People (pct)',
+    'Share of votes',
+    'Population density',
+    'Cases/100k',
+    'Average number of children',
+  ])('does not warn for the rate "%s"', (column) => {
+    expect(countIssues(mapSource(['2500.5', '12'], column))).toEqual([])
+    expect(countIssues(mapSource(['82.5', '12'], column))).toEqual([])
+  })
+
+  it.each([
+    ['small values under a name that says nothing', mapSource(['82.5', '74'], 'Life expectancy')],
+    ['small values under a year', mapSource(['82.5', '74'], '2023')],
+    ['a small growth', mapSource(['1.2', '-0.4'], 'Population growth')],
     ['a map without regions', mapSource(['250000', '1200'], 'Cases', '')],
     ['a hidden layer', mapSource(['250000', '1200'], 'Cases', 'regions { value = "Cases" visible = false }')],
   ])('does not warn for %s', (_, source) => {
@@ -1311,6 +1342,42 @@ describe('map area distortion', () => {
   it('does not warn for regions without data', () => {
     const { warnings } = validateChart(parse('chart map {\n  projection = "mercator"\n  regions { }\n}'))
     expect(warnings).toEqual([])
+  })
+
+  const MERCATOR_CANADA = 'basemap = "gb:CAN-ADM1" projection = "mercator"'
+
+  it.each([
+    ['as a whole', MERCATOR_CANADA],
+    ['cropped to its data', `${MERCATOR_CANADA} crop = "data"`],
+    ['with a saved view', `${MERCATOR_CANADA} center = "-96,62" zoom = 3.5`],
+    ['picked over street tiles', `${MERCATOR_CANADA} tiles = "light"`],
+  ])('warns when a choropleth of a large or northern country uses mercator (%s)', (_, properties) => {
+    expect(distortionIssues(`${properties}\n  regions { }`)).toEqual([{
+      code: 'map-area-distortion',
+      path: 'chart.projection',
+      message: 'Mercator inflates areas far from the equator. Use an equal-area projection such as conic-equal-area for a choropleth of this country.',
+    }])
+  })
+
+  const TILES_ADVICE = 'Street tiles set this projection. Use conic-equal-area for a choropleth of this country: the tiles stay.'
+  const RELIEF_ADVICE = 'The relief sets this projection. Remove it and use conic-equal-area for a choropleth of this country.'
+
+  it.each([
+    ['tiles = "light"', TILES_ADVICE],
+    ['relief = true', RELIEF_ADVICE],
+    ['tiles = "light" relief = true', RELIEF_ADVICE],
+  ])('names the background that sets mercator (%s)', (background, advice) => {
+    const [issue] = distortionIssues(`basemap = "gb:CAN-ADM1" ${background}\n  regions { }`)
+    expect(issue.message).toBe(`Mercator inflates areas far from the equator. ${advice}`)
+  })
+
+  it.each([
+    ['the default projection', 'basemap = "gb:CAN-ADM1"'],
+    ['a small country', 'basemap = "gb:KEN-ADM1" projection = "mercator"'],
+    ['a country framed on a region', `${MERCATOR_CANADA} fit = "Ontario"`],
+    ['a country zoomed on a city', `${MERCATOR_CANADA} center = "-79,43" zoom = 8`],
+  ])('does not warn for a hosted map with %s', (_, properties) => {
+    expect(distortionIssues(`${properties}\n  regions { }`)).toEqual([])
   })
 
   it('points at the scene that switches to mercator, once', () => {

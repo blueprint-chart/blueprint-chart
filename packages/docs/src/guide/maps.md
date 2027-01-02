@@ -40,12 +40,12 @@ Shapes are not part of the JavaScript bundle. They are JSON files in the `geo/` 
 
 | File | Used by | Size, before compression |
 | --- | --- | --- |
-| `world-countries.json` | `world-countries`, and insets by default | 111 KB |
+| `world-countries.json` | `world-countries`, and insets by default | 122 KB |
 | `continents.json` | `continents` | 57 KB |
 | `us-states.json` | `us-states` | 113 KB |
 | `us-counties.json` | `us-counties` | 849 KB |
 | `nuts-0.json`, `nuts-1.json`, `nuts-2.json` | European basemaps | 60, 88 and 138 KB |
-| `us-states-hex.json`, `eu-countries-tiles.json`, `world-countries-tiles.json` | Tile grids | 11, 7 and 29 KB |
+| `us-states-hex.json`, `eu-countries-tiles.json`, `world-countries-tiles.json` | Tile grids | 11, 7 and 34 KB |
 | `gazetteer.json` | Symbols placed by city name | 1.6 MB |
 | `catalog.json` | The list of hosted geographies, for a basemap picker | 63 KB |
 
@@ -135,6 +135,8 @@ Terms change, and this table is a summary, not legal advice. Follow the links fo
 | [AWS terrain tiles](https://registry.opendata.aws/terrain-tiles/) | `relief` | Several open sources, each with its own credit |
 | [Photon](https://photon.komoot.io/), with OpenStreetMap data | Place search in the editor | ODbL for the data. The public server is for fair use only |
 
+The package has the same list for its own files, in `geo/LICENSE.md`. The editor also shows "Non-commercial use only" on the `nuts-` basemaps.
+
 ### Host them yourself
 
 ```ts
@@ -196,11 +198,25 @@ You have to write the credit yourself when:
 
 ## Bundle size
 
-Maps are part of the main package, with no separate import. The script-tag runtime weighs about 680 KB before compression, for all chart types together. No geometry is included in it: a check in our build makes sure of that. A page without a map downloads no map file.
+Maps are part of the main package, with no separate import. The script-tag runtime comes in two files:
+
+| File | Size | With gzip | Loaded by |
+| --- | --- | --- | --- |
+| `lib.iife.js` | 513 KB | 160 KB | The page, and the frame of every chart without a map |
+| `lib.maps.iife.js` | 733 KB | 240 KB | The frame of a chart with a map, in any of its scenes |
+
+The second file draws every chart type. If all the charts of your page are maps, use it in your script tag, and the page loads nothing else.
+
+No geometry is included in these files, and each has a size limit: checks in our build make sure of both. A page without a map downloads no map file.
 
 ## Follow the reader
 
-With `interactive = true`, readers can move the map. Each move sends a `bc:mapview` event from the chart container:
+With `interactive = true`, readers can move the map without losing the scroll of the page:
+
+- With a mouse, they drag the map, and zoom with ctrl + scroll. The wheel alone scrolls the page.
+- On a touch screen, two fingers move and zoom the map. One finger scrolls the page.
+
+A short hint on the map says so when it is needed. Each move sends a `bc:mapview` event from the chart container:
 
 ```ts
 import { MAP_VIEW_EVENT, setReaderView } from '@blueprint-chart/lib'
