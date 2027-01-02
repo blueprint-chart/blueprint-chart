@@ -225,6 +225,12 @@ describe('drawRegionLabels', () => {
     expect(idsOf(ctx)).toEqual(['ENCLAVE'])
   })
 
+  it('writes a value alone where only its digits fit, like the value of a shortened label', () => {
+    const low = regionOf('LOW', [[[0, 20], [60, 20], [60, 30], [0, 30], [0, 20]]])
+    const ctx = flatContext([low])
+    drawRegionLabels(ctx, [label(low, { text: '6', hasName: false })])
+    expect(idsOf(ctx)).toEqual(['LOW'])
+  })
 
   it('keeps the label of the larger region when two of them collide', () => {
     const enclave = regionOf('ENCLAVE', [squareRing(80, 30, 40)])

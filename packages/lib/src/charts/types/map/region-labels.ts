@@ -160,9 +160,9 @@ function shortTextSize(text: string): LabelSize {
   return { width, height: LABEL_FONT_PX * CAPITAL_HEIGHT }
 }
 
-/** What stands in for a longer label is short. */
+/** A value takes the same room alone as in place of a longer label. */
 function sizeIn({ label }: LabelledShape, text: string): LabelSize {
-  const isFull = text === label.text
+  const isFull = text === label.text && label.hasName
   return isFull ? labelSize(text) : shortTextSize(text)
 }
 
