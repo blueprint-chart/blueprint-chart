@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import * as d3 from 'd3'
 import chroma from 'chroma-js'
+import { checkCvdColors } from '../../colorblind'
 import { DEFAULT_COLORS, listPalettes, resolvePalette } from '../../palettes'
 import { buildColorScale, colorScaleSpec } from './color-scale'
 import type { ColorScale, ColorScaleSpec } from './color-scale'
@@ -10,6 +11,7 @@ const NEUTRAL = '#dededa'
 const DARK_NEUTRAL = '#2a2a2a'
 const PAGE = '#ffffff'
 const DARK_PAGE = '#1c1c1c'
+const DARK_NO_DATA = '#222222'
 const v = [1, 2, 3, 4, 5, 6, 7, 8, 9, 100]
 const seq: ColorScaleSpec = { kind: 'sequential', steps: 'quantile', classes: 5, colors: ['#eee', '#00f'] }
 const div: ColorScaleSpec = { ...seq, kind: 'diverging', midpoint: 0, colors: ['#b2182b', NEUTRAL, '#2166ac'] }
@@ -231,13 +233,56 @@ describe('buildColorScale', () => {
     expect(scale.categories).toEqual([
       { label: 'a', color: '#111111' },
       { label: 'b', color: '#222222' },
-      { label: 'c', color: '#111111' },
+      { label: 'c', color: '#a0a0a0' },
     ])
     expect(scale.color('a')).toBe('#111111')
     expect(scale.color('unknown')).toBeUndefined()
     expect(scale.color('')).toBeUndefined()
     expect(scale.bins).toEqual([])
     expect(scale.domain).toEqual([0, 0])
+  })
+
+  it.each(['Blueprint', 'BlueprintBold'])('keeps the gray of the extra categories apart from "No data" and the colors of %s', (name) => {
+    const colors = resolvePalette(name)!
+    const labels = colors.map((_, index) => `category ${index}`)
+    const scale = buildColorScale([...labels, 'extra'], { ...seq, kind: 'categorical', colors })
+    const gray = scale.color('extra')!
+    const [lightNoData] = NO_DATA_FILL.match(/#\w+/)!
+    const others = [...colors, lightNoData, DARK_NO_DATA]
+    const issues = others.flatMap(color => checkCvdColors([gray, color]))
+    expect(issues).toEqual([])
+  })
+
+  it.each(['#a0a0a0', '#c79f9f'])('takes another gray for the extra categories when the palette has %s', (color) => {
+    const spec: ColorScaleSpec = { ...seq, kind: 'categorical', colors: [color] }
+    const scale = buildColorScale(['a', 'a', 'b', 'c'], spec)
+    const [, other] = scale.categories
+    expect(other.label).toBe('Other')
+    expect(scale.color('c')).toBe(other.color)
+    expect(checkCvdColors([color, other.color])).toEqual([])
+    expect(checkCvdColors([DARK_NO_DATA, other.color])).toEqual([])
+  })
+
+  it('takes the least similar gray when the palette is close to all of them', () => {
+    const spec: ColorScaleSpec = { ...seq, kind: 'categorical', colors: ['#a0a0a0', '#7c7c7c', '#454545'] }
+    const scale = buildColorScale(['a', 'b', 'c', 'd', 'e'], spec)
+    expect(scale.color('e')).toBe('#3d3d3d')
+  })
+
+  it.each(['Other', 'other', 'OTHER'])('puts a common category named "%s" in the group', (name) => {
+    const spec: ColorScaleSpec = { ...seq, kind: 'categorical', colors: ['#111111', '#dd2222'] }
+    const scale = buildColorScale([name, name, name, 'a', 'b', 'c'], spec)
+    const labels = scale.categories.map(category => category.label)
+    expect(labels).toEqual(['a', 'b', 'Other'])
+    expect(scale.grouped).toEqual([name, 'c'])
+  })
+
+  it('puts every spelling of "Other" in one group', () => {
+    const spec: ColorScaleSpec = { ...seq, kind: 'categorical', colors: ['#111111', '#dd2222'] }
+    const scale = buildColorScale(['Other', 'a', 'other'], spec)
+    const labels = scale.categories.map(category => category.label)
+    expect(labels).toEqual(['a', 'Other'])
+    expect(scale.color('Other')).toBe(scale.color('other'))
   })
 
   it('returns undefined for missing and non-numeric values in a numeric scale', () => {

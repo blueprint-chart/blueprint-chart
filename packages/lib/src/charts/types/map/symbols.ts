@@ -19,7 +19,7 @@ import { REPEAT_NUMBER } from './left-off'
 import { defaultNoDataFill, drawColorLegend, drawSizeLegend } from './legend'
 import type { NamedPlace } from './named-places'
 import { clippedRegion, keepRegionLabelsOff, regionCentre } from './region-labels'
-import { addTooltips, afterJoin, describeRows, formatCell, legendKeyOf, matchRows, noticeRows, textProp, type RegionSource } from './regions'
+import { addTooltips, afterJoin, describeRows, formatCell, legendKeyOf, matchRows, noticeExtra, noticeRows, textProp, type RegionSource } from './regions'
 import { buildSizeScale, sizeLegendValues, type SizeScale } from './size-scale'
 import { outlineReach, symbolCrossing, symbolGap, symbolSlide } from './symbol-gap'
 import type { MarkReach } from './symbol-room'
@@ -690,6 +690,9 @@ function drawLayer(ctx: MapContext, group: SVGGElement, layer: LayerConfig, inde
   })
   drawSymbolLabels(ctx, layer, symbols)
   noticeRows(ctx, describeLeftOut(layer, { unmatched, skipped }))
+  if (colorScale) {
+    noticeExtra(ctx, colorScale)
+  }
   const colorCells = columnValues(ctx.data, layer.props.color) ?? []
   if (layer.props.color && hasUnreadNumbers(colorCells, layer)) {
     ctx.notice(`Column "${layer.props.color}" has no numbers`)
