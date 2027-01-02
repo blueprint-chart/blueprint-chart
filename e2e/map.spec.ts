@@ -476,6 +476,18 @@ test.describe('an interactive map', () => {
   })
 })
 
+test('a small state can be seen and pointed at on a world map', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 700 })
+  await gotoRender(page, 'chart map { tooltips = true data { "Singapore" = 1 "Malaysia" = 2 "Malta" = 3 "Italy" = 4 "Bahrain" = 5 "Qatar" = 6 "Saint Lucia" = 7 "Saint Vincent and the Grenadines" = 8 } regions { } }')
+  for (const [id, text] of [['SGP', 'Singapore: 1'], ['MLT', 'Malta: 3'], ['BHR', 'Bahrain: 5'], ['LCA', 'Saint Lucia: 7']]) {
+    const state = page.locator(`path.bc-map__region[data-region-id="${id}"]`)
+    const box = (await state.boundingBox())!
+    expect(box.width).toBeGreaterThanOrEqual(6)
+    await state.hover()
+    await expect(page.locator('.bc-tooltip', { hasText: text })).toBeVisible()
+  }
+})
+
 test('the tooltip of a region goes away with its map', async ({ page }) => {
   await createMap(page, TSV)
   const nigeria = page.locator('.bc-frame-body path.bc-map__region[data-region-id="NGA"]')

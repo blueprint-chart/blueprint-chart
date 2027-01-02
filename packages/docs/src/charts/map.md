@@ -430,7 +430,7 @@ Every property `map` accepts, beside the [frame and layout keys](/reference/dsl/
 | `legendAnchor` | select: `start`, `middle`, `end` | `start` |
 | `tooltips` | boolean | `true` |
 | `basemap` | text | `world-countries` |
-| `projection` | select: `""`, `equal-earth`, `natural-earth`, `mercator`, `albers-usa`, `conic-conformal`, `orthographic` | `""` |
+| `projection` | select: `""`, `equal-earth`, `natural-earth`, `mercator`, `albers-usa`, `conic-conformal`, `conic-equal-area`, `orthographic` | `""` |
 | `crop` | select: `basemap`, `data` | `basemap` |
 | `center` | text | `""` |
 | `zoom` | text | `""` |

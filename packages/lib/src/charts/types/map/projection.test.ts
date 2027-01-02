@@ -9,7 +9,7 @@ import { applyView, canDraw, createProjection, currentView, viewTarget } from '.
 const DEFAULT_VIEW: MapView = { crop: 'basemap', tilt: 0 }
 const SIZE: [number, number] = [600, 400]
 const WIDE_PROJECTIONS: ProjectionName[] = ['equal-earth', 'natural-earth', 'mercator', 'orthographic']
-const MOVABLE_PROJECTIONS: ProjectionName[] = [...WIDE_PROJECTIONS, 'conic-conformal']
+const MOVABLE_PROJECTIONS: ProjectionName[] = [...WIDE_PROJECTIONS, 'conic-conformal', 'conic-equal-area']
 const TOKYO: [number, number] = [139.7, 35.7]
 const AUSTRALIA: [number, number] = [134, -25]
 const MAX_REPLAY_SHIFT = 6
@@ -19,8 +19,26 @@ const D3_PROJECTIONS: [ProjectionName, () => d3.GeoProjection][] = [
   ['mercator', d3.geoMercator],
   ['albers-usa', d3.geoAlbersUsa],
   ['conic-conformal', d3.geoConicConformal],
+  ['conic-equal-area', d3.geoConicEqualArea],
   ['orthographic', d3.geoOrthographic],
 ]
+const STEPS_PER_SEGMENT = 60
+
+function detailRing(ring: GeoJSON.Position[]): GeoJSON.Position[] {
+  const segments = d3.pairs(ring) as [[number, number], [number, number]][]
+  const detailed = segments.flatMap(([start, end]) => {
+    const pointAt = d3.geoInterpolate(start, end)
+    return d3.range(STEPS_PER_SEGMENT).map(step => pointAt(step / STEPS_PER_SEGMENT))
+  })
+  return [...detailed, detailed[0]]
+}
+
+/** With as many points as the outlines of a hosted country. */
+function detailRegion(region: RegionFeature): RegionFeature {
+  const { coordinates } = region.geometry as GeoJSON.MultiPolygon
+  const detailed = coordinates.map(part => part.map(detailRing))
+  return { ...region, geometry: { type: 'MultiPolygon', coordinates: detailed } }
+}
 
 describe('map projections', () => {
   let basemap: Basemap
@@ -31,6 +49,54 @@ describe('map projections', () => {
     setAssetLoader(loadGeoAsset)
     basemap = await loadBasemap('world-countries')
     world = { type: 'FeatureCollection', features: basemap.features }
+  })
+
+  describe('on a detailed outline', () => {
+    let canada: RegionFeature
+
+    beforeAll(() => {
+      const region = basemap.features.find(({ properties }) => properties.id === 'CAN')!
+      canada = detailRegion(region)
+    })
+
+    function countReadings(name: ProjectionName): number {
+      let count = 0
+      const watched: GeoJSON.Feature = {
+        ...canada,
+        get geometry() {
+          count += 1
+          return canada.geometry
+        },
+      }
+      applyView(createProjection(name), DEFAULT_VIEW, SIZE, watched)
+      return count
+    }
+
+    function edgesOf(projection: d3.GeoProjection): number[] {
+      const path = d3.geoPath(projection.clipExtent(null))
+      return path.bounds(canada).flat()
+    }
+
+    it.each(['conic-equal-area', 'conic-conformal'] as ProjectionName[])('reads the outline about as often as mercator (%s)', (name) => {
+      const extraReadings = countReadings(name) - countReadings('mercator')
+      expect(extraReadings).toBeLessThanOrEqual(1)
+    })
+
+    it.each(['conic-equal-area', 'orthographic'] as ProjectionName[])('fits the whole outline and replays its view (%s)', (name) => {
+      const projection = createProjection(name)
+      applyView(projection, DEFAULT_VIEW, SIZE, canada)
+      const replay = currentView(projection, SIZE)
+      const edges = edgesOf(projection)
+      const [west, north, east, south] = edges
+      expect(Math.min(west, north)).toBeGreaterThanOrEqual(-0.01)
+      expect(east).toBeLessThanOrEqual(600.01)
+      expect(south).toBeLessThanOrEqual(400.01)
+      const replayed = createProjection(name)
+      applyView(replayed, { ...DEFAULT_VIEW, ...replay }, SIZE, world)
+      const replayedEdges = edgesOf(replayed)
+      const shifts = edges.map((edge, side) => Math.abs(edge - replayedEdges[side]))
+      expect(Math.max(...shifts)).toBeLessThan(MAX_REPLAY_SHIFT)
+    })
   })
 
   it.each(WIDE_PROJECTIONS)('fits the basemap inside the size (%s)', (name) => {
@@ -110,6 +176,7 @@ describe('map projections', () => {
     ['natural-earth', 0],
     ['mercator', 0],
     ['conic-conformal', 0],
+    ['conic-equal-area', 0],
     ['orthographic', -35.7],
   ] as [ProjectionName, number][])('only tilts the globe toward the center (%s)', (name, tilt) => {
     const projection = createProjection(name)
@@ -342,6 +409,10 @@ describe('map projections', () => {
       ['conic-conformal', 'BRA'],
       ['conic-conformal', 'CAN'],
       ['conic-conformal', 'RUS'],
+      ['conic-equal-area', 'AUS'],
+      ['conic-equal-area', 'BRA'],
+      ['conic-equal-area', 'CAN'],
+      ['conic-equal-area', 'RUS'],
       ['orthographic', 'RUS'],
       ['orthographic', 'ATA'],
       ['orthographic', 'CAN'],

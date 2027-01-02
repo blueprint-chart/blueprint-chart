@@ -1,13 +1,12 @@
 import * as d3 from 'd3'
 import type { LayerConfig } from '../../types'
-import type { RegionFeature } from './basemaps'
 import { columnValues } from './columns'
 import { layersOf, PATTERN_TYPES } from './config'
 import { registerMapLayer, type MapContext } from './context'
 import { defaultNoDataFill } from './legend'
 import { findRegion } from './match'
 import { ensurePattern, noDataHatch, type PatternType } from './pattern-defs'
-import { hasColumn, matchRows, noDataFillOf, regionData, textProp } from './regions'
+import { hasColumn, matchRows, noDataFillOf, outlineOf, regionData, textProp, type RegionShape } from './regions'
 import { labelFill } from './tile-labels'
 import { followOutlines } from './view-tween'
 
@@ -78,42 +77,45 @@ export function regionPatterns(ctx: MapContext): Map<string, RegionPattern> {
   return patterns
 }
 
-function regionFills(ctx: MapContext, layer: LayerConfig | undefined): Map<string, string> {
-  if (!layer) {
-    return new Map()
-  }
-  const noDataFill = noDataFillOf(ctx, layer)
-  const { regions } = regionData(ctx, layer)
-  return new Map(regions.map(({ id, color }) => [id, color ?? noDataFill]))
+function regionColors(ctx: MapContext, layer: LayerConfig | undefined): Map<string, string | undefined> {
+  const regions = layer ? regionData(ctx, layer).regions : []
+  return new Map(regions.map(({ id, color }) => [id, color]))
+}
+
+function drawOverRegions(ctx: MapContext, group: SVGGElement, className: string, shapes: RegionShape[], fillOf: (shape: RegionShape) => string): void {
+  d3.select(group)
+    .selectAll(`path.${className}`)
+    .data(shapes)
+    .join('path')
+    .attr('class', className)
+    .attr('data-region-id', ({ id }) => id)
+    .attr('data-emphasis-id', ({ id }) => id)
+    .attr('d', shape => ctx.flight ? null : outlineOf(ctx, shape))
+    .attr('fill', fillOf)
+  followOutlines<RegionShape>(ctx, group, `path.${className}`, outlineOf)
+}
+
+function regionShapes(ctx: MapContext, layer: LayerConfig | undefined): RegionShape[] {
+  const features = ctx.basemap?.features ?? []
+  const colors = regionColors(ctx, layer)
+  return features.map((feature) => {
+    const { id } = feature.properties
+    return { id, feature, color: colors.get(id) }
+  })
 }
 
 /** The regions in the default color of missing data, which a pale class could pass for. */
-function noDataIds(ctx: MapContext, layer: LayerConfig | undefined): Set<string> {
+function noDataShapes(ctx: MapContext, layer: LayerConfig | undefined): RegionShape[] {
   if (!layer || !hasColumn(ctx, layer) || textProp(layer, 'noDataColor')) {
-    return new Set()
+    return []
   }
-  const { regions } = regionData(ctx, layer)
-  const empty = regions.filter(({ color }) => color === undefined)
-  return new Set(empty.map(({ id }) => id))
-}
-
-function drawOverRegions(ctx: MapContext, group: SVGGElement, className: string, features: RegionFeature[], fillOf: (feature: RegionFeature) => string): void {
-  d3.select(group)
-    .selectAll(`path.${className}`)
-    .data(features)
-    .join('path')
-    .attr('class', className)
-    .attr('data-region-id', ({ properties }) => properties.id)
-    .attr('data-emphasis-id', ({ properties }) => properties.id)
-    .attr('d', feature => ctx.flight ? null : ctx.path(feature))
-    .attr('fill', fillOf)
-  followOutlines<RegionFeature>(ctx, group, `path.${className}`, (frame, feature) => frame.path(feature) ?? '')
+  const shapes = regionShapes(ctx, layer)
+  return shapes.filter(({ color }) => color === undefined)
 }
 
 function drawNoDataHatch(ctx: MapContext, group: SVGGElement, layer: LayerConfig | undefined, patterns: Map<string, RegionPattern>): void {
-  const ids = noDataIds(ctx, layer)
-  const features = ctx.basemap?.features ?? []
-  const hatched = features.filter(({ properties: { id } }) => ids.has(id) && !patterns.has(id))
+  const shapes = noDataShapes(ctx, layer)
+  const hatched = shapes.filter(({ id }) => !patterns.has(id))
   if (hatched.length === 0) {
     return
   }
@@ -133,14 +135,14 @@ function drawPatterns(ctx: MapContext): void {
   if (patterns.size === 0) {
     return
   }
-  const features = ctx.basemap?.features ?? []
-  const patterned = features.filter(({ properties }) => patterns.has(properties.id))
-  const fills = regionFills(ctx, regionsLayer)
-  const patternFill = ({ properties }: RegionFeature) => {
-    const { type, color } = patterns.get(properties.id)!
-    const regionFill = fills.get(properties.id) ?? defaultNoDataFill(ctx.config)
-    const id = ensurePattern(ctx.svg, type, color ?? labelFill(regionFill))
-    return `url(#${id})`
+  const shapes = regionShapes(ctx, regionsLayer)
+  const patterned = shapes.filter(({ id }) => patterns.has(id))
+  const noDataFill = regionsLayer ? noDataFillOf(ctx, regionsLayer) : defaultNoDataFill(ctx.config)
+  const patternFill = ({ id, color: regionColor }: RegionShape) => {
+    const { type, color } = patterns.get(id)!
+    const regionFill = regionColor ?? noDataFill
+    const patternId = ensurePattern(ctx.svg, type, color ?? labelFill(regionFill))
+    return `url(#${patternId})`
   }
   drawOverRegions(ctx, group, 'bc-map__region-pattern', patterned, patternFill)
 }
