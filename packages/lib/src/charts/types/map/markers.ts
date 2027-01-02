@@ -6,8 +6,8 @@ import type { LayerConfig } from '../../types'
 import { layersOf, MARKER_STYLES, parseInRange, parseLonLat } from './config'
 import { raiseLayerGroup, registerMapLayer, type MapContext } from './context'
 import { isPointCovered } from './cover'
-import { labelInk } from './ink'
-import { arrangeInOverlay, AUTHORED_LABEL, boxMark, drawPlacement, labelSize, MAP_BACKGROUND, pointToBox, POSITIONS_AROUND, reserveBoxes, withInk, type LabelBox, type LabelCandidate, type LabelledMark, type LabelPosition, type Placement } from './labels'
+import { labelInk, mapInk } from './ink'
+import { arrangeInOverlay, AUTHORED_LABEL, boxMark, drawPlacement, labelSize, pointToBox, POSITIONS_AROUND, reserveBoxes, withInk, type LabelBox, type LabelCandidate, type LabelledMark, type LabelPosition, type Placement } from './labels'
 import { MARKER_ICONS } from './marker-icons'
 import { addTooltips, afterJoin, textProp } from './regions'
 import { symbolCrossing } from './symbol-gap'
@@ -356,34 +356,34 @@ function drawMarkerLabels(ctx: MapContext): void {
   joinLabels(ctx, CENTERED_LABELS_CLASS, colored)
 }
 
-function drawDisc(body: SVGGElement, color: string, radius: number): void {
+function drawDisc(body: SVGGElement, color: string, outline: string, radius: number): void {
   d3.select(body)
     .append('circle')
     .attr('r', radius)
     .attr('fill', color)
-    .attr('stroke', MAP_BACKGROUND)
+    .attr('stroke', outline)
     .attr('stroke-width', OUTLINE_WIDTH)
 }
 
-function drawPin(body: SVGGElement, color: string): void {
+function drawPin(body: SVGGElement, color: string, outline: string): void {
   d3.select(body)
     .append('path')
     .attr('d', PIN_OUTLINE)
     .attr('fill', color)
-    .attr('stroke', MAP_BACKGROUND)
+    .attr('stroke', outline)
     .attr('stroke-width', OUTLINE_WIDTH)
   d3.select(body)
     .append('circle')
     .attr('cy', PIN_HEAD_Y)
     .attr('r', PIN_HOLE_RADIUS)
-    .attr('fill', MAP_BACKGROUND)
+    .attr('fill', outline)
 }
 
-function drawIcon(body: SVGGElement, color: string, icon = DEFAULT_ICON): void {
+function drawIcon(body: SVGGElement, color: string, outline: string, icon = DEFAULT_ICON): void {
   const name = Object.hasOwn(MARKER_ICONS, icon) ? icon : DEFAULT_ICON
   const corner = -ICON_SIZE / 2
   const scale = ICON_SIZE / ICON_BOX
-  drawDisc(body, color, DISC_RADIUS)
+  drawDisc(body, color, outline, DISC_RADIUS)
   d3.select(body)
     .append('path')
     .attr('d', MARKER_ICONS[name])
@@ -392,12 +392,12 @@ function drawIcon(body: SVGGElement, color: string, icon = DEFAULT_ICON): void {
 }
 
 /** Drawn anew each time: a scene may change the style of a marker. */
-function drawBody(body: SVGGElement, { style, color, icon }: MarkerDatum): void {
+function drawBody(body: SVGGElement, { style, color, icon }: MarkerDatum, outline: string): void {
   body.replaceChildren()
   switch (style) {
-    case 'dot': return drawDisc(body, color, DEFAULT_SIZE)
-    case 'pin': return drawPin(body, color)
-    case 'icon': return drawIcon(body, color, icon)
+    case 'dot': return drawDisc(body, color, outline, DEFAULT_SIZE)
+    case 'pin': return drawPin(body, color, outline)
+    case 'icon': return drawIcon(body, color, outline, icon)
   }
 }
 
@@ -437,12 +437,13 @@ function joinMarkers(ctx: MapContext, group: SVGGElement, markers: MarkerDatum[]
       transform: `scale(${size / DEFAULT_SIZE})`,
     }),
   })
+  const { halo } = mapInk(ctx)
   afterJoin(ctx, () => {
     d3.select(group)
       .selectAll<SVGGElement, MarkerDatum>(BODY_SELECTOR)
       // The markers on their way out keep their shape.
       .filter(marker => markers.includes(marker))
-      .each((marker, index, bodies) => drawBody(bodies[index], marker))
+      .each((marker, index, bodies) => drawBody(bodies[index], marker, halo))
   })
 }
 

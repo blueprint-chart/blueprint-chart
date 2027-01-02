@@ -33,7 +33,7 @@ interface Ground {
 const PAGE_INK: Ink = { color: TEXT_FILL, halo: MAP_BACKGROUND }
 
 /** Undefined where no tiles are drawn. */
-function drawnTileStyle(ctx: MapContext): TileStyle | undefined {
+export function drawnTileStyle(ctx: MapContext): TileStyle | undefined {
   const hasTiles = ctx.plane.querySelector(TILES_SELECTOR) !== null
   return hasTiles ? tileStyle(ctx) : undefined
 }
