@@ -126,6 +126,10 @@ export function isVisible(layer: LayerConfig): boolean {
   return layer.props.visible !== 'false'
 }
 
+export function isPlacedByLonLat(layer: LayerConfig): boolean {
+  return layer.props.at === 'lonlat'
+}
+
 /** Whether the symbols of a layer stand on the places the rows name, such as cities. */
 export function isPlacedByName(layer: LayerConfig): boolean {
   return layer.props.at === 'place'

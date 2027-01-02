@@ -110,6 +110,8 @@ describe('buildDiagnostics on semantic errors the parser accepts', () => {
     ['an unknown label position of a marker', 'marker "A" {\n    at = "0,0"\n    labelPosition = "top"\n  }', '    labelPosition = "top"', 'marker labelPosition must be one of'],
     ['an unknown key in a scene', 'scene "a" {\n    zoom = 3\n    subtitel = "A"\n  }', '    subtitel = "A"', 'subtitel'],
     ['a chart option', 'zoom = 40', '  zoom = 40', 'zoom must be a number from 0 to 20; got "40".'],
+    ['an unknown basemap', 'basemap = "world-country"', '  basemap = "world-country"', 'Unknown basemap "world-country". Did you mean "world-countries"?'],
+    ['a marker without a position', 'marker "A" {\n    style = "pin"\n  }', '  marker "A" {', 'Marker "A" has no valid position'],
     ['an undefined geometry', 'basemap = "geometry:zone"', '  basemap = "geometry:zone"', 'Geometry "zone" is not defined'],
   ])('marks the line of %s', (_, body, markedLine, message) => {
     const doc = docOf(`chart map {\n  title = "A"\n\n  ${body}\n}\n`)
@@ -118,6 +120,15 @@ describe('buildDiagnostics on semantic errors the parser accepts', () => {
     expect(rest).toEqual([])
     expect(doc.sliceString(diagnostic.from, diagnostic.to)).toBe(markedLine)
     expect(diagnostic.message).toContain(message)
+  })
+
+  it.each([
+    ['marker "A" { style = "pin" }', 'Marker "A" has no valid position. Add at = "longitude,latitude".'],
+    ['geometry "route" { topojson = "{}" }\npath { stroke = "red" }', 'A path needs a geometry. Add geometry = "route".'],
+  ])('says what to add to %j', (body, message) => {
+    const [diagnostic] = buildDiagnostics({ success: true }, docOf(`chart map {\n${body}\n}\n`))
+
+    expect(diagnostic.message).toBe(message)
   })
 
   it('stays quiet on a chart with nothing wrong with it', () => {

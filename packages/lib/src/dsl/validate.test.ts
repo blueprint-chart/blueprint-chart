@@ -915,7 +915,7 @@ describe('layer validation', () => {
 
     it('flags a geometry without a block', () => {
       expect(geometryErrors('basemap = "geometry:x"')).toEqual([
-        { code: 'unknown-geometry', path: 'chart.basemap', line: 2, message: 'Geometry "x" is not defined in this chart.' },
+        { code: 'unknown-geometry', path: 'chart.basemap', line: 2, message: 'Geometry "x" is not defined.' },
       ])
     })
 
@@ -1162,19 +1162,19 @@ describe('map layer value validation', () => {
     ['symbols { scale = "sequental" }', 'invalid-choice', 'sequential'],
     ['symbols { sizeLegend = "off" }', 'invalid-choice', 'false'],
     ['symbols { sizeLegendValues = "0,100" }', 'invalid-number', undefined],
-    ['marker "A" { icon = "factry" }', 'invalid-choice', 'factory'],
-    ['marker "A" { labelPosition = "top" }', 'invalid-choice', undefined],
-    ['marker "A" { labelPosition = "ne" }', 'invalid-choice', 'NE'],
-    ['marker "A" { size = -3 }', 'invalid-number', '1'],
-    ['marker "A" { callout = "ture" }', 'invalid-choice', 'true'],
+    ['marker "A" { icon = "factry" at = "0,0" }', 'invalid-choice', 'factory'],
+    ['marker "A" { labelPosition = "top" at = "0,0" }', 'invalid-choice', undefined],
+    ['marker "A" { labelPosition = "ne" at = "0,0" }', 'invalid-choice', 'NE'],
+    ['marker "A" { size = -3 at = "0,0" }', 'invalid-number', '1'],
+    ['marker "A" { callout = "ture" at = "0,0" }', 'invalid-choice', 'true'],
     ['area "FRA" { opacity = 40 }', 'invalid-number', '1'],
-    ['path { dash = "dashd" }', 'invalid-choice', 'dashed'],
+    ['path { dash = "dashd" geometry = "route" }', 'invalid-choice', 'dashed'],
     ['pattern "FRA" { type = "stripes" }', 'invalid-choice', undefined],
     ['regions { visible = "no" }', 'invalid-choice', 'false'],
   ])('reports %s once, with its line and the closest value', (layer, code, suggestion) => {
     const [kind] = layer.split(' ')
     const [, key] = layer.match(/{ (\w+)/) ?? []
-    const { errors, warnings } = validateChart(parse(`chart map {\n  title = "A"\n  ${layer}\n}`))
+    const { errors, warnings } = validateChart(parse(`chart map {\n  title = "A"\n  ${layer}\n  geometry "route" { topojson = "{}" }\n}`))
     const issues = [...errors, ...warnings].map(({ code, path, suggestion, line }) => ({ code, path, suggestion, line }))
     expect(issues).toEqual([{ code, path: `chart.${kind}[0].${key}`, suggestion, line: 3 }])
   })
@@ -1185,9 +1185,9 @@ describe('map layer value validation', () => {
     'regions { steps = "custom" breaks = 10 }',
     'regions { numberFormat = "$|,.0f|M" strokeWidth = 0 visible = false }',
     'regions { scale = "" steps = "" classes = "" breaks = "" palette = "" numberFormat = "" visible = "" }',
-    'symbols { at = "lonlat" opacity = 0 sizeLegend = false sizeLegendValues = "1000,5000" }',
-    'marker "A" { labelPosition = "C" callout = true icon = "train" size = 1 }',
-    'path { dash = "solid" strokeWidth = 1.5 }',
+    'symbols { at = "lonlat" opacity = 0 sizeLegend = false sizeLegendValues = "1000,5000" lon = "X" lat = "Y" size = "Z" } data { series = "X","Y","Z"\n "A" = 1,2,3 }',
+    'marker "A" { labelPosition = "C" callout = true icon = "train" size = 1 at = "0,0" }',
+    'path { dash = "solid" strokeWidth = 1.5 geometry = "route" } geometry "route" { topojson = "{}" }',
     'pattern "FRA" { type = "dots" }',
   ])('accepts the values of %s', (layer) => {
     expect(issuesOf(`chart map { ${layer} }`)).toEqual([])
@@ -1276,7 +1276,7 @@ describe('line of an issue', () => {
     ['a series choice', 'chart line {\n  series "a" {\n    symbolShape = "blob"\n  }\n  data { a = 1 }\n}'],
     ['a layer key', 'chart map {\n  inset {\n    nope = 1\n  }\n}'],
     ['a marker position', 'chart map {\n  marker "A" {\n    at = "x"\n  }\n}'],
-    ['a marker style', 'chart map {\n  marker "A" {\n    style = "x"\n  }\n}'],
+    ['a marker style', 'chart map {\n  marker "A" { at = "0,0"\n    style = "x"\n  }\n}'],
     ['a scene type', 'chart map {\n  scene {\n    type = "nope"\n  }\n}'],
     ['a chart-only key in a scene', 'chart map {\n  scene {\n    loop = true\n  }\n}'],
     ['the bad value of a repeated key', 'chart map {\n  inset {\n    size = 400\n    size = 20\n  }\n}'],
@@ -1287,6 +1287,123 @@ describe('line of an issue', () => {
 
   it('is left out when no property is at fault', () => {
     expect(linesOf('chart bar-vertical {\n  title = "A"\n}')).toEqual([undefined])
+  })
+})
+
+describe('map reference validation', () => {
+  const DATA = 'data {\n    series = "Rate","Estimate","Longitude","Latitude"\n    "FRA" = 1.5,1,2,48\n    "DEU" = 2.5,0,10,51\n  }'
+  const GEOMETRY = 'geometry "route" { topojson = "{}" }'
+
+  function errorsOf(body: string) {
+    const ast = parse(`chart map {\n${body}\n}`)
+    return validateChart(ast).errors
+  }
+
+  it.each([
+    ['basemap = "world-country"', 'unknown-basemap', 'basemap', 'world-countries'],
+    ['basemap = "atlantis"', 'unknown-basemap', 'basemap', undefined],
+    ['inset {\nbasemap = "continent" }', 'unknown-basemap', 'inset[0].basemap', 'continents'],
+    ['inset {\nbasemap = "geometry:rout" }', 'unknown-geometry', 'inset[0].basemap', 'geometry:route'],
+    ['regions {\nvalue = "Rat" }', 'unknown-column', 'regions[0].value', 'Rate'],
+    ['regions {\npattern = "Estimat" }', 'unknown-column', 'regions[0].pattern', 'Estimate'],
+    ['symbols {\nsize = "rate" }', 'unknown-column', 'symbols[0].size', 'Rate'],
+    ['symbols {\ncolor = "Rat" }', 'unknown-column', 'symbols[0].color', 'Rate'],
+    ['symbols {\nangle = "Rat" }', 'unknown-column', 'symbols[0].angle', 'Rate'],
+    ['symbols { at = "place"\nplace = "Rat" }', 'unknown-column', 'symbols[0].place', 'Rate'],
+    ['symbols { at = "lonlat" size = "Rate" lat = "Latitude"\nlon = "Longitud" }', 'unknown-column', 'symbols[0].lon', 'Longitude'],
+    ['area {\ngeometry = "rout" }', 'unknown-geometry', 'area[0].geometry', 'route'],
+    ['path {\ngeometry = "rout" }', 'unknown-geometry', 'path[0].geometry', 'route'],
+  ])('flags %j at its line, on the chart and on a scene', (source, code, path, suggestion) => {
+    const shared = `${DATA} ${GEOMETRY}`
+    const linesBefore = shared.split('\n').length + 1
+    const line = linesBefore + source.split('\n').length
+    const chartErrors = errorsOf(`${shared}\n${source}`)
+    const sceneErrors = errorsOf(`${shared}\nscene { ${source} }`)
+    expect(chartErrors).toEqual([expect.objectContaining({ code, path: `chart.${path}`, line })])
+    expect(sceneErrors).toEqual([expect.objectContaining({ code, path: `scene[0].${path}`, line })])
+    expect(chartErrors[0].suggestion).toBe(suggestion)
+    expect(sceneErrors[0].suggestion).toBe(suggestion)
+  })
+
+  it.each([
+    ['marker "A" { style = "pin" }', 'missing-position', 'marker[0]', 'Marker "A" has no valid position. Add at = "longitude,latitude".'],
+    ['marker "A" { at = "" }', 'missing-position', 'marker[0].at', 'Marker "A" has no valid position. Add at = "longitude,latitude".'],
+    ['path { stroke = "red" }', 'missing-geometry', 'path[0]', 'A path needs a geometry. Add geometry = "route".'],
+    ['area { fill = "red" }', 'missing-geometry', 'area[0]', 'An area needs a region or a geometry. Add geometry = "route".'],
+    ['symbols { at = "lonlat" size = "Rate" lat = "Latitude" }', 'missing-column', 'symbols[0]', 'Symbols need a lon column.'],
+  ])('flags what %j lacks at the line of the block', (source, code, path, message) => {
+    const body = `${GEOMETRY}\n${DATA}\n${source}`
+    const line = body.split('\n').length + 1
+    const errors = errorsOf(body)
+    expect(errors).toEqual([{ code, path: `chart.${path}`, line, message }])
+  })
+
+  it('reports a basemap that points to a geometry without a name', () => {
+    const errors = errorsOf('basemap = "geometry:"\ngeometry { topojson = "{}" }')
+    const found = errors.map(({ code, path }) => ({ code, path }))
+    expect(found).toContainEqual({ code: 'unknown-geometry', path: 'chart.basemap' })
+    expect(found).toContainEqual(expect.objectContaining({ code: 'layer-needs-target' }))
+  })
+
+  it.each([
+    ['known references', `basemap = "gb:FRA-ADM1" ${DATA} ${GEOMETRY} regions { value = "Rate" pattern = "Estimate" } path { geometry = "route" }`],
+    ['a map without regions', 'basemap = "none" marker "A" { at = "0,0" }'],
+    ['layers that name no column', `${DATA} regions { } symbols { at = "place" } area "FRA" { }`],
+    ['hidden layers', `${DATA} regions { value = "Nope" visible = false } marker "A" { visible = false } path { visible = false }`],
+    ['a second regions layer, which is not drawn', `${DATA} regions { value = "Rate" } regions { value = "Nope" }`],
+    ['a column made by a transform', `${DATA} transform rename { column = "Rate" newName = "Share" } regions { value = "Share" }`],
+    ['data that only a scene has', `regions { value = "Rate" }\nscene { zoom = 2 }\nscene { ${DATA} }`],
+    ['a geometry of an earlier scene', `scene { ${GEOMETRY} }\nscene { path { geometry = "route" } }`],
+  ])('accepts %s', (_, body) => {
+    expect(errorsOf(body)).toEqual([])
+  })
+
+  it('reports the columns of a map without data, as the map does', () => {
+    const [error] = errorsOf('regions { value = "Rate" }')
+    expect(error).toMatchObject({ code: 'unknown-column', path: 'chart.regions[0].value' })
+  })
+
+  it('reports a wrong column even when the basemap has no regions to draw', () => {
+    const [error] = errorsOf(`basemap = "none" ${DATA} regions { value = "Nope" }`)
+    expect(error).toMatchObject({ code: 'unknown-column', path: 'chart.regions[0].value' })
+  })
+
+  it.each(['#C94044', 'red'])('explains that the color of symbols is a column when it is given %s', (color) => {
+    expect(errorsOf(`${DATA}\nsymbols { color = "${color}" }`)).toEqual([{
+      code: 'color-not-a-column',
+      path: 'chart.symbols[0].color',
+      line: 7,
+      message: `"${color}" is a color, but the color of symbols is a column. To set the color, use colors on the chart.`,
+    }])
+  })
+
+  it.each([
+    ['gold', 'Gold'],
+    ['blue', 'Value'],
+    ['#202020', undefined],
+  ])('explains the color and suggests the column close to it when the color of symbols is %s', (color, suggestion) => {
+    const data = 'data {\nseries = "Gold","2020","Value"\n"FRA" = 1,2,3 }'
+    const [error] = errorsOf(`${data}\nsymbols { color = "${color}" }`)
+    expect(error.code).toBe('color-not-a-column')
+    expect(error.suggestion).toBe(suggestion)
+  })
+
+  it('reports a wrong name once, although every scene inherits it', () => {
+    const scenes = 'scene { zoom = 2 }\nscene { regions { labels = "name" } marker "A" { style = "pin" } }'
+    const errors = errorsOf(`${DATA} basemap = "atlantis" regions { value = "Rat" } marker "A" { }\n${scenes}`)
+    const paths = errors.map(({ path }) => path)
+    expect(paths).toEqual(['chart.basemap', 'chart.regions[0].value', 'chart.marker[0]'])
+  })
+
+  it('names the scene whose data lacks the column of the chart', () => {
+    const sceneData = 'data {\nseries = "Rates","Other"\n"FRA" = 1,2 }'
+    expect(errorsOf(`${DATA}\nregions { value = "Rate" }\nscene {\n${sceneData}\n}`)).toEqual([{
+      code: 'unknown-column',
+      path: 'chart.regions[0].value',
+      line: 7,
+      message: 'In scene 2: Column "Rate" not found.',
+      suggestion: 'Rates',
+    }])
   })
 })
 

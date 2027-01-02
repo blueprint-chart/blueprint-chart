@@ -190,6 +190,11 @@ describe('areas and paths', () => {
     expect(notice()).toContain('A path needs a geometry')
   })
 
+  it('suggests the nearest geometry', () => {
+    renderLayers([path({ geometry: 'rout' })])
+    expect(notice()).toBe('Geometry "rout" is not defined. Did you mean "route"?')
+  })
+
   it.each([['dashed', '6,4'], ['dotted', '2,4'], ['solid', 'none'], ['wavy', 'none']])('dash = "%s" sets stroke-dasharray to %s', (dash, expected) => {
     renderLayers([path({ geometry: 'route', dash })])
     expect(paths()[0].getAttribute('stroke-dasharray')).toBe(expected)

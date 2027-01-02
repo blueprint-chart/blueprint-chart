@@ -8,8 +8,10 @@ import { peekInlineBasemap, type Basemap, type RegionFeature } from './basemaps'
 import { DASH_STYLES, layersOf, parseInRange } from './config'
 import { raiseLayerGroup, registerMapLayer, type MapContext } from './context'
 import { labelInk } from './ink'
+import { shapeIssue } from './issues'
 import { AUTHORED_LABEL, drawLabels, isCovered, LABEL_LINE_HEIGHT, placeLabels, POSITIONS_AROUND, type LabelBox, type LabelCandidate, type LabelPosition } from './labels'
 import { findRegion } from './match'
+import { noticeText } from './references'
 import { clippedRegion, coverRegions, regionCentre, type RegionCover } from './region-labels'
 import { textProp } from './regions'
 import { isInView } from './symbols'
@@ -84,17 +86,15 @@ function geometryShape(ctx: MapContext, layer: LayerConfig, name: string): Shape
 }
 
 function resolveShape(ctx: MapContext, layer: LayerConfig): Shape | string {
+  const issue = shapeIssue(ctx.config.layers, layer)
+  if (issue) {
+    return noticeText(issue)
+  }
   const name = textProp(layer, 'geometry')
   if (name) {
     return geometryShape(ctx, layer, name)
   }
-  if (layer.kind === 'path') {
-    return 'A path needs a geometry'
-  }
-  if (!layer.target) {
-    return 'An area needs a region or a geometry'
-  }
-  const region = findRegion(layer.target, ctx.basemap?.features ?? [])
+  const region = findRegion(layer.target ?? '', ctx.basemap?.features ?? [])
   return region ? { id: region.properties.id, features: [region], layer } : `Region "${layer.target}" not found`
 }
 
