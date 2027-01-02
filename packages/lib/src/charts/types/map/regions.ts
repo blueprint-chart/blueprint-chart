@@ -335,6 +335,13 @@ function labelText(region: RegionDatum, content: LabelContent, numberFormat?: st
   return lines.join('\n')
 }
 
+/** The value first: it says more than the code. */
+function shortTextsOf(region: RegionDatum, { properties }: RegionFeature, numberFormat?: string): string[] {
+  const value = labelText(region, 'value', numberFormat)
+  const code = properties.iso2 ?? ''
+  return [value, code].filter(text => text !== '')
+}
+
 export function noDataFillOf({ config }: Pick<MapContext, 'config'>, layer: LayerConfig): string {
   return textProp(layer, 'noDataColor') ?? defaultNoDataFill(config)
 }
@@ -396,7 +403,9 @@ function drawColoredRegions(ctx: MapContext, layer: LayerConfig, regions: Region
     const feature = features[index]
     const name = ctx.basemap?.entry.planar ? tileCode(feature) : region.name
     const text = labelText({ ...region, name }, content, numberFormat)
-    return { feature, text, hasName: content !== 'value', fill: fills[index] }
+    const hasData = region.color !== undefined
+    const shortTexts = content === 'both' ? shortTextsOf(region, feature, numberFormat) : []
+    return { feature, text, hasName: content !== 'value', hasData, shortTexts, fill: fills[index] }
   })
   const written = labels.filter(({ text }) => text !== '')
   drawRegionLabels(ctx, written)

@@ -29,6 +29,11 @@ describe('geo plugin', () => {
       expect(topology.type).toBe('Topology')
     })
 
+    it('lets a sandboxed frame read a basemap', async () => {
+      const response = await fetch(`${origin}/geo/world-countries.json`)
+      expect(response.headers.get('Access-Control-Allow-Origin')).toBe('*')
+    })
+
     it('serves nothing else', async () => {
       const response = await fetch(`${origin}/geo/missing.json`)
       const body = await response.text()
