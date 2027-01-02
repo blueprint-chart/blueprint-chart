@@ -8,9 +8,11 @@ import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete'
 import { lintGutter, linter, forceLinting } from '@codemirror/lint'
 import { bpcLanguage, bpcHighlighter, bpcEditorTheme } from '@/dsl-lang'
 import { buildDiagnostics } from '@/dsl-lang/diagnostics'
-import { createDslSync, type DslSyncController } from '@/composables/dslSync'
+import { createDslSync, type DslApplyResult, type DslSyncController } from '@/composables/dslSync'
 import { useDslOutput } from '@/composables/useDslOutput'
 import { useDslSync } from '@/composables/useDslSync'
+import { useChartSession } from '@/stores/chartSession'
+import { useUnparsedCode } from '@/stores/unparsedCode'
 import { diffEdit } from '@/utils/dsl/diff'
 import { computePurge } from '@/utils/dsl/purge'
 import '@/dsl-lang/highlight.scss'
@@ -25,6 +27,22 @@ export function useDslEditor(editorEl: TemplateRef<HTMLElement>): { purge: () =>
   // would reappear ("previous value restored").
   compact.value = true
   const { applyDsl } = useDslSync()
+  const { save } = useChartSession()
+  const { unparsedCode } = useUnparsedCode()
+  const opensUnparsed = unparsedCode.value !== null
+
+  function applyCode(text: string): DslApplyResult {
+    const wasUnparsed = unparsedCode.value !== null
+    const result = applyDsl(text)
+    if (!wasUnparsed) {
+      return result
+    }
+    if (!result.success) {
+      unparsedCode.value = text
+    }
+    save()
+    return result
+  }
 
   const canPurge = shallowRef(false)
 
@@ -64,11 +82,11 @@ export function useDslEditor(editorEl: TemplateRef<HTMLElement>): { purge: () =>
     fn?.()
   }, DEBOUNCE_MS, { immediate: false })
 
-  const dslLinter = linter(v => (controller ? buildDiagnostics(controller.lastParse, v.state.doc) : []))
+  const dslLinter = linter(v => (controller ? buildDiagnostics(controller.lastParse, v.state.doc) : []), { autoPanel: opensUnparsed })
 
   onMounted(() => {
     controller = createDslSync({
-      applyDsl,
+      applyDsl: applyCode,
       getCanonicalDsl: () => generateDsl(),
       getDocText: () => view?.state.doc.toString() ?? '',
       patchDoc: edit => view?.dispatch({ changes: edit }),
@@ -121,9 +139,15 @@ export function useDslEditor(editorEl: TemplateRef<HTMLElement>): { purge: () =>
 
     view = new EditorView({ state, parent: editorEl.value! })
     recomputeCanPurge(dsl.value)
+    if (opensUnparsed) {
+      controller.onDocChanged(dsl.value)
+    }
   })
 
   watch(dsl, (newVal: string) => {
+    if (unparsedCode.value !== null) {
+      return
+    }
     controller?.onExternalDsl(newVal)
     // Do NOT recompute canPurge from `newVal`: `dsl` is the compact canonical
     // (defaults already omitted via compact=true), so it always reports

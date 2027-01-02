@@ -4,6 +4,7 @@ import { useDataTransforms } from '@/stores/dataTransforms'
 import { useChartTypeOptions } from '@/stores/chartTypeOptions'
 import { useMapLayers } from '@/stores/mapLayers'
 import { readDecimalSeparator, useParseOptions } from '@/stores/parseOptions'
+import { useUnparsedCode } from '@/stores/unparsedCode'
 import { useScenes } from '@/stores/scenes'
 import { useDslSync } from '@/composables/useDslSync'
 import { useDslOutput } from '@/composables/useDslOutput'
@@ -11,7 +12,7 @@ import { parseDelimited, type ColumnType } from '@/composables/useDataParser'
 import type { DatasetSource } from '@/utils/datasets'
 import { randomUUID } from '@/utils/uuid'
 import { parse, propertyMap, type ChartSample, toBool, unescapeDslString } from '@blueprint-chart/lib'
-import { CATEGORY_COLORS_KEY, CUSTOM_PALETTES_KEY } from '@/stores/storageKeys'
+import { CATEGORY_COLORS_KEY, CUSTOM_PALETTES_KEY, EXPORT_PREVIEW_CONTEXT_KEY } from '@/stores/storageKeys'
 
 /**
  * Bumped when the meaning of a stored document changes.
@@ -84,7 +85,14 @@ const slugOf = (key: string) => key.slice(storageKey('').length)
  *  state rather than charts. listSavedCharts() must skip these — otherwise the
  *  key is parsed as a phantom chart (e.g. `cloud-index` → an empty chart).
  *  `cloud-index` mirrors CLOUD_INDEX_KEY in cloudCharts.ts. */
-const RESERVED_SLUGS = new Set(['cloud-index', slugOf(CUSTOM_PALETTES_KEY), slugOf(CATEGORY_COLORS_KEY)])
+const RESERVED_SLUGS = new Set([
+  'cloud-index',
+  slugOf(CUSTOM_PALETTES_KEY),
+  slugOf(CATEGORY_COLORS_KEY),
+  slugOf(EXPORT_PREVIEW_CONTEXT_KEY),
+])
+
+const isChartId = (id: string) => !id.includes(':') && !RESERVED_SLUGS.has(id)
 
 export function metaKey(id: string): string {
   return `blueprint-chart:${id}:meta`
@@ -150,8 +158,14 @@ function summarizeText(dsl: string): DslSummary {
   }
 }
 
-function isLegacyPayload(raw: string): boolean {
-  return raw.trimStart().startsWith('{')
+function parseLegacyPayload(raw: string): LegacySessionPayload | null {
+  try {
+    const payload = JSON.parse(raw)
+    return payload?.chartConfig ? payload : null
+  }
+  catch {
+    return null
+  }
 }
 
 export const useChartSessionStore = defineStore('chartSession', () => {
@@ -178,6 +192,7 @@ export const useChartSessionStore = defineStore('chartSession', () => {
   const mapLayers = useMapLayers()
   const scenesComposable = useScenes()
   const parseOptions = useParseOptions()
+  const { unparsedCode } = useUnparsedCode()
 
   function restoreDecimalSeparator(stored?: unknown) {
     parseOptions.setOption('decimalSeparator', readDecimalSeparator(stored))
@@ -194,16 +209,21 @@ export const useChartSessionStore = defineStore('chartSession', () => {
       stopAutoSave()
       return
     }
+    const isStored = localStorage.getItem(storageKey(sessionId.value)) !== null
     const { generateDsl } = useDslOutput()
     localStorage.setItem(storageKey(sessionId.value), generateDsl())
 
+    // The stores are empty while the code has a syntax error, so they cannot describe its data.
+    const keepsDataMeta = isStored && unparsedCode.value !== null
+    const dataMeta: SessionMeta = keepsDataMeta
+      ? readLocalMeta(sessionId.value)
+      : { schema: SCHEMA_VERSION, columnTypes: dataTable.columnTypes.value }
     const now = new Date().toISOString()
     const meta: SessionMeta = {
-      schema: SCHEMA_VERSION,
+      ...dataMeta,
       savedAt: now,
       sheetNumber: sheetNumber.value,
       sheetId: sheetId.value,
-      columnTypes: dataTable.columnTypes.value,
     }
     if (dataTable.sourceFormat.value === 'delimited' && dataTable.rawInput.value) {
       meta.rawInput = dataTable.rawInput.value
@@ -222,12 +242,9 @@ export const useChartSessionStore = defineStore('chartSession', () => {
       return false
     }
     try {
-      // Legacy JSON payloads start with '{'
-      if (isLegacyPayload(raw)) {
-        const parsed = JSON.parse(raw)
-        if (parsed.chartConfig) {
-          return loadLegacy(id, parsed as LegacySessionPayload)
-        }
+      const legacyPayload = parseLegacyPayload(raw)
+      if (legacyPayload) {
+        return loadLegacy(id, legacyPayload)
       }
 
       // Raw DSL string
@@ -284,6 +301,7 @@ export const useChartSessionStore = defineStore('chartSession', () => {
 
   function loadLegacy(id: string, payload: LegacySessionPayload): boolean {
     try {
+      unparsedCode.value = null
       chartTypeOptions.reset()
       chartConfig.hydrate(payload.chartConfig)
       mapLayers.forgetKeptLayers()
@@ -304,6 +322,7 @@ export const useChartSessionStore = defineStore('chartSession', () => {
   function resetAll() {
     deletedElsewhere.value = false
     persistedId.value = ''
+    unparsedCode.value = null
     chartConfig.reset()
     mapLayers.reset()
     mapLayers.forgetKeptLayers()
@@ -416,11 +435,42 @@ export const useChartSessionStore = defineStore('chartSession', () => {
     return sessionId.value
   }
 
+  /** Create a session for code with a syntax error, so that it can be fixed in the code editor. */
+  function createFromUnparsed(code: string): string {
+    prepareNew()
+    unparsedCode.value = code
+    return createSession()
+  }
+
+  /** Open a saved chart whose code has a syntax error. */
+  function loadUnparsed(id: string): boolean {
+    if (!isChartId(id)) {
+      return false
+    }
+    const raw = localStorage.getItem(storageKey(id))
+    if (raw === null || parseLegacyPayload(raw)) {
+      return false
+    }
+    prepareNew()
+    const meta = readLocalMeta(id) as SessionMeta
+    unparsedCode.value = raw
+    sessionId.value = id
+    persistedId.value = id
+    lastSavedAt.value = meta.savedAt ?? null
+    sheetNumber.value = meta.sheetNumber ?? null
+    sheetId.value = meta.sheetId ?? randomUUID()
+    return true
+  }
+
   // A playback frame moves activeIndex and the scene-aware refs but leaves the saved DSL as is.
   function saveUnlessPlaybackFrame(sources: unknown[], previousSources: unknown[]) {
     const sceneChanged = sources.at(-1) !== previousSources.at(-1)
     if (scenesComposable.playing.value && sceneChanged) {
       return
+    }
+    // New data starts another chart in place of the code.
+    if (dataTable.rows.value.length > 0) {
+      unparsedCode.value = null
     }
     save()
   }
@@ -471,34 +521,31 @@ export const useChartSessionStore = defineStore('chartSession', () => {
         continue
       }
       const id = key.slice(prefix.length)
-      if (id.includes(':') || RESERVED_SLUGS.has(id)) {
+      if (!isChartId(id)) {
         continue
       }
       const raw = localStorage.getItem(key)
-      if (!raw) {
+      if (raw === null) {
         continue
       }
       try {
-        // Legacy JSON
-        if (isLegacyPayload(raw)) {
+        if (parseLegacyPayload(raw)) {
           const payload = JSON.parse(raw)
-          if (payload.chartConfig) {
-            charts.push({
-              id,
-              title: payload.chartConfig.title || '',
-              description: payload.chartConfig.description || '',
-              chartType: payload.chartConfig.chartType || '',
-              savedAt: payload.savedAt ?? null,
-              sceneCount: payload.chartConfig.scenes?.length ?? 0,
-              rowCount: payload.chartConfig.data
-                ? (payload.chartConfig.data as string).split('\n').filter((l: string) => l.trim()).length - 1
-                : 0,
-              allowDarkMode: payload.chartConfig.allowDarkMode ?? true,
-              sheetNumber: null,
-              sheetId: '',
-            })
-            continue
-          }
+          charts.push({
+            id,
+            title: payload.chartConfig.title || '',
+            description: payload.chartConfig.description || '',
+            chartType: payload.chartConfig.chartType || '',
+            savedAt: payload.savedAt ?? null,
+            sceneCount: payload.chartConfig.scenes?.length ?? 0,
+            rowCount: payload.chartConfig.data
+              ? (payload.chartConfig.data as string).split('\n').filter((l: string) => l.trim()).length - 1
+              : 0,
+            allowDarkMode: payload.chartConfig.allowDarkMode ?? true,
+            sheetNumber: null,
+            sheetId: '',
+          })
+          continue
         }
 
         // Raw DSL string — extract metadata with the shared summarizer.
@@ -556,6 +603,8 @@ export const useChartSessionStore = defineStore('chartSession', () => {
     loadSample,
     loadChart,
     createFromDsl,
+    createFromUnparsed,
+    loadUnparsed,
     startAutoSave,
     listSavedCharts,
     deleteChart,
@@ -580,6 +629,8 @@ export function useChartSession() {
     loadSample: store.loadSample,
     loadChart: store.loadChart,
     createFromDsl: store.createFromDsl,
+    createFromUnparsed: store.createFromUnparsed,
+    loadUnparsed: store.loadUnparsed,
     startAutoSave: store.startAutoSave,
     listSavedCharts: store.listSavedCharts,
     deleteChart: store.deleteChart,
