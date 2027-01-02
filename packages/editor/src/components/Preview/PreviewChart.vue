@@ -11,7 +11,7 @@
     :container="containerRef"
   />
   <PreviewPlacingHint
-    v-if="placing"
+    v-if="placing && !isNarrow"
     @cancel="cancel"
   />
   <Teleport
@@ -56,6 +56,7 @@ import {
   ScenePlayerProgressBar,
   ScenePlayerDotStepper,
   ScenePlayerMinimalArrows,
+  useBreakpoint,
 } from '@blueprint-chart/ui'
 
 const containerRef = useTemplateRef<HTMLElement>('containerRef')
@@ -78,6 +79,7 @@ watch(containerRef, (el) => {
   sharedContainerRef.value = el
 }, { immediate: true })
 
+const { isNarrow } = useBreakpoint()
 const { placing, cancel } = useMarkerPlacement(containerRef)
 const { isEditing: canDragMarkers, canNudge } = useMarkerDrag(containerRef)
 

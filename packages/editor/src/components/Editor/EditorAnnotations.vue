@@ -60,10 +60,16 @@
 
     <!-- Range annotations -->
     <SettingsSection
-      v-if="!isPieOrDonut"
+      v-if="hasRanges"
       title="Ranges"
       :icon="IPhArrowsOutLineHorizontal"
     >
+      <p
+        v-if="isMap"
+        class="mb-0 text-body-secondary"
+      >
+        Maps do not draw ranges.
+      </p>
       <div class="d-flex flex-column gap-2">
         <SectionCard
           v-for="{ ann, index } in rangeAnnotations"
@@ -71,6 +77,7 @@
         >
           <template #header>
             <EditorAnnotationHeader
+              :actions="isMap ? ['remove'] : undefined"
               :kind-label="kindLabel(ann)"
               :summary="summaryText(ann)"
               :collapsed="openIndex !== index"
@@ -109,6 +116,7 @@
         </SectionCard>
       </div>
       <ButtonAdd
+        v-if="!isMap"
         label="Add"
         @click="addRange"
       />
@@ -215,6 +223,9 @@ const rangeAnnotations = computed(() =>
     .map((ann, index) => ({ ann, index }))
     .filter((x): x is { ann: RangeAnnotationConfig, index: number } => x.ann.kind === AnnotationKind.Range),
 )
+
+/** A map draws none, but may hold some from another chart type. */
+const hasRanges = computed(() => isMap.value ? rangeAnnotations.value.length > 0 : !isPieOrDonut.value)
 
 const freeAnnotations = computed(() =>
   annotations.value

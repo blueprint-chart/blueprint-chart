@@ -9,6 +9,7 @@ const { label, suggestions } = defineProps<{
 
 defineEmits<{
   pick: [value: string]
+  leaveOff: []
 }>()
 
 const rowName = computed(() => label || 'Empty label')
@@ -41,6 +42,14 @@ const choices = computed(() => suggestions.map(({ id, name, value }) => {
       v-else
       class="map-match-unmatched-item__hint"
     >Change this row in the data step.</span>
+    <ButtonIcon
+      class="map-match-unmatched-item__leave-off"
+      label="Leave off the map"
+      :tooltip-label="`Leave ${rowName} off the map`"
+      variant="link"
+      size="sm"
+      @click="$emit('leaveOff')"
+    />
   </div>
 </template>
 
@@ -63,6 +72,11 @@ const choices = computed(() => suggestions.map(({ id, name, value }) => {
   &__hint {
     font-size: var(--bs-font-size-sm);
     color: var(--bs-secondary-color);
+  }
+
+  &__leave-off {
+    align-self: flex-start;
+    padding-inline: 0;
   }
 }
 </style>

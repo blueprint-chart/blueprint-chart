@@ -3,7 +3,7 @@ import type { ChartData, ChartOptions, Margin } from '../../types'
 import { needAsset, settleAssets } from '../../../render/assets'
 import { applyChartAccessibility, buildChartAccessibility } from '../../../render/chart-a11y'
 import { getSceneTransition } from '../../../transitions'
-import { createCanvas, MIN_PLOT_SHARE } from '../../canvas/canvas'
+import { contentSize, createCanvas, DEFAULT_HEIGHT, MIN_PLOT_SHARE } from '../../canvas/canvas'
 import { ensureClipPath } from '../../clip-path-helper'
 import { createFrame, keepFooterRoom, keepSourceRoom, updateSourceLine } from '../../frame/frame'
 import { setRenderTransition } from '../../motion'
@@ -19,15 +19,18 @@ import { withoutDistantParts } from './distant-parts'
 import { emphasizeHighlights } from './emphasis'
 import { mapInk } from './ink'
 import { labelSize, MAP_BACKGROUND, reserveBoxes } from './labels'
-import { clearLegends, floatingLegendBox, layoutLegends, raiseLegends } from './legend'
-import { MARKER_GROUPS_SELECTOR, markerBoxes } from './markers'
+import { withoutLeftOff } from './left-off'
+import { clearLegends, floatingLegendBox, layoutLegends, minLegendHeight, raiseLegends } from './legend'
+import { mainLand, namedPlaces, withoutAntarctica, type DataExtent } from './main-land'
+import { MARKER_GROUPS_SELECTOR, markerBoxes, markerReaches } from './markers'
 import { findRegion } from './match'
 import { toPlanarConfig } from './planar'
-import { applyView, canDraw, createProjection, hasFixedView, isMovable, shrinkView, viewTarget, zoomOf } from './projection'
-import { applyReaderView, forgetReader, getReaderView, placeControls, readerTransform, trackReader } from './interaction'
-import { afterJoin, matchRows, noticeRows, REGION_SELECTOR, removeTooltips } from './regions'
+import { applyView, canDraw, createProjection, framedHeight, hasFixedView, isMovable, shrinkView, viewTarget, zoomOf } from './projection'
+import { applyReaderView, CONTROLS_ROW_HEIGHT, controlsRowBelow, forgetReader, getReaderView, isNarrow, needsControlsRow, placeControls, readerTransform, trackReader } from './interaction'
+import { afterJoin, describeRows, matchRows, REGION_SELECTOR, removeTooltips } from './regions'
 import { SHAPE_GROUPS_SELECTOR } from './shapes'
-import { clusterTolerance, fitSymbols, isPlacedByCoordinates, limitSymbolSizes, SYMBOL_GROUP_SELECTOR, symbolPoints } from './symbols'
+import { fitMarks } from './symbol-room'
+import { clusterTolerance, isPlacedByCoordinates, limitSymbolSizes, SYMBOL_GROUP_SELECTOR, symbolPoints, symbolReaches } from './symbols'
 import { groundPoint, tiltMatrix, tiltPoint } from './tilt'
 import { RELIEF_SELECTOR } from './tiles/relief'
 import { coversMovedView, TILES_SELECTOR } from './tiles/tile-layer'
@@ -52,8 +55,8 @@ const INSET_SELECTOR = '.bc-map__inset'
 /** What the overlay holds that does not move with the ground. */
 const FIXED_SELECTOR = `${INSET_SELECTOR}, .bc-map__scale-bar`
 const OVERLAY_MARKS_SELECTOR = `${SYMBOL_GROUP_SELECTOR}, ${MARKER_GROUPS_SELECTOR}, ${ANNOTATION_GROUPS_SELECTOR}`
-/** On a very small map, cut symbols are better than hardly any map. */
-const MIN_SYMBOL_FIT_RATIO = 0.5
+/** On a very small map, cut marks are better than hardly any map. */
+const MIN_MARK_FIT_RATIO = 0.5
 /** Shrinking the map brings more symbols into view and merges others into larger ones, which may then need more room. */
 const MAX_FIT_PASSES = 5
 
@@ -74,6 +77,8 @@ interface MapStage {
   noticeLines: string[]
   /** Whether the list of annotations takes its room from the map. */
   hasListInside: boolean
+  /** Whether the height follows the shape of the map. */
+  hasFreeHeight: boolean
   /** While a scene change moves the view or the plot. The map is drawn again when it lands. */
   isFlying: boolean
 }
@@ -98,9 +103,10 @@ interface PriorMarks {
   shot?: Shot
 }
 
-interface DataExtent {
-  regionIds: string[]
-  points: [number, number][]
+/** What a projection was fitted to. */
+interface FramedMap {
+  view: MapView
+  target: GeoJSON.FeatureCollection
 }
 
 /** The map last drawn in a container, with the origin of its plot in the SVG. */
@@ -112,6 +118,7 @@ interface DrawnPlot {
   planeTransform: string
 }
 
+const NO_EXTENT: DataExtent = { regionIds: [], points: [] }
 const NO_PRIOR_MARKS: PriorMarks = { plane: [], overlay: [], ground: [] }
 
 const drawnPlots = new WeakMap<HTMLElement, DrawnPlot>()
@@ -208,7 +215,8 @@ function createNotice(stage: MapStage, legend: SVGGElement, maxLines: number): M
 function noticeColors(ctx: MapContext): void {
   const colorizes = ctx.options.colorizes ?? []
   const targets = colorizes.map(({ target }) => target)
-  noticeRows(ctx, targets, 'not drawn on maps', 'color')
+  const messages = describeRows(targets, 'not drawn on maps', 'color')
+  messages.forEach(ctx.notice)
 }
 
 /** Tiles keep their own colors whatever the theme of the page, but may turn out not to load. */
@@ -294,12 +302,8 @@ function distantMarkers(config: MapConfig, { features }: Basemap, regionIds: str
   return positions.filter(lonLat => lonLat !== undefined).filter(isLeftOut)
 }
 
-/** What `crop = "data"` frames. */
-function croppedExtent(stage: MapStage, basemap: Basemap): DataExtent {
+function dataExtent(stage: MapStage, basemap: Basemap): DataExtent {
   const { config } = stage
-  if (config.view.crop !== 'data') {
-    return { regionIds: [], points: [] }
-  }
   const source = { ...stage, basemap }
   const symbolLayers = layersOf(config, 'symbols')
   const points = symbolLayers.flatMap(layer => symbolPoints(source, layer))
@@ -314,6 +318,37 @@ function croppedExtent(stage: MapStage, basemap: Basemap): DataExtent {
   return { regionIds, points: [...points, ...markers] }
 }
 
+/** What `crop = "data"` frames. */
+function croppedExtent(stage: MapStage, basemap: Basemap): DataExtent {
+  return stage.config.view.crop === 'data' ? dataExtent(stage, basemap) : NO_EXTENT
+}
+
+/** The places with something of their own, which stay on the map however far they are. */
+function ownPlaces(stage: MapStage, basemap: Basemap): DataExtent {
+  const data = dataExtent(stage, basemap)
+  const named = namedPlaces(stage.config, stage.options, basemap)
+  return { regionIds: [...data.regionIds, ...named.regionIds], points: [...data.points, ...named.points] }
+}
+
+/** Not on a globe, which shows a whole side of the world, nor around a center or a zoom, which are chosen for the whole basemap. */
+function framesMainLand({ config }: MapStage, { entry }: Basemap): boolean {
+  const { center, zoom } = config.view
+  const isAimed = center !== undefined || zoom !== undefined
+  return entry.mainBox !== undefined && config.projection !== 'orthographic' && !isAimed
+}
+
+/** An author who sets the view chooses what it shows, and so does a reader who moves the map. */
+function shownBasemap(stage: MapStage, basemap: Basemap): Basemap {
+  const { view } = stage.config
+  const readerView = getReaderView(stage.container)
+  const hasOwnView = [view.fit, view.clip, readerView].some(value => value !== undefined)
+  if (hasOwnView || !framesMainLand(stage, basemap)) {
+    return basemap
+  }
+  const places = ownPlaces(stage, basemap)
+  return withoutAntarctica(basemap, places)
+}
+
 /** The same for the same places, in any order. */
 function nameExtent(stage: MapStage, basemap: Basemap): string {
   const { regionIds, points } = croppedExtent(stage, basemap)
@@ -321,7 +356,7 @@ function nameExtent(stage: MapStage, basemap: Basemap): string {
   return JSON.stringify(places.sort())
 }
 
-function frameMap(projection: d3.GeoProjection, stage: MapStage, basemap: Basemap, notice: MapContext['notice']): void {
+function frameMap(projection: d3.GeoProjection, stage: MapStage, basemap: Basemap, notice: MapContext['notice']): FramedMap {
   const { config, width, height } = stage
   // The codes of the tiles would not read under the messages, which may be taller than a tiny plot.
   const maxRoom = basemap.entry.planar ? height / 2 : 0
@@ -329,17 +364,20 @@ function frameMap(projection: d3.GeoProjection, stage: MapStage, basemap: Basema
   const size: [number, number] = [width, height - room]
   const extent = croppedExtent(stage, basemap)
   const view = resolveView(config.view, basemap, extent, notice)
-  const target = viewTarget(basemap, view, extent.regionIds, extent.points)
   const subject = framedName(view)
+  const target = subject || !framesMainLand(stage, basemap)
+    ? viewTarget(basemap, view, extent.regionIds, extent.points)
+    : mainLand(basemap, ownPlaces(stage, basemap))
   const isDrawn = target.features.every(feature => canDraw(projection, basemap, feature))
   if (!subject || isDrawn) {
     applyView(projection, view, size, target)
-    return
+    return { view, target }
   }
   notice(outsideMessage(subject))
   const wholeView: MapView = { ...view, fit: undefined, crop: 'basemap', clip: undefined }
   const wholeBasemap = viewTarget(basemap, wholeView, [], [])
   applyView(projection, wholeView, size, wholeBasemap)
+  return { view: wholeView, target: wholeBasemap }
 }
 
 /** The projection asked for, unless it cannot draw any region of the basemap. */
@@ -359,14 +397,16 @@ function hasClusters(config: MapConfig): boolean {
   return symbolLayers.some(layer => clusterTolerance(layer) > 0)
 }
 
-function makeRoomForSymbols(ctx: MapContext): void {
+/** Shrinks a fitted map until the symbols and the markers in sight are whole. */
+function makeRoomForMarks(ctx: MapContext): void {
   const { projection, config, width, height } = ctx
   if (hasFixedView(projection, config.view)) {
     return
   }
   let shrunk = 1
   for (let pass = 0; pass < MAX_FIT_PASSES; pass += 1) {
-    const fit = fitSymbols(ctx, MIN_SYMBOL_FIT_RATIO / shrunk)
+    const reaches = [...symbolReaches(ctx), ...markerReaches(ctx)]
+    const fit = fitMarks(reaches, [width, height], MIN_MARK_FIT_RATIO / shrunk)
     if (!fit) {
       return
     }
@@ -425,7 +465,7 @@ function createContext(stage: MapStage, plot: MapPlot, basemap: Basemap, transit
   const groundTransform = tiltMatrix(config.view.tilt, [width, height])
   plot.plane.setAttribute('transform', groundTransform)
   const ctx: MapContext = { container, svg, ...plot, noticeHeight, width, height, projection, path, project, readerTransform: d3.zoomIdentity, basemap, data, config, options, transition }
-  makeRoomForSymbols(ctx)
+  makeRoomForMarks(ctx)
   // Before the reader moves the map, or the inset would change corner.
   ctx.inset = findInsetPlace(ctx)
   return ctx
@@ -490,6 +530,27 @@ function layOutPlot(stage: MapStage, basemap: Basemap): PlotLayout {
   return { stage: plotStage, legendContext, inset, hasLegendRoom, notices }
 }
 
+/** Leaves no room above and below a map wider than its frame. Measured in the tallest frame, or each draw would shorten the last one. */
+function fitHeight(stage: MapStage, basemap: Basemap): void {
+  if (!stage.hasFreeHeight) {
+    return
+  }
+  const tallestStage = makeRoomForControls({ ...stage, height: DEFAULT_HEIGHT })
+  const controlsHeight = DEFAULT_HEIGHT - tallestStage.height
+  const { stage: plotStage, legendContext, inset } = layOutPlot(tallestStage, basemap)
+  legendContext.legend.remove()
+  const ignore = () => {}
+  const projection = chooseProjection(plotStage.config, basemap, ignore)
+  const { view, target } = frameMap(projection, plotStage, basemap, ignore)
+  const messagesHeight = basemap.entry.planar ? noticeRoom(stage) : 0
+  const mapHeight = framedHeight(projection, view, target) + messagesHeight
+  const plotHeight = Math.min(mapHeight, plotStage.height)
+  const minHeight = Math.max(minLegendHeight(legendContext), DEFAULT_HEIGHT * MIN_PLOT_SHARE)
+  const height = Math.max(inset.top + plotHeight + inset.bottom, minHeight)
+  stage.height = Math.ceil(height) + controlsHeight
+  stage.svg.setAttribute('height', String(stage.height))
+}
+
 /** The map as it would be framed, without drawing it. */
 function frameOnly(stage: MapStage, basemap: Basemap): MapContext {
   const { stage: plotStage, legendContext } = layOutPlot(stage, basemap)
@@ -509,6 +570,18 @@ function shortenStage(stage: MapStage, listHeight: number): MapStage {
   const totalHeight = margin.top + height + margin.bottom
   const minHeight = Math.min(height, totalHeight * MIN_PLOT_SHARE)
   return { ...stage, height: Math.max(height - listHeight, minHeight) }
+}
+
+/** The author may be the only one with buttons, whose map keeps the room it will be published with. */
+function makeRoomForControls(stage: MapStage): MapStage {
+  // A height that follows the map grows by the row, which then takes nothing from the map.
+  const needsRow = stage.hasFreeHeight ? isNarrow(stage) : needsControlsRow(stage)
+  if (!canReaderMove(stage) || !needsRow) {
+    return stage
+  }
+  const height = stage.height - CONTROLS_ROW_HEIGHT
+  const bottom = stage.margin.bottom + CONTROLS_ROW_HEIGHT
+  return { ...stage, height, margin: { ...stage.margin, bottom } }
 }
 
 /** The room stays the same while the reader moves the map, whatever annotations come into view. */
@@ -751,17 +824,25 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
     notice('Loading map…')
     return
   }
-  const roomyStage = makeRoomForList(stage, state.value)
-  const { stage: plotStage, legendContext, inset, hasLegendRoom, notices } = layOutPlot(roomyStage, state.value)
+  const basemap = shownBasemap(stage, state.value)
+  fitHeight(stage, basemap)
+  const mapStage = makeRoomForControls(stage)
+  const roomyStage = makeRoomForList(mapStage, basemap)
+  const { stage: plotStage, legendContext, inset, hasLegendRoom, notices } = layOutPlot(roomyStage, basemap)
   const plot = resetPlot(plotStage, legendContext.legend)
   notices.forEach(plot.notice)
-  const ctx = createContext(plotStage, plot, state.value, transition)
-  moveToReader(ctx, plotStage, state.value)
+  const ctx = createContext(plotStage, plot, basemap, transition)
+  ctx.isNarrow = isNarrow(stage)
+  if (mapStage !== stage) {
+    const { left, top } = stage.margin
+    ctx.controlsRow = controlsRowBelow([left + stage.width, top + roomyStage.height])
+  }
+  moveToReader(ctx, plotStage, basemap)
   const planeTransform = ctx.plane.getAttribute('transform')!
   drawnPlots.set(stage.container, { ctx, margin: plotStage.margin, stage, planeTransform })
   redrawClusterLegends({ ...legendContext, project: ctx.project }, inset)
-  const listHeight = stage.height - roomyStage.height
-  const shot: Shot = { view: viewOf(ctx), inset: { ...inset, bottom: inset.bottom + listHeight } }
+  const roomBelow = stage.height - roomyStage.height
+  const shot: Shot = { view: viewOf(ctx), inset: { ...inset, bottom: inset.bottom + roomBelow } }
   const start = takeOffShot(ctx, shot, prior)
   const isFlight = isLinked(start?.view, shot.view)
   const ground = isFlight ? prior.ground : []
@@ -774,7 +855,7 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
   rememberShot(ctx, start ?? shot)
   ctx.plane.append(...prior.plane)
   ctx.overlay.append(...prior.overlay)
-  clipPlane(ctx, state.value)
+  clipPlane(ctx, basemap)
   clipPlaneToPlot(ctx)
   if (hasLegendRoom || isPartOfMap(ctx)) {
     clipOverlayToPlot(ctx)
@@ -795,7 +876,7 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
   })
   if (start) {
     // Last, once every mark has entered and started its own tween.
-    afterJoin(ctx, () => flyFrom(start, shot, stage, ctx, state.value, ground))
+    afterJoin(ctx, () => flyFrom(start, shot, stage, ctx, basemap, ground))
   }
 }
 
@@ -967,6 +1048,17 @@ export function mapLonLatAt(container: HTMLElement, clientX: number, clientY: nu
   return toLonLat(projection, ground)
 }
 
+/**
+ * Not when the page or the author sets a height, nor when the map fills its frame
+ * whatever its shape. Scenes share one height, or the page would jump between them.
+ */
+function canFollowShape(body: HTMLElement, { frame }: ChartOptions, { view, tiles }: MapConfig): boolean {
+  const isConstrained = body.closest('.bc-frame--constrained') !== null
+  const hasPageHeight = isConstrained || contentSize(body).height > 0
+  const fillsFrame = view.center !== undefined || view.zoom !== undefined || view.tilt > 0 || tiles !== 'none'
+  return frame !== null && !frame?.hasScenes && !hasPageHeight && !fillsFrame
+}
+
 export function render(
   container: MapContainer,
   data: ChartData,
@@ -982,9 +1074,11 @@ export function render(
   const { body } = createFrame(container, frame)
   container.bcMapCredit = frame?.mapCredit
   const hasListInside = frame !== null && addAnnotationList(container, body, options.annotations)
+  const hasFreeHeight = canFollowShape(body, options, config)
   const canvas = createCanvas(body, NO_MARGIN)
   canvas.svg.classList.add('bc-map')
-  const stage: MapStage = { container, ...canvas, data, config, options, drawCount: 0, noticeLines, hasListInside, isFlying: false }
+  const mappedData = withoutLeftOff(data, options.leaveOff)
+  const stage: MapStage = { container, ...canvas, data: mappedData, config, options, drawCount: 0, noticeLines, hasListInside, hasFreeHeight, isFlying: false }
   if (isExplorable(stage)) {
     canvas.svg.setAttribute('role', 'group')
   }

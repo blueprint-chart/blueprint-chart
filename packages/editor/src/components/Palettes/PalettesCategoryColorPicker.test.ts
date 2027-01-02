@@ -1,5 +1,5 @@
 import { nextTick } from 'vue'
-import { mount, type VueWrapper } from '@vue/test-utils'
+import { enableAutoUnmount, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import PalettesCategoryColorPicker from './PalettesCategoryColorPicker.vue'
 import { CUSTOM_PALETTES_KEY } from '@/stores/customPalettes'
@@ -21,6 +21,8 @@ function mountPicker(modelValue = '#000000', provide: Record<symbol, unknown> = 
     global: { plugins: [pinia], stubs: { teleport: true }, provide },
   })
 }
+
+enableAutoUnmount(afterEach)
 
 describe('PalettesCategoryColorPicker', () => {
   beforeEach(() => localStorage.clear())

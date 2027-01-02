@@ -4,6 +4,7 @@ import { parse } from '../../../../dsl/parser'
 import { settleAssets } from '../../../../render/assets'
 import { astToDefinition } from '../../../../render/ast-to-definition'
 import { loadGeoAsset } from '../../../../render/backends/geo-loader'
+import { themeColor } from '../../../../render/frame-svg'
 import { render as renderSource } from '../../../../render/public-render'
 import { renderChart } from '../../../../render/render-chart'
 import { getSceneTransition } from '../../../../transitions'
@@ -21,14 +22,19 @@ import { coveringTiles } from './tile-math'
 import { TILE_STYLES } from './tile-style'
 
 /** Added to those of the fixture, which only holds the suburbs of Paris. */
-const { addedPlaces } = vi.hoisted(() => ({ addedPlaces: [] as GeoJSON.Feature[] }))
+const { addedPlaces, addedLines } = vi.hoisted(() => ({
+  addedPlaces: [] as GeoJSON.Feature[],
+  addedLines: [] as GeoJSON.Feature[],
+}))
 
 vi.mock('./tile-source', async (importOriginal) => {
   const original = await importOriginal<typeof import('./tile-source')>()
   const decodeTile: typeof original.decodeTile = (buffer, tile) => {
     const features = original.decodeTile(buffer, tile)
     const place = [...features.place ?? [], ...addedPlaces]
-    return { ...features, place }
+    const transportation = [...features.transportation ?? [], ...addedLines]
+    const boundary = [...features.boundary ?? [], ...addedLines]
+    return { ...features, place, transportation, boundary }
   }
   return { ...original, decodeTile }
 })
@@ -107,6 +113,7 @@ describe('tiles layer', () => {
 
   beforeEach(() => {
     addedPlaces.length = 0
+    addedLines.length = 0
     clearAssets()
     setAssetLoader(loadGeoAsset)
     stubServer(answerFixture)
@@ -148,6 +155,21 @@ describe('tiles layer', () => {
     expect(paths().length).toBeGreaterThan(5)
     expect(paths().length).toBeLessThanOrEqual(TILE_STYLES.light.rules.length)
     expect(all('g.bc-map__tiles')).toHaveLength(1)
+  })
+
+  it('draws motorways thinner and paler over a country than over a city', async () => {
+    const [lon, lat] = MIDDLE
+    const coordinates = [[lon - 0.1, lat - 0.1], MIDDLE, [lon + 0.1, lat + 0.1]]
+    const geometry: GeoJSON.LineString = { type: 'LineString', coordinates }
+    addedLines.push({ type: 'Feature', properties: { class: 'motorway' }, geometry })
+    // The fixture shares its decoded tiles between tests, without this road.
+    stubServer(() => new Response(TILE_FIXTURE))
+    const motorway = () => all('g.bc-map__tiles path[stroke*="road-major"]').at(-1)!
+    const lookOf = (path: Element) => ['stroke-width', 'stroke-opacity'].map(name => path.getAttribute(name))
+    await draw({ ...PARIS, zoom: '5.6' })
+    expect(lookOf(motorway())).toEqual(['0.5', '0.5'])
+    await draw(PARIS)
+    expect(lookOf(motorway())).toEqual(['2.5', '1'])
   })
 
   it('does not draw the points that name an area, such as a park', async () => {
@@ -243,7 +265,7 @@ describe('tiles layer', () => {
     await draw(conic)
     expect(tiles() === null).toBe(false)
     expect(notice()).toBe('')
-    container.dataset.bcContentWidth = '264'
+    container.dataset.bcContentWidth = '200'
     await draw(conic)
     expect(tiles() === null).toBe(true)
     expect(notice()).toBe(AUTOMATIC_FAR_NOTICE)
@@ -259,7 +281,7 @@ describe('tiles layer', () => {
   })
 
   it('still blames the width once the reader has moved a map too narrow for the tiles', async () => {
-    container.dataset.bcContentWidth = '264'
+    container.dataset.bcContentWidth = '200'
     await draw({ basemap: 'nuts-0', projection: 'conic-conformal', tiles: 'light', interactive: true, frame: null })
     expect(notice()).toBe(AUTOMATIC_FAR_NOTICE)
     const zoom = zoomOf(lastContext.projection)
@@ -442,6 +464,115 @@ describe('tiles layer', () => {
     vi.restoreAllMocks()
   })
 
+  describe('between two scenes with tiles', () => {
+    const DURATION = 500
+
+    /** The shift and the scale of the held tiles. */
+    function heldMove(): number[] {
+      const transform = tiles()!.getAttribute('transform')!
+      return transform.match(/-?[\d.]+(e-?\d+)?/g)!.map(Number)
+    }
+
+    /** Opens a map, then goes to its scenes on the clock of the test. */
+    async function open(body: string) {
+      const source = `chart map { tiles = "light" center = "${CENTER}" ${body} }`
+      const definition = astToDefinition(parse(source))
+      renderChart(container, definition)
+      await settle()
+      const advance = controlClock()
+      const goToScene = (sceneIndex: number) => renderChart(container, definition, { sceneIndex, transition: true })
+      return { goToScene, advance }
+    }
+
+    /** The widths and dashes of the lines, as they are on the screen. */
+    function drawnLines(scale: number): number[][] {
+      return all('g.bc-map__tiles path[stroke]').map((line) => {
+        const dash = line.getAttribute('stroke-dasharray')?.split(',') ?? []
+        const lengths = [line.getAttribute('stroke-width'), ...dash]
+        return lengths.map(length => Number((Number(length) * scale).toFixed(6)))
+      })
+    }
+
+    const backdrops = () => all('.bc-map__plane > rect.bc-map__backdrop')
+
+    function expectWholeBackground(groundTop = 0): void {
+      expect(backdrops()).toHaveLength(1)
+      const [backdrop] = backdrops()
+      const { width, height } = lastContext
+      const [y, drawnWidth, drawnHeight] = ['y', 'width', 'height'].map(name => Number(backdrop.getAttribute(name)))
+      expect(plane().firstElementChild).toBe(backdrop)
+      expect(backdrop.getAttribute('fill')).toBe(TILE_STYLES.light.background)
+      expect(drawnWidth).toBeCloseTo(width)
+      expect(y).toBeCloseTo(groundTop)
+      expect(drawnHeight).toBeCloseTo(height - 2 * groundTop)
+    }
+
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    it('keeps the width of the roads while the camera moves', async () => {
+      const geometry: GeoJSON.LineString = { type: 'LineString', coordinates: [[2, 48], [3, 49]] }
+      addedLines.push({ type: 'Feature', geometry, properties: { class: 'motorway', admin_level: 4 } })
+      const { goToScene, advance } = await open('basemap = "none" zoom = 6 scene "Closer" { zoom = 9 } scene "Closest" { zoom = 10 }')
+      const lines = drawnLines(1)
+      expect(lines).toEqual([[0.5], [0.5, 3, 2]])
+      for (const sceneIndex of [0, 1]) {
+        goToScene(sceneIndex)
+        await advance(DURATION / 2)
+        const [, , scale] = heldMove()
+        expect(scale).toBeGreaterThan(1.5)
+        expect(drawnLines(scale)).toEqual(lines)
+      }
+    })
+
+    it('keeps the background of the tiles over the whole map while the camera moves', async () => {
+      const { goToScene, advance } = await open('basemap = "none" zoom = 9 scene "Wider" { zoom = 7 } scene "Aside" { center = "4,47" zoom = 8 }')
+      for (const sceneIndex of [0, 1]) {
+        goToScene(sceneIndex)
+        await advance(DURATION / 2)
+        expectWholeBackground()
+      }
+      await advance(DURATION * 2)
+      await settle()
+      expect(backdrops()).toHaveLength(0)
+    })
+
+    it('keeps the background of the previous scene when the style changes', async () => {
+      const { goToScene, advance } = await open('basemap = "none" zoom = 9 scene "Dark" { zoom = 7 tiles = "dark" }')
+      goToScene(0)
+      await advance(DURATION / 2)
+      expectWholeBackground()
+    })
+
+    it('keeps the countries between the background and the old tiles', async () => {
+      const { goToScene, advance } = await open('zoom = 5 scene "Wider" { zoom = 4 }')
+      goToScene(0)
+      await advance(DURATION / 2)
+      expectWholeBackground()
+      expect(all('.bc-map__backdrop ~ .bc-map__region ~ .bc-map__tiles')).toHaveLength(1)
+    })
+
+    it('keeps the background over the whole map while it tilts', async () => {
+      const { goToScene, advance } = await open('basemap = "none" zoom = 9 scene "Oblique" { zoom = 7 tilt = 60 }')
+      goToScene(0)
+      await advance(DURATION / 2)
+      const { height } = lastContext
+      const ratio = Number(plane().getAttribute('transform')!.split(',')[3])
+      expect(ratio).toBeLessThan(0.95)
+      const middle = height / 2
+      expectWholeBackground(middle - middle / ratio)
+    })
+
+    it('adds no background on the way to a scene too far for tiles', async () => {
+      const { goToScene, advance } = await open('zoom = 5 scene "Far" { zoom = 2 }')
+      goToScene(0)
+      await advance(DURATION / 2)
+      expect(tiles()).not.toBeNull()
+      expect(backdrops()).toHaveLength(0)
+    })
+  })
+
   it('credits the tiles until they leave with the camera', async () => {
     const chart = `chart map { basemap = "none" tiles = "light" center = "${CENTER}" zoom = 14 scene "Far" { zoom = 2 } }`
     const definition = astToDefinition(parse(chart))
@@ -466,6 +597,68 @@ describe('tiles layer', () => {
     expect(svg).toContain('bc-map__tiles')
     expect(svg).toContain(TILE_STYLES.dark.background)
     expect(svg).toContain(CREDIT)
+  })
+
+  describe('tone', () => {
+    const PIN: LayerConfig = { kind: 'marker', target: 'Station', props: { at: CENTER, style: 'pin' } }
+    const DOT: LayerConfig = { kind: 'marker', target: 'Stop', props: { at: '2.365,48.884', style: 'dot' } }
+    const LAYERS: LayerConfig[] = [{ kind: 'inset', props: {} }, PIN, DOT]
+    const STYLES = ['light', 'dark', 'minimal', 'terrain'] as const
+    const PAGES = ['light', 'dark'] as const
+    const CASES = d3.cross(STYLES, PAGES)
+    const PARTS: [string, string][] = [
+      ['.bc-map__inset__frame', 'fill'],
+      ['.bc-map__inset__land', 'fill'],
+      ['.bc-map__inset__land', 'stroke'],
+      ['.bc-map__marker path', 'stroke'],
+      ['.bc-map__marker path + circle', 'fill'],
+      ['.bc-map__marker circle:only-child', 'stroke'],
+    ]
+
+    /** What a page of a theme paints: jsdom does not resolve variables. */
+    function paint(color: string, theme: string): string {
+      const [, variable, fallback] = color.match(/^var\((--[\w-]+), (.+)\)$/) ?? []
+      return variable ? themeColor(variable, theme) ?? fallback : color
+    }
+
+    function toneOf(root: ParentNode, selector: string, attribute: string, theme: string): string {
+      const color = root.querySelector(selector)!.getAttribute(attribute)!
+      const painted = paint(color, theme)
+      return d3.lab(painted).l < 50 ? 'dark' : 'light'
+    }
+
+    function tonesOf(root: ParentNode, theme: string): string[] {
+      return PARTS.map(([selector, attribute]) => toneOf(root, selector, attribute, theme))
+    }
+
+    it.each(CASES)('draws the inset and the markers in the tone of %s tiles on a %s page', async (style, page) => {
+      await draw({ ...PARIS, tiles: style }, LAYERS)
+      const tone = toneOf(container, '.bc-map__tiles rect', 'fill', page)
+      expect(tone).toBe(style === 'dark' ? 'dark' : 'light')
+      expect(tonesOf(container, page)).toEqual(PARTS.map(() => tone))
+    })
+
+    it.each(CASES)('exports %s tiles in one tone from a %s page', async (style, page) => {
+      const layers = `inset {} marker "Station" { at = "${CENTER}" style = "pin" } marker "Stop" { at = "2.365,48.884" style = "dot" }`
+      const chart = `chart map { basemap = "none" tiles = "${style}" center = "${CENTER}" zoom = 15 ${layers} }`
+      const handle = await renderSource(chart, { theme: page })
+      const picture = document.createElement('div')
+      picture.innerHTML = await handle.toSvg()
+      const tone = toneOf(picture, '.bc-map__tiles rect', 'fill', page)
+      expect(tonesOf(picture, page)).toEqual(PARTS.map(() => tone))
+    })
+
+    it('keeps dark tiles in one tone when the chart does not allow dark mode', async () => {
+      await draw({ ...PARIS, tiles: 'dark', allowDarkMode: false }, LAYERS)
+      expect(tonesOf(container, 'light')).toEqual(PARTS.map(() => 'dark'))
+    })
+
+    it.each(PAGES)('follows a %s page when the tiles cannot be drawn', async (page) => {
+      vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')))
+      await draw(PARIS, LAYERS)
+      expect(tiles()).toBeNull()
+      expect(tonesOf(container, page)).toEqual(PARTS.map(() => page))
+    })
   })
 
   describe('places', () => {
@@ -673,7 +866,8 @@ describe('tiles layer', () => {
       const ITALY: ChartOptions = { ...EUROPE, center: '12,43', zoom: '6' }
       const CLOSE_TO_PARIS: ChartOptions = { ...PARIS, center: '2.35,48.85', zoom: '12' }
 
-      const names = () => places().map(place => place.textContent)
+      const names = () => places().map(place => place.getAttribute('data-label-id'))
+      const placeNamed = (name: string) => places().find(place => place.getAttribute('data-label-id') === name)!
       const regionNames = () => all('.bc-map__region-labels text').map(label => label.textContent)
 
       function addPlace(coordinates: [number, number], properties: Record<string, string>): void {
@@ -692,6 +886,132 @@ describe('tiles layer', () => {
         addPlace([13.398, 52.516], { 'class': 'city', 'name': 'Berlin', 'name:latin': 'Berlin' })
         addPlace([12.673, 42.638], { 'class': 'country', 'iso_a2': 'IT', 'name': 'Italia', 'name:latin': 'Italia' })
         addPlace([10.333, 55.671], { 'class': 'country', 'iso_a2': 'DK', 'name': 'Danmark', 'name:latin': 'Danmark' })
+      })
+
+      describe('with a hierarchy', () => {
+        beforeEach(() => {
+          addPlace([12.5, 41.9], { class: 'city', name: 'Roma' })
+          addPlace([12.4, 43.3], { class: 'state', name: 'Umbria' })
+        })
+
+        it('writes countries in spaced capitals, cities in bold and regions in a lighter tone', async () => {
+          await draw(ITALY)
+          const [country, city, region] = ['Italia', 'Roma', 'Umbria'].map(placeNamed)
+          expect([country, city, region].map(({ textContent }) => textContent)).toEqual(['ITALIA', 'Roma', 'Umbria'])
+          expect(parseFloat(country.getAttribute('letter-spacing')!)).toBeGreaterThan(0)
+          expect(city.getAttribute('letter-spacing')).toBeNull()
+          expect([country, city, region].map(place => place.getAttribute('font-weight'))).toEqual([null, '600', null])
+          expect(city.getAttribute('fill')).toBe(TILE_STYLES.light.labelColor)
+          expect(region.getAttribute('fill')).toContain('--bc-map-tiles-label-muted')
+        })
+
+        it('writes a region over a colored country in the ink of that country', async () => {
+          addPlace([8, 45], { class: 'state', name: 'Piemonte' })
+          await drawRegions('value', ITALY)
+          const fill = region('ITA').getAttribute('fill')!
+          expect(placeNamed('Piemonte').getAttribute('fill')).toBe(contrastTextColor(fill))
+        })
+      })
+
+      describe('beside each other', () => {
+        const PIEDMONT: ChartOptions = { ...EUROPE, center: '7.68,45.07', zoom: '8' }
+        const MARSEILLE: ChartOptions = { ...EUROPE, center: '5.37,43.296', zoom: '10' }
+
+        const count = (name: string) => names().filter(other => other === name).length
+        const at = (x: number, y: number) => lastContext.projection.invert!([x, y])!
+
+        it.each([1, 5])('keeps a gap between the names of a city and of its region, %s px apart', async (distance) => {
+          await draw(PIEDMONT)
+          const [x, y] = lastContext.project([7.68, 45.07])!
+          const widths = measureTextWidth('Torino', 12, 600) + measureTextWidth('Piemonte', 11)
+          addPlace([7.68, 45.07], { class: 'city', name: 'Torino' })
+          addPlace(at(x + widths / 2 + distance, y), { class: 'state', name: 'Piemonte' })
+          clearAssets()
+          await draw(PIEDMONT)
+          const [city, state] = [boxOf(placeNamed('Torino'), 600), boxOf(placeNamed('Piemonte'))]
+          expect(intersect({ ...city, right: city.right + 6 }, state)).toBe(false)
+        })
+
+        it.each([
+          ['dot', '5.37,43.296'],
+          ['dot', '5.374,43.295'],
+          ['pin', '5.37,43.296'],
+          ['icon', '5.37,43.296'],
+        ])('moves the name of a city off a marker near its center (%s at %s)', async (style, position) => {
+          addPlace([5.37, 43.296], { class: 'city', name: 'Marseille' })
+          await draw(MARSEILLE, [{ kind: 'marker', target: 'Old Port', props: { at: position, style } }])
+          const marker = boxOf(container.querySelector('.bc-map__marker-label text')!, 600)
+          expect(count('Marseille')).toBe(1)
+          const city = placeNamed('Marseille')
+          const [x, y] = lastContext.project([5.37, 43.296])!
+          expect(Number(city.getAttribute('x'))).toBeCloseTo(x)
+          expect(Math.abs(Number(city.getAttribute('y')) - y)).toBeLessThan(24)
+          expect(intersect(boxOf(city, 600), marker)).toBe(false)
+        })
+
+        it.each([
+          ['dot', '24'],
+          ['pin', '12'],
+          ['icon', '12'],
+        ])('moves the name of a city off a marker larger than usual (%s of size %s)', async (style, size) => {
+          addPlace([5.37, 43.296], { class: 'city', name: 'Marseille' })
+          await draw(MARSEILLE, [{ kind: 'marker', target: 'Old Port', props: { at: '5.37,43.296', style, size } }])
+          expect(count('Marseille')).toBe(1)
+          const city = boxOf(placeNamed('Marseille'), 600)
+          const [x, y] = lastContext.project([5.37, 43.296])!
+          const radius = style === 'dot' ? 24 : 16
+          const marker = { left: x - radius, right: x + radius, top: y - radius, bottom: y + (style === 'pin' ? 0 : radius) }
+          expect(intersect(city, marker)).toBe(false)
+        })
+
+        it('moves the name of a city beside a column of markers', async () => {
+          addPlace([5.37, 43.296], { class: 'city', name: 'Marseille' })
+          const positions = ['5.37,43.296', '5.37,43.312', '5.37,43.28']
+          const markers = positions.map((position, index) => ({ kind: 'marker', target: `Stop ${index}`, props: { at: position } }))
+          await draw({ ...MARSEILLE, zoom: '11' }, markers)
+          expect(count('Marseille')).toBe(1)
+          const [x, y] = lastContext.project([5.37, 43.296])!
+          const city = placeNamed('Marseille')
+          const distance = Math.hypot(Number(city.getAttribute('x')) - x, Number(city.getAttribute('y')) - y)
+          expect(distance).toBeLessThan(24)
+        })
+
+        it('moves the name of a city off the label of a marker', async () => {
+          addPlace([5.37, 43.296], { class: 'city', name: 'Marseille' })
+          const props = { at: '5.33,43.296', labelPosition: 'E' }
+          await draw(MARSEILLE, [{ kind: 'marker', target: 'The Old Port of the city', props }])
+          const label = boxOf(container.querySelector('.bc-map__marker-label text')!, 600)
+          expect(count('Marseille')).toBe(1)
+          expect(intersect(boxOf(placeNamed('Marseille'), 600), label)).toBe(false)
+        })
+
+        it('leaves out the name of a city rather than move it off the name of another', async () => {
+          await draw(MARSEILLE)
+          addPlace(at(300, 100), { class: 'city', name: 'Ankara' })
+          addPlace(at(310, 94), { class: 'city', name: 'Istanbul' })
+          clearAssets()
+          await draw(MARSEILLE)
+          const shown = ['Ankara', 'Istanbul'].filter(name => names().includes(name))
+          expect(shown).toHaveLength(1)
+          const expected = { Ankara: 100, Istanbul: 94 }[shown[0]]!
+          expect(Number(placeNamed(shown[0]).getAttribute('y'))).toBeCloseTo(expected)
+        })
+
+        it('does not name a city outside the map', async () => {
+          await draw(MARSEILLE)
+          addPlace(at(300, -5), { class: 'city', name: 'Aix' })
+          addPlace(at(300, 100), { class: 'city', name: 'Gardanne' })
+          clearAssets()
+          await draw(MARSEILLE)
+          expect(names()).toContain('Gardanne')
+          expect(names()).not.toContain('Aix')
+        })
+
+        it('names a city once when its region has the same name', async () => {
+          addPlace([13.42, 52.5], { class: 'state', name: 'Berlin' })
+          await draw({ ...EUROPE, center: '13.4,52.5', zoom: '7' })
+          expect(count('Berlin')).toBe(1)
+        })
       })
 
       it('leaves out the name of a place under a symbol', async () => {

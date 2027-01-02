@@ -1,5 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { ChartType, loadBasemap } from '@blueprint-chart/lib'
+import { ChartType, findBasemapEntry, loadBasemap, suggestBasemap } from '@blueprint-chart/lib'
 import { useChartConfig } from '@/stores/chartConfig'
 import { useChartTypeOptions } from '@/stores/chartTypeOptions'
 import { useDataTable } from '@/stores/dataTable'
@@ -9,13 +9,15 @@ import MapMatchSection from './MapMatchSection.vue'
 
 vi.mock('@blueprint-chart/lib', async (importOriginal) => {
   const lib = await importOriginal<typeof import('@blueprint-chart/lib')>()
-  return { ...lib, loadBasemap: vi.fn() }
+  return { ...lib, loadBasemap: vi.fn(), suggestBasemap: vi.fn() }
 })
 
 const SUMMARY = '.map-match-summary'
 const COUNT = '.map-match-section__count'
 const KEY = '#map-match-key'
 const UNMATCHED = '.map-match-unmatched-item'
+const CHOICE = '.map-match-unmatched-item__choices__choice'
+const LEAVE_OFF = '.map-match-unmatched-item__leave-off'
 const FUZZY = '.map-match-fuzzy-list__item'
 
 async function open(labels: string[], values = labels.map(() => '1.5')) {
@@ -31,6 +33,7 @@ describe('MapMatchSection', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.mocked(loadBasemap).mockReset().mockResolvedValue(WORLD)
+    vi.mocked(suggestBasemap).mockReset().mockResolvedValue(undefined)
     useMapLayers()
     useChartTypeOptions()
     useChartConfig().chartType.value = ChartType.Map
@@ -41,15 +44,26 @@ describe('MapMatchSection', () => {
     expect(wrapper.find(SUMMARY).text()).toBe('2 of 3 rows matched by name')
   })
 
-  it('lists unmatched rows, each with up to 5 suggested regions, and counts them in the header', async () => {
+  it('lists unmatched rows with only the regions of a close name, and counts them in the header', async () => {
     const wrapper = await open(['Japan', 'Frnc', 'Atlantis'])
     const items = wrapper.findAll(UNMATCHED)
     expect(items.map(item => item.find('.map-match-unmatched-item__label').text())).toEqual(['Frnc', 'Atlantis'])
-    for (const item of items) {
-      expect(item.findAll('button')).toHaveLength(5)
-    }
-    expect(items[0].find('button').text()).toBe('France')
+    expect(items.map(item => item.findAll(CHOICE).map(choice => choice.text()))).toEqual([['France'], []])
     expect(wrapper.find(COUNT).text()).toContain('2')
+  })
+
+  it('leaves a row off the map without changing the data', async () => {
+    const wrapper = await open(['Japan', 'Atlantis', 'Portland, Oregon', 'Atlantis'])
+    await wrapper.find(LEAVE_OFF).trigger('click')
+    expect(wrapper.findAll(UNMATCHED)).toHaveLength(1)
+    expect(wrapper.find(SUMMARY).text()).toBe('1 of 2 rows matched by name')
+
+    await wrapper.find(LEAVE_OFF).trigger('click')
+    expect(wrapper.find(UNMATCHED).exists()).toBe(false)
+    expect(wrapper.find(COUNT).exists()).toBe(false)
+    expect(wrapper.find('.map-match-summary--success').text()).toBe('1 row matched by name')
+    expect(useChartTypeOptions().currentOptions.value.leaveOff).toBe('Atlantis,"Portland, Oregon"')
+    expect(useDataTable().rows.value).toHaveLength(4)
   })
 
   it('picking a suggestion renames the row in the data and the row leaves the list', async () => {
@@ -104,6 +118,12 @@ describe('MapMatchSection', () => {
   it('no rows matched explains the likely cause', async () => {
     const wrapper = await open(['Atlantis', 'Mordor'])
     expect(wrapper.find(SUMMARY).text()).toBe('No row matches this map. Check the basemap, or the "Match by" setting.')
+  })
+
+  it('offers the basemap that fits the rows', async () => {
+    vi.mocked(suggestBasemap).mockResolvedValue({ entry: findBasemapEntry('us-states')!, matched: 2 })
+    const wrapper = await open(['Texas', 'Ohio'])
+    expect(wrapper.find('.map-basemap-suggestion button').text()).toBe('Use US states')
   })
 
   it('shows the raw-counts hint from validation with a link to the handbook page', async () => {

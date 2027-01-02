@@ -1,8 +1,8 @@
 import type { ChartOptions, LayerConfig } from '../../types'
-import { findBasemapEntry, type ProjectionName } from './basemaps'
+import { findBasemapEntry, isHosted, type ProjectionName } from './basemaps'
 
 export const DEFAULT_BASEMAP = 'world-countries'
-export const PROJECTION_NAMES = ['equal-earth', 'natural-earth', 'mercator', 'albers-usa', 'conic-conformal', 'orthographic'] as const satisfies readonly ProjectionName[]
+export const PROJECTION_NAMES = ['equal-earth', 'natural-earth', 'mercator', 'albers-usa', 'conic-conformal', 'conic-equal-area', 'orthographic'] as const satisfies readonly ProjectionName[]
 export const MAP_CROPS = ['basemap', 'data'] as const
 export const MAP_TILES = ['none', 'light', 'dark', 'minimal', 'terrain'] as const
 export const MARKER_STYLES = ['dot', 'pin', 'icon', 'text'] as const
@@ -14,7 +14,6 @@ export const PATTERN_TYPES = ['hatch', 'cross', 'dots'] as const
 export const INSET_CORNERS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const
 
 export const DEFAULT_INSET_PROJECTION: ProjectionName = 'equal-earth'
-const FALLBACK_PROJECTION: ProjectionName = 'mercator'
 export const ZOOM_RANGE: [number, number] = [0, 20]
 export const TILT_RANGE: [number, number] = [0, 60]
 export const CLUSTER_RANGE: [number, number] = [0, Infinity]
@@ -38,6 +37,8 @@ export interface MapConfig {
   buildings: boolean
   scaleBar: boolean
   interactive: boolean
+  /** Whether the map names the data rows it leaves out. */
+  rowNotice: boolean
   layers: LayerConfig[]
 }
 
@@ -89,18 +90,30 @@ function readMapView(options: ChartOptions): MapView {
   }
 }
 
+/** Street tiles and relief are made for mercator, so a hosted country follows them. */
+function defaultProjection(basemap: string, tiles: MapConfig['tiles'], relief: boolean): ProjectionName {
+  const entry = findBasemapEntry(basemap)
+  const hasBackground = tiles !== 'none' || relief
+  if (!entry || (isHosted(entry) && hasBackground)) {
+    return 'mercator'
+  }
+  return entry.defaultProjection
+}
+
 export function readMapConfig(options: ChartOptions): MapConfig {
   const basemap = options.basemap || DEFAULT_BASEMAP
-  const defaultProjection = findBasemapEntry(basemap)?.defaultProjection ?? FALLBACK_PROJECTION
+  const tiles = parseChoice(options.tiles, MAP_TILES) ?? 'none'
+  const relief = options.relief ?? false
   return {
     basemap,
-    projection: parseChoice(options.projection, PROJECTION_NAMES) ?? defaultProjection,
+    projection: parseChoice(options.projection, PROJECTION_NAMES) ?? defaultProjection(basemap, tiles, relief),
     view: readMapView(options),
-    tiles: parseChoice(options.tiles, MAP_TILES) ?? 'none',
-    relief: options.relief ?? false,
+    tiles,
+    relief,
     buildings: options.buildings ?? false,
     scaleBar: options.scaleBar ?? false,
     interactive: options.interactive ?? false,
+    rowNotice: options.rowNotice ?? true,
     layers: options.layers ?? [],
   }
 }
@@ -117,6 +130,12 @@ export function isPlacedByName(layer: LayerConfig): boolean {
 /** Visible layers of one kind, in document order. */
 export function layersOf(config: Pick<MapConfig, 'layers'>, kind: string): LayerConfig[] {
   return config.layers.filter(layer => layer.kind === kind && isVisible(layer))
+}
+
+/** Whether the regions keep one color scale in all the scenes that ask for it. */
+export function hasSharedScale(layers: LayerConfig[]): boolean {
+  const [regions] = layersOf({ layers }, 'regions')
+  return regions?.props.sharedScale === 'true'
 }
 
 /** The first visible inset, read like a small map of its own. */

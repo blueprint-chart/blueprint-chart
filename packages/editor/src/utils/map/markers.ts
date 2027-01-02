@@ -14,6 +14,12 @@ export function formatLonLat(lonLat: LonLat, digits = MIN_DIGITS): string {
   return rounded.join(',')
 }
 
+/** Turns "longitude,latitude", the order of the BPC, into "latitude, longitude", the order web maps copy, and back. */
+export function swapCoordinates(text: string): string {
+  const parts = text.split(',').map(part => part.trim())
+  return parts.reverse().join(', ')
+}
+
 /** Decimals that tell two neighbouring pixels apart, however close the view. */
 function digitsBetween([lon, lat]: LonLat, [nextLon, nextLat]: LonLat): number {
   const step = Math.min(Math.abs(nextLon - lon), Math.abs(nextLat - lat))

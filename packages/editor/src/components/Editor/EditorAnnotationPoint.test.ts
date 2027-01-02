@@ -3,6 +3,15 @@ import { AnnotationKind, type PointAnnotationConfig } from '@blueprint-chart/lib
 import { FormControlCheckbox, FormControlDirectionPicker } from '@blueprint-chart/ui'
 import EditorAnnotationPoint from './EditorAnnotationPoint.vue'
 
+vi.mock('@/components/Map/MapAnnotationTarget.vue', () => ({
+  default: {
+    name: 'MapAnnotationTarget',
+    template: '<div />',
+    props: ['modelValue', 'labels'],
+    emits: ['update:modelValue'],
+  },
+}))
+
 function mountWith(props: Partial<PointAnnotationConfig>) {
   const annotation: PointAnnotationConfig = { kind: AnnotationKind.Point, target: 'France', text: 'Note', ...props }
   return mount(EditorAnnotationPoint, { props: { annotation, labels: ['France', 'Germany'] } })
@@ -46,6 +55,16 @@ describe('EditorAnnotationPoint', () => {
     const arrow = switches.find(item => item.text() === 'Show arrow')!
     const { checked } = arrow.find<HTMLInputElement>('input').element
     expect(checked).toBe(isDrawn)
+  })
+
+  it('takes the target of a map from its regions and places', async () => {
+    const card = mountWith({})
+    await card.setProps({ isMap: true })
+    const target = card.findComponent({ name: 'MapAnnotationTarget' })
+    expect(target.props()).toEqual({ modelValue: 'France', labels: ['France', 'Germany'] })
+    target.vm.$emit('update:modelValue', 'Niger')
+    const [[annotation]] = card.emitted<[PointAnnotationConfig]>('update:annotation')!
+    expect(annotation.target).toBe('Niger')
   })
 
   it.each(['France', ''])('only lists the data labels otherwise (%j)', (target) => {
