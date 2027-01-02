@@ -40,8 +40,9 @@ const srcdoc = computed(() => {
   }
   // Resolve to an absolute URL so the srcdoc iframe (opaque origin) can load it.
   const absoluteUrl = new URL(runtimeUrl, globalThis.location.href).href
+  const { href: assetBase } = new URL('/geo/', globalThis.location.href)
   // Force only the theme; the chart supplies its own light/dark colors.
-  return buildSrcdoc(props.source, absoluteUrl, isDark.value ? 'dark' : 'light')
+  return buildSrcdoc(props.source, absoluteUrl, isDark.value ? 'dark' : 'light', { assetBase })
 })
 
 function onMessage(e: MessageEvent) {

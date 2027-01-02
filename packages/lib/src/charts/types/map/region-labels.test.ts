@@ -15,7 +15,7 @@ const RING = regionOf('RING', [squareRing(0, 0, 100), holeRing(20, 20, 40)])
 const ISLANDS = regionOf('ISLANDS', [squareRing(0, 0, 10)], [squareRing(100, 0, 80)])
 
 function label(feature: RegionFeature, props: Partial<RegionLabel> = {}): RegionLabel {
-  return { feature, text: 'AB', hasName: true, fill: '#000000', ...props }
+  return { feature, text: 'AB', hasName: true, hasData: false, shortTexts: [], fill: '#000000', ...props }
 }
 
 function textsOf({ overlay }: MapContext): Element[] {
@@ -216,6 +216,20 @@ describe('drawRegionLabels', () => {
     keepRegionLabelsOff(ctx, [{ x: 80, y: 49, width: 20, height: 4 }])
     drawRegionLabels(ctx, [label(high)])
     expect(placeOf(ctx)).toEqual([90, 34])
+  })
+
+  it('gives the room to a region with data rather than to a larger one without', () => {
+    const enclave = regionOf('ENCLAVE', [squareRing(80, 30, 40)])
+    const ctx = flatContext([SQUARE, enclave])
+    drawRegionLabels(ctx, [label(SQUARE), label(enclave, { hasData: true })])
+    expect(idsOf(ctx)).toEqual(['ENCLAVE'])
+  })
+
+  it('writes a value alone where only its digits fit, like the value of a shortened label', () => {
+    const low = regionOf('LOW', [[[0, 20], [60, 20], [60, 30], [0, 30], [0, 20]]])
+    const ctx = flatContext([low])
+    drawRegionLabels(ctx, [label(low, { text: '6', hasName: false })])
+    expect(idsOf(ctx)).toEqual(['LOW'])
   })
 
   it('keeps the label of the larger region when two of them collide', () => {
