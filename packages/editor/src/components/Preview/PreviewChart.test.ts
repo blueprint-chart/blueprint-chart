@@ -3,6 +3,7 @@ import { ChartType } from '@blueprint-chart/lib'
 import { useChartConfig } from '@/stores/chartConfig'
 import { useMarkerPlacementStore } from '@/stores/markerPlacement'
 import { useScenes } from '@/stores/scenes'
+import { useUnparsedCode } from '@/stores/unparsedCode'
 import PreviewChart from './PreviewChart.vue'
 import PreviewPlacingHint from './PreviewPlacingHint.vue'
 
@@ -31,6 +32,20 @@ describe('PreviewChart', () => {
     playing.value = false
     await flushPromises()
     expect(renderChart).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('says that the code has an error until it is fixed', async () => {
+    setActivePinia(createPinia())
+    const { unparsedCode } = useUnparsedCode()
+    unparsedCode.value = 'chart map { region { } }'
+    const wrapper = mount(PreviewChart)
+    await flushPromises()
+    expect(wrapper.find('.chart-placeholder').text()).toBe('No preview: the code has an error')
+
+    unparsedCode.value = null
+    await flushPromises()
+    expect(wrapper.find('.chart-placeholder').text()).toBe('No data to preview')
     wrapper.unmount()
   })
 
