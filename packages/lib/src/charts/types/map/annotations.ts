@@ -14,10 +14,12 @@ import { groundInk } from './ink'
 import { endBefore, MAP_BACKGROUND, overlaps, reserveBoxes, type LabelBox, type Line } from './labels'
 import { findRegion } from './match'
 import { clippedRegion, contains, isPlaceInRegion, regionCentre, regionOutline } from './region-labels'
-import { afterJoin } from './regions'
+import { afterJoin, drawnDot } from './regions'
+import { DOT_RADIUS } from './small-regions'
 import { endBeforeMark, endBeforeSymbols, gapToSymbol } from './symbol-gap'
 import { allSymbols, isInView, type SymbolDatum } from './symbols'
 import { tileCodeBox } from './tile-labels'
+import { tiltPoint } from './tilt'
 
 type Point = [number, number]
 
@@ -86,6 +88,7 @@ const LIST_BELOW_WIDTH = 480
 const LINE_GAP = 4
 /** Two points nearer than this are the same place. */
 const SAME_PLACE_DISTANCE = 2.5
+const CIRCLE_CORNERS = 12
 const REF_RADIUS = 9
 const REF_FONT_PX = 11
 const REF_FILL = 'var(--bc-text-color, #555)'
@@ -121,6 +124,29 @@ function targetRegion(ctx: Pick<MapContext, 'basemap' | 'config'>, target: strin
   return !clipRegion || region === clipRegion ? region : undefined
 }
 
+/** On the screen. */
+function dotCentre(ctx: MapContext, region: RegionFeature): Point | undefined {
+  const { config, width, height, readerTransform } = ctx
+  const dot = drawnDot(ctx, region)
+  if (!dot) {
+    return undefined
+  }
+  const upright = tiltPoint(dot, config.view.tilt, [width, height])
+  return readerTransform.apply(upright)
+}
+
+/** Of the region, or of the dot that stands for it. */
+function drawnOutline(ctx: MapContext, region: RegionFeature): Point[][] {
+  const centre = dotCentre(ctx, region)
+  if (!centre) {
+    return regionOutline(ctx, region)
+  }
+  const [x, y] = centre
+  const angles = d3.range(CIRCLE_CORNERS).map(corner => corner / CIRCLE_CORNERS * 2 * Math.PI)
+  const corners = angles.map(angle => d3.pointRadial(angle, DOT_RADIUS))
+  return [corners.map(([cornerX, cornerY]): Point => [x + cornerX, y + cornerY])]
+}
+
 /** Pixel anchor of a map annotation target: "lon,lat" first, then a region. Undefined when neither resolves or the point is clipped. */
 export function annotationAnchor(ctx: MapContext, target: string): Point | undefined {
   const coordinates = coordinatesOf(ctx, target)
@@ -128,6 +154,10 @@ export function annotationAnchor(ctx: MapContext, target: string): Point | undef
     return ctx.project(coordinates) ?? undefined
   }
   const region = targetRegion(ctx, target)
+  const dot = region && dotCentre(ctx, region)
+  if (dot) {
+    return dot
+  }
   const centre = region && regionCentre(region)
   return centre && (ctx.project(centre) ?? undefined)
 }
@@ -228,7 +258,7 @@ function placeDot(ctx: MapContext, { annotation, anchor }: ListedAnnotation, obs
   const onPlace = keepDotInPlot(ctx, anchor)
   const isOnPlace = ctx.basemap?.entry.planar || coordinatesOf(ctx, target)
   const region = isOnPlace ? undefined : targetRegion(ctx, target)
-  const outline = region ? regionOutline(ctx, region) : []
+  const outline = region ? drawnOutline(ctx, region) : []
   if (outline.length === 0) {
     return onPlace
   }

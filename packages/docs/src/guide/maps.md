@@ -40,12 +40,12 @@ Shapes are not part of the JavaScript bundle. They are JSON files in the `geo/` 
 
 | File | Used by | Size, before compression |
 | --- | --- | --- |
-| `world-countries.json` | `world-countries`, and insets by default | 111 KB |
+| `world-countries.json` | `world-countries`, and insets by default | 122 KB |
 | `continents.json` | `continents` | 57 KB |
 | `us-states.json` | `us-states` | 113 KB |
 | `us-counties.json` | `us-counties` | 849 KB |
 | `nuts-0.json`, `nuts-1.json`, `nuts-2.json` | European basemaps | 60, 88 and 138 KB |
-| `us-states-hex.json`, `eu-countries-tiles.json`, `world-countries-tiles.json` | Tile grids | 11, 7 and 29 KB |
+| `us-states-hex.json`, `eu-countries-tiles.json`, `world-countries-tiles.json` | Tile grids | 11, 7 and 34 KB |
 | `gazetteer.json` | Symbols placed by city name | 1.6 MB |
 | `catalog.json` | The list of hosted geographies, for a basemap picker | 63 KB |
 

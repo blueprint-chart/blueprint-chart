@@ -47,7 +47,7 @@ Beside the [frame and layout keys](/reference/dsl/properties) every chart shares
 | Key | Type | Default | Values | Example |
 | --- | --- | --- | --- | --- |
 | `basemap` | text | `world-countries` | See [Basemaps](#basemaps) | `basemap = "us-states"` |
-| `projection` | select | Set by the basemap | `equal-earth`, `natural-earth`, `mercator`, `albers-usa`, `conic-conformal`, `orthographic` | `projection = "orthographic"` |
+| `projection` | select | Set by the basemap | `equal-earth`, `natural-earth`, `mercator`, `albers-usa`, `conic-conformal`, `conic-equal-area`, `orthographic` | `projection = "orthographic"` |
 | `crop` | select | `basemap` | `basemap` shows it all, `data` zooms to the places in your data | `crop = "data"` |
 | `center` | text | (unset) | `"longitude,latitude"` | `center = "2.35,48.85"` |
 | `zoom` | number | Fits the view | 0 to 20. The world is about 1, a country 5, a city 11, a street 15 | `zoom = 5` |
@@ -107,7 +107,7 @@ The corner positions (`top-left` and so on) float over the map. The others take 
 
 | Value | What it shows | Match rows by | Default projection |
 | --- | --- | --- | --- |
-| `world-countries` | 177 countries | Name, ISO 2, ISO 3 | `equal-earth` |
+| `world-countries` | 207 countries and territories | Name, ISO 2, ISO 3 | `equal-earth` |
 | `continents` | 7 continents | Name | `equal-earth` |
 | `us-states` | 50 states and DC | Name, postal code, FIPS | `albers-usa` |
 | `us-counties` | 3,142 counties | FIPS, name | `albers-usa` |
@@ -117,11 +117,12 @@ The corner positions (`top-left` and so on) float over the map. The others take 
 | `us-states-hex` | US states as equal hexagons | Name, postal code, FIPS | Fixed drawing |
 | `eu-countries-tiles` | European countries as equal squares | Local or English name, ISO 2, ISO 3 | Fixed drawing |
 | `world-countries-tiles` | Countries as equal squares | Name, ISO 2, ISO 3 | Fixed drawing |
-| `gb:<ISO3>-ADM<0-2>` | One country, from geoBoundaries. `gb:FRA-ADM1` is the regions of France | Name | `mercator` |
+| `gb:<ISO3>-ADM<0-2>` | One country, from geoBoundaries. `gb:FRA-ADM1` is the regions of France | Name | `conic-equal-area`, or `mercator` with `tiles` or `relief` |
 | `geometry:<name>` | Shapes stored in the chart. See [`geometry`](#geometry) | Name | `mercator` |
 | `none` | No regions, for a map of tiles or markers | Nothing | `mercator` |
 
 - The levels of a `gb:` basemap go from the whole country (`ADM0`) to small districts (`ADM2`). Not every country has all three.
+- On `world-countries`, a small state with data, such as Singapore or Malta, is drawn as a dot until its shape is large enough to be seen. Dots that would overlap stand side by side, a few pixels from their place.
 - European countries match by their local or their English name: `Deutschland`, `Germany` and `DE` all work. The map shows the local one. The regions of `nuts-1` and `nuts-2` only have local names: write `Bayern`, not `Bavaria`.
 - The three **tile grids** are drawings, not geography. They leave out tiles, relief, buildings, tilt, markers, paths, insets, and anything placed by coordinates or by city name.
 
@@ -259,7 +260,7 @@ A small map in a corner. It outlines the place the main map shows. When the lege
 | Key | Type | Default | Values | Example |
 | --- | --- | --- | --- | --- |
 | `basemap` | text | `world-countries` | Any [basemap](#basemaps) but a tile grid | `basemap = "continents"` |
-| `projection` | text | `equal-earth` | `equal-earth`, `natural-earth`, `mercator`, `albers-usa`, `conic-conformal`, `orthographic` | `projection = "orthographic"` |
+| `projection` | text | `equal-earth` | `equal-earth`, `natural-earth`, `mercator`, `albers-usa`, `conic-conformal`, `conic-equal-area`, `orthographic` | `projection = "orthographic"` |
 | `position` | text | `bottom-right` | `top-left`, `top-right`, `bottom-left`, `bottom-right` | `position = "top-left"` |
 | `size` | number | `25` | Percent of the map width, 1 to 100. Never under 96 px | `size = 30` |
 | `fit` | text | (unset) | The region to show in the inset | `fit = "Africa"` |
@@ -323,7 +324,7 @@ See [Scenes and transforms](/reference/dsl/scenes-and-transforms#scenes-on-a-map
 | `unknown-marker-style` | error | Not one of the four marker styles |
 | `unknown-geometry` | error | `geometry:name` has no matching block |
 | `map-raw-counts` | warning | Regions seem colored by totals. See [Maps handbook](/handbook/maps#normalize-before-you-color) |
-| `map-area-distortion` | warning | A world choropleth in `mercator`. See [Maps handbook](/handbook/maps#pick-a-projection-that-keeps-areas-honest) |
+| `map-area-distortion` | warning | A choropleth in `mercator` of the world, or of a large or northern country such as Canada. See [Maps handbook](/handbook/maps#pick-a-projection-that-keeps-areas-honest) |
 
 ## See also
 

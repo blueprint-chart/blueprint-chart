@@ -510,7 +510,7 @@ describe('markers layer', () => {
         ['pin', 4, 44, 'Arcueil', 3],
         ['dot', 3, 28, 'Arcueil', 0],
         ['pin', 4, 38, 'Arcueil', 0],
-        ['icon', 4, 42, 'Arcueil', 0],
+        ['icon', 4, 42, 'Arcueil', 1],
       ])('draws few lines, and none over another marker or label (%s, %i by row, %i px apart, from %s)', (style, side, gap, first, mostLines) => {
         renderTownGrid(style, side, gap, first, {}, [2, 46])
         expect(lastContext.height).toBeLessThan(300)

@@ -7,14 +7,8 @@ const LEVELS = [0, 1, 2]
 const QUANTIZATION = 2e4
 /** NUTS follows ISO 3166 but for these two countries. */
 const ISO2_BY_NUTS: Record<string, string> = { EL: 'GR', UK: 'GB' }
-/** Missing from the world countries basemap, which has the other codes and English names. */
-const MICROSTATES: RegionProps[] = [
-  { id: 'LIE', name: 'Liechtenstein', iso2: 'LI', iso3: 'LIE' },
-  { id: 'MLT', name: 'Malta', iso2: 'MT', iso3: 'MLT' },
-]
 
-const worldCountries = await readBasemap('world-countries.json')
-const countries = [...worldCountries, ...MICROSTATES]
+const countries = await readBasemap('world-countries.json')
 const countriesByIso2 = new Map(countries.map(country => [country.iso2, country]))
 
 function countryProps(nuts: string): Pick<RegionProps, 'nameEn' | 'iso2' | 'iso3'> {

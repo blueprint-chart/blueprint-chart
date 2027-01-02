@@ -14,9 +14,10 @@ import { astToDefinition } from '../render/ast-to-definition'
 import { mergeLayers, resolveScene, resolveScenes, sceneOverlays } from '../render/resolve-scene'
 import type { ResolvedChartState } from '../render/types'
 import { dotPlotIssues } from '../charts/types/dot-plot/issues'
-import { geometryName, peekMapBasemap } from '../charts/types/map/basemaps'
+import { geometryName, hostedCountry, peekMapBasemap } from '../charts/types/map/basemaps'
 import { columnValues } from '../charts/types/map/columns'
 import { DEFAULT_BASEMAP, layersOf, readMapConfig, TILT_RANGE, ZOOM_RANGE } from '../charts/types/map/config'
+import { UNEVEN_IN_MERCATOR } from '../charts/types/map/distortion'
 import { withoutLeftOff } from '../charts/types/map/left-off'
 import { findRegion } from '../charts/types/map/match'
 import { TRANSFORM_TYPES } from '../transforms'
@@ -881,20 +882,45 @@ function mapCountsColumn({ chartType, layers, data, options }: ResolvedChartStat
 
 /** Past this zoom a map shows a part of the world, where mercator barely distorts. */
 const WORLD_MAX_ZOOM = 2
+/** The same for a part of a large country. */
+const COUNTRY_MAX_ZOOM = 5
 
-function isMercatorWorldChoropleth({ chartType, layers, data, options }: ResolvedChartState): boolean {
+const WORLD_DISTORTION_ADVICE = 'Use an equal-area projection such as equal-earth for a world choropleth.'
+const COUNTRY_DISTORTION_ADVICE = 'Use an equal-area projection such as conic-equal-area for a choropleth of this country.'
+const TILES_DISTORTION_ADVICE = 'Street tiles set this projection. Use conic-equal-area for a choropleth of this country: the tiles stay.'
+const RELIEF_DISTORTION_ADVICE = 'The relief sets this projection. Remove it and use conic-equal-area for a choropleth of this country.'
+
+function isChoropleth({ chartType, layers, data }: ResolvedChartState): boolean {
   const [regions] = layersOf({ layers }, 'regions')
   const hasValues = Boolean(columnValues(data, regions?.props.value)?.length)
-  if (chartType !== ChartType.Map || !regions || !hasValues) {
-    return false
+  return chartType === ChartType.Map && Boolean(regions) && hasValues
+}
+
+/** What to do about a choropleth that mercator distorts. Undefined when the map is fair. */
+function distortionAdvice(state: ResolvedChartState): string | undefined {
+  const { basemap, projection, relief, view } = readMapConfig(state.options as ChartOptions)
+  const { fit, clip, crop, zoom = 0 } = view
+  if (!isChoropleth(state) || projection !== 'mercator' || fit || clip) {
+    return undefined
   }
-  const { basemap, projection, view } = readMapConfig(options as ChartOptions)
-  const isFramed = Boolean(view.fit || view.clip) || view.crop === 'data' || (view.zoom ?? 0) > WORLD_MAX_ZOOM
-  return basemap === DEFAULT_BASEMAP && projection === 'mercator' && !isFramed
+  if (basemap === DEFAULT_BASEMAP) {
+    const showsWorld = crop !== 'data' && zoom <= WORLD_MAX_ZOOM
+    return showsWorld ? WORLD_DISTORTION_ADVICE : undefined
+  }
+  const country = hostedCountry(basemap)
+  const isUneven = country !== undefined && UNEVEN_IN_MERCATOR.has(country)
+  if (!isUneven || zoom > COUNTRY_MAX_ZOOM) {
+    return undefined
+  }
+  if (state.options.projection === 'mercator') {
+    return COUNTRY_DISTORTION_ADVICE
+  }
+  return relief ? RELIEF_DISTORTION_ADVICE : TILES_DISTORTION_ADVICE
 }
 
 function validateMapProjection(states: ResolvedChartState[], warnings: ValidationIssue[]): void {
-  const index = states.findIndex(isMercatorWorldChoropleth)
+  const advices = states.map(distortionAdvice)
+  const index = advices.findIndex(advice => advice !== undefined)
   if (index === -1) {
     return
   }
@@ -902,7 +928,7 @@ function validateMapProjection(states: ResolvedChartState[], warnings: Validatio
   warnings.push({
     code: 'map-area-distortion',
     path: `${basePath}.projection`,
-    message: 'Mercator inflates areas far from the equator. Use an equal-area projection such as equal-earth for a world choropleth.',
+    message: `Mercator inflates areas far from the equator. ${advices[index]}`,
   })
 }
 

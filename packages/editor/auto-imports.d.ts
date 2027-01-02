@@ -266,6 +266,7 @@ declare global {
   const useDevicesList: typeof import('@vueuse/core').useDevicesList
   const useDisabledSteps: typeof import('./src/composables/useDisabledSteps').useDisabledSteps
   const useDisplayMedia: typeof import('@vueuse/core').useDisplayMedia
+  const useDistortionWarning: typeof import('./src/composables/useRegionMatch').useDistortionWarning
   const useDocumentVisibility: typeof import('@vueuse/core').useDocumentVisibility
   const useDraggable: typeof import('@vueuse/core').useDraggable
   const useDropZone: typeof import('@vueuse/core').useDropZone

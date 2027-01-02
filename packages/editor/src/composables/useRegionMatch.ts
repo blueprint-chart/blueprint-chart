@@ -150,8 +150,8 @@ export function useRegionMatch() {
   return { status, labels, result, matchedCount, availableKeys, suggestions, canRename, renameRow, leaveOff }
 }
 
-/** What validation says when the regions on the map are colored by totals. */
-export function useRawCountsWarning() {
+/** What validation says about the regions on the map, with these map properties. */
+function useRegionsWarning(code: string, properties: () => string[] = () => []) {
   const { getLayer } = useMapLayers()
   const mappedData = useMappedData()
   const { currentOptions } = useChartTypeOptions()
@@ -163,8 +163,29 @@ export function useRawCountsWarning() {
     }
     const regions = `regions {\nvalue = ${quoteDslString(valueColumn.value)}\n}`
     const leaveOff = quoteDslString(currentOptions.value.leaveOff ?? '')
-    const chart = parse(`chart map {\nleaveOff = ${leaveOff}\n${regions}\ndata {\n${mappedData.value}\n}\n}`)
+    const settings = [`leaveOff = ${leaveOff}`, ...properties()].join('\n')
+    const chart = parse(`chart map {\n${settings}\n${regions}\ndata {\n${mappedData.value}\n}\n}`)
     const { warnings } = validateChart(chart)
-    return warnings.find(({ code }) => code === 'map-raw-counts')?.message
+    return warnings.find(warning => warning.code === code)?.message
   })
+}
+
+/** What validation says when the regions on the map are colored by totals. */
+export function useRawCountsWarning() {
+  return useRegionsWarning('map-raw-counts')
+}
+
+/** The settings that decide the projection and how much of the world it shows. */
+const PROJECTION_KEYS = ['basemap', 'projection', 'tiles', 'relief', 'fit', 'clip', 'crop', 'zoom'] as const
+
+/** What validation says when the projection makes some regions look too large. */
+export function useDistortionWarning() {
+  const { currentOptions } = useChartTypeOptions()
+  const { getLayer } = useMapLayers()
+  const warning = useRegionsWarning('map-area-distortion', () => PROJECTION_KEYS.map((key) => {
+    const value = String(currentOptions.value[key] ?? '')
+    return `${key} = ${quoteDslString(value)}`
+  }))
+  const isHidden = computed(() => getLayer('regions')?.props.visible === 'false')
+  return computed(() => isHidden.value ? undefined : warning.value)
 }

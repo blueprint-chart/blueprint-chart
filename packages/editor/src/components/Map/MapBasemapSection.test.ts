@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { ChartType, loadCatalog } from '@blueprint-chart/lib'
 import { useChartConfig } from '@/stores/chartConfig'
-import { useChartTypeOptions } from '@/stores/chartTypeOptions'
+import { useChartTypeOptions, type ChartTypeOptions } from '@/stores/chartTypeOptions'
 import { useMapLayers } from '@/stores/mapLayers'
 import MapBasemapSection from './MapBasemapSection.vue'
 
@@ -75,6 +75,53 @@ describe('MapBasemapSection', () => {
     expect(options).toContain('Mercator')
     await wrapper.find(PROJECTION).setValue('mercator')
     expect(useChartTypeOptions().currentOptions.value.projection).toBe('mercator')
+  })
+
+  describe('distortion warning', () => {
+    const WARNING = '.map-basemap-section__distortion'
+    const CANADA = 'gb:CAN-ADM1'
+
+    beforeEach(() => {
+      useChartConfig().data.value = 'series = "Rate"\n"France" = 1.5\n"Japan" = 2.5'
+      useMapLayers().addLayer('regions', undefined, { value: 'Rate' })
+    })
+
+    function openWith(options: Partial<ChartTypeOptions>) {
+      useChartTypeOptions().store[ChartType.Map] = options
+      return open()
+    }
+
+    it('shows next to the projection as soon as mercator is picked, and leaves with it', async () => {
+      const wrapper = open()
+      expect(wrapper.find(WARNING).exists()).toBe(false)
+      await wrapper.find(PROJECTION).setValue('mercator')
+      expect(wrapper.find(WARNING).text()).toContain('Mercator inflates areas far from the equator.')
+      expect(wrapper.find(`${WARNING} a`).attributes('href')).toBe('https://docs.blueprintchart.com/handbook/maps')
+      await wrapper.find(PROJECTION).setValue('')
+      expect(wrapper.find(WARNING).exists()).toBe(false)
+    })
+
+    it.each([
+      ['in mercator', { basemap: CANADA, projection: 'mercator' }, 'conic-equal-area'],
+      ['over street tiles', { basemap: CANADA, tiles: 'light' }, 'Street tiles set this projection'],
+      ['over the relief', { basemap: CANADA, relief: true }, 'The relief sets this projection'],
+    ])('shows for a large country %s', (_, options, advice) => {
+      expect(openWith(options).find(WARNING).text()).toContain(advice)
+    })
+
+    it.each([
+      ['a large country in its default projection', { basemap: CANADA }],
+      ['a small country', { basemap: KENYA.id, projection: 'mercator' }],
+      ['a map framed on a region', { projection: 'mercator', fit: 'FRA' }],
+      ['a zoomed map', { projection: 'mercator', zoom: '5' }],
+    ])('does not show for %s', (_, options) => {
+      expect(openWith(options).find(WARNING).exists()).toBe(false)
+    })
+
+    it('does not show when the regions are hidden', () => {
+      useMapLayers().setLayerProp('regions', undefined, 'visible', 'false')
+      expect(openWith({ projection: 'mercator' }).find(WARNING).exists()).toBe(false)
+    })
   })
 
   it('hides the projection for a cartogram, which has none', () => {

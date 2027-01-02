@@ -1,4 +1,5 @@
 import * as d3 from 'd3'
+import { topology } from 'topojson-server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LAYER_KINDS } from '../../../dsl/layer-kinds'
 import { parse } from '../../../dsl/parser'
@@ -23,7 +24,7 @@ import { importGeometry } from './upload'
 
 const NO_DATA: ChartData = { labels: [], values: [] }
 const WORLD: ChartOptions = { basemap: 'world-countries' }
-const PROJECTIONS = ['equal-earth', 'natural-earth', 'mercator', 'albers-usa', 'conic-conformal', 'orthographic']
+const PROJECTIONS = ['equal-earth', 'natural-earth', 'mercator', 'albers-usa', 'conic-conformal', 'conic-equal-area', 'orthographic']
 const PLOT_GROUPS = ['g.bc-map__plane', 'g.bc-map__overlay', 'g.bc-map__legend', 'text.bc-map__notice']
 
 describe('map chart', () => {
@@ -1095,6 +1096,25 @@ describe('map chart', () => {
       expect(notice()).toBe('Geometry "districts" could not be read')
       expect(regions()).toHaveLength(0)
     })
+  })
+
+  it('opens a hosted country in an equal-area projection', async () => {
+    const provinces = [['Ontario', 45], ['Nunavut', 70]].map(([shapeName, south]) => {
+      const north = Number(south) + 5
+      const ring = [[-110, south], [-110, north], [-90, north], [-90, south], [-110, south]]
+      const geometry = { type: 'Polygon', coordinates: [ring] }
+      return { type: 'Feature', properties: { shapeName, shapeID: shapeName, shapeISO: '' }, geometry }
+    })
+    const collection = { type: 'FeatureCollection', features: provinces } as GeoJSON.FeatureCollection
+    setAssetLoader(async () => topology({ CANADM1: collection }))
+    const contexts: MapContext[] = []
+    registerMapLayer('test-hosted', ctx => contexts.push(ctx), 5, true)
+    const options: ChartOptions = { basemap: 'gb:CAN-ADM1', layers: [{ kind: 'regions', props: {} }] }
+    render(container, { labels: ['Ontario', 'Nunavut'], values: [1, 2] }, options)
+    await settle()
+    const { path, basemap } = contexts.at(-1)!
+    const [ontario, nunavut] = basemap.features.map(feature => path.area(feature) / d3.geoArea(feature))
+    expect(nunavut / ontario).toBeCloseTo(1, 1)
   })
 
   describe('on a planar basemap', () => {
