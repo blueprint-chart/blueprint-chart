@@ -1358,6 +1358,11 @@ describe('map reference validation', () => {
     expect(errorsOf(body)).toEqual([])
   })
 
+  it('reports a wrong column even when the basemap has no regions to draw', () => {
+    const [error] = errorsOf(`basemap = "none" ${DATA} regions { value = "Nope" }`)
+    expect(error).toMatchObject({ code: 'unknown-column', path: 'chart.regions[0].value' })
+  })
+
   it.each(['#C94044', 'red'])('explains that the color of symbols is a column when it is given %s', (color) => {
     expect(errorsOf(`${DATA}\nsymbols { color = "${color}" }`)).toEqual([{
       code: 'color-not-a-column',
