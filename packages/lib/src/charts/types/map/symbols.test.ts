@@ -906,7 +906,7 @@ describe('symbols layer', () => {
     /** The value of a color variable in a light chart is its fallback. */
     function themedColor(color: string, theme: 'light' | 'dark'): string {
       const [, name, fallback] = color.match(/^var\((--[\w-]+), (.+)\)$/)!
-      const darkValues = [...CHART_CSS.matchAll(new RegExp(`${name}:\\s*(#1c1c1c|#222222|#fff|rgba\\(255, ?255, ?255[^)]*\\))`, 'g'))]
+      const darkValues = [...CHART_CSS.matchAll(new RegExp(`${name}:\\s*(#1c1c1c|#111111|#fff|rgba\\(255, ?255, ?255[^)]*\\))`, 'g'))]
       return theme === 'light' ? fallback : darkValues[0][1]
     }
 

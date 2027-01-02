@@ -11,7 +11,7 @@ const NEUTRAL = '#dededa'
 const DARK_NEUTRAL = '#2a2a2a'
 const PAGE = '#ffffff'
 const DARK_PAGE = '#1c1c1c'
-const DARK_NO_DATA = '#222222'
+const DARK_NO_DATA = '#111111'
 const v = [1, 2, 3, 4, 5, 6, 7, 8, 9, 100]
 const seq: ColorScaleSpec = { kind: 'sequential', steps: 'quantile', classes: 5, colors: ['#eee', '#00f'] }
 const div: ColorScaleSpec = { ...seq, kind: 'diverging', midpoint: 0, colors: ['#b2182b', NEUTRAL, '#2166ac'] }
@@ -366,6 +366,13 @@ describe('colorScaleSpec', () => {
     expect(colors).toContain(first)
     expect(high).toBeGreaterThan(2.5)
     expect(high / low).toBeGreaterThan(2)
+  })
+
+  const tintedPalettes = listPalettes().filter(({ colors: [first] }) => chroma.contrast(first, DARK_PAGE) >= 2.5)
+
+  it.each(tintedPalettes.map(({ name }) => name))('keeps the dark tint apart from missing data (%s)', (palette) => {
+    const { colors: [tint] } = colorScaleSpec({ palette }, DEFAULT_COLORS, v, true)
+    expect(chroma.contrast(tint, DARK_NO_DATA)).toBeGreaterThan(1.4)
   })
 
   it.each(listPalettes().map(({ name }) => name))('keeps both sides of a diverging scale apart from its middle on a dark ground (%s)', (palette) => {

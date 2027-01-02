@@ -13,7 +13,7 @@ import { loadBasemap } from './basemaps'
 import { goOffline, settleMap, stubTileServer } from './test-helpers'
 
 const GROUND = '#1c1c1c'
-const DARK_NO_DATA = '#222222'
+const DARK_NO_DATA = '#111111'
 const LIGHT_NO_DATA = '#bdbdb9'
 const DARK: RenderOptions = { theme: 'dark' }
 /** Share of a hatched region that its lines cover. */
@@ -167,6 +167,11 @@ describe('color ramps in dark mode', () => {
     expect(luminance).toBeLessThanOrEqual(chroma(fill('FRA')).luminance())
     expect(chroma.contrast(lineColor, noData)).toBeGreaterThan(1.3)
     expect(container.querySelector('.bc-map__legend__no-data-hatch')).not.toBeNull()
+  })
+
+  it('tells the lowest class from missing data by its fill alone, which is all a small region shows', () => {
+    draw(mapOf('regions { }'))
+    expect(chroma.contrast(fill('FRA'), fill('ITA'))).toBeGreaterThan(1.4)
   })
 
   describe.each([

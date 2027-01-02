@@ -60,7 +60,7 @@ const OTHER_COLORS = ['#a0a0a0', '#7c7c7c', '#3d3d3d']
 /** What the ramps add to the chosen colors. Low values are close to the ground, so that they recede. */
 const LIGHT_GROUND = { color: '#fff', neutral: '#dededa', tintStrength: 0.12 }
 /** A tint shows less on a dark ground. */
-const DARK_GROUND = { color: '#1c1c1c', neutral: '#2a2a2a', tintStrength: 0.2 }
+const DARK_GROUND = { color: '#1c1c1c', neutral: '#2a2a2a', tintStrength: 0.35 }
 /** Below this contrast with the dark ground, a color is too close to it to stand for high values. */
 const MIN_HIGH_CONTRAST = 2.5
 

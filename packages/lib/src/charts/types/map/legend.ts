@@ -17,7 +17,7 @@ export const NO_DATA_KEY = 'no-data'
 export const NO_DATA_LABEL = 'No data'
 const LIGHT_NO_DATA_COLOR = '#bdbdb9'
 /** The same as in the stylesheet. */
-const DARK_NO_DATA_COLOR = '#222222'
+const DARK_NO_DATA_COLOR = '#111111'
 export const NO_DATA_FILL = `var(--bc-map-no-data, ${LIGHT_NO_DATA_COLOR})`
 
 const TEXT_FILL = 'var(--bc-text-color, #555)'
