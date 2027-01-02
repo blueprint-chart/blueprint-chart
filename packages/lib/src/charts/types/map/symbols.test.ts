@@ -17,7 +17,7 @@ import { LABEL_FONT_PX, MAP_BACKGROUND, TEXT_FILL } from './labels'
 import { render } from './map'
 import { symbolExtent, symbolPath } from './symbol-shapes'
 import type { SymbolDatum } from './symbols'
-import { controlClock, settleMap, stubTileServer } from './test-helpers'
+import { controlClock, sceneChangeMs, settleMap, stubTileServer } from './test-helpers'
 import { TILE_STYLES } from './tiles/tile-style'
 
 type Props = LayerConfig['props']
@@ -1229,7 +1229,8 @@ describe('symbols layer', () => {
       const definition = astToDefinition(parse(source))
       renderChart(container, definition)
       renderChart(container, definition, { sceneIndex: 0, transition: true })
-      await new Promise(resolve => setTimeout(resolve, 800))
+      const landingMs = sceneChangeMs(container) + 300
+      await new Promise(resolve => setTimeout(resolve, landingMs))
       expect(countTexts()).toEqual(['2'])
       expect(isDimmed(symbol('Paris'))).toBe(false)
       expect(isDimmed(symbol('Madrid'))).toBe(true)

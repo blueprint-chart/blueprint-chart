@@ -1,4 +1,5 @@
 import * as d3 from 'd3'
+import { DEFAULT_TRANSITION_MS } from '../../motion'
 import type { Margin } from '../../types'
 import type { MapContext } from './context'
 import { currentView, isMovable, moveView, zoomOf } from './projection'
@@ -51,6 +52,7 @@ const TILE_SIZE = 256
 const MAX_LATITUDE = 85
 const SAME_VIEW_TOLERANCE = 1e-6
 const GEOGRAPHY = 'geography'
+const MAX_FLIGHT_MS = 2000
 
 const shots = new WeakMap<HTMLElement, TakenShot>()
 
@@ -80,15 +82,19 @@ function zoomFor(visible: number, size: Size): number {
   return Math.log2(visibleWidth(0, size) / visible)
 }
 
-/** Smooth zoom-and-pan between two cameras (d3.interpolateZoom on centre and scale in mercator space, linear on tilt). t in 0..1. */
-export function interpolateCamera(from: Camera, to: Camera, size: Size): (t: number) => Camera {
+function cameraPath(from: Camera, to: Camera, size: Size): d3.ZoomInterpolator {
   const [startX, startY] = mercatorOf(from.center)
   const nearestLon = from.center[0] + wrapLongitude(to.center[0] - from.center[0])
   const [endX, endY] = mercatorOf([nearestLon, to.center[1]])
-  const viewAt = d3.interpolateZoom(
+  return d3.interpolateZoom(
     [startX, startY, visibleWidth(from.zoom, size)],
     [endX, endY, visibleWidth(to.zoom, size)],
   )
+}
+
+/** Smooth zoom-and-pan between two cameras (d3.interpolateZoom on centre and scale in mercator space, linear on tilt). t in 0..1. */
+export function interpolateCamera(from: Camera, to: Camera, size: Size): (t: number) => Camera {
+  const viewAt = cameraPath(from, to, size)
   const tiltAt = d3.interpolateNumber(from.tilt, to.tilt)
   return (t) => {
     if (t <= 0) {
@@ -134,6 +140,26 @@ export function interpolateView(from: ShotView | undefined, to: ShotView | undef
     return interpolateCamera(from, to as Camera, size)
   }
   return interpolateFlatView(from, to as FlatView)
+}
+
+/** What is in the middle of the plot, and how much of the drawing is visible around it. */
+function flatZoomView({ scale, translate: [x, y] }: FlatView, [width, height]: Size): d3.ZoomView {
+  return [(width / 2 - x) / scale, (height / 2 - y) / scale, width / scale]
+}
+
+function flatPath(from: FlatView, to: FlatView, size: Size): d3.ZoomInterpolator {
+  const start = flatZoomView(from, size)
+  const end = flatZoomView(to, size)
+  return d3.interpolateZoom(start, end)
+}
+
+/** Grows with the distance between two views that lead to each other. */
+export function flightDuration(from: ShotView, to: ShotView, size: Size): number {
+  const path = isCamera(from) ? cameraPath(from, to as Camera, size) : flatPath(from, to as FlatView, size)
+  // d3 gives a negative duration to a path that only zooms in.
+  const pathMs = Math.round(Math.abs(path.duration))
+  const ms = Math.max(pathMs, DEFAULT_TRANSITION_MS)
+  return Math.min(ms, MAX_FLIGHT_MS)
 }
 
 /** What a container shows now, even in the middle of a move. Undefined without a map. */

@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import * as d3 from 'd3'
 import { vi } from 'vitest'
 import { settleAssets } from '../../../render/assets'
+import { getSceneTransition } from '../../../transitions'
 import type { ChartOptions } from '../../types'
 import type { RegionFeature } from './basemaps'
 import { readMapConfig } from './config'
@@ -24,6 +25,8 @@ const TILE_PATH = join(import.meta.dirname, 'tiles/__fixtures__/14-8299-5634.pbf
 export const TILE_FIXTURE = new Uint8Array(readFileSync(TILE_PATH))
 
 const tileBuffers = new Map<string, ArrayBuffer>()
+/** Never goes back: a transition left unfinished by one test would hold up those of the next. */
+let clockTime = 0
 
 /** The map decodes each buffer once: with one for each URL, the tests of a file share the decoded tiles. */
 export function answerTileFixture(url: string): Response {
@@ -100,17 +103,24 @@ export async function settleMap(container: HTMLElement): Promise<void> {
   }
 }
 
+/** How long the scene change under way lasts. Zero without one. */
+export function sceneChangeMs(container: HTMLElement): number {
+  const { activeTransition } = getSceneTransition(container)
+  return activeTransition?.duration() ?? 0
+}
+
 /**
  * Drives the d3 transitions by hand: d3 reads the time of each frame from `performance`.
  * Starts on a whole millisecond, since sums of fractions can stop just short of the end.
  */
 export function controlClock(): (ms: number) => Promise<void> {
-  let time = Math.ceil(performance.now())
-  vi.spyOn(performance, 'now').mockImplementation(() => time)
+  const now = Math.ceil(performance.now())
+  clockTime = Math.max(now, clockTime)
+  vi.spyOn(performance, 'now').mockImplementation(() => clockTime)
   const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve))
   return async (ms) => {
     await nextFrame()
-    time += ms
+    clockTime += ms
     await nextFrame()
     await nextFrame()
   }

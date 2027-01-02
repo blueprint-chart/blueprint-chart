@@ -17,7 +17,7 @@ import { getReaderView, setReaderView } from '../interaction'
 import { render } from '../map'
 import { zoomOf } from '../projection'
 import { BORDER_STROKE, LAND_FILL } from '../regions'
-import { answerTileFixture, controlClock, TILE_FIXTURE } from '../test-helpers'
+import { answerTileFixture, controlClock, sceneChangeMs, TILE_FIXTURE } from '../test-helpers'
 import { coveringTiles } from './tile-math'
 import { TILE_STYLES } from './tile-style'
 
@@ -424,7 +424,7 @@ describe('tiles layer', () => {
     const advance = controlClock()
     goToScene(0)
     const requestCount = requested.length
-    await advance(250)
+    await advance(sceneChangeMs(container) / 2)
     expect(tiles()).toBe(held)
     expect(scale()).toBeGreaterThan(1)
     expect(scale()).toBeLessThan(4)
@@ -434,7 +434,7 @@ describe('tiles layer', () => {
     goToScene(1)
     expect(tiles()).toBe(held)
     expect(scale()).toBeCloseTo(interruptedScale)
-    await advance(1000)
+    await advance(sceneChangeMs(container) * 2)
     await settle()
     expect(all('g.bc-map__tiles')).toHaveLength(1)
     expect(tiles()).not.toBe(held)
@@ -452,12 +452,13 @@ describe('tiles layer', () => {
     const landed = ['none', LAND_FILL]
     for (const [sceneIndex, fill] of landed.entries()) {
       renderChart(container, definition, { sceneIndex, transition: true })
-      await advance(250)
+      const duration = sceneChangeMs(container)
+      await advance(duration / 2)
       expect(region('FRA').getAttribute('fill')).toBe(LAND_FILL)
       expect(region('FRA').getAttribute('stroke')).toBe(BORDER_STROKE)
       expect(all('.bc-map__region ~ .bc-map__tiles')).toHaveLength(1)
       expect(all('.bc-map__tiles ~ .bc-map__region')).toHaveLength(0)
-      await advance(1000)
+      await advance(duration)
       await settle()
       expect(region('FRA').getAttribute('fill')).toBe(fill)
     }
@@ -465,8 +466,6 @@ describe('tiles layer', () => {
   })
 
   describe('between two scenes with tiles', () => {
-    const DURATION = 500
-
     /** The shift and the scale of the held tiles. */
     function heldMove(): number[] {
       const transform = tiles()!.getAttribute('transform')!
@@ -519,7 +518,7 @@ describe('tiles layer', () => {
       expect(lines).toEqual([[0.5], [0.5, 3, 2]])
       for (const sceneIndex of [0, 1]) {
         goToScene(sceneIndex)
-        await advance(DURATION / 2)
+        await advance(sceneChangeMs(container) / 2)
         const [, , scale] = heldMove()
         expect(scale).toBeGreaterThan(1.5)
         expect(drawnLines(scale)).toEqual(lines)
@@ -530,10 +529,10 @@ describe('tiles layer', () => {
       const { goToScene, advance } = await open('basemap = "none" zoom = 9 scene "Wider" { zoom = 7 } scene "Aside" { center = "4,47" zoom = 8 }')
       for (const sceneIndex of [0, 1]) {
         goToScene(sceneIndex)
-        await advance(DURATION / 2)
+        await advance(sceneChangeMs(container) / 2)
         expectWholeBackground()
       }
-      await advance(DURATION * 2)
+      await advance(sceneChangeMs(container) * 2)
       await settle()
       expect(backdrops()).toHaveLength(0)
     })
@@ -541,14 +540,14 @@ describe('tiles layer', () => {
     it('keeps the background of the previous scene when the style changes', async () => {
       const { goToScene, advance } = await open('basemap = "none" zoom = 9 scene "Dark" { zoom = 7 tiles = "dark" }')
       goToScene(0)
-      await advance(DURATION / 2)
+      await advance(sceneChangeMs(container) / 2)
       expectWholeBackground()
     })
 
     it('keeps the countries between the background and the old tiles', async () => {
       const { goToScene, advance } = await open('zoom = 5 scene "Wider" { zoom = 4 }')
       goToScene(0)
-      await advance(DURATION / 2)
+      await advance(sceneChangeMs(container) / 2)
       expectWholeBackground()
       expect(all('.bc-map__backdrop ~ .bc-map__region ~ .bc-map__tiles')).toHaveLength(1)
     })
@@ -556,7 +555,7 @@ describe('tiles layer', () => {
     it('keeps the background over the whole map while it tilts', async () => {
       const { goToScene, advance } = await open('basemap = "none" zoom = 9 scene "Oblique" { zoom = 7 tilt = 60 }')
       goToScene(0)
-      await advance(DURATION / 2)
+      await advance(sceneChangeMs(container) / 2)
       const { height } = lastContext
       const ratio = Number(plane().getAttribute('transform')!.split(',')[3])
       expect(ratio).toBeLessThan(0.95)
@@ -567,7 +566,7 @@ describe('tiles layer', () => {
     it('adds no background on the way to a scene too far for tiles', async () => {
       const { goToScene, advance } = await open('zoom = 5 scene "Far" { zoom = 2 }')
       goToScene(0)
-      await advance(DURATION / 2)
+      await advance(sceneChangeMs(container) / 2)
       expect(tiles()).not.toBeNull()
       expect(backdrops()).toHaveLength(0)
     })
@@ -580,10 +579,11 @@ describe('tiles layer', () => {
     await settle()
     const advance = controlClock()
     renderChart(container, definition, { sceneIndex: 0, transition: true })
-    await advance(250)
+    const duration = sceneChangeMs(container)
+    await advance(duration / 2)
     expect(tiles()).not.toBeNull()
     expect(source()).toContain(CREDIT)
-    await advance(1000)
+    await advance(duration)
     await settle()
     expect(tiles()).toBeNull()
     expect(source()).toBe('')

@@ -13,7 +13,7 @@ import { loadBasemap } from './basemaps'
 import { registerMapLayer, type MapContext } from './context'
 import { setReaderView } from './interaction'
 import { render } from './map'
-import { controlClock, settleMap, stubTileServer } from './test-helpers'
+import { controlClock, sceneChangeMs, settleMap, stubTileServer } from './test-helpers'
 import { TILE_STYLES } from './tiles/tile-style'
 
 type Point = [number, number]
@@ -596,13 +596,13 @@ describe('map annotations', () => {
     renderChart(container, definition)
     const before = positionOf(texts()[0])
     renderChart(container, definition, { sceneIndex: 0, transition: true })
-    await advance(600)
+    await advance(sceneChangeMs(container) + 100)
     const [x, y] = annotationAnchor(lastContext, 'FRA')!
     expect(texts()).toHaveLength(1)
     expect(positionOf(texts()[0])).not.toEqual(before)
     expectNear(positionOf(texts()[0]), [x - 42, y - 48])
     renderChart(container, definition, { sceneIndex: 1, transition: true })
-    await advance(600)
+    await advance(sceneChangeMs(container) + 100)
     expect(texts()).toHaveLength(0)
   })
 

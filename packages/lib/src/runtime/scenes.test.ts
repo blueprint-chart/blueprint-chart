@@ -3,7 +3,7 @@ import { createSceneController } from './scenes'
 import type { SceneDefinition } from './scenes'
 import { clearAssets, setAssetLoader } from '../charts/types/map/asset-store'
 import { loadBasemap } from '../charts/types/map/basemaps'
-import { controlClock } from '../charts/types/map/test-helpers'
+import { controlClock, sceneChangeMs } from '../charts/types/map/test-helpers'
 import { lastCamera } from '../charts/types/map/view-tween'
 import { parse } from '../dsl/parser'
 import { astToDefinition } from '../render/ast-to-definition'
@@ -288,7 +288,7 @@ describe('createSceneController', () => {
     const zooms: number[] = []
     for (let step = 0; step < story.length; step += 1) {
       controller.next()
-      await advance(600)
+      await advance(sceneChangeMs(chart) + 100)
       expect(chart.querySelectorAll('.bc-map__region').length).toBeGreaterThan(170)
       expect(chart.innerHTML).not.toContain('NaN')
       const { zoom } = lastCamera(chart)!
