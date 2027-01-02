@@ -1,4 +1,5 @@
-import { downloadFeatures, toRegion, writeBasemap } from './geo-files'
+import { downloadFeatures, readBasemap, toRegion, writeBasemap } from './geo-files'
+import type { RegionProps } from '../../src/charts/types/map/basemaps'
 
 const SOURCE_BASE = 'https://raw.githubusercontent.com/eurostat/Nuts2json/master/pub/v2/2021/4326/20M'
 const LEVELS = [0, 1, 2]
@@ -7,12 +8,24 @@ const QUANTIZATION = 2e4
 /** NUTS follows ISO 3166 but for these two countries. */
 const ISO2_BY_NUTS: Record<string, string> = { EL: 'GR', UK: 'GB' }
 
+const countries = await readBasemap('world-countries.json')
+const countriesByIso2 = new Map(countries.map(country => [country.iso2, country]))
+
+function countryProps(nuts: string): Pick<RegionProps, 'nameEn' | 'iso2' | 'iso3'> {
+  const iso2 = ISO2_BY_NUTS[nuts] ?? nuts
+  const country = countriesByIso2.get(iso2)
+  if (!country) {
+    throw new Error(`No country "${iso2}" in the world countries basemap`)
+  }
+  return { nameEn: country.name, iso2, iso3: country.iso3 }
+}
+
 async function buildLevel(level: number): Promise<void> {
   const features = await downloadFeatures(`${SOURCE_BASE}/${level}.json`, 'nutsrg')
   const regions = features.map(({ geometry, properties }) => {
     const { id: nuts, na: name } = properties
-    const iso2 = level === 0 ? ISO2_BY_NUTS[nuts] ?? nuts : undefined
-    return toRegion(geometry, { id: nuts, name, iso2, nuts })
+    const country = level === 0 ? countryProps(nuts) : {}
+    return toRegion(geometry, { id: nuts, name, ...country, nuts })
   })
   await writeBasemap(`nuts-${level}.json`, regions, QUANTIZATION)
 }

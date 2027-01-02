@@ -22,11 +22,19 @@ import { groundPoint } from './tilt'
 
 type Point = [number, number]
 
+interface Finger {
+  identifier: number
+  target: Element
+  clientX: number
+  clientY: number
+}
+
 const NO_DATA: ChartData = { labels: [], values: [] }
 const EUROPE: ChartOptions = { basemap: 'world-countries', projection: 'mercator', center: '10,48', zoom: '4', interactive: true }
 const MOVABLE_PROJECTIONS = ['equal-earth', 'natural-earth', 'mercator', 'conic-conformal', 'orthographic']
 const CHART_SCSS = readFileSync(join(import.meta.dirname, '../../chart.scss'), 'utf8')
 const HINT = 'Use ctrl + scroll to zoom'
+const TOUCH_HINT = 'Use two fingers to move the map'
 
 describe('interactive map', () => {
   let container: HTMLElement
@@ -79,6 +87,26 @@ describe('interactive map', () => {
     mouse('mouseup', window, stops.at(-1)!)
     // Clicks are ignored until a timer of the zoom has run, which a frame may come before.
     await new Promise(resolve => setTimeout(resolve))
+  }
+
+  function finger(identifier: number, target: Element, [clientX, clientY]: Point): Finger {
+    return { identifier, target, clientX, clientY }
+  }
+
+  function touch(type: string, changedTouches: Finger[], touches = changedTouches): Event {
+    const event = new Event(type, { bubbles: true, cancelable: true })
+    Object.assign(event, { touches, changedTouches })
+    changedTouches[0].target.dispatchEvent(event)
+    return event
+  }
+
+  /** Side by side around a point. */
+  function twoFingers(target: Element, [x, y]: Point, reach = 20): Finger[] {
+    return [finger(0, target, [x - reach, y]), finger(1, target, [x + reach, y])]
+  }
+
+  function useTouchScreen(): void {
+    vi.stubGlobal('navigator', { ...navigator, maxTouchPoints: 5 })
   }
 
   function press(key: string, init: KeyboardEventInit = {}): KeyboardEvent {
@@ -176,9 +204,57 @@ describe('interactive map', () => {
       })
 
       it('keeps the buttons in a column on a taller map', () => {
-        drawIn(343, 300)
+        drawIn(640, 300)
         const lefts = buttonCorners().map(([x]) => x)
         expect(new Set(lefts).size).toBe(1)
+      })
+
+      describe('on a phone', () => {
+        const LEGEND: ChartOptions = { layers: [{ kind: 'regions', props: {} }], legendPosition: 'bottom' }
+        const VALUES: ChartData = { labels: ['FRA', 'DEU'], values: [1, 2] }
+
+        function plotBottom({ svg, height }: MapContext): number {
+          const area = svg.querySelector('.bc-map__plane')!.parentElement!
+          return offsetOf(area)[1] + height
+        }
+
+        function expectRowBelow(ctx: MapContext, bottom: number): void {
+          const corners = buttonCorners()
+          expect(new Set(corners.map(([, y]) => y)).size).toBe(1)
+          for (const [x, y] of corners) {
+            expect(y).toBeGreaterThanOrEqual(bottom)
+            expect(y + SIZE).toBeLessThanOrEqual(400)
+            expect(x + SIZE).toBeLessThanOrEqual(343)
+          }
+        }
+
+        it('sets the buttons in a row below the map, where they stay once it is zoomed', async () => {
+          const ctx = drawIn(343, 400)
+          expectRowBelow(ctx, plotBottom(ctx))
+          const corners = buttonCorners()
+          click('zoom-in')
+          await nextFrame()
+          expect(buttonCorners()).toEqual(corners)
+          expect(latest().height).toBe(ctx.height)
+        })
+
+        it('sets the row below a legend at the bottom', () => {
+          container.dataset.bcContentWidth = '343'
+          container.dataset.bcContentHeight = '400'
+          const plain = draw({ ...EUROPE, frame: null }, VALUES)
+          const fullBottom = plotBottom(plain)
+          const ctx = draw({ ...EUROPE, ...LEGEND, frame: null }, VALUES)
+          expect(plotBottom(ctx)).toBeLessThan(fullBottom)
+          expectRowBelow(ctx, fullBottom)
+        })
+
+        it('lays out the map of an author as it will be published, with the buttons in a row above it', () => {
+          container.dataset.bcAuthoring = ''
+          const ctx = drawIn(343, 400)
+          expect(ctx.height).toBe(400)
+          const tops = buttonCorners().map(([, y]) => y)
+          expect(new Set(tops)).toEqual(new Set([12]))
+        })
       })
 
       it('reaches the three actions with the keyboard', async () => {
@@ -214,6 +290,57 @@ describe('interactive map', () => {
       container.dataset.bcStatic = ''
       renderChart(container, astToDefinition(parse('chart map { interactive = true }')))
       expect(svg().getAttribute('role')).toBe('img')
+    })
+
+    describe('on a touch screen', () => {
+      interface Area { left: number, right: number, top: number, bottom: number }
+
+      const sizeOf = ({ left, right, top, bottom }: Area): Point => [right - left, bottom - top]
+
+      /** In the group of the controls, whose buttons are 32 px wide and 36 px apart. */
+      function touchAreas(): Area[] {
+        const buttons = [...container.querySelectorAll('.bc-map__controls [role="button"]')]
+        return buttons.map((button) => {
+          const [x, y] = button.getAttribute('transform')!.match(/-?[\d.]+/g)!.map(Number)
+          const outline = button.querySelector('.bc-map__touch-area')!.getAttribute('d')!
+          const [left, top, right, bottom] = outline.match(/-?[\d.]+/g)!.map(Number)
+          return { left: x + left, right: x + right, top: y + top, bottom: y + bottom }
+        })
+      }
+
+      it('the buttons of a column have an area of about 44 px each, off the other buttons', () => {
+        draw()
+        const areas = touchAreas()
+        expect(areas.map(sizeOf)).toEqual([[44, 44], [44, 40], [44, 44]])
+        areas.forEach(({ top, bottom }, index) => {
+          expect(top).toBeGreaterThanOrEqual(index * 36 - (index === 0 ? 12 : 4))
+          expect(bottom).toBeLessThanOrEqual((index + 1) * 36 + (index === 2 ? 8 : 0))
+        })
+        for (const [above, below] of d3.pairs(areas)) {
+          expect(above.bottom).toBeLessThanOrEqual(below.top)
+        }
+      })
+
+      it.each(['65', '400'])('the buttons of a row too, on a phone map %s px high', (height) => {
+        container.dataset.bcContentWidth = '343'
+        container.dataset.bcContentHeight = height
+        draw({ ...EUROPE, frame: null })
+        const areas = touchAreas()
+        expect(areas.map(sizeOf)).toEqual([[44, 44], [40, 44], [44, 44]])
+        for (const [before, after] of d3.pairs(areas)) {
+          expect(before.right).toBeLessThanOrEqual(after.left)
+        }
+      })
+
+      it('the areas are invisible, and only there on touch screens', () => {
+        draw()
+        const area = control('zoom-in').querySelector('.bc-map__touch-area')!
+        expect(area.getAttribute('fill')).toBe('transparent')
+        expect(area.getAttribute('display')).toBe('none')
+        for (const css of [CHART_SCSS, CHART_CSS]) {
+          expect(css).toMatch(/@media \(any-pointer: coarse\) \{\s*\.bc-map__touch-area \{\s*display: inline;/)
+        }
+      })
     })
 
     it('controls are 32 px targets with visible focus rings in light and dark', () => {
@@ -363,24 +490,47 @@ describe('interactive map', () => {
       expect(events).toHaveLength(0)
     })
 
-    it('keeps the touched element in the page until the finger is lifted', async () => {
-      vi.stubGlobal('navigator', { ...navigator, maxTouchPoints: 5 })
+    it('two fingers move the map', async () => {
+      useTouchScreen()
+      const place = placeAt(draw(), [200, 150])
+      touch('touchstart', twoFingers(svg(), [200, 150]))
+      expect(touch('touchmove', twoFingers(svg(), [250, 180])).defaultPrevented).toBe(true)
+      await nextFrame()
+      expect(viewOf(latest()).zoom).toBeCloseTo(4)
+      expectAt(latest(), place, [250, 180])
+    })
+
+    it('two fingers put down one after the other zoom the map, whatever they are on', async () => {
+      useTouchScreen()
+      const place = placeAt(draw(), [200, 150])
+      const france = container.querySelector('[data-region-id="FRA"]')!
+      const germany = container.querySelector('[data-region-id="DEU"]')!
+      const first = finger(0, france, [180, 150])
+      const second = finger(1, germany, [220, 150])
+      touch('touchstart', [first])
+      touch('touchstart', [second], [first, second])
+      const movedSecond = finger(1, germany, [240, 150])
+      touch('touchmove', [movedSecond], [first, movedSecond])
+      await nextFrame()
+      const movedFirst = finger(0, france, [160, 150])
+      touch('touchmove', [movedFirst], [movedFirst, movedSecond])
+      await nextFrame()
+      expect(viewOf(latest()).zoom).toBeCloseTo(5)
+      expectAt(latest(), place, [200, 150])
+    })
+
+    it('keeps the touched element in the page until the fingers are lifted', async () => {
+      useTouchScreen()
       const place = placeAt(draw(), [200, 150])
       const touched = container.querySelector('[data-region-id="FRA"]')!
-      const touch = (type: string, clientX: number, clientY: number, isDown = true) => {
-        const event = new Event(type, { bubbles: true, cancelable: true })
-        const finger = { identifier: 1, target: touched, clientX, clientY }
-        Object.assign(event, { touches: isDown ? [finger] : [], changedTouches: [finger] })
-        touched.dispatchEvent(event)
-      }
-      touch('touchstart', 200, 150)
-      touch('touchmove', 250, 180)
+      touch('touchstart', twoFingers(touched, [200, 150]))
+      touch('touchmove', twoFingers(touched, [250, 180]))
       await nextFrame()
       expect(touched.isConnected).toBe(true)
-      touch('touchmove', 300, 220)
+      touch('touchmove', twoFingers(touched, [300, 220]))
       await nextFrame()
       expectAt(latest(), place, [300, 220])
-      touch('touchend', 300, 220, false)
+      touch('touchend', twoFingers(touched, [300, 220]), [])
       expect(touched.isConnected).toBe(false)
       expect(container.querySelectorAll('[data-region-id="FRA"]')).toHaveLength(1)
     })
@@ -392,14 +542,6 @@ describe('interactive map', () => {
     const definition = astToDefinition(parse('chart map { projection = "mercator" center = "10,48" zoom = 4 interactive = true marker "A" { at = "0,0" } }'))
 
     const inPage = ([x, y]: Point): Point => [x + PLACE_IN_PAGE[0], y + PLACE_IN_PAGE[1]]
-
-    function touch(type: string, target: Element, point: Point): void {
-      const [clientX, clientY] = inPage(point)
-      const finger = { identifier: 1, target, clientX, clientY }
-      const event = new Event(type, { bubbles: true, cancelable: true })
-      Object.assign(event, { touches: type === 'touchend' ? [] : [finger], changedTouches: [finger] })
-      target.dispatchEvent(event)
-    }
 
     beforeEach(() => {
       vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
@@ -426,19 +568,19 @@ describe('interactive map', () => {
       expectAt(latest(), place, [120, 100])
     })
 
-    it.each(['[data-region-id="FRA"]', 'svg.bc-map'])('a finger put on %s keeps moving the new map', async (selector) => {
-      vi.stubGlobal('navigator', { ...navigator, maxTouchPoints: 5 })
+    it.each(['[data-region-id="FRA"]', 'svg.bc-map'])('two fingers put on %s keep moving the new map', async (selector) => {
+      useTouchScreen()
       const place = placeAt(latest(), START)
       const touched = container.querySelector(selector)!
-      touch('touchstart', touched, START)
-      touch('touchmove', touched, [180, 140])
+      touch('touchstart', twoFingers(touched, inPage(START)))
+      touch('touchmove', twoFingers(touched, inPage([180, 140])))
       await nextFrame()
       renderChart(container, definition)
-      touch('touchmove', touched, [120, 100])
+      touch('touchmove', twoFingers(touched, inPage([120, 100])))
       await nextFrame()
       expectAt(latest(), place, [120, 100])
       expect(container.querySelectorAll('[data-region-id="DEU"]')).toHaveLength(1)
-      touch('touchend', touched, [120, 100])
+      touch('touchend', twoFingers(touched, inPage([120, 100])), [])
       expect(touched.isConnected).toBe(false)
     })
 
@@ -468,6 +610,88 @@ describe('interactive map', () => {
       expect(hint()).not.toBeNull()
       vi.advanceTimersByTime(100)
       expect(hint()).toBeNull()
+    })
+
+    describe('under one finger', () => {
+      const swipe = (target: Element) => {
+        touch('touchstart', [finger(0, target, [200, 250])])
+        const move = touch('touchmove', [finger(0, target, [200, 150])])
+        return { move, lift: () => touch('touchend', [finger(0, target, [200, 150])], []) }
+      }
+
+      beforeEach(useTouchScreen)
+
+      it('leaves the scroll to the page, and shows a hint for 1.5 s', () => {
+        draw()
+        vi.useFakeTimers()
+        for (let count = 0; count < 2; count += 1) {
+          const { move, lift } = swipe(svg())
+          lift()
+          expect(move.defaultPrevented).toBe(false)
+          expect(events).toHaveLength(0)
+          expect(hint()?.textContent).toBe(TOUCH_HINT)
+          vi.advanceTimersByTime(1500)
+          expect(hint()).toBeNull()
+        }
+      })
+
+      it('scrolls the page over a focused map too', () => {
+        draw()
+        svg().focus()
+        expect(swipe(svg()).move.defaultPrevented).toBe(false)
+        expect(events).toHaveLength(0)
+      })
+
+      it('replaces the hint about the wheel', () => {
+        draw()
+        wheel([200, 150], {})
+        swipe(svg())
+        expect(container.querySelectorAll('.bc-map__hint')).toHaveLength(1)
+        expect(hint()?.textContent).toBe(TOUCH_HINT)
+      })
+
+      it('a tap shows no hint', () => {
+        draw()
+        touch('touchstart', [finger(0, svg(), [200, 150])])
+        touch('touchend', [finger(0, svg(), [200, 150])], [])
+        expect(hint()).toBeNull()
+      })
+
+      it('shows no hint for the finger left after two have moved the map', () => {
+        draw()
+        const [first, second] = twoFingers(svg(), [200, 150])
+        touch('touchstart', [first])
+        touch('touchstart', [second], [first, second])
+        touch('touchmove', twoFingers(svg(), [220, 150]))
+        touch('touchend', [second], [first])
+        touch('touchmove', [finger(0, svg(), [150, 150])])
+        expect(hint()).toBeNull()
+      })
+
+      it('nor after both were put down at once', () => {
+        draw()
+        const [first, second] = twoFingers(svg(), [200, 150])
+        touch('touchstart', [first, second])
+        touch('touchmove', twoFingers(svg(), [220, 150]))
+        touch('touchend', [second], [first])
+        touch('touchmove', [finger(0, svg(), [150, 150])])
+        expect(hint()).toBeNull()
+      })
+
+      it('shows the hint again after the browser has taken a swipe over', () => {
+        draw()
+        touch('touchstart', [finger(0, svg(), [200, 250])])
+        touch('touchcancel', [finger(0, svg(), [200, 250])], [])
+        expect(hint()).toBeNull()
+        swipe(svg())
+        expect(hint()?.textContent).toBe(TOUCH_HINT)
+      })
+
+      it('the browser may scroll the page, but not zoom it', () => {
+        for (const css of [CHART_SCSS, CHART_CSS]) {
+          expect(css).toMatch(/\.bc-map--interactive\s*\{[^}]*touch-action: pan-x pan-y;/)
+        }
+      })
     })
 
     it('the hint is written on a background, in light and dark', () => {
@@ -962,19 +1186,13 @@ describe('interactive map', () => {
     })
 
     it('two fingers zoom around the place between them', async () => {
-      vi.stubGlobal('navigator', { ...navigator, maxTouchPoints: 5 })
+      useTouchScreen()
       const start = draw({ ...FLAT[0][1], layers: [MARKER] }).project(AUSTIN)!
       const target = svg()
-      const pinch = (type: string, reach: number) => {
-        const event = new Event(type, { bubbles: true, cancelable: true })
-        const fingers = [-reach, reach].map((shift, identifier) => ({ identifier, target, clientX: start[0] + shift, clientY: start[1] }))
-        Object.assign(event, { touches: type === 'touchend' ? [] : fingers, changedTouches: fingers })
-        target.dispatchEvent(event)
-      }
-      pinch('touchstart', 20)
-      pinch('touchmove', 40)
+      touch('touchstart', twoFingers(target, start, 20))
+      touch('touchmove', twoFingers(target, start, 40))
       await nextFrame()
-      pinch('touchend', 40)
+      touch('touchend', twoFingers(target, start, 40), [])
       expect(drawnScale('.bc-map__plane')).toBeCloseTo(2)
       expect(drawnScale('.bc-map__marker__body')).toBe(1)
       const place = translation('.bc-map__marker')
@@ -998,15 +1216,46 @@ describe('interactive map', () => {
       expect(drawnScale('.bc-map__symbol__shape')).toBe(1)
     })
 
-    it('region labels that no longer fit leave as the map zooms out', async () => {
+    it('region labels that no longer fit leave their region as the map zooms out', async () => {
       const options = { ...FLAT[0][1], layers: [{ kind: 'regions', props: { labels: 'name' } }] }
       draw(options, { labels: ['Texas', 'Ohio'], values: [1, 2] })
       const labels = () => [...container.querySelectorAll('.bc-map__region-labels text')].map(text => text.textContent)
-      expect(labels()).toContain('Texas')
+      const lineCount = () => container.querySelectorAll('.bc-map__region-labels line').length
+      expect(labels()).toEqual(expect.arrayContaining(['Texas', 'Montana']))
+      expect(lineCount()).toBe(0)
       click('zoom-out')
       click('zoom-out')
       await nextFrame()
-      expect(labels()).toEqual([])
+      expect(labels()).toEqual(['Texas', 'Ohio'])
+      expect(lineCount()).toBe(2)
+    })
+
+    it('the lines of region labels wait for the end of a drag', async () => {
+      const options = { ...FLAT[0][1], layers: [{ kind: 'regions', props: { labels: 'both' } }] }
+      draw(options, { labels: ['Texas', 'Ohio'], values: [1, 2] })
+      const countOf = (tag: string) => container.querySelectorAll(`.bc-map__region-labels ${tag}`).length
+      click('zoom-out')
+      click('zoom-out')
+      await nextFrame()
+      expect(countOf('line')).toBe(2)
+      mouse('mousedown', svg(), [200, 150])
+      mouse('mousemove', window, [210, 150])
+      await nextFrame()
+      expect(countOf('text')).toBe(0)
+      mouse('mouseup', window, [210, 150])
+      await nextFrame()
+      expect(countOf('line')).toBe(2)
+    })
+
+    it('a drag of a map without such labels ends without another draw', async () => {
+      draw()
+      mouse('mousedown', svg(), [200, 150])
+      mouse('mousemove', window, [210, 150])
+      await nextFrame()
+      const drawCount = contexts.length
+      mouse('mouseup', window, [210, 150])
+      await nextFrame()
+      expect(contexts).toHaveLength(drawCount)
     })
 
     it.each(FLAT.slice(0, 2))('region labels keep off the symbols as the map zooms in on %s', async (_, options) => {

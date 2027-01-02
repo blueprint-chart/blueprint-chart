@@ -291,10 +291,10 @@ chart map {
 }
 ```
 
-- A line links the text to its place, unless `textOffsetX` and `textOffsetY` are both `0`. Set `showLine = false` to remove it.
+- A line links the text to its place, unless `textOffsetX` and `textOffsetY` are both `0` or the text is on the symbol of its place. Set `showLine = false` to remove it.
 - `note` works as on any chart. `range` is not drawn, because a map has no axis.
 - On a tile grid, only regions can be annotated.
-- On a map narrower than 480 px, annotations become numbered dots, with their texts listed below.
+- On a map narrower than 480 px, annotations become numbered dots, with their texts listed below. The dot of a small region stands beside it, with a short line that shows even with `showLine = false`. On a tile grid, the dot stays on its tile.
 - `highlight` takes a region, or the name of a marker, an area, a path or a symbol.
 
 ### Types

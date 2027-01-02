@@ -5,6 +5,7 @@ import { DEFAULT_COLORS } from '../../palettes'
 import { loadBasemap, peekMapBasemap, type Basemap } from './basemaps'
 import { DEFAULT_INSET_PROJECTION, INSET_CORNERS, INSET_SIZE_RANGE, layersOf, parseInRange, readInsetConfig, type MapConfig, type MapView } from './config'
 import { registerMapLayer, type MapContext } from './context'
+import { drawnTileStyle } from './ink'
 import { crosses, MAP_BACKGROUND, overlaps, reserveBoxes, type LabelBox, type Line } from './labels'
 import { findRegion } from './match'
 import { applyView, canDraw, createProjection, currentView, isHemisphere, isMovable, viewTarget } from './projection'
@@ -19,6 +20,13 @@ interface InsetPlan {
   box: LabelBox
   projection: d3.GeoProjection
   basemap: Basemap
+}
+
+interface InsetColors {
+  background: string
+  frame: string
+  land: string
+  border: string
 }
 
 export type Corner = typeof INSET_CORNERS[number]
@@ -294,7 +302,17 @@ function extentOutline(ctx: MapContext, projection: d3.GeoProjection): string {
   return Number.isFinite(x) && Number.isFinite(y) ? markerOutline([x, y]) : ''
 }
 
-function drawFrame(group: SVGGElement, box: LabelBox): void {
+/** Tiles keep their own colors whatever the theme of the page, and the inset lies on them. */
+function insetColors(ctx: MapContext): InsetColors {
+  const style = drawnTileStyle(ctx)
+  if (!style) {
+    return { background: MAP_BACKGROUND, frame: FRAME_STROKE, land: LAND_FILL, border: BORDER_STROKE }
+  }
+  const { background, frame, land } = style
+  return { background, frame, land, border: background }
+}
+
+function drawFrame(group: SVGGElement, box: LabelBox, { background, frame }: InsetColors): void {
   d3.select(group)
     .append('rect')
     .attr('class', 'bc-map__inset__frame')
@@ -302,8 +320,8 @@ function drawFrame(group: SVGGElement, box: LabelBox): void {
     .attr('y', box.y)
     .attr('width', box.width)
     .attr('height', box.height)
-    .attr('fill', MAP_BACKGROUND)
-    .attr('stroke', FRAME_STROKE)
+    .attr('fill', background)
+    .attr('stroke', frame)
     .attr('stroke-width', FRAME_WIDTH)
 }
 
@@ -319,14 +337,14 @@ function appendContent({ svg, container }: MapContext, group: SVGGElement, { x, 
   return content.node()!
 }
 
-function drawLand(content: SVGGElement, { projection, basemap }: InsetPlan): void {
+function drawLand(content: SVGGElement, { projection, basemap }: InsetPlan, colors: InsetColors): void {
   const land: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: basemap.features }
   d3.select(content)
     .append('path')
     .attr('class', 'bc-map__inset__land')
     .attr('d', d3.geoPath(projection)(land) ?? '')
-    .attr('fill', LAND_FILL)
-    .attr('stroke', BORDER_STROKE)
+    .attr('fill', colors.land)
+    .attr('stroke', colors.border)
     .attr('stroke-width', BORDER_WIDTH)
 }
 
@@ -351,9 +369,10 @@ function drawInset(ctx: MapContext): void {
     return
   }
   const group = d3.select(ctx.overlay).append('g').attr('class', 'bc-map__inset').node()!
-  drawFrame(group, plan.box)
+  const colors = insetColors(ctx)
+  drawFrame(group, plan.box, colors)
   const content = appendContent(ctx, group, plan.box)
-  drawLand(content, plan)
+  drawLand(content, plan, colors)
   drawExtent(ctx, content, plan)
 }
 

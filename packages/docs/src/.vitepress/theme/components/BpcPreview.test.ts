@@ -17,8 +17,8 @@ vi.mock('vitepress', () => ({
 // runner. Mirror the real message contract the component depends on. The
 // buildSrcdoc stub echoes the theme flag it receives so tests can assert it.
 vi.mock('@blueprint-chart/lib/embed', () => ({
-  buildSrcdoc: (dsl: string, url: string, theme?: string) =>
-    `<!DOCTYPE html><html data-theme='${theme ?? ''}'><script src="${url}"></script><script>BlueprintChart.renderBpc(x, ${JSON.stringify(dsl)})</script>`,
+  buildSrcdoc: (dsl: string, url: string, theme?: string, sources?: { assetBase?: string }) =>
+    `<!DOCTYPE html><html data-theme='${theme ?? ''}' data-asset-base='${sources?.assetBase ?? ''}'><script src="${url}"></script><script>BlueprintChart.renderBpc(x, ${JSON.stringify(dsl)})</script>`,
   readResizeHeight: (data: unknown) =>
     (data as { type?: string, height?: unknown })?.type === 'blueprint-chart-resize'
     && typeof (data as { height?: unknown }).height === 'number'
@@ -55,6 +55,17 @@ describe('BpcPreview', () => {
     // useData is stubbed to isDark=false, so the light theme flag is forwarded.
     const srcdoc = wrapper.get('iframe.bpc-preview__frame').attributes('srcdoc')!
     expect(srcdoc).toContain('data-theme=\'light\'')
+  })
+
+  it('asks for the map files on the docs site', async () => {
+    const wrapper = mount(BpcPreview, {
+      props: { source: 'chart map { basemap = "world-countries" }', active: true },
+    })
+    await nextTick()
+
+    const srcdoc = wrapper.get('iframe.bpc-preview__frame').attributes('srcdoc')!
+    const { origin } = globalThis.location
+    expect(srcdoc).toContain(`data-asset-base='${origin}/geo/'`)
   })
 
   it('keeps srcdoc empty until the preview tab is active', async () => {

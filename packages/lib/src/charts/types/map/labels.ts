@@ -16,7 +16,7 @@ type AnyPosition = LabelPosition | HalfwayPosition
 export type Line = [Point, Point]
 type LabelSize = Pick<LabelBox, 'width' | 'height'>
 type Bounds = Pick<MapContext, 'width' | 'height'>
-type InkAt = (point: Point) => Ink
+type InkAt = (point: Point, candidate: LabelCandidate) => Ink
 
 export interface LabelCandidate {
   id: string
@@ -30,10 +30,14 @@ export interface LabelCandidate {
   priority: number
   fontSize?: number
   fontWeight?: number
+  /** In px. */
+  letterSpacing?: number
   /** In order of preference. Only the center by default. */
   positions?: AnyPosition[]
   /** Distance in px between the anchor and the label, unless the position is the center. */
   offset?: number
+  /** Room in px to keep on both sides, beside anything the label must not cover. */
+  gap?: number
   /** Room a mark that is not round takes around the anchor. The offset then starts from its edges. */
   extent?: SymbolExtent
   /** The mark as it is drawn. The offset then starts where the label no longer overlaps it. */
@@ -50,11 +54,15 @@ export interface LabelCandidate {
   callout?: boolean
   /** Moves the label away and links it by a line even when there is room beside the anchor. */
   alwaysCallout?: boolean
+  /** Length in px. Leaves the label out rather than have a longer line, or one that crosses something, another line included. */
+  maxCallout?: number
   /** Always draws the label inside the map: shortened, at another position, or over others when there is no room left. */
   required?: boolean
   /** What the label names, for the background tiles not to name it again. */
   place?: NamedPlace
   color?: string
+  /** Color over the background tiles, where nothing else covers them. */
+  tileColor?: string
   /** Color of an outline that keeps the text readable over a busy ground. */
   halo?: string
   haloWidth?: number
@@ -228,9 +236,10 @@ function obstaclesOf({ overlay }: Pick<MapContext, 'overlay'>): Obstacles {
   return obstaclesByOverlay.get(overlay) ?? NO_OBSTACLES
 }
 
-export function labelSize(text: string, fontSize = LABEL_FONT_PX, fontWeight?: number): LabelSize {
+export function labelSize(text: string, fontSize = LABEL_FONT_PX, fontWeight?: number, letterSpacing = 0): LabelSize {
   const lines = text.split('\n')
-  const width = measureMaxTextWidth(lines, fontSize, fontWeight)
+  const letterCount = d3.max(lines, line => [...line].length) ?? 0
+  const width = measureMaxTextWidth(lines, fontSize, fontWeight) + letterCount * letterSpacing
   const height = lines.length * fontSize * LABEL_LINE_HEIGHT
   return { width, height }
 }
@@ -280,6 +289,17 @@ export function crosses(line: Line, box: LabelBox, gap = 0): boolean {
   }
   const [enter, leave] = ratiosInside(line, widen(box, gap))
   return enter < leave
+}
+
+/** On which side of a line a point is: positive, negative or zero. */
+function sideOf([[x1, y1], [x2, y2]]: Line, [x, y]: Point): number {
+  return Math.sign((x2 - x1) * (y - y1) - (y2 - y1) * (x - x1))
+}
+
+export function areCrossing(a: Line, b: Line): boolean {
+  const isAcrossB = sideOf(b, a[0]) !== sideOf(b, a[1])
+  const isAcrossA = sideOf(a, b[0]) !== sideOf(a, b[1])
+  return isAcrossA && isAcrossB
 }
 
 /** Where a line has to end to stay out of a box. Undefined when it starts inside. */
@@ -398,8 +418,8 @@ function displacementsOf({ callout, alwaysCallout }: LabelCandidate, displacemen
 }
 
 function* placementsOf(candidate: LabelCandidate, displacements = DISPLACEMENTS, positions = candidate.positions ?? ['C']): Generator<Placement> {
-  const { text, fontSize, fontWeight } = candidate
-  const size = labelSize(text, fontSize, fontWeight)
+  const { text, fontSize, fontWeight, letterSpacing } = candidate
+  const size = labelSize(text, fontSize, fontWeight, letterSpacing)
   const nearestPoints = new Map<AnyPosition, Point>()
   for (const displacement of displacementsOf(candidate, displacements)) {
     for (const position of positions) {
@@ -414,8 +434,8 @@ function* placementsOf(candidate: LabelCandidate, displacements = DISPLACEMENTS,
 
 /** The other marks a label can come too close to, wherever it ends up. */
 function marksInReach(candidate: LabelCandidate): LabelledMark[] {
-  const { anchor: [x, y], text, fontSize, fontWeight, offset = DEFAULT_OFFSET, mark, marks = [] } = candidate
-  const { width, height } = labelSize(text, fontSize, fontWeight)
+  const { anchor: [x, y], text, fontSize, fontWeight, letterSpacing, offset = DEFAULT_OFFSET, mark, marks = [] } = candidate
+  const { width, height } = labelSize(text, fontSize, fontWeight, letterSpacing)
   const displacements = displacementsOf(candidate, FAR_DISPLACEMENTS)
   const farthestStart = (mark?.reach ?? 0) + offset + Math.max(...displacements)
   const reach = farthestStart + Math.hypot(width, height) + offset + OWN_MARK_MARGIN
@@ -526,11 +546,20 @@ function isMarkCrossed(mark: LabelledMark, line: Line): boolean {
   return mark.isCrossedBy(line) || runsThroughMiddle(line, mark)
 }
 
+function isLineApart(line: Line, maxLength: number, { lines }: Obstacles): boolean {
+  const [[x1, y1], [x2, y2]] = line
+  const isShort = Math.hypot(x2 - x1, y2 - y1) <= maxLength
+  return isShort && !lines.some(other => areCrossing(line, other))
+}
+
 function isLineClear(placement: Placement, obstacles: Obstacles): boolean {
-  const { mark, marks = [] } = placement.candidate
+  const { mark, marks = [], maxCallout } = placement.candidate
   const { callout } = placement.label
   if (!callout) {
     return true
+  }
+  if (maxCallout !== undefined && !isLineApart(callout, maxCallout, obstacles)) {
+    return false
   }
   const others = marks.filter(other => other !== mark)
   return !isLineOverBox(placement, obstacles) && !others.some(other => isMarkCrossed(other, callout))
@@ -542,7 +571,8 @@ function isClearOfLines(placement: Placement, obstacles: Obstacles): boolean {
 
 function isClearOfRooms(placement: Placement, obstacles: Obstacles): boolean {
   const rooms = roomsToAvoid(placement, obstacles)
-  return !rooms.some(room => overlaps(placement.box, room))
+  const { gap } = placement.candidate
+  return !rooms.some(room => overlaps(placement.box, room, gap))
 }
 
 function hasRoom(placement: Placement, bounds: Bounds, obstacles: Obstacles): boolean {
@@ -563,7 +593,7 @@ function findPlacement(candidate: LabelCandidate, bounds: Bounds, obstacles: Obs
       continue
     }
     const isUncrossed = isClearOfLines(placement, obstacles)
-    const isUseful = isUncrossed || !crossing
+    const isUseful = isUncrossed || (!crossing && candidate.maxCallout === undefined)
     if (!isUseful || !isClearOfMarks(placement)) {
       continue
     }
@@ -650,7 +680,8 @@ function isLineOver({ label: { callout } }: Placement, other: Placement): boolea
 
 function isInTheWay(other: Placement, moved: Placement): boolean {
   const { callout } = other.label
-  if (overlaps(moved.box, other.box, neighborGapOf(other)) || isLineOver(moved, other)) {
+  const isLineCrossed = moved.candidate.maxCallout !== undefined && moved.label.callout && callout && areCrossing(moved.label.callout, callout)
+  if (isLineCrossed || overlaps(moved.box, other.box, neighborGapOf(other)) || isLineOver(moved, other)) {
     return true
   }
   return callout !== undefined && crosses(callout, moved.box, lineGapOf(moved))
@@ -1159,7 +1190,7 @@ function drawCallout(group: SVGGElement, { id, callout }: PlacedLabel, { memberI
     .attr('stroke', color)
 }
 
-function drawText(group: SVGGElement, { id, text, x, y, textAnchor }: PlacedLabel, { fontSize, fontWeight, halo, haloWidth, memberIds }: LabelCandidate, color: string): void {
+function drawText(group: SVGGElement, { id, text, x, y, textAnchor }: PlacedLabel, { fontSize, fontWeight, letterSpacing, halo, haloWidth, memberIds }: LabelCandidate, color: string): void {
   const lines = text.split('\n')
   const firstLineShift = 0.35 - (lines.length - 1) / 2 * LABEL_LINE_HEIGHT
   const element = d3.select(group)
@@ -1173,6 +1204,7 @@ function drawText(group: SVGGElement, { id, text, x, y, textAnchor }: PlacedLabe
     .attr('text-anchor', textAnchor)
     .attr('font-size', `${fontSize ?? LABEL_FONT_PX}px`)
     .attr('font-weight', fontWeight ?? null)
+    .attr('letter-spacing', letterSpacing ? `${letterSpacing}px` : null)
     .attr('fill', color)
   if (halo) {
     element
@@ -1234,7 +1266,7 @@ export function drawPlacement(group: SVGGElement, { candidate, label }: Placemen
 export function withInk(placement: Placement, inkAt: InkAt): Placement {
   const { candidate, box } = placement
   const middle: Point = [box.x + box.width / 2, box.y + box.height / 2]
-  const { color, halo } = inkAt(middle)
+  const { color, halo } = inkAt(middle, candidate)
   return { ...placement, candidate: { ...candidate, color: candidate.color ?? color, halo } }
 }
 
@@ -1244,11 +1276,15 @@ export function drawLabels(ctx: MapContext, layerClass: string, candidates: Labe
   }
   const arranged = arrangeInOverlay(ctx, candidates)
   const placements = inkAt ? arranged.map(placement => withInk(placement, inkAt)) : arranged
-  const group = d3.select(ctx.overlay)
+  drawPlacements(ctx, layerClass, placements)
+  return placements.map(({ label }) => label)
+}
+
+export function drawPlacements({ overlay }: Pick<MapContext, 'overlay'>, layerClass: string, placements: Placement[]): void {
+  const group = d3.select(overlay)
     .append('g')
     .attr('class', layerClass)
     .attr('pointer-events', 'none')
     .node()!
   placements.forEach(placement => drawPlacement(group, placement))
-  return placements.map(({ label }) => label)
 }

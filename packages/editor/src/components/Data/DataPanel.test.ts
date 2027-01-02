@@ -132,6 +132,10 @@ function mountPanel() {
 }
 
 describe('DataPanel', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
   it('reads the pasted text again when the decimal separator changes', async () => {
     const w = mountPanel()
     dataViewRef.value = 'structure'

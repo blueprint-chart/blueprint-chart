@@ -7,6 +7,7 @@ import type {
   HighlightConfig,
   AreaFillConfig,
   LayerConfig,
+  MapFrame,
   OverlayConfig,
   AnnotationConfig,
   SeriesOverride,
@@ -25,6 +26,8 @@ export interface ChartDefinition {
   highlights?: HighlightConfig[]
   areaFills?: AreaFillConfig[]
   layers?: LayerConfig[]
+  /** Only needed without `scenes`, which hold the same. */
+  mapFrames?: MapFrame[]
   overlays?: OverlayConfig[]
   annotations?: AnnotationConfig[]
   seriesOverrides?: SeriesOverride[]

@@ -27,6 +27,9 @@ export const useDataTransformsStore = defineStore('dataTransforms', () => {
     return source.map(({ type, config }) => ({ type, config }))
   })
 
+  /** The pipeline of the scene being edited, before it is written to the scene. */
+  const sceneSteps = computed(() => stashed.value ? steps.value : undefined)
+
   function restoreChartSteps(saved: TransformStepInput[]) {
     const restored = saved.map((step, index) => ({ ...step, id: String(index + 1) }))
     if (stashed.value) {
@@ -126,12 +129,12 @@ export const useDataTransformsStore = defineStore('dataTransforms', () => {
   }
 
   /** Swap the chart-level pipeline out for a scene's; no-op stash if one is already held. */
-  function enterScene(sceneSteps: TransformStep[]) {
+  function enterScene(ownSteps: TransformStep[]) {
     if (!stashed.value) {
       baseSteps.value = snapshot()
       stashed.value = true
     }
-    hydrate(sceneSteps)
+    hydrate(ownSteps)
   }
 
   /** Restore the stashed chart-level pipeline and return the scene's steps.
@@ -141,11 +144,11 @@ export const useDataTransformsStore = defineStore('dataTransforms', () => {
     if (!stashed.value) {
       return null
     }
-    const sceneSteps = snapshot()
+    const ownSteps = snapshot()
     hydrate(baseSteps.value)
     baseSteps.value = []
     stashed.value = false
-    return sceneSteps
+    return ownSteps
   }
 
   function reset() {
@@ -168,6 +171,7 @@ export const useDataTransformsStore = defineStore('dataTransforms', () => {
     steps,
     baseSteps,
     chartSteps,
+    sceneSteps,
     restoreChartSteps,
     enterScene,
     exitScene,
@@ -191,11 +195,12 @@ export const useDataTransformsStore = defineStore('dataTransforms', () => {
  */
 export function useDataTransforms() {
   const store = useDataTransformsStore()
-  const { steps, baseSteps, chartSteps } = storeToRefs(store)
+  const { steps, baseSteps, chartSteps, sceneSteps } = storeToRefs(store)
   return {
     steps,
     baseSteps,
     chartSteps,
+    sceneSteps,
     restoreChartSteps: store.restoreChartSteps,
     enterScene: store.enterScene,
     exitScene: store.exitScene,

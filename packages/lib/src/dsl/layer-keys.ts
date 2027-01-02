@@ -4,11 +4,10 @@ import { CLUSTER_RANGE, DASH_STYLES, INSET_CORNERS, INSET_SIZE_RANGE, LABEL_POSI
 import { listMarkerIcons } from '../charts/types/map/marker-icons'
 import { MATCH_KEYS } from '../charts/types/map/match'
 import { SHAPE_NAMES } from '../charts/types/map/symbol-shapes'
+import { LAYER_KINDS, type LayerKind } from './layer-kinds'
 import { LON_LAT_RULE, NUMBER_FORMAT_RULE, NUMBER_RULE, NUMBERS_RULE, POSITIVE_NUMBERS_RULE, rangeRule, type ValueRule } from './value-rules'
 
-export const LAYER_KINDS = ['regions', 'symbols', 'marker', 'area', 'path', 'inset', 'geometry', 'pattern'] as const
-
-export type LayerKind = (typeof LAYER_KINDS)[number]
+export { LAYER_KINDS, type LayerKind }
 
 export interface LayerKeySpec {
   /** As in the maps reference. */
@@ -57,6 +56,7 @@ export const LAYER_KEY_SPECS: Record<LayerKind, Record<string, LayerKeySpec>> = 
     key: MATCH_KEY,
     value: COLUMN,
     midpoint: { type: 'number', rule: NUMBER_RULE },
+    sharedScale: BOOLEAN,
     noDataColor: COLOR,
     stroke: COLOR,
     strokeWidth: STROKE_WIDTH,

@@ -79,8 +79,8 @@ export function useDslOutput() {
   const base = config._base
   const chartTheme = storeToRefs(useChartThemeStore()).chartTheme
   const { baseOptions } = useChartTypeOptions()
-  const { steps: transformSteps } = useDataTransforms()
-  const { scenes } = useScenes()
+  const { chartSteps, sceneSteps } = useDataTransforms()
+  const { scenes, activeScene } = useScenes()
   const { unparsedCode } = useUnparsedCode()
   const compact = shallowRef(false)
 
@@ -402,7 +402,7 @@ export function useDslOutput() {
       }
     }
 
-    for (const t of transformSteps.value) {
+    for (const t of chartSteps.value) {
       output += `\n  transform ${t.type} {\n`
       for (const [k, v] of Object.entries(t.config)) {
         if (v !== undefined && v !== '') {
@@ -703,8 +703,10 @@ export function useDslOutput() {
           output += `    }\n`
         }
       }
-      if (scene.transforms) {
-        for (const t of scene.transforms) {
+      const isActive = scene.id === activeScene.value?.id
+      const ownSteps = isActive && sceneSteps.value ? sceneSteps.value : scene.transforms
+      if (ownSteps) {
+        for (const t of ownSteps) {
           output += `\n    transform ${t.type} {\n`
           for (const [k, v] of Object.entries(t.config)) {
             if (v !== undefined && v !== '') {

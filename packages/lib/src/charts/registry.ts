@@ -606,6 +606,7 @@ const mapProjectionOpt: ChartOptionDef = {
     { value: 'mercator', text: 'Mercator' },
     { value: 'albers-usa', text: 'Albers USA' },
     { value: 'conic-conformal', text: 'Conic conformal' },
+    { value: 'conic-equal-area', text: 'Conic equal area' },
     { value: 'orthographic', text: 'Globe' },
   ],
 }
@@ -641,6 +642,7 @@ const mapViewOpts: ChartOptionDef[] = [
   { key: 'fit', type: ChartOptionType.Text, label: 'Fit to region', default: '' },
   { key: 'clip', type: ChartOptionType.Text, label: 'Clip to region', default: '' },
   { key: 'tilt', type: ChartOptionType.Text, label: 'Tilt', default: '0', placeholder: '0' },
+  { key: 'leaveOff', type: ChartOptionType.Text, label: 'Rows left off the map', default: '' },
 ]
 const mapLayerOpts: ChartOptionDef[] = [
   mapTilesOpt,
@@ -648,6 +650,7 @@ const mapLayerOpts: ChartOptionDef[] = [
   { key: 'buildings', type: ChartOptionType.Boolean, label: 'Buildings', default: false },
   { key: 'scaleBar', type: ChartOptionType.Boolean, label: 'Scale bar', default: false },
   { key: 'interactive', type: ChartOptionType.Boolean, label: 'Zoom and pan', default: false },
+  { key: 'rowNotice', type: ChartOptionType.Boolean, label: 'Name the rows left out', default: true },
 ]
 registerChart(ChartType.Map, map, [colorsOpt, paletteOpt, autoContrastOpt, allowDarkModeOpt, legendOpt, mapLegendPositionOpt, legendAnchorOpt, { ...tooltipsOpt, default: true }, ...mapViewOpts, ...mapLayerOpts])
 

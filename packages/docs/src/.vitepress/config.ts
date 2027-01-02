@@ -1,10 +1,11 @@
 import { defineConfig } from 'vitepress'
 import Icons from 'unplugin-icons/vite'
+import geo from '../../../editor/build/vite-plugin-geo'
 import { installBpcFence } from './theme/markdown/bpc-fence'
 
 export default defineConfig({
   vite: {
-    plugins: [Icons({ compiler: 'vue3' })],
+    plugins: [Icons({ compiler: 'vue3' }), geo()],
     css: {
       preprocessorOptions: {
         scss: {

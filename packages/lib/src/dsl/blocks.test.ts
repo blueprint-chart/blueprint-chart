@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { BLOCKS } from './blocks'
+import { BLOCKS, describeUnknownBlock, isUnknownBlock } from './blocks'
 import { parse as peggyParse } from './grammar'
+import { LAYER_KINDS } from './layer-kinds'
 import { parse } from './parser'
 
 interface Expectation {
@@ -10,7 +11,7 @@ interface Expectation {
 
 function readExpectedKeywords(code: string): string[] {
   try {
-    peggyParse(code)
+    peggyParse(code, { layerKinds: LAYER_KINDS, describeUnknownBlock, isUnknownBlock })
   }
   catch (error) {
     const { expected } = error as { expected: Expectation[] }
@@ -23,7 +24,7 @@ function readExpectedKeywords(code: string): string[] {
 describe('BLOCKS', () => {
   it('lists the block keywords of the grammar', () => {
     const keywords = readExpectedKeywords('chart map { !')
-    expect(new Set(BLOCKS)).toEqual(new Set(keywords))
+    expect(new Set(BLOCKS)).toEqual(new Set([...keywords, ...LAYER_KINDS]))
   })
 
   it.each(BLOCKS)('does not call a broken %s block unknown', (block) => {

@@ -14,9 +14,11 @@ import { astToDefinition } from '../render/ast-to-definition'
 import { mergeLayers, resolveScene, resolveScenes, sceneOverlays } from '../render/resolve-scene'
 import type { ResolvedChartState } from '../render/types'
 import { dotPlotIssues } from '../charts/types/dot-plot/issues'
-import { geometryName, peekMapBasemap } from '../charts/types/map/basemaps'
+import { geometryName, hostedCountry, peekMapBasemap } from '../charts/types/map/basemaps'
 import { columnValues } from '../charts/types/map/columns'
 import { DEFAULT_BASEMAP, layersOf, readMapConfig, TILT_RANGE, ZOOM_RANGE } from '../charts/types/map/config'
+import { UNEVEN_IN_MERCATOR } from '../charts/types/map/distortion'
+import { withoutLeftOff } from '../charts/types/map/left-off'
 import { findRegion } from '../charts/types/map/match'
 import { TRANSFORM_TYPES } from '../transforms'
 import { SCENE_DURATION_MIN, SCENE_DURATION_MAX } from '../runtime/playback'
@@ -829,41 +831,96 @@ function validateCustomSteps(ast: ChartNode, errors: ValidationIssue[]): void {
 }
 
 const COUNT_THRESHOLD = 1000
-const NORMALIZED_NAME = /rate|share|percent|pct|%|per|density|index|ratio|average|mean|median/i
+const NORMALIZED_WORDS = [
+  'rates?', 'shares?', 'percent', 'percentages?', 'percentiles?', 'pct', 'per', 'capita', 'density', 'densities', 'index', 'indexes', 'indices',
+  'ratios?', 'proportions?', 'averages?', 'avg', 'means?', 'medians?',
+]
+/** Small values only look like counts when the name says so. */
+const COUNT_WORDS = [
+  'totals?', 'numbers?', 'counts?', 'population', 'people', 'persons?', 'inhabitants', 'residents', 'households', 'children', 'women', 'men',
+  'cases', 'deaths', 'births', 'victims', 'casualties', 'injuries', 'migrants', 'immigrants', 'emigrants', 'refugees', 'displaced',
+  'migration', 'immigration', 'emigration', 'arrivals', 'visitors', 'tourists', 'voters', 'votes', 'crimes', 'accidents', 'incidents',
+  'doctors', 'hospitals', 'schools', 'students', 'jobs', 'workers', 'employees', 'companies', 'farms', 'cars', 'vehicles',
+]
+const CHANGE_WORDS = ['growth', 'changes?']
+const NORMALIZED_NAME = wholeWords(NORMALIZED_WORDS)
+const COUNT_NAME = wholeWords(COUNT_WORDS)
+const CHANGE_NAME = wholeWords(CHANGE_WORDS)
+/** Such as "Deaths, %", "Cases/100k" and "People/km²", but not "Deaths 2022/2023". */
+const NORMALIZED_UNIT = /%|\/\s*(1[,.\s]?00|km)/i
+
+function wholeWords(words: string[]): RegExp {
+  return new RegExp(`(?<!\\p{L})(${words.join('|')})(?!\\p{L})`, 'iu')
+}
+
+function splitCamelCase(name: string): string {
+  return name.replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2')
+}
 
 function looksLikeCounts(name: string, values: (number | string | undefined)[]): boolean {
+  const words = splitCamelCase(name)
+  if (NORMALIZED_NAME.test(words) || NORMALIZED_UNIT.test(words)) {
+    return false
+  }
   const numbers = values.filter(value => typeof value === 'number')
   const hasLargeValue = numbers.some(value => value > COUNT_THRESHOLD)
-  return hasLargeValue && numbers.every(Number.isInteger) && !NORMALIZED_NAME.test(name)
+  const isNamedCount = COUNT_NAME.test(words) && !CHANGE_NAME.test(words)
+  return hasLargeValue || (isNamedCount && numbers.length > 0)
 }
 
 /** Name of the column the regions are colored by, when it holds raw counts. */
-function mapCountsColumn({ chartType, layers, data }: ResolvedChartState): string | undefined {
+function mapCountsColumn({ chartType, layers, data, options }: ResolvedChartState): string | undefined {
   const [regions] = layersOf({ layers }, 'regions')
   if (chartType !== ChartType.Map || !regions) {
     return undefined
   }
   const name = String(regions.props.value || data.series?.[0]?.name || '')
-  const values = columnValues(data, regions.props.value) ?? []
+  const mappedData = withoutLeftOff(data, options.leaveOff)
+  const values = columnValues(mappedData, regions.props.value) ?? []
   return looksLikeCounts(name, values) ? name : undefined
 }
 
 /** Past this zoom a map shows a part of the world, where mercator barely distorts. */
 const WORLD_MAX_ZOOM = 2
+/** The same for a part of a large country. */
+const COUNTRY_MAX_ZOOM = 5
 
-function isMercatorWorldChoropleth({ chartType, layers, data, options }: ResolvedChartState): boolean {
+const WORLD_DISTORTION_ADVICE = 'Use an equal-area projection such as equal-earth for a world choropleth.'
+const COUNTRY_DISTORTION_ADVICE = 'Use an equal-area projection such as conic-equal-area for a choropleth of this country.'
+const TILES_DISTORTION_ADVICE = 'Street tiles set this projection. Use conic-equal-area for a choropleth of this country: the tiles stay.'
+const RELIEF_DISTORTION_ADVICE = 'The relief sets this projection. Remove it and use conic-equal-area for a choropleth of this country.'
+
+function isChoropleth({ chartType, layers, data }: ResolvedChartState): boolean {
   const [regions] = layersOf({ layers }, 'regions')
   const hasValues = Boolean(columnValues(data, regions?.props.value)?.length)
-  if (chartType !== ChartType.Map || !regions || !hasValues) {
-    return false
+  return chartType === ChartType.Map && Boolean(regions) && hasValues
+}
+
+/** What to do about a choropleth that mercator distorts. Undefined when the map is fair. */
+function distortionAdvice(state: ResolvedChartState): string | undefined {
+  const { basemap, projection, relief, view } = readMapConfig(state.options as ChartOptions)
+  const { fit, clip, crop, zoom = 0 } = view
+  if (!isChoropleth(state) || projection !== 'mercator' || fit || clip) {
+    return undefined
   }
-  const { basemap, projection, view } = readMapConfig(options as ChartOptions)
-  const isFramed = Boolean(view.fit || view.clip) || view.crop === 'data' || (view.zoom ?? 0) > WORLD_MAX_ZOOM
-  return basemap === DEFAULT_BASEMAP && projection === 'mercator' && !isFramed
+  if (basemap === DEFAULT_BASEMAP) {
+    const showsWorld = crop !== 'data' && zoom <= WORLD_MAX_ZOOM
+    return showsWorld ? WORLD_DISTORTION_ADVICE : undefined
+  }
+  const country = hostedCountry(basemap)
+  const isUneven = country !== undefined && UNEVEN_IN_MERCATOR.has(country)
+  if (!isUneven || zoom > COUNTRY_MAX_ZOOM) {
+    return undefined
+  }
+  if (state.options.projection === 'mercator') {
+    return COUNTRY_DISTORTION_ADVICE
+  }
+  return relief ? RELIEF_DISTORTION_ADVICE : TILES_DISTORTION_ADVICE
 }
 
 function validateMapProjection(states: ResolvedChartState[], warnings: ValidationIssue[]): void {
-  const index = states.findIndex(isMercatorWorldChoropleth)
+  const advices = states.map(distortionAdvice)
+  const index = advices.findIndex(advice => advice !== undefined)
   if (index === -1) {
     return
   }
@@ -871,7 +928,7 @@ function validateMapProjection(states: ResolvedChartState[], warnings: Validatio
   warnings.push({
     code: 'map-area-distortion',
     path: `${basePath}.projection`,
-    message: 'Mercator inflates areas far from the equator. Use an equal-area projection such as equal-earth for a world choropleth.',
+    message: `Mercator inflates areas far from the equator. ${advices[index]}`,
   })
 }
 

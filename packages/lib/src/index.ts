@@ -52,6 +52,7 @@ export type {
   FrameOptions,
   AreaFillConfig,
   LayerConfig,
+  MapFrame,
   OverlayConfig,
   AnnotationConfig,
   PointAnnotationConfig,
@@ -81,16 +82,17 @@ export { parseNumericCell, stripDigitGroupSpaces } from './charts/number-parse'
 export { resolveScatterMapping, numericColumns, MAPPING_NONE, type ScatterMapping } from './charts/types/scatter/mapping'
 export { resolveDotPlotMapping, detectRangeColumn, type DotPlotMapping, type DotPlotMode, type ResolvedDotPlot } from './charts/types/dot-plot/mapping'
 export { matchRegions, suggestRegions, type MatchResult, type RegionSuggestion } from './charts/types/map/match'
+export { addLeftOff, leftOffLabels, withoutLeftOff } from './charts/types/map/left-off'
+export { suggestBasemap, type BasemapSuggestion } from './charts/types/map/suggest-basemap'
 export { matchRows } from './charts/types/map/regions'
+export { loadRowNotices } from './charts/types/map/row-notices'
 export { columnValues } from './charts/types/map/columns'
 export { configureMapSources, type MapSources } from './charts/types/map/asset-store'
 export { CORE_BASEMAPS, findBasemapEntry, geometryName, inlineBasemap, loadBasemap, type Basemap, type BasemapEntry, type MatchKey } from './charts/types/map/basemaps'
-export { DEFAULT_BASEMAP, parseInRange, parseLonLat, readMapConfig, ZOOM_RANGE } from './charts/types/map/config'
+export { DEFAULT_BASEMAP, hasSharedScale, parseInRange, parseLonLat, readMapConfig, ZOOM_RANGE } from './charts/types/map/config'
 export { getReaderView, setReaderView, MAP_VIEW_EVENT, type MapViewDetail, type ReaderView } from './charts/types/map/interaction'
 export { mapLonLatAt } from './charts/types/map/map'
 export { loadCatalog, searchCatalog, type CatalogEntry } from './charts/types/map/catalog'
-export { loadGazetteer, peekGazetteer, type Gazetteer, type Place } from './charts/types/map/gazetteer'
-export { TILE_STYLES, type TileRule, type TileStyle } from './charts/types/map/tiles/tile-style'
 export { listMarkerIcons, MARKER_ICONS } from './charts/types/map/marker-icons'
 export { importGeometry, geometryFeatures, GeometryImportError, type ImportedGeometry } from './charts/types/map/upload'
 export { OVERLAY_CHART_TYPES, OVERLAY_KEY_CHART_TYPES, OVERLAY_SERIES_CHART_TYPES } from './charts/overlays/overlays'
@@ -126,6 +128,7 @@ export { prefersReducedMotion } from './charts/motion'
 export { propertyMap, extractChartTypeOptions, dataEntriesToString, extractSceneOverrides, convertColorizes, convertHighlights, convertAreaFills, convertLayers, convertOverlays, convertAnnotations, convertSeriesOverrides } from './dsl/converter'
 export type { AnnotationNode, PointAnnotationNode, RangeAnnotationNode, FreeAnnotationNode, AreaFillNode, ChartNode, DataNode, ColorizeNode, HighlightNode, LayerNode, OverlayNode, PropertyNode, SceneNode, SeriesNode, TransformNode } from './dsl/types'
 export { LAYER_KEYS, LAYER_KINDS } from './dsl/layer-keys'
+export type { LayerKind } from './dsl/layer-keys'
 export { validateChart } from './dsl/validate'
 export type { ValidationIssue, ValidationResult } from './dsl/validate'
 

@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { version } from '../../../../package.json'
 import { clearAssets, configureMapSources, loadAsset, loadBinaryAsset, mapSources, peekAsset, peekBinaryAsset, setAssetLoader } from './asset-store'
 
+const { assetBase: DEFAULT_ASSET_BASE } = mapSources()
+
 const DEFAULT_SOURCES = {
-  assetBase: 'https://cdn.jsdelivr.net/npm/@blueprint-chart/lib/geo/',
+  assetBase: DEFAULT_ASSET_BASE,
   catalogTemplate: '',
   tileJsonUrl: '',
   tileAttribution: '',
@@ -19,6 +22,10 @@ describe('asset store', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+  })
+
+  it('reads the core files of its own version by default', () => {
+    expect(DEFAULT_ASSET_BASE).toBe(`https://cdn.jsdelivr.net/npm/@blueprint-chart/lib@${version}/geo/`)
   })
 
   it('loads once and caches', async () => {

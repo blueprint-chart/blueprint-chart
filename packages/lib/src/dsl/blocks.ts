@@ -1,7 +1,8 @@
+import { LAYER_KINDS } from './layer-kinds'
 import { nearest } from './suggest'
 
-export const BLOCKS = [
-  'data', 'regions', 'symbols', 'marker', 'area', 'path', 'inset', 'geometry', 'pattern',
+export const BLOCKS: string[] = [
+  'data', ...LAYER_KINDS,
   'colorize', 'highlight', 'area-fill', 'overlay', 'annotation', 'range', 'note', 'series', 'scene', 'transform',
 ]
 
