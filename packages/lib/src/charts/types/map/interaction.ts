@@ -63,7 +63,10 @@ interface Reader {
   drawn?: DrawnMap
   isWaitingForFrame: boolean
   isDragging: boolean
-  /** Whether the map was moved since it was drawn, or drawn wider than its plot, which the end of the drag puts right. */
+  /** Whether a drag went past the drawn ground, as opposed to a zoom, which needs a redraw each time. */
+  isOutOfGround?: boolean
+  isInGesture?: boolean
+  /** Whether the map was moved since it was drawn, drawn wider than its plot or without all its labels, which the end of the gesture puts right. */
   isUnsettled: boolean
   /** Touch events go to the element first touched, even once a redraw has replaced it. */
   touched: Element[]
@@ -239,16 +242,9 @@ function showView(reader: Reader): void {
     reader.isUnsettled = true
     return
   }
+  reader.isOutOfGround = reader.isDragging && reader.view?.zoom === reader.drawn?.shown.view.zoom
   redrawNow(reader)
-}
-
-/** Draws the map where the drag left it. The event tells that its elements are new. */
-function settle(container: HTMLElement): void {
-  const reader = currentReader(container)
-  if (reader?.isUnsettled && reader.view) {
-    redrawNow(reader)
-    notify(container, reader.view, 'reader')
-  }
+  reader.isOutOfGround = false
 }
 
 function setDragging(container: HTMLElement, isDragging: boolean): void {
@@ -268,6 +264,33 @@ function showNextFrame(reader: Reader): void {
       showView(reader)
     }
   })
+}
+
+/** Whether to leave out what takes long to draw while the reader drags or zooms the map. It is drawn again at the end of the gesture then. */
+export function postponeInGesture({ container }: Pick<MapContext, 'container'>): boolean {
+  const reader = readers.get(container)
+  if (!reader?.isInGesture) {
+    return false
+  }
+  reader.isUnsettled = true
+  return true
+}
+
+/** Draws the map in full where the gesture left it. The event tells that its elements are new. */
+function endGesture(container: HTMLElement): void {
+  setDragging(container, false)
+  const reader = currentReader(container)
+  if (!reader) {
+    return
+  }
+  reader.isInGesture = false
+  if (!reader.isUnsettled) {
+    return
+  }
+  redrawNow(reader)
+  if (reader.view) {
+    notify(container, reader.view, 'reader')
+  }
 }
 
 function clampZoom({ authored, fittedZoom }: DrawnMap, zoom: number): number {
@@ -330,11 +353,11 @@ function followView({ projection, config, width, height }: MapContext, view: Rea
   }
 }
 
-/** A map drawn during a drag has ground for the moves to come, unless its tiles only cover the plot. */
-function groundPad(ctx: MapContext, { isDragging }: Reader): number {
+/** A drag that ran out of ground gets more for the moves to come, unless the tiles of the map only cover the plot. */
+function groundPad(ctx: MapContext, { isOutOfGround }: Reader): number {
   const { config, width, height } = ctx
   const hasTiles = config.tiles !== 'none' || config.relief
-  return isDragging && slidesAsWhole(ctx) && !hasTiles ? Math.max(width, height) : OFF_SCREEN_PAD
+  return isOutOfGround && slidesAsWhole(ctx) && !hasTiles ? Math.max(width, height) : OFF_SCREEN_PAD
 }
 
 function readDrawnView({ projection }: MapContext, view: ReaderView): DrawnView {
@@ -654,14 +677,14 @@ function createZoom({ container, width, height }: MapContext): d3.ZoomBehavior<H
       if (!reader?.drawn) {
         return
       }
+      reader.isInGesture = true
       const from = toPlot(container, reader, reader.drawn, previous)
       const to = toPlot(container, reader, reader.drawn, pointer)
       moveMap(container, from, to, levels)
     })
     .on('end', () => {
       d3.select(container).property('__zoom', d3.zoomIdentity)
-      setDragging(container, false)
-      settle(container)
+      endGesture(container)
     })
 }
 

@@ -18,7 +18,7 @@ import { registerMapLayer, type MapContext } from './context'
 import { getReaderView, MAP_VIEW_EVENT, setReaderView, type MapViewDetail } from './interaction'
 import { labelSize } from './labels'
 import { render } from './map'
-import { currentView, zoomOf } from './projection'
+import { currentView, OFF_SCREEN_PAD, zoomOf } from './projection'
 import { groundPoint } from './tilt'
 
 type Point = [number, number]
@@ -689,6 +689,19 @@ describe('interactive map', () => {
       draw()
       expect(getReaderView(container)!.zoom).toBe(zoom)
       expect(outline).toBe(regionOutline('RUS'))
+    })
+
+    it('draws no more ground than usual while two fingers zoom', async () => {
+      useTouchScreen()
+      draw()
+      const target = svg()
+      touch('touchstart', twoFingers(target, START))
+      touch('touchmove', twoFingers(target, START, 40))
+      await nextFrame()
+      const { projection, width, height } = latest()
+      const extent = (projection as d3.GeoProjection).clipExtent()
+      touch('touchend', twoFingers(target, START, 40), [])
+      expect(extent).toEqual([[-OFF_SCREEN_PAD, -OFF_SCREEN_PAD], [width + OFF_SCREEN_PAD, height + OFF_SCREEN_PAD]])
     })
 
     it('hides the tooltip of a region that moves away', async () => {
@@ -1382,15 +1395,47 @@ describe('interactive map', () => {
       expect(drawnScale('.bc-map__symbol__shape')).toBe(1)
     })
 
-    it('region labels that no longer fit leave as the map zooms out', async () => {
+    it('region labels that no longer fit leave their region as the map zooms out', async () => {
       const options = { ...FLAT[0][1], layers: [{ kind: 'regions', props: { labels: 'name' } }] }
       draw(options, { labels: ['Texas', 'Ohio'], values: [1, 2] })
       const labels = () => [...container.querySelectorAll('.bc-map__region-labels text')].map(text => text.textContent)
-      expect(labels()).toContain('Texas')
+      const lineCount = () => container.querySelectorAll('.bc-map__region-labels line').length
+      expect(labels()).toEqual(expect.arrayContaining(['Texas', 'Montana']))
+      expect(lineCount()).toBe(0)
       click('zoom-out')
       click('zoom-out')
       await nextFrame()
-      expect(labels()).toEqual([])
+      expect(labels()).toEqual(['Texas', 'Ohio'])
+      expect(lineCount()).toBe(2)
+    })
+
+    it('the lines of region labels follow a drag, and wait for the end of a zoom', async () => {
+      const options = { ...FLAT[0][1], layers: [{ kind: 'regions', props: { labels: 'both' } }] }
+      draw(options, { labels: ['Texas', 'Ohio'], values: [1, 2] })
+      const countOf = (tag: string) => container.querySelectorAll(`.bc-map__region-labels ${tag}`).length
+      click('zoom-out')
+      click('zoom-out')
+      await nextFrame()
+      expect(countOf('line')).toBe(2)
+      mouse('mousedown', svg(), [200, 150])
+      mouse('mousemove', window, [210, 150])
+      await nextFrame()
+      expect(countOf('line')).toBe(2)
+      mouse('mouseup', window, [210, 150])
+      expect(countOf('line')).toBe(2)
+      wheel([200, 150], { ctrlKey: true, deltaY: 1 })
+      await nextFrame()
+      expect(countOf('text')).toBe(0)
+      await vi.waitFor(() => expect(countOf('line')).toBe(2))
+    })
+
+    it('a zoom of a map without such labels ends without another draw', async () => {
+      draw()
+      wheel([200, 150])
+      await nextFrame()
+      const drawCount = contexts.length
+      await new Promise(resolve => setTimeout(resolve, 300))
+      expect(contexts).toHaveLength(drawCount)
     })
 
     it.each(FLAT.slice(0, 2))('region labels keep off the symbols as the map zooms in on %s', async (_, options) => {

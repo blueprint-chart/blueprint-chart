@@ -22,6 +22,8 @@ export default function geoPlugin(): Plugin {
         }
         const source = readFileSync(join(GEO_DIR, fileName))
         response.setHeader('Content-Type', 'application/json')
+        // A sandboxed embed has no origin of its own, so its requests are cross-origin.
+        response.setHeader('Access-Control-Allow-Origin', '*')
         response.end(source)
       })
     },

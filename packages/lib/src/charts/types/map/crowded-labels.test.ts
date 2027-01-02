@@ -40,6 +40,11 @@ const ICON_MARKERS = ICON_NAMES.map((name, index) => {
   return `marker "${name}" { at = "${longitude},${latitude}" style = "icon" icon = "${name}" }`
 })
 const ICONS = `chart map { ${ICON_MARKERS.join(' ')} }`
+const ITALY = 'chart map { title = "Regions of Italy" basemap = "world-countries" crop = "data" data { "Italy" = 4 "France" = 12 "Spain" = 30 "Germany" = 55 "Poland" = 72 } regions { labels = "both" } }'
+const MARGINS = 'chart map { title = "Diverging margin by state" basemap = "us-states" data { "Alabama" = 3 "Alaska" = -9 "Arizona" = 5 "California" = -22 "Colorado" = -11 "Florida" = 9 "Georgia" = 2 "Illinois" = -12 "Kansas" = 15 "Maine" = -7 "Michigan" = 1 "Minnesota" = -4 "Montana" = 18 "Nevada" = 3 "New York" = -13 "Ohio" = 11 "Oregon" = -14 "Texas" = 14 "Utah" = 20 "Virginia" = -6 "Washington" = -18 "Wyoming" = 40 } regions { labels = "both" } }'
+const EUROPE = 'chart map { title = "Europe with region labels" basemap = "nuts-0" data { "AT" = 5.1 "BE" = 5.5 "BG" = 4.3 "CH" = 4.1 "CY" = 5.8 "CZ" = 2.6 "DE" = 3.1 "DK" = 5.1 "EE" = 6.4 "EL" = 11.1 "ES" = 12.2 "FI" = 7.2 "FR" = 7.4 "HR" = 6.1 "HU" = 4.1 "IE" = 4.3 "IS" = 3.5 "IT" = 7.7 "LT" = 6.9 "LU" = 5.2 "LV" = 6.5 "ME" = 12.8 "MK" = 13.1 "MT" = 3.3 "NL" = 3.6 "NO" = 3.6 "PL" = 2.8 "PT" = 6.5 "RO" = 5.6 "RS" = 9.5 "SE" = 7.7 "SI" = 3.7 "SK" = 5.8 "TR" = 9.4 } regions { labels = "both" } }'
+/** Width of the plot on a page of 900 px. */
+const PAGE_PLOT_WIDTH = 628
 
 let lastContext: MapContext
 
@@ -74,6 +79,34 @@ function boxOf(text: Element): LabelBox {
 function labelsOf(container: HTMLElement) {
   const texts = [...container.querySelectorAll('.bc-map__overlay text.bc-map__label')]
   return texts.map(text => ({ id: text.getAttribute('data-label-id')!, box: boxOf(text) }))
+}
+
+function textsOf(container: HTMLElement): string[] {
+  const texts = [...container.querySelectorAll('.bc-map__region-labels text')]
+  return texts.map((text) => {
+    const lines = [...text.querySelectorAll('tspan')].map(line => line.textContent)
+    return lines.join(' ')
+  })
+}
+
+function calloutIdsOf(container: HTMLElement): string[] {
+  const lines = [...container.querySelectorAll('.bc-map__region-labels line.bc-map__callout')]
+  return lines.map(line => line.getAttribute('data-label-id')!)
+}
+
+function regionsUnder(points: Point[]): string[] {
+  const { basemap, projection, path } = lastContext
+  const covered = basemap!.features.filter((feature) => {
+    const [[left, top], [right, bottom]] = path.bounds(feature)
+    const near = points.filter(point => isWithin(point, { x: left, y: top, width: right - left, height: bottom - top }))
+    return near.some(point => d3.geoContains(feature, projection.invert!(point)!))
+  })
+  return covered.map(({ properties }) => properties.id)
+}
+
+function gridOf({ x, y, width, height }: LabelBox): Point[] {
+  const shares = d3.range(0, 1.01, 0.25)
+  return d3.cross(shares, shares, (across, down): Point => [x + width * across, y + height * down])
 }
 
 function isWithin([x, y]: Point, box: LabelBox): boolean {
@@ -170,11 +203,98 @@ beforeAll(async () => {
     lastContext = ctx
   }, 90, true)
   setAssetLoader(loadGeoAsset)
-  await Promise.all([loadBasemap('us-states'), loadBasemap('world-countries')])
+  await Promise.all([loadBasemap('us-states'), loadBasemap('world-countries'), loadBasemap('nuts-0')])
 })
 
 afterEach(() => {
   vi.restoreAllMocks()
+})
+
+describe('labels of regions', () => {
+  it('writes the label of Italy on another row than its centroid', () => {
+    const container = draw(ITALY, PAGE_PLOT_WIDTH)
+    expect(textsOf(container)).toContain('Italy 4')
+  })
+
+  it.each([['California −22', '06'], ['Florida 9', '12']])('links %s to its state from the sea', (text, id) => {
+    const container = draw(MARGINS, PAGE_PLOT_WIDTH)
+    expect(textsOf(container)).toContain(text)
+    expect(calloutIdsOf(container)).toContain(id)
+  })
+
+  it('writes the value alone in a state too narrow for its name, between others', () => {
+    const container = draw(MARGINS, PAGE_PLOT_WIDTH)
+    expect(textsOf(container)).toContain('−12')
+  })
+
+  it('shows the name, the value or the code of most countries of Europe', () => {
+    const container = draw(EUROPE, PAGE_PLOT_WIDTH)
+    const ids = labelsOf(container).map(({ id }) => id)
+    expect(ids).toEqual(expect.arrayContaining(['DE', 'ES', 'FI', 'FR', 'IT', 'PL', 'PT', 'RO', 'SE', 'TR']))
+    expect(ids.length).toBeGreaterThanOrEqual(24)
+    expect(coveredNamesOf(container)).toEqual([])
+    expect(cutNamesOf(container)).toEqual([])
+    expect(nameCrossingsOf(container)).toEqual([])
+  })
+
+  it('crosses no other region with a line', () => {
+    const container = draw(EUROPE, PAGE_PLOT_WIDTH)
+    const lines = [...container.querySelectorAll('.bc-map__region-labels line.bc-map__callout')]
+    const crossed = lines.flatMap((line) => {
+      const id = line.getAttribute('data-label-id')
+      return regionsUnder(pointsOf(line)).filter(other => other !== id)
+    })
+    expect(crossed).toEqual([])
+  })
+
+  it.each([EUROPE, MARGINS])('keeps the labels linked by a line off every region', (source) => {
+    const container = draw(source, PAGE_PLOT_WIDTH)
+    const linkedIds = calloutIdsOf(container)
+    const linked = labelsOf(container).filter(({ id }) => linkedIds.includes(id))
+    const covered = linked.filter(({ box }) => regionsUnder(gridOf(box)).length > 0)
+    expect(linked.length).toBeGreaterThan(0)
+    expect(covered).toEqual([])
+  })
+
+  it('crosses no line with another', () => {
+    const container = draw(EUROPE, PAGE_PLOT_WIDTH)
+    const lines = [...container.querySelectorAll('.bc-map__region-labels line.bc-map__callout')].map(pointsOf)
+    const pairs = d3.cross(lines, lines).filter(([a, b]) => lines.indexOf(a) < lines.indexOf(b))
+    const crossing = pairs.filter(([a, b]) => a.some(([x, y]) => b.some(([bx, by]) => Math.hypot(x - bx, y - by) < 0.5)))
+    expect(crossing).toHaveLength(0)
+  })
+
+  it('keeps the labels of the states inside the map', () => {
+    const container = draw(MARGINS, PAGE_PLOT_WIDTH)
+    expect(cutNamesOf(container)).toEqual([])
+  })
+
+  it('leaves out the label of an island beyond the edge', () => {
+    const container = draw('chart map { basemap = "world-countries" projection = "mercator" center = "18.4,38" zoom = 5 data { "Cyprus" = 4 "Italy" = 9 } regions { labels = "both" } }', PAGE_PLOT_WIDTH)
+    const [x] = lastContext.project([33.2, 35])!
+    expect(x).toBeGreaterThan(PAGE_PLOT_WIDTH)
+    expect(x).toBeLessThan(PAGE_PLOT_WIDTH + 40)
+    expect(calloutIdsOf(container)).toEqual([])
+  })
+
+  it('moves labels out of the way of others between many small countries', async () => {
+    const { features } = await loadBasemap('world-countries')
+    const path = d3.geoPath(d3.geoNaturalEarth1())
+    const small = d3.sort(features, feature => path.area(feature)).slice(60, 115)
+    const rows = small.map(({ properties }, index) => `"${properties.id}" = ${index}`)
+    const source = `chart map { basemap = "world-countries" data { ${rows.join(' ')} } regions { labels = "name" } }`
+    const container = draw(source, PAGE_PLOT_WIDTH)
+    expect(calloutIdsOf(container).length).toBeGreaterThanOrEqual(13)
+  })
+
+  it('draws no lines on a map with many regions', async () => {
+    const { features } = await loadBasemap('world-countries')
+    const rows = features.map(({ properties }, index) => `"${properties.id}" = ${index % 40}`)
+    const source = `chart map { basemap = "world-countries" data { ${rows.join(' ')} } regions { labels = "both" } }`
+    const container = draw(source, PAGE_PLOT_WIDTH)
+    expect(textsOf(container).length).toBeGreaterThan(10)
+    expect(calloutIdsOf(container)).toEqual([])
+  })
 })
 
 describe('labels of a small crowded map', () => {
