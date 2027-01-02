@@ -9,15 +9,17 @@ import type { ChartData, LayerConfig } from '../../types'
 import { clusterPoints } from './cluster'
 import { buildColorScale, colorScaleSpec, type ColorScale } from './color-scale'
 import { columnValues, hasUnreadNumbers } from './columns'
-import { CLUSTER_RANGE, isPlacedByName, layersOf, parseInRange, parseLonLat, type MapConfig } from './config'
+import { CLUSTER_RANGE, isPlacedByLonLat, isPlacedByName, layersOf, parseInRange, parseLonLat, type MapConfig } from './config'
 import { registerMapLayer, registerMapLegend, type LegendContext, type MapContext } from './context'
 import { emphasisMembers } from './emphasis'
 import { loadGazetteer, peekGazetteer } from './gazetteer'
 import { labelInk } from './ink'
+import { requiredColumnIssue, styleColumnIssues } from './issues'
 import { drawLabels, HALO_WIDTH, labelSize, POSITIONS_AROUND, reserveBoxes, type LabelBox, type LabelCandidate, type LabelledMark } from './labels'
 import { REPEAT_NUMBER } from './left-off'
 import { drawColorLegend, drawSizeLegend, NO_DATA_FILL } from './legend'
 import type { NamedPlace } from './named-places'
+import { noticeText } from './references'
 import { clippedRegion, keepRegionLabelsOff, regionCentre } from './region-labels'
 import { addTooltips, afterJoin, describeRows, formatCell, legendKeyOf, matchRows, noticeExtra, noticeRows, textProp, type RegionSource } from './regions'
 import { buildSizeScale, sizeLegendValues, type SizeScale } from './size-scale'
@@ -125,29 +127,8 @@ export interface SymbolLayerData {
   sizeMax: number
 }
 
-function isPlacedByLonLat(layer: LayerConfig): boolean {
-  return layer.props.at === 'lonlat'
-}
-
 export function isPlacedByCoordinates(layer: LayerConfig): boolean {
   return isPlacedByLonLat(layer) || isPlacedByName(layer)
-}
-
-function columnIssue(source: RegionSource, layer: LayerConfig, key: string): string | undefined {
-  const name = textProp(layer, key)
-  if (name) {
-    return columnValues(source.data, name) ? undefined : `Column "${name}" not found`
-  }
-  // By default a symbol is sized by the first column, which may well be a longitude here.
-  return isPlacedByLonLat(layer) ? `Symbols need a ${key} column` : undefined
-}
-
-function placementColumns(layer: LayerConfig): string[] {
-  if (isPlacedByLonLat(layer)) {
-    return ['lon', 'lat']
-  }
-  // Without a place column, the row labels are the places.
-  return isPlacedByName(layer) && layer.props.place ? ['place'] : []
 }
 
 function gazetteerIssue(): string | undefined {
@@ -160,10 +141,11 @@ function gazetteerIssue(): string | undefined {
 
 /** Why the layer cannot be drawn at all, or not yet. */
 export function layerIssue(source: RegionSource, layer: LayerConfig): string | undefined {
-  const keys = [...placementColumns(layer), 'size']
-  const issues = keys.map(key => columnIssue(source, layer, key))
-  const issue = issues.find(message => message !== undefined)
-  return issue ?? (isPlacedByName(layer) ? gazetteerIssue() : undefined)
+  const issue = requiredColumnIssue(source.data, layer)
+  if (issue) {
+    return noticeText(issue)
+  }
+  return isPlacedByName(layer) ? gazetteerIssue() : undefined
 }
 
 function placeOnRegions(source: RegionSource, layer: LayerConfig): Placement {
@@ -697,12 +679,8 @@ function drawLayer(ctx: MapContext, group: SVGGElement, layer: LayerConfig, inde
   if (layer.props.color && hasUnreadNumbers(colorCells, layer)) {
     ctx.notice(`Column "${layer.props.color}" has no numbers`)
   }
-  for (const key of ['color', 'angle']) {
-    const issue = layer.props[key] && columnIssue(ctx, layer, key)
-    if (issue) {
-      ctx.notice(issue)
-    }
-  }
+  const issues = styleColumnIssues(ctx.data, layer)
+  issues.map(noticeText).forEach(ctx.notice)
   if (ctx.options.tooltips) {
     const textOf = symbolText(layer, colorScale)
     afterJoin(ctx, () => addTooltips(ctx, group, symbols, datum => textOf(datum as SymbolDatum)))

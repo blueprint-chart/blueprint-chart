@@ -93,7 +93,7 @@ function initialFold(def: ChartDefinition): SceneFold {
  * with no match is appended. A chart may repeat a kind without a target, so the
  * nth such scene layer overrides the nth inherited one.
  */
-export function mergeLayers(inherited: LayerConfig[], sceneLayers: LayerConfig[]): LayerConfig[] {
+export function mergeLayers<T extends Pick<LayerConfig, 'kind' | 'target'> & { props: object }>(inherited: T[], sceneLayers: T[]): T[] {
   const merged = [...inherited]
   const claimed = new Set<number>()
   for (const layer of sceneLayers) {

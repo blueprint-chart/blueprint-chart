@@ -325,7 +325,13 @@ See [Scenes and transforms](/reference/dsl/scenes-and-transforms#scenes-on-a-map
 | `missing-breaks` | error | `steps = "custom"` without `breaks` |
 | `invalid-choice` | error | Not one of the listed values, such as the `steps` of regions or the `icon` of a marker |
 | `unknown-marker-style` | error | Not one of the four marker styles |
-| `unknown-geometry` | error | `geometry:name` has no matching block |
+| `unknown-basemap` | error | Not one of the [basemaps](#basemaps) |
+| `unknown-column` | error | A layer names a column that is not in the data |
+| `missing-column` | error | Symbols with `at = "lonlat"` lack `lon`, `lat` or `size` |
+| `color-not-a-column` | error | The `color` of `symbols` is a CSS color. It takes a column: set `colors` on the chart instead |
+| `unknown-geometry` | error | A basemap, an `area` or a `path` names a geometry that has no matching block |
+| `missing-geometry` | error | A `path` has no `geometry`, or an `area` has neither a region nor a `geometry` |
+| `missing-position` | error | A `marker` has no `at` |
 | `map-raw-counts` | warning | Regions seem colored by totals. See [Maps handbook](/handbook/maps#normalize-before-you-color) |
 | `map-area-distortion` | warning | A choropleth in `mercator` of the world, or of a large or northern country such as Canada. See [Maps handbook](/handbook/maps#pick-a-projection-that-keeps-areas-honest) |
 

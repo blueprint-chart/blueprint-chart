@@ -1,7 +1,10 @@
 import { feature } from 'topojson-client'
+import { nearest } from '../../../dsl/suggest'
+import type { LayerConfig } from '../../types'
 import { forgetAsset, forgetFailedAssets, loadAsset, mapSources, peekAsset } from './asset-store'
 import { isCatalogPending, isLeftOutOfCatalog, peekCatalogLabel } from './catalog'
 import type { MapConfig } from './config'
+import { geometryIssue, noticeText, type ReferenceIssue } from './references'
 import { geometryFeatures, GeometryImportError } from './upload'
 
 const GEOMETRY_PREFIX = 'geometry:'
@@ -216,6 +219,14 @@ function unknownBasemapMessage(id: string): string {
   return `Unknown basemap "${id}"`
 }
 
+function catalogIssue(id: string): ReferenceIssue | undefined {
+  if (findBasemapEntry(id)) {
+    return undefined
+  }
+  const suggestion = nearest(id, CORE_BASEMAPS.map(entry => entry.id))
+  return { code: 'unknown-basemap', key: 'basemap', message: unknownBasemapMessage(id), suggestion }
+}
+
 /** Whether a hosted geography that failed to load does not exist, as far as the catalog can tell. */
 export function isUnlisted(entry: BasemapEntry): boolean {
   return isHosted(entry) && isLeftOutOfCatalog(entry.id)
@@ -285,10 +296,11 @@ export async function loadBasemap(id: string): Promise<Basemap> {
   if (id === EMPTY_BASEMAP.entry.id) {
     return EMPTY_BASEMAP
   }
-  const entry = findBasemapEntry(id)
-  if (!entry) {
-    throw new Error(unknownBasemapMessage(id))
+  const issue = catalogIssue(id)
+  if (issue) {
+    throw new Error(noticeText(issue))
   }
+  const entry = findBasemapEntry(id)!
   const asset = await loadEntryAsset(entry)
   try {
     return toBasemap(entry, asset)
@@ -302,10 +314,11 @@ export function peekBasemap(id: string): BasemapState {
   if (id === EMPTY_BASEMAP.entry.id) {
     return { status: 'ready', value: EMPTY_BASEMAP }
   }
-  const entry = findBasemapEntry(id)
-  if (!entry) {
-    return { status: 'error', error: unknownBasemapMessage(id) }
+  const issue = catalogIssue(id)
+  if (issue) {
+    return { status: 'error', error: noticeText(issue) }
   }
+  const entry = findBasemapEntry(id)!
   const state = peekAsset(entry.file)
   if (state.status === 'error') {
     return { status: 'error', error: failureMessage(entry) }
@@ -336,6 +349,17 @@ export function geometryName(basemap: string): string | undefined {
   return basemap.startsWith(GEOMETRY_PREFIX) ? basemap.slice(GEOMETRY_PREFIX.length) : undefined
 }
 
+/** What is wrong with the name of a basemap, be it a geometry of the chart or in the catalog. */
+export function basemapIssue(layers: LayerConfig[], basemap: string): ReferenceIssue | undefined {
+  const name = geometryName(basemap)
+  if (name === undefined) {
+    return basemap ? catalogIssue(basemap) : undefined
+  }
+  const issue = geometryIssue(layers, name)
+  const suggestion = issue?.suggestion && `${GEOMETRY_PREFIX}${issue.suggestion}`
+  return issue && { ...issue, key: 'basemap', suggestion }
+}
+
 /** Sync: a basemap from a geometry layer of the chart. Undefined when the name is not defined. */
 export function inlineBasemap(config: Pick<MapConfig, 'layers'>, name: string): Basemap | undefined {
   const layer = config.layers.find(({ kind, target }) => kind === 'geometry' && target === name)
@@ -351,8 +375,12 @@ export function inlineBasemap(config: Pick<MapConfig, 'layers'>, name: string): 
 
 export function peekInlineBasemap(config: Pick<MapConfig, 'layers'>, name: string): BasemapState {
   try {
-    const value = inlineBasemap(config, name)
-    return value ? { status: 'ready', value } : { status: 'error', error: `Geometry "${name}" is not defined` }
+    const issue = geometryIssue(config.layers, name)
+    if (issue) {
+      return { status: 'error', error: noticeText(issue) }
+    }
+    const value = inlineBasemap(config, name)!
+    return { status: 'ready', value }
   }
   catch (error) {
     if (error instanceof GeometryImportError) {
@@ -364,6 +392,10 @@ export function peekInlineBasemap(config: Pick<MapConfig, 'layers'>, name: strin
 
 /** The basemap a map asks for, be it uploaded with the chart or from the catalog. */
 export function peekMapBasemap(config: MapConfig): BasemapState {
+  const issue = basemapIssue(config.layers, config.basemap)
+  if (issue) {
+    return { status: 'error', error: noticeText(issue) }
+  }
   const name = geometryName(config.basemap)
   return name === undefined ? peekBasemap(config.basemap) : peekInlineBasemap(config, name)
 }

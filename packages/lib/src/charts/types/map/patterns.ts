@@ -6,6 +6,7 @@ import { registerMapLayer, type MapContext } from './context'
 import { NO_DATA_FILL } from './legend'
 import { findRegion } from './match'
 import { ensurePattern, noDataHatch, type PatternType } from './pattern-defs'
+import { columnIssue, noticeText } from './references'
 import { hasColumn, matchRows, noDataFillOf, outlineOf, regionData, textProp, type RegionShape } from './regions'
 import { labelFill } from './tile-labels'
 import { followOutlines } from './view-tween'
@@ -38,11 +39,12 @@ function columnPatterns(ctx: MapContext, layer: LayerConfig | undefined): Map<st
   if (!column) {
     return patterns
   }
-  const cells = columnValues(ctx.data, column)
-  if (!cells) {
-    ctx.notice(`Column "${column}" not found`)
+  const issue = columnIssue(ctx.data, layer, 'pattern')
+  if (issue) {
+    ctx.notice(noticeText(issue))
     return patterns
   }
+  const cells = columnValues(ctx.data, column) ?? []
   const meaning = column.toLowerCase()
   const { rowByRegion } = matchRows(ctx, layer)
   for (const [id, row] of rowByRegion) {

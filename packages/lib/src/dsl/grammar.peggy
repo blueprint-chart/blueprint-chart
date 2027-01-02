@@ -155,7 +155,10 @@ AreaFill
 
 Layer
   = kind:LayerKind target:(__ s:String { return s; })? _ "{" props:BlockProperty* trailing:LeadingComments "}"
-  { return { type: 'layer', kind, target: target ?? null, properties: props, ...(trailing.length ? { trailingComments: trailing } : {}) }; }
+  {
+    const layer = { type: 'layer', kind, target: target ?? null, properties: props, ...(trailing.length ? { trailingComments: trailing } : {}) };
+    return Object.defineProperty(layer, 'line', { value: location().start.line });
+  }
 
 LayerKind
   = k:Identifier &{ return options.layerKinds.includes(k); } { return k; }
