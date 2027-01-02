@@ -104,6 +104,26 @@ export function regionCentre(feature: RegionFeature): Point | undefined {
   return contains(rings, centroid) ? centroid : middleOfLongestSpan(rings, centroid[1])
 }
 
+/** Whether a place, in the coordinates of the region, is in any of its parts. */
+export function isPlaceInRegion({ geometry }: RegionFeature, place: Point): boolean {
+  if (geometry.type !== 'Polygon' && geometry.type !== 'MultiPolygon') {
+    return false
+  }
+  const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates
+  return polygons.some(rings => contains(rings as Point[][], place))
+}
+
+/** The rings of the part that holds the centre of the region, on the screen. */
+export function regionOutline(ctx: MapContext, feature: RegionFeature): Point[][] {
+  const { config, width, height, readerTransform } = ctx
+  const polygon = largestPolygon({ path: d3.geoPath() }, feature)
+  const rings = polygon ? projectedRings(ctx, polygon) : []
+  return rings.map(ring => ring.map((point) => {
+    const upright = tiltPoint(point, config.view.tilt, [width, height])
+    return readerTransform.apply(upright)
+  }))
+}
+
 function holdsLabel({ config, readerTransform }: MapContext, rings: Point[][], centre: Point, text: string): boolean {
   const [x, y] = centre
   const label = labelSize(text)

@@ -1,3 +1,4 @@
+import * as d3 from 'd3'
 import type { MAP_TILES } from '../config'
 
 type TileStyleName = Exclude<typeof MAP_TILES[number], 'none'>
@@ -8,6 +9,14 @@ export interface TileLabelStyle {
   field: string
   size: number
   priority: number
+  fontWeight?: number
+  /** In px. */
+  letterSpacing?: number
+  isUppercase?: boolean
+  /** What can move the name from its point. A region has no exact point, so that other names can move its own too. */
+  movedBy?: 'markers' | 'anything'
+  /** Instead of the usual color of the labels. */
+  color?: string
 }
 
 export interface TileRule {
@@ -19,6 +28,8 @@ export interface TileRule {
   fill?: string
   stroke?: string
   width?: number
+  /** From a pale hairline at country scale to its full width and color at city scale. */
+  growsWithZoom?: boolean
   dash?: string
   label?: TileLabelStyle
 }
@@ -32,6 +43,9 @@ export interface TileStyle {
   /** Of the buildings in 3D. */
   roof: string
   wall: string
+  /** Of the inset. */
+  land: string
+  frame: string
   /** From the lowest to the highest. */
   rules: TileRule[]
 }
@@ -50,6 +64,7 @@ interface Palette {
   rail: string
   boundary: string
   label: string
+  labelMuted: string
 }
 
 const LIGHT: Palette = {
@@ -66,6 +81,7 @@ const LIGHT: Palette = {
   rail: '#c5c1bb',
   boundary: '#a39d94',
   label: '#5b5750',
+  labelMuted: '#736e66',
 }
 
 const DARK: Palette = {
@@ -82,6 +98,7 @@ const DARK: Palette = {
   rail: '#3a3d42',
   boundary: '#777b82',
   label: '#c3c6cb',
+  labelMuted: '#979ba2',
 }
 
 const MINIMAL: Palette = {
@@ -91,6 +108,7 @@ const MINIMAL: Palette = {
   roadMajor: '#e0e0e0',
   boundary: '#b5b5b5',
   label: '#6b6b6b',
+  labelMuted: '#737373',
 }
 
 const TERRAIN: Palette = {
@@ -107,9 +125,15 @@ const TERRAIN: Palette = {
   rail: '#b5aa98',
   boundary: '#8a7d68',
   label: '#4d4637',
+  labelMuted: '#6f6652',
 }
 
 const LABEL_FIELD = 'name:latin'
+/** Zooms of the map, unlike those of the rules. */
+const COUNTRY_ZOOM = 6.5
+const CITY_ZOOM = 10
+const HAIRLINE_WIDTH = 0.5
+const HAIRLINE_OPACITY = 0.5
 
 function hasClass(...names: string[]): TileRule['filter'] {
   return ({ class: name }) => names.includes(String(name))
@@ -126,13 +150,25 @@ function isLandBoundary(minLevel: number, maxLevel: number): TileRule['filter'] 
   }
 }
 
-/** Lets a theme override each color of the tiles. */
+/** Lets a theme override each color of the tiles. The lighter tone follows the color of the labels, unless it has its own. */
 function toVariables(palette: Palette): Palette {
   const entries = Object.entries(palette).map(([role, color]) => {
     const name = role.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`)
     return [role, `var(--bc-map-tiles-${name}, ${color})`]
   })
-  return Object.fromEntries(entries)
+  const labelMuted = `var(--bc-map-tiles-label-muted, var(--bc-map-tiles-label, ${palette.labelMuted}))`
+  return { ...Object.fromEntries(entries), labelMuted }
+}
+
+/** How a line is drawn at a zoom of the map. */
+export function lineStyle({ width = 1, growsWithZoom }: TileRule, zoom: number): { width: number, opacity?: number } {
+  if (!growsWithZoom) {
+    return { width }
+  }
+  const zooms = [COUNTRY_ZOOM, CITY_ZOOM]
+  const widthAt = d3.scaleLinear(zooms, [HAIRLINE_WIDTH, width]).clamp(true)
+  const opacityAt = d3.scaleLinear(zooms, [HAIRLINE_OPACITY, 1]).clamp(true)
+  return { width: widthAt(zoom), opacity: opacityAt(zoom) }
 }
 
 function landRules({ grass, wood, bare }: Palette): TileRule[] {
@@ -163,9 +199,9 @@ function detailRules({ building, rail, roadMinor }: Palette): TileRule[] {
 
 function mainRoadRules({ roadMajor }: Palette): TileRule[] {
   return [
-    { layer: 'transportation', filter: hasClass('primary'), minzoom: 8, stroke: roadMajor, width: 1.5 },
-    { layer: 'transportation', filter: hasClass('trunk'), minzoom: 6, stroke: roadMajor, width: 2 },
-    { layer: 'transportation', filter: hasClass('motorway'), minzoom: 5, stroke: roadMajor, width: 2.5 },
+    { layer: 'transportation', filter: hasClass('primary'), minzoom: 8, stroke: roadMajor, width: 1.5, growsWithZoom: true },
+    { layer: 'transportation', filter: hasClass('trunk'), minzoom: 6, stroke: roadMajor, width: 2, growsWithZoom: true },
+    { layer: 'transportation', filter: hasClass('motorway'), minzoom: 5, stroke: roadMajor, width: 2.5, growsWithZoom: true },
   ]
 }
 
@@ -176,12 +212,15 @@ function boundaryRules({ boundary }: Palette): TileRule[] {
   ]
 }
 
-function placeRules(): TileRule[] {
+function placeRules({ labelMuted }: Palette): TileRule[] {
   const field = LABEL_FIELD
+  const country: TileLabelStyle = { field, size: 11, priority: 6, letterSpacing: 1.5, isUppercase: true }
+  const city: TileLabelStyle = { field, size: 12, priority: 5, fontWeight: 600, movedBy: 'markers' }
+  const region: TileLabelStyle = { field, size: 11, priority: 4, letterSpacing: 0.5, color: labelMuted, movedBy: 'anything' }
   return [
-    { layer: 'place', filter: hasClass('country'), label: { field, size: 13, priority: 6 } },
-    { layer: 'place', filter: hasClass('city'), label: { field, size: 12, priority: 5 } },
-    { layer: 'place', filter: hasClass('state', 'province'), minzoom: 5, label: { field, size: 11, priority: 4 } },
+    { layer: 'place', filter: hasClass('country'), label: country },
+    { layer: 'place', filter: hasClass('city'), label: city },
+    { layer: 'place', filter: hasClass('state', 'province'), minzoom: 5, label: region },
     { layer: 'place', filter: hasClass('town'), minzoom: 8, label: { field, size: 11, priority: 3 } },
     { layer: 'place', filter: hasClass('village'), minzoom: 10, label: { field, size: 10, priority: 2 } },
     { layer: 'place', filter: hasClass('suburb', 'quarter', 'neighbourhood'), minzoom: 12, label: { field, size: 10, priority: 1 } },
@@ -196,10 +235,20 @@ function createStyle(name: TileStyleName, palette: Palette, isDetailed = true): 
     ...(isDetailed ? detailRules(colors) : []),
     ...mainRoadRules(colors),
     ...boundaryRules(colors),
-    ...placeRules(),
+    ...placeRules(colors),
   ]
-  const { background, label, roof, wall } = colors
-  return { name, background, ground: palette.background, labelColor: label, roof, wall, rules }
+  const { background, label, roof, wall, boundary } = colors
+  return {
+    name,
+    background,
+    ground: palette.background,
+    labelColor: label,
+    roof,
+    wall,
+    land: roof,
+    frame: boundary,
+    rules,
+  }
 }
 
 export const TILE_STYLES: Record<TileStyleName, TileStyle> = {

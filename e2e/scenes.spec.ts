@@ -333,6 +333,16 @@ test.describe('Scene Timeline', () => {
     await expect(page.locator('.scene-timeline-item')).toHaveCount(2)
   })
 
+  test('the scene being edited stays selected after a visit to Data', async ({ page }) => {
+    await goToVisualizeStep(page)
+    await page.locator('.button-add').click()
+    await page.locator('.navigation-stepper-tabs__step', { hasText: 'Data' }).click()
+    await expect(page.locator('.data-structure-panel__main__scene-banner')).toBeVisible()
+    await page.locator('.navigation-stepper-tabs__step', { hasText: 'Visualize' }).click()
+    await expect(page.locator('.bc-frame-body svg')).toBeVisible()
+    await expect(page.locator('.scene-timeline-item').nth(1)).toHaveClass(/scene-timeline-item--active/)
+  })
+
   test('scene data step shows table with banner and hides parsing tab', async ({ page }) => {
     await goToVisualizeStep(page)
 

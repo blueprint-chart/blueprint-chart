@@ -21,7 +21,7 @@ describe('colors of the categories of a map', () => {
   const all = (selector: string) => [...container.querySelectorAll(selector)]
   const notice = () => container.querySelector('.bc-map__notice')?.textContent ?? ''
   const legend = () => all('.bc-map__legend__item').map(item => item.textContent)
-  const legendColors = () => all('.bc-map__legend__item rect').map(swatch => swatch.getAttribute('fill'))
+  const legendColors = () => all('.bc-map__legend__item rect:not(.bc-map__legend__no-data-hatch)').map(swatch => swatch.getAttribute('fill'))
   const region = (label: string) => container.querySelector(`.bc-map__region[aria-label="${label}"]`)!
 
   function draw(parties: Record<string, string>, layer = 'regions { value = "Party" }'): void {
@@ -56,6 +56,11 @@ describe('colors of the categories of a map', () => {
     expect(legend()).toEqual(expect.arrayContaining(['Orange', 'Green', 'Purple', 'Red', 'Blue', 'Teal', 'Other']))
     expect(legend()).not.toContain('Brown')
     expect(notice()).toMatch(/^2 values grouped as "Other": (Brown, Pink|Pink, Brown)$/)
+  })
+
+  it('still says so when the notice about the rows left out is hidden', () => {
+    draw(EIGHT_PARTIES, 'rowNotice = false regions { value = "Party" }')
+    expect(notice()).toContain('2 values grouped as "Other"')
   })
 
   it('keeps the name of a grouped category on its region', () => {

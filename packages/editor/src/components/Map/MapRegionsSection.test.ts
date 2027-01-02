@@ -2,6 +2,8 @@ import { mount } from '@vue/test-utils'
 import { ChartType } from '@blueprint-chart/lib'
 import { useChartConfig } from '@/stores/chartConfig'
 import { useMapLayers } from '@/stores/mapLayers'
+import { useScenes } from '@/stores/scenes'
+import { findCheckbox } from '@/utils/map/testMap'
 import MapRegionsSection from './MapRegionsSection.vue'
 
 const optionValues = (wrapper: ReturnType<typeof mount>, selector: string) =>
@@ -78,6 +80,50 @@ describe('MapRegionsSection', () => {
     input.element.value = ''
     await input.trigger('change')
     expect(useMapLayers().getLayer('regions')?.props).not.toHaveProperty(key)
+  })
+
+  describe('same colors in every scene', () => {
+    const LABEL = 'Same colors in every scene'
+    const sharedScale = () => useMapLayers().getLayer('regions')?.props.sharedScale
+
+    it('is offered once a scene has its own data', async () => {
+      const wrapper = mount(MapRegionsSection)
+      const { add, update } = useScenes()
+      add()
+      await nextTick()
+      expect(wrapper.text()).not.toContain(LABEL)
+      update(0, { data: 'series = "Region","Rate"\n"France" = "Europe",12' })
+      await nextTick()
+      expect(wrapper.text()).toContain(LABEL)
+    })
+
+    it('is offered when a scene shows another column', async () => {
+      const wrapper = mount(MapRegionsSection)
+      const { add, update } = useScenes()
+      add()
+      update(0, { layers: [{ kind: 'regions', props: { value: 'Total' } }] })
+      await nextTick()
+      expect(wrapper.text()).toContain(LABEL)
+    })
+
+    it('changes the chart and all its scenes, even from a scene', async () => {
+      const { add, update, setActive, scenes } = useScenes()
+      add()
+      update(0, { data: 'series = "Region","Rate"\n"France" = "Europe",12' })
+      setActive(0)
+      const wrapper = mount(MapRegionsSection)
+      await findCheckbox(wrapper, LABEL).setValue(true)
+      expect(sharedScale()).toBe('true')
+      expect(scenes.value[0].layers).toBeUndefined()
+      await findCheckbox(wrapper, LABEL).setValue(false)
+      expect(sharedScale()).toBeUndefined()
+    })
+
+    it('can be turned off when no scene has its own data any more', () => {
+      useMapLayers().setLayerProp('regions', undefined, 'sharedScale', 'true')
+      const wrapper = mount(MapRegionsSection)
+      expect(findCheckbox(wrapper, LABEL).element.checked).toBe(true)
+    })
   })
 
   it('leaves "Match by" to the matching panel', () => {

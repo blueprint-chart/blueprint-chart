@@ -7,7 +7,7 @@ import { uniqueName } from '@/utils/map/layers'
 
 const US_PROJECTION = 'albers-usa'
 const MERCATOR_PROJECTION = 'mercator'
-const NO_BASEMAP = 'none'
+export const NO_BASEMAP = 'none'
 
 export function geometryBasemap(name: string): string {
   return `geometry:${name}`
@@ -31,7 +31,9 @@ export function useMapBasemap() {
   const hasProjection = computed(() => !findBasemapEntry(basemap.value)?.planar)
   const hasRegions = computed(() => basemap.value !== NO_BASEMAP)
   const drawnProjection = computed(() => readMapConfig({ basemap: basemap.value, projection: projection.value }).projection)
-  const isMercator = computed(() => hasProjection.value && drawnProjection.value === MERCATOR_PROJECTION)
+  const reliefProjection = computed(() => readMapConfig({ basemap: basemap.value, projection: projection.value, relief: true }).projection)
+  /** Turning the relief on can change the automatic projection. */
+  const canShowRelief = computed(() => hasProjection.value && reliefProjection.value === MERCATOR_PROJECTION)
   /** The other maps always show their whole area, whatever their center and zoom. */
   const hasMovableView = computed(() => hasProjection.value && drawnProjection.value !== US_PROJECTION)
 
@@ -109,7 +111,7 @@ export function useMapBasemap() {
     projection,
     hasProjection,
     hasRegions,
-    isMercator,
+    canShowRelief,
     hasMovableView,
     selectBasemap,
     setProjection,

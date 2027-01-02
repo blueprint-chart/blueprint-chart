@@ -173,7 +173,7 @@ function checkLabel(labelEl: HTMLElement) {
 
 A [map](/charts/map) does this without any setup:
 
-- **A description.** Screen readers hear a summary, such as "Map of World countries. 42 regions colored by Rate, from 1.2 (Niger) to 84.8 (Japan)".
+- **A description.** Screen readers hear a summary, such as "Map of World countries. 42 regions colored by Rate, from 1.2 (Niger) to 84.8 (Japan). 2 regions without data: Ghana, Togo". Above 5 regions without data, it only counts them.
 - **Keyboard access.** Tab enters the map once. Arrow keys move between regions, symbols and markers. Enter or Space opens the tooltip, Escape goes back to the whole map.
 - **Zoom without a mouse.** On an [`interactive`](/reference/dsl/maps#background-and-controls) map, there are buttons to zoom and to reset the view. The `+`, `-` and `0` keys do the same. After Escape, arrow keys move the map.
 - **Less motion.** Scenes change without a camera flight when the reader's system asks for it.

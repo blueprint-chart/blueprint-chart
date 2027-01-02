@@ -1,5 +1,5 @@
-import { applyTransformSteps, ChartType, OVERLAY_CHART_TYPES, parseData, resolveChartTypeOptions, serializeTableData } from '@blueprint-chart/lib'
-import type { AnnotationConfig, AreaFillConfig, ChartDefinition, HighlightConfig, LayerConfig, OverlayConfig, SeriesOverride, SortDirection } from '@blueprint-chart/lib'
+import { applyTransformSteps, ChartType, hasSharedScale, OVERLAY_CHART_TYPES, parseData, resolveChartTypeOptions, serializeTableData, withoutLeftOff } from '@blueprint-chart/lib'
+import type { AnnotationConfig, AreaFillConfig, ChartDefinition, HighlightConfig, LayerConfig, MapFrame, OverlayConfig, SeriesOverride, SortDirection } from '@blueprint-chart/lib'
 import type { ChartColorize, ChartLayout } from '@/composables/useChartConfig'
 import type { ChartTypeOptions } from '@/composables/useChartTypeOptions'
 import { parseBpcData, type ColumnType } from '@/composables/useDataParser'
@@ -105,6 +105,23 @@ export function hasDatalessFrame(s: RenderSnapshot): boolean {
   })
 }
 
+/** The base chart and its scenes, where they are maps, as the map would read them from the scenes of a definition. */
+function resolveMapFrames(s: RenderSnapshot): MapFrame[] {
+  const indexes = [-1, ...s.scenes.keys()]
+  return indexes.flatMap((activeIndex) => {
+    const scene = resolveScene(s.scenes, activeIndex)
+    const { chartType, layers } = resolveFrame({ ...s, activeIndex }, scene)
+    if (chartType !== ChartType.Map) {
+      return []
+    }
+    const dataString = resolveDataString(s, scene)
+    const data = parseData(dataString)
+    // Not from the current options: they are those of the scene on screen.
+    const leaveOff = scene?.chartTypeOptions?.leaveOff ?? s.optionOverrides[chartType]?.leaveOff
+    return [{ data: withoutLeftOff(data, leaveOff), layers }]
+  })
+}
+
 export function buildChartRender(s: RenderSnapshot): ChartRender {
   const scene = resolveScene(s.scenes, s.activeIndex)
   const frame = resolveFrame(s, scene)
@@ -158,6 +175,7 @@ export function buildChartRender(s: RenderSnapshot): ChartRender {
       highlights: scene ? (scene.highlights ?? []) : s.baseHighlights,
       areaFills: scene?.areaFills ?? s.areaFills,
       layers,
+      mapFrames: hasSharedScale(layers) ? resolveMapFrames(s) : undefined,
       overlays,
       annotations: annotations.map(v => ({ ...v.config, key: v.key })),
       seriesOverrides: scene?.seriesOverrides ?? s.seriesOverrides,

@@ -3,8 +3,10 @@ import { ButtonIcon } from '@blueprint-chart/ui'
 import { usePlaceSearch, type PlaceResult } from '@/composables/usePlaceSearch'
 import IPhCrosshair from '~icons/ph/crosshair'
 
-defineProps<{
-  canPlace: boolean
+const { searchOnly = false } = defineProps<{
+  canPlace?: boolean
+  /** Leaves out the button that places a new marker on the map. */
+  searchOnly?: boolean
 }>()
 
 defineEmits<{
@@ -20,7 +22,7 @@ const message = computed(() => {
     case 'loading': return 'Searching…'
     case 'empty': return `No place matches "${query.value.trim()}".`
     case 'invalid': return 'These coordinates are not valid. Type the latitude first, as in 48.85, 2.35.'
-    case 'error': return 'Place search is unavailable. Click the map or type coordinates instead.'
+    case 'error': return `Place search is unavailable. ${searchOnly ? 'Type' : 'Click the map or type'} coordinates instead.`
     default: return ''
   }
 })
@@ -62,6 +64,7 @@ const message = computed(() => {
       {{ message }}
     </p>
     <ButtonIcon
+      v-if="!searchOnly"
       class="map-place-search__place align-self-start"
       :icon-left="IPhCrosshair"
       label="Place on map"
@@ -71,7 +74,7 @@ const message = computed(() => {
       @click="$emit('place')"
     />
     <p
-      v-if="!canPlace"
+      v-if="!searchOnly && !canPlace"
       class="map-place-search__hint mb-0 text-body-secondary"
     >
       The map is empty. Search a place or type coordinates instead.

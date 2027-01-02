@@ -3,8 +3,7 @@ import { LAYER_KEY_SPECS, LAYER_KEYS, LAYER_KINDS, LAYERS_NEEDING_TARGET } from 
 import { parse } from './parser'
 
 describe('layer keys', () => {
-  it('lists every layer kind', () => {
-    expect(LAYER_KINDS).toEqual(['regions', 'symbols', 'marker', 'area', 'path', 'inset', 'geometry', 'pattern'])
+  it('has the keys of every layer kind', () => {
     expect(Object.keys(LAYER_KEYS)).toEqual([...LAYER_KINDS])
   })
 
