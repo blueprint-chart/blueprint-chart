@@ -106,6 +106,20 @@ describe('MapBasemapSection', () => {
       expect(buttonOf(wrapper, 'Choose another basemap')).toBeDefined()
     })
 
+    it('does not try again a hosted basemap that the catalog does not list', async () => {
+      useChartTypeOptions().setOption('basemap', 'gb:XXX-ADM1')
+      const wrapper = await openFailed()
+      expect(buttonOf(wrapper, 'Try again')).toBeUndefined()
+      expect(buttonOf(wrapper, 'Choose another basemap')).toBeDefined()
+    })
+
+    it('tries again a hosted basemap when the catalog fails too', async () => {
+      vi.mocked(loadCatalog).mockRejectedValue(new Error('offline'))
+      useChartTypeOptions().setOption('basemap', KENYA.id)
+      const wrapper = await openFailed()
+      expect(buttonOf(wrapper, 'Try again')).toBeDefined()
+    })
+
     it('says nothing once it is loaded', async () => {
       const wrapper = open()
       await flushPromises()

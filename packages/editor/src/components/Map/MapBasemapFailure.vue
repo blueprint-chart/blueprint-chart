@@ -1,15 +1,12 @@
 <script setup lang="ts">
 import { ButtonIcon } from '@blueprint-chart/ui'
-import { findBasemapEntry, retryMap } from '@blueprint-chart/lib'
-import { useMapBasemap } from '@/composables/useMapBasemap'
+import { retryMap } from '@blueprint-chart/lib'
 import { usePreviewContainer } from '@/stores/previewContainer'
 
+const { canRetry } = defineProps<{ canRetry: boolean }>()
 const emit = defineEmits<{ change: [] }>()
 
-const { basemap } = useMapBasemap()
 const { containerRef } = usePreviewContainer()
-
-const canRetry = computed(() => findBasemapEntry(basemap.value) !== undefined)
 
 /** The button goes away once used, so the map takes over its focus. */
 function retry() {
