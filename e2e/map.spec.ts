@@ -108,19 +108,25 @@ test('the messages of the code editor can be read in dark mode', async ({ page }
 
 test('low values recede on a dark page and on a light one', async ({ page }) => {
   await gotoRender(page, 'chart map { data { "France" = 1 "Spain" = 2 "Brazil" = 3 } regions { } }')
-  const lightness = (id: string) => page.locator(`.bc-frame-body [data-region-id="${id}"]`).evaluate((region) => {
-    const channels = getComputedStyle(region).fill.match(/\d+/g)!
-    return channels.map(Number).reduce((sum, channel) => sum + channel, 0)
+  // One read for both regions: a redraw between two reads would detach the first one.
+  const isLowestPaler = () => page.evaluate(() => {
+    const [lowest, highest] = ['FRA', 'BRA'].map((id) => {
+      const region = document.querySelector(`.bc-frame-body path.bc-map__region[data-region-id="${id}"]`)!
+      const channels = getComputedStyle(region).fill.match(/\d+/g)!
+      return channels.map(Number).reduce((sum, channel) => sum + channel, 0)
+    })
+    return lowest > highest
   })
   const setTheme = async (theme: string) => {
     await page.evaluate(value => localStorage.setItem('bc-theme', JSON.stringify({ theme: value })), theme)
     await page.reload()
+    await expect(page.locator('html')).toHaveAttribute('data-bs-theme', theme)
     await expect(page.locator(FRANCE)).toBeVisible()
   }
   await setTheme('light')
-  expect(await lightness('FRA')).toBeGreaterThan(await lightness('BRA'))
+  await expect.poll(isLowestPaler).toBe(true)
   await setTheme('dark')
-  expect(await lightness('FRA')).toBeLessThan(await lightness('BRA'))
+  await expect.poll(isLowestPaler).toBe(false)
 })
 
 test('a map with a marker and no data',async ({ page }) => {
