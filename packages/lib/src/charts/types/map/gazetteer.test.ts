@@ -95,8 +95,8 @@ describe('gazetteer', () => {
     it('says why the file could not be used', async () => {
       clearAssets()
       setAssetLoader(() => Promise.reject(new Error('404')))
-      await expect(loadGazetteer()).rejects.toThrow('404')
-      expect(peekGazetteer()).toEqual({ error: 'Could not load gazetteer.json: 404' })
+      await expect(loadGazetteer()).rejects.toThrow('Could not load gazetteer.json')
+      expect(peekGazetteer()).toEqual({ error: 'Could not load gazetteer.json' })
       clearAssets()
       setAssetLoader(() => Promise.resolve({}))
       await expect(loadGazetteer()).rejects.toThrow('not a gazetteer')

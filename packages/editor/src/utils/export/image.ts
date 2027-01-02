@@ -213,7 +213,7 @@ function measureFrameLayout(rootElement: HTMLElement, svgEl: SVGElement): { layo
   const svgRect = svgEl.getBoundingClientRect()
   const svgClone = svgEl.cloneNode(true) as SVGElement
   flattenAccessibility(svgClone)
-  svgClone.querySelectorAll('.bc-map__controls, .bc-map__hint').forEach(el => el.remove())
+  svgClone.querySelectorAll('.bc-map__controls, .bc-map__hint, .bc-map__notice__advice').forEach(el => el.remove())
   svgClone.setAttribute('width', String(svgRect.width))
   svgClone.setAttribute('height', String(svgRect.height))
   svgClone.style.removeProperty('width')

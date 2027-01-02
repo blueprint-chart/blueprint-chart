@@ -11,6 +11,7 @@ import { useScenes } from '@/stores/scenes'
 import { useUnparsedCode } from '@/stores/unparsedCode'
 import { resolveScene, findDataSourceSceneIndex } from '@/utils/scenes'
 import { BBadge } from 'bootstrap-vue-next'
+import { MAP_RETRY_EVENT } from '@blueprint-chart/lib'
 import { NavigationStepperTabs, SceneList, LayoutBottomDrawer, useBreakpoint } from '@blueprint-chart/ui'
 import LayoutNarrowDock from '@/components/Layout/LayoutNarrowDock.vue'
 import { sceneTimelineKey } from '@/composables/sceneTimelineContext'
@@ -139,6 +140,8 @@ function generateSceneThumbnails() {
 }
 
 const debouncedGenerateThumbnails = useDebounceFn(generateSceneThumbnails, 300)
+
+useEventListener(document, MAP_RETRY_EVENT, debouncedGenerateThumbnails)
 
 watch(
   [() => scenes.value, config._base.chartType, config._base.data, config._base.sort,

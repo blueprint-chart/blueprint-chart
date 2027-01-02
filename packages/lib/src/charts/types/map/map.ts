@@ -12,11 +12,13 @@ import { getCachedChart, setCachedChart } from '../../transition-cache'
 import { enableKeyboardNavigation, keepMapFocus, mapParts, type MapContainer } from './a11y'
 import { addAnnotationList, ANNOTATION_GROUPS_SELECTOR, annotationRoom, clearAnnotationList, fitAnnotationList, FREE_ANNOTATION_SELECTOR, fullListHeight, limitAnnotationList } from './annotations'
 import { creditFrame, mapCreditOf } from './attribution'
-import { loadBasemap, peekMapBasemap, type Basemap } from './basemaps'
+import { findBasemapEntry, forgetFailedBasemap, isNamePending, isUnlisted, loadBasemap, peekMapBasemap, type Basemap } from './basemaps'
+import { loadCatalog } from './catalog'
 import { layersOf, parseLonLat, readMapConfig, type MapConfig, type MapView } from './config'
 import { findMapLegend, isExplorable, orderedMapLayers, type LegendContext, type MapContext } from './context'
 import { withoutDistantParts } from './distant-parts'
 import { emphasizeHighlights } from './emphasis'
+import { centerFailure, MAP_RETRY_EVENT, NOTICE_FONT_PX, NOTICE_LINE_PX, RELOAD_ADVICE } from './failure'
 import { mapInk } from './ink'
 import { labelSize, MAP_BACKGROUND, reserveBoxes } from './labels'
 import { withoutLeftOff } from './left-off'
@@ -41,8 +43,6 @@ import './scale-bar'
 import './tiles/buildings'
 
 const NO_MARGIN: Margin = { top: 0, right: 0, bottom: 0, left: 0 }
-const NOTICE_FONT_PX = 11
-const NOTICE_LINE_PX = 15
 const NOTICE_INSET = 6
 const NOTICE_HALO_WIDTH = 3
 /** Of the height of the plot. */
@@ -122,6 +122,8 @@ const NO_EXTENT: DataExtent = { regionIds: [], points: [] }
 const NO_PRIOR_MARKS: PriorMarks = { plane: [], overlay: [], ground: [] }
 
 const drawnPlots = new WeakMap<HTMLElement, DrawnPlot>()
+/** Of the last render of each container, drawn or not. */
+const lastStages = new WeakMap<HTMLElement, MapStage>()
 
 function appendGroup(stage: MapStage, name: string): SVGGElement {
   const group = d3.select(stage.chartArea).append('g')
@@ -204,6 +206,7 @@ function createNotice(stage: MapStage, legend: SVGGElement, maxLines: number): M
     text.selectAll('tspan')
       .data(lines)
       .join('tspan')
+      .classed('bc-map__notice__advice', line => line === RELOAD_ADVICE)
       .attr('x', NOTICE_INSET)
       .attr('dy', (_, index) => index === 0 ? 0 : NOTICE_LINE_PX)
       .text(line => line)
@@ -809,13 +812,27 @@ function land(stage: MapStage): void {
   redraw(stage, marks)
 }
 
+function drawFailure(stage: MapStage, message: string): void {
+  const { container, chartArea, width, height, config } = stage
+  const { notice } = resetPlot(stage)
+  notice(message)
+  const entry = findBasemapEntry(config.basemap)
+  if (!entry || isUnlisted(entry)) {
+    return
+  }
+  if (isNamePending(entry)) {
+    needAsset(container, loadCatalog())
+  }
+  const retry = isExplorable(stage) ? () => retryMap(container) : undefined
+  centerFailure(chartArea, [width, height], retry)
+}
+
 function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void {
   drawnPlots.delete(stage.container)
   const { basemap: basemapId } = stage.config
   const state = peekMapBasemap(stage.config)
   if (state.status === 'error') {
-    const { notice } = resetPlot(stage)
-    notice(state.error)
+    drawFailure(stage, state.error)
     return
   }
   if (state.status !== 'ready') {
@@ -962,6 +979,17 @@ function redrawForReader(stage: MapStage): void {
   redraw(stage)
 }
 
+/** Asks again for the files that did not load, then draws the last map of the container with them. */
+export function retryMap(container: HTMLElement): void {
+  const stage = lastStages.get(container)
+  const basemap = stage?.config.basemap ?? ''
+  forgetFailedBasemap(basemap)
+  container.dispatchEvent(new CustomEvent(MAP_RETRY_EVENT, { bubbles: true }))
+  if (stage) {
+    redrawForReader(stage)
+  }
+}
+
 /** Moves the drawn map in its plot, much faster than a redraw with thousands of regions. Not during a scene change, which a redraw stops. */
 function slideForReader(stage: MapStage, [x, y]: [number, number]): boolean {
   const { container, isFlying } = stage
@@ -1082,6 +1110,7 @@ export function render(
   if (isExplorable(stage)) {
     canvas.svg.setAttribute('role', 'group')
   }
+  lastStages.set(container, stage)
   prepareReader(stage, transition)
   drawMap(stage, transition, prior)
   setCachedChart(container, { chartType: 'map' })
