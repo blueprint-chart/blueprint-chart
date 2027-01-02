@@ -67,7 +67,7 @@ configureMapSources({ assetBase: 'https://example.com/geo/' })
 
 Call it once, before the first render. Keep the final slash. When you update the package, copy the files again.
 
-The default address follows the latest release. To pin it, use `https://cdn.jsdelivr.net/npm/@blueprint-chart/lib@<version>/geo/`.
+The default address holds the version of the package you use, so a new release never changes the files of a published map.
 
 ### In Node
 
@@ -93,7 +93,7 @@ A basic map only needs its geometry file. The other services are called when the
 
 | Service | Called for | `configureMapSources` key | Default address |
 | --- | --- | --- | --- |
-| jsDelivr | Core basemaps, city names | `assetBase` | `https://cdn.jsdelivr.net/npm/@blueprint-chart/lib/geo/` |
+| jsDelivr | Core basemaps, city names | `assetBase` | `https://cdn.jsdelivr.net/npm/@blueprint-chart/lib@<version>/geo/` |
 | geoBoundaries | `basemap = "gb:FRA-ADM1"` | `catalogTemplate` | `https://www.geoboundaries.org/data/snapshots/…/geoBoundaries-{iso3}-ADM{level}_simplified.topojson` |
 | OpenFreeMap | `tiles`, `buildings` | `tileJsonUrl` | `https://tiles.openfreemap.org/planet` |
 | AWS terrain tiles | `relief` | `reliefTemplate` | `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png` |
