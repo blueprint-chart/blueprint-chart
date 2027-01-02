@@ -1,6 +1,6 @@
 import { feature } from 'topojson-client'
 import { forgetAsset, forgetFailedAssets, loadAsset, mapSources, peekAsset } from './asset-store'
-import { isCatalogPending, peekCatalogLabel } from './catalog'
+import { isCatalogPending, isLeftOutOfCatalog, peekCatalogLabel } from './catalog'
 import type { MapConfig } from './config'
 import { geometryFeatures, GeometryImportError } from './upload'
 
@@ -216,8 +216,16 @@ function unknownBasemapMessage(id: string): string {
   return `Unknown basemap "${id}"`
 }
 
+/** Whether a hosted geography that failed to load does not exist, as far as the catalog can tell. */
+export function isUnlisted(entry: BasemapEntry): boolean {
+  return isHosted(entry) && isLeftOutOfCatalog(entry.id)
+}
+
 /** Names the basemap as the pickers do. */
 function failureMessage(entry: BasemapEntry): string {
+  if (isUnlisted(entry)) {
+    return unknownBasemapMessage(entry.id)
+  }
   const name = peekCatalogLabel(entry.id) ?? entry.label
   return `Could not load the map "${name}"`
 }

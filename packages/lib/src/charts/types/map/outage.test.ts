@@ -71,6 +71,47 @@ describe('map outages', () => {
       expect(notice()).toContain(message)
     })
 
+    /** An abort breaks the body of the answer, as in a browser. */
+    function stubDownload(send: (body: ReadableStreamDefaultController<Uint8Array>) => void): void {
+      vi.stubGlobal('fetch', async (_url: string, { signal }: RequestInit = {}) => {
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            signal?.addEventListener('abort', () => controller.error(signal.reason))
+            send(controller)
+          },
+        })
+        return new Response(body)
+      })
+    }
+
+    it('gives the notice of an outage when a download stalls', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const start = new TextEncoder().encode('{')
+      stubDownload(body => body.enqueue(start))
+      render(container, NO_DATA, WORLD)
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(notice()).toBe('Loading map…')
+      await vi.advanceTimersByTimeAsync(LONG_ENOUGH_MS)
+      expect(notice()).toBe('Could not load the map "World countries"')
+    })
+
+    it('waits for a slow download for as long as it goes on', async () => {
+      const file = JSON.stringify(await loadGeoAsset('world-countries.json'))
+      const bytes = new TextEncoder().encode(file)
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      stubDownload((body) => {
+        setTimeout(() => body.enqueue(bytes.slice(0, 1000)), 15_000)
+        setTimeout(() => {
+          body.enqueue(bytes.slice(1000))
+          body.close()
+        }, 30_000)
+      })
+      render(container, NO_DATA, WORLD)
+      await vi.advanceTimersByTimeAsync(LONG_ENOUGH_MS)
+      expect(france()).not.toBeNull()
+      expect(vi.getTimerCount()).toBe(0)
+    })
+
     it('leaves no timer behind once the service has answered', async () => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       vi.stubGlobal('fetch', async () => Response.json(await loadGeoAsset('world-countries.json')))
@@ -173,6 +214,13 @@ describe('map outages', () => {
       expect(container.querySelector('[role="button"]')).toBeNull()
     })
 
+    it('is unknown, without a button, when the catalog does not list it', async () => {
+      setAssetLoader(path => path === 'catalog.json' ? loadGeoAsset(path) : Promise.reject(new Error('404')))
+      await draw({ basemap: 'gb:XXX-ADM1' })
+      expect(notice()).toBe('Unknown basemap "gb:XXX-ADM1"')
+      expect(button()).toBeNull()
+    })
+
     it('has no button when the basemap does not exist', async () => {
       await draw({ basemap: 'nope' })
       expect(button()).toBeNull()
@@ -185,7 +233,8 @@ describe('map outages', () => {
     it('say what to do next', async () => {
       failWith(new Error('offline'))
       await draw(TILED)
-      expect(notice()).toBe(`${TILES_NOTICE}. Reload the page to try again`)
+      const lines = [...container.querySelectorAll('.bc-map__notice tspan')].map(line => line.textContent)
+      expect(lines).toEqual([TILES_NOTICE, 'Reload the page to try again'])
     })
 
     it('have nothing to reload in an export', async () => {

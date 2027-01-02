@@ -12,13 +12,13 @@ import { getCachedChart, setCachedChart } from '../../transition-cache'
 import { enableKeyboardNavigation, keepMapFocus, mapParts, type MapContainer } from './a11y'
 import { addAnnotationList, ANNOTATION_GROUPS_SELECTOR, annotationRoom, clearAnnotationList, fitAnnotationList, fullListHeight, limitAnnotationList } from './annotations'
 import { creditFrame, mapCreditOf } from './attribution'
-import { findBasemapEntry, forgetFailedBasemap, isNamePending, loadBasemap, peekMapBasemap, type Basemap } from './basemaps'
+import { findBasemapEntry, forgetFailedBasemap, isNamePending, isUnlisted, loadBasemap, peekMapBasemap, type Basemap } from './basemaps'
 import { loadCatalog } from './catalog'
 import { layersOf, parseLonLat, readMapConfig, type MapConfig, type MapView } from './config'
 import { findMapLegend, isExplorable, orderedMapLayers, type LegendContext, type MapContext } from './context'
 import { withoutDistantParts } from './distant-parts'
 import { emphasizeHighlights } from './emphasis'
-import { centerFailure, MAP_RETRY_EVENT, NOTICE_FONT_PX, NOTICE_LINE_PX } from './failure'
+import { centerFailure, MAP_RETRY_EVENT, NOTICE_FONT_PX, NOTICE_LINE_PX, RELOAD_ADVICE } from './failure'
 import { mapInk } from './ink'
 import { labelSize, MAP_BACKGROUND, reserveBoxes } from './labels'
 import { withoutLeftOff } from './left-off'
@@ -201,6 +201,7 @@ function createNotice(stage: MapStage, legend: SVGGElement, maxLines: number): M
     text.selectAll('tspan')
       .data(lines)
       .join('tspan')
+      .classed('bc-map__notice__advice', line => line === RELOAD_ADVICE)
       .attr('x', NOTICE_INSET)
       .attr('dy', (_, index) => index === 0 ? 0 : NOTICE_LINE_PX)
       .text(line => line)
@@ -807,7 +808,7 @@ function drawFailure(stage: MapStage, message: string): void {
   const { notice } = resetPlot(stage)
   notice(message)
   const entry = findBasemapEntry(config.basemap)
-  if (!entry) {
+  if (!entry || isUnlisted(entry)) {
     return
   }
   if (isNamePending(entry)) {

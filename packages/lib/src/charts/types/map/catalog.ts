@@ -23,14 +23,21 @@ export function isCatalogPending(): boolean {
   return status === 'idle' || status === 'loading'
 }
 
+/** Undefined until the catalog has loaded. */
+function peekCatalog(): CatalogEntry[] | undefined {
+  const state = peekAsset(CATALOG_FILE)
+  return state.status === 'ready' && Array.isArray(state.value) ? state.value : undefined
+}
+
 /** Undefined until the catalog has loaded, or when it does not list the geography. */
 export function peekCatalogLabel(id: string): string | undefined {
-  const state = peekAsset(CATALOG_FILE)
-  if (state.status !== 'ready' || !Array.isArray(state.value)) {
-    return undefined
-  }
-  const entries: CatalogEntry[] = state.value
-  return entries.find(entry => entry.id === id)?.label
+  return peekCatalog()?.find(entry => entry.id === id)?.label
+}
+
+/** False until the catalog has loaded. */
+export function isLeftOutOfCatalog(id: string): boolean {
+  const entries = peekCatalog()
+  return entries !== undefined && !entries.some(entry => entry.id === id)
 }
 
 function searchWords({ label, iso3 }: CatalogEntry): string[] {

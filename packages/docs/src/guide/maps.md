@@ -108,12 +108,12 @@ A failure never breaks the page. The map draws what it has and explains the rest
 | Service | What readers see |
 | --- | --- |
 | jsDelivr | Could not load the map "World countries", with a "Try again" button. No map, but the title, source and frame stay. For city names, "Could not load gazetteer.json": only the symbols are missing |
-| geoBoundaries | Could not load the map "France, level 1 (ADM1)", with a "Try again" button. No map, but the frame stays |
-| OpenFreeMap | "Detailed basemap unavailable. Reload the page to try again" or "Some map tiles could not be loaded". Regions, symbols and markers still show |
+| geoBoundaries | Could not load the map "France, level 1 (ADM1)", with a "Try again" button. No map, but the frame stays. For a code that does not exist, Unknown basemap "gb:XXX-ADM1" |
+| OpenFreeMap | "Detailed basemap unavailable" and "Reload the page to try again", or "Some map tiles could not be loaded". Regions, symbols and markers still show |
 | AWS terrain tiles | "Some relief tiles could not be loaded". The rest of the map still shows |
 | Photon | The search fails. Authors can still type coordinates or click on the map |
 
-A service that has not started to answer after 20 seconds counts as down.
+A service that sends nothing for 20 seconds counts as down, even in the middle of a file.
 
 A failed file is only asked for again with the "Try again" button, or when the page is reloaded. To offer a button of your own, call `retryMap`:
 

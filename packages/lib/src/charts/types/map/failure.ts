@@ -7,6 +7,8 @@ export const MAP_RETRY_EVENT = 'bc:mapretry'
 
 export const NOTICE_FONT_PX = 11
 export const NOTICE_LINE_PX = 15
+/** A message of its own, on a line that a picture of the page leaves out. */
+export const RELOAD_ADVICE = 'Reload the page to try again'
 const RETRY_LABEL = 'Try again'
 const RETRY_FONT_PX = 14
 const RETRY_PADDING_X = 14

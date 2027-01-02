@@ -633,7 +633,7 @@ describe('markers layer', () => {
         goOffline()
         renderMarkers([marker('Bern', { at: '7.45,46.95' })], { ...CLOSE_VIEW, tiles: 'dark' })
         await settleMap(container)
-        expect(notice()).toBe('Detailed basemap unavailable. Reload the page to try again')
+        expect(notice()).toBe('Detailed basemap unavailableReload the page to try again')
         expect(colorsOf('Bern')).toEqual(PAGE_COLORS)
       })
 

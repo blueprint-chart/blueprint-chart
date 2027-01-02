@@ -57,6 +57,21 @@ describe('an interactive map', () => {
     vi.unstubAllGlobals()
     container.remove()
   })
+
+  it('is exported without the advice to reload the page when its tiles are out of reach', async () => {
+    vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')))
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    renderBpc(container, 'chart map { basemap = "none" tiles = "light" center = "2.35,48.88" zoom = 14 }')
+    await vi.waitFor(() => expect(container.textContent).toContain('Reload the page'))
+
+    const { markup } = buildFrameSvgFromDom(container.querySelector('.bc-frame')!)!
+
+    expect(markup).toContain('Detailed basemap unavailable')
+    expect(markup).not.toContain('Reload the page')
+    vi.unstubAllGlobals()
+    container.remove()
+  })
 })
 
 describe('a map with marks to explore', () => {

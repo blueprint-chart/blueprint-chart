@@ -30,8 +30,8 @@ interface AssetEntry<T> {
 type AssetEntries<T> = Map<string, AssetEntry<T>>
 
 const ABSOLUTE_URL = /^https?:\/\//
-/** For a server to start answering. A slow download may then take as long as it needs. */
-const ANSWER_TIMEOUT_MS = 20_000
+/** Without a byte from the server. A slow download may take as long as it needs. */
+const SILENCE_TIMEOUT_MS = 20_000
 
 const jsonEntries: AssetEntries<unknown> = new Map()
 const binaryEntries: AssetEntries<ArrayBuffer> = new Map()
@@ -68,37 +68,54 @@ function parseJson(text: string): unknown {
   }
 }
 
-async function fetchInTime(url: string): Promise<Response> {
+function watchBody(response: Response, onChunk: () => void): Response {
+  const { body } = response
+  if (!body) {
+    return response
+  }
+  const watcher = new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
+    transform(chunk, stream) {
+      onChunk()
+      stream.enqueue(chunk)
+    },
+  })
+  const watched = body.pipeThrough(watcher)
+  return new Response(watched)
+}
+
+/** Resolves relative paths against `assetBase`. */
+async function fetchFile<T>(path: string, read: (response: Response) => Promise<T>): Promise<T> {
+  const url = isAbsoluteUrl(path) ? path : `${sources.assetBase}${path}`
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), ANSWER_TIMEOUT_MS)
+  const giveUp = () => controller.abort()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const restartTimer = () => {
+    clearTimeout(timer)
+    timer = setTimeout(giveUp, SILENCE_TIMEOUT_MS)
+  }
   try {
-    return await fetch(url, { signal: controller.signal })
+    restartTimer()
+    const response = await fetch(url, { signal: controller.signal })
+    if (!response.ok) {
+      throw new Error(String(response.status))
+    }
+    restartTimer()
+    const watched = watchBody(response, restartTimer)
+    return await read(watched)
   }
   finally {
     clearTimeout(timer)
   }
 }
 
-/** Resolves relative paths against `assetBase`. */
-async function fetchFile(path: string): Promise<Response> {
-  const url = isAbsoluteUrl(path) ? path : `${sources.assetBase}${path}`
-  const response = await fetchInTime(url)
-  if (!response.ok) {
-    throw new Error(String(response.status))
-  }
-  return response
-}
-
 /** The default loader. */
 export async function fetchAsset(path: string): Promise<unknown> {
-  const response = await fetchFile(path)
-  const text = await response.text()
+  const text = await fetchFile(path, response => response.text())
   return parseJson(text)
 }
 
-async function fetchBinary(path: string): Promise<ArrayBuffer> {
-  const response = await fetchFile(path)
-  return response.arrayBuffer()
+function fetchBinary(path: string): Promise<ArrayBuffer> {
+  return fetchFile(path, response => response.arrayBuffer())
 }
 
 /** `null` restores the fetch loader. */
