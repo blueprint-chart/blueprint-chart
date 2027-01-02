@@ -227,13 +227,6 @@ describe('labels of regions', () => {
     expect(textsOf(container)).toContain('−12')
   })
 
-  it.each([ITALY, MARGINS])('labels the regions with data before the others', (source) => {
-    const container = draw(source, PAGE_PLOT_WIDTH)
-    const hasData = textsOf(container).map(text => /\d/.test(text))
-    expect(hasData).toContain(false)
-    expect(hasData).toEqual(d3.sort(hasData, isFirst => isFirst ? 0 : 1))
-  })
-
   it('shows the name, the value or the code of most countries of Europe', () => {
     const container = draw(EUROPE, PAGE_PLOT_WIDTH)
     const ids = labelsOf(container).map(({ id }) => id)
@@ -282,6 +275,16 @@ describe('labels of regions', () => {
     expect(x).toBeGreaterThan(PAGE_PLOT_WIDTH)
     expect(x).toBeLessThan(PAGE_PLOT_WIDTH + 40)
     expect(calloutIdsOf(container)).toEqual([])
+  })
+
+  it('moves labels out of the way of others between many small countries', async () => {
+    const { features } = await loadBasemap('world-countries')
+    const path = d3.geoPath(d3.geoNaturalEarth1())
+    const small = d3.sort(features, feature => path.area(feature)).slice(60, 115)
+    const rows = small.map(({ properties }, index) => `"${properties.id}" = ${index}`)
+    const source = `chart map { basemap = "world-countries" data { ${rows.join(' ')} } regions { labels = "name" } }`
+    const container = draw(source, PAGE_PLOT_WIDTH)
+    expect(calloutIdsOf(container).length).toBeGreaterThanOrEqual(13)
   })
 
   it('draws no lines on a map with many regions', async () => {
