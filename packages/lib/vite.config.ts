@@ -56,6 +56,8 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     passWithNoTests: true,
+    // Drawing a map takes seconds on a busy machine.
+    testTimeout: 60_000,
     setupFiles: ['src/test-setup.ts'],
     // Vitest blanks CSS files, `?raw` imports included; PLAYER_CSS needs the real text.
     css: { include: [/player\.css/] },

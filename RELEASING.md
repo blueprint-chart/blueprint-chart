@@ -12,11 +12,12 @@ Releases are automatic. Push Conventional Commits to `main`:
 When the `CI` workflow succeeds on `main`, the `Release` workflow runs semantic-release, which:
 
 1. Computes the next version from the commits since the last `vX.Y.Z` tag.
-2. Bumps all four packages to that version and re-checks them with `verify-release-versions.mjs`.
+2. Bumps all four packages to that version and re-checks them with `verify-release-versions.mjs`. Then rebuilds the lib and the editor, which hold the version.
 3. Writes `CHANGELOG.md` and creates the GitHub Release with generated notes (editable afterward).
 4. Publishes all four packages to npm with provenance.
 5. Tags `vX.Y.Z` and commits `chore(release): vX.Y.Z [skip ci]` back to `main`.
 6. Deploys the editor to blueprintchart.com and the docs to docs.blueprintchart.com (only when a release is cut).
+7. Checks that the CDN serves the map files of the new version (`check-map-files`).
 
 You do not run anything locally and you do not touch the GitHub UI.
 
@@ -59,6 +60,7 @@ notes, and validates the pack, without publishing, tagging, committing, or deplo
 | `make build` / publish failed mid-run | Fix forward with a `fix:` commit — semantic-release never reuses a version; the next green CI republishes cleanly |
 | `verify-release-versions.mjs` (inside exec) fails | A package drifted; fix the version on `main` and push a `fix:` |
 | `deploy-pages` / `deploy-docs` failed | Re-run only that job from the GitHub UI (idempotent — it wipes and replaces) |
+| `check-map-files` failed | Maps that keep the default address are broken. Re-run the job, as the CDN can be late. If it fails again, check that the npm package holds `geo/` and ship a `fix:` |
 | Bad release shipped | `npm deprecate @blueprint-chart/<name>@x.y.z "reason"` and ship a `fix:` |
 | Need a release the commits won't trigger | Land an explicit `fix:`/`feat:`, or use **Actions → Release → Run workflow** with `dry_run` off |
 | Emergency manual release | `make release-*` + `git push --follow-tags` still work as a fallback (see Makefile) |

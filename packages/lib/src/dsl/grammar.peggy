@@ -161,7 +161,7 @@ Layer
   }
 
 LayerKind
-  = k:("regions" / "symbols" / "marker" / "area" / "path" / "inset" / "geometry" / "pattern") ![a-zA-Z0-9_#-] { return k; }
+  = k:Identifier &{ return options.layerKinds.includes(k); } { return k; }
 
 Overlay
   = "overlay" columns:(__ s:String { return s; })+ _ "{" props:BlockProperty* trailing:LeadingComments "}"

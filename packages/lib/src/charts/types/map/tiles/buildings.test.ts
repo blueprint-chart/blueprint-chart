@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import * as d3 from 'd3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { settleAssets } from '../../../../render/assets'
@@ -10,13 +8,14 @@ import { clearAssets, setAssetLoader } from '../asset-store'
 import { registerMapLayer, type MapContext } from '../context'
 import { render } from '../map'
 import { scaleBarSpec } from '../scale-bar'
+import { answerTileFixture } from '../test-helpers'
 import { extrusion, tiltMatrix } from '../tilt'
 import { buildingBlocks } from './buildings'
 
 type Point = [number, number]
 
-const FIXTURE_PATH = join(import.meta.dirname, '__fixtures__/14-8299-5634.pbf')
-const FIXTURE = new Uint8Array(readFileSync(FIXTURE_PATH))
+/** The tile of the fixture and the one around it. The others are left empty, to draw less. */
+const BUILT_TILES = ['/14/8299/5634.', '/13/4149/2817.']
 const TILE_JSON_URL = 'https://tiles.openfreemap.org/planet'
 const TILE_JSON = { tiles: ['https://tiles.test/{z}/{x}/{y}.pbf'] }
 const NO_DATA: ChartData = { labels: [], values: [] }
@@ -34,6 +33,11 @@ function squareRing(west: number, north: number, side: number): Point[] {
   const left = lon + west
   const top = lat + north
   return [[left, top], [left + side, top], [left + side, top - side], [left, top - side], [left, top]]
+}
+
+function answerTile(url: string): Response {
+  const isBuilt = BUILT_TILES.some(tile => url.includes(tile))
+  return isBuilt ? answerTileFixture(url) : new Response('')
 }
 
 function building(rings: Point[][], properties: GeoJSON.GeoJsonProperties = {}): GeoJSON.Feature {
@@ -69,7 +73,7 @@ describe('buildings layer', () => {
     clearAssets()
     setAssetLoader(loadGeoAsset)
     vi.stubGlobal('fetch', async (url: string) => {
-      return url === TILE_JSON_URL ? Response.json(TILE_JSON) : new Response(FIXTURE)
+      return url === TILE_JSON_URL ? Response.json(TILE_JSON) : answerTile(url)
     })
     registerMapLayer('test-buildings', (ctx) => {
       lastContext = ctx
@@ -119,7 +123,7 @@ describe('buildings layer', () => {
     const LARGE: ChartOptions = { ...FLAT, center: '2.3553,48.8809', zoom: '14', tilt: '60' }
     let requested: string[]
 
-    /** As on the real server, only the tiles from zoom 13 hold buildings. One of them is enough. */
+    /** As on the real server, only the tiles from zoom 13 hold buildings. */
     function stubLargeServer(): void {
       requested = []
       vi.stubGlobal('fetch', async (url: string) => {
@@ -127,7 +131,7 @@ describe('buildings layer', () => {
           return Response.json(TILE_JSON)
         }
         requested.push(url)
-        return new Response(url.includes('/13/4149/2817.') ? FIXTURE : '')
+        return answerTile(url)
       })
     }
 
@@ -188,6 +192,15 @@ describe('buildings layer', () => {
     expect(lightness(roofs()[0])).toBeLessThan(lightRoof)
   })
 
+  it.each(['light', 'dark', 'terrain'] as const)('sets the walls apart with a thin edge (%s)', async (tiles) => {
+    await draw({ ...TILTED, tiles })
+    const roofFill = roofs()[0].getAttribute('fill')
+    for (const wall of walls()) {
+      expect(wall.getAttribute('stroke')).toBe(roofFill)
+      expect(Number(wall.getAttribute('stroke-width'))).toBeLessThanOrEqual(0.5)
+    }
+  })
+
   it('leaves out the buildings outside the clip region', async () => {
     const world = { ...TILTED, basemap: 'world-countries' }
     await draw({ ...world, clip: 'FRA' })
@@ -232,7 +245,7 @@ describe('buildings layer', () => {
       const [block] = buildingBlocks([building([ring])], lastContext)
       const [, south] = lastContext.project(NEAR_CENTER[2])!
       expect(block.walls).toHaveLength(1)
-      expect(d3.max(block.walls[0], ([, y]) => y)).toBeCloseTo(south)
+      expect(d3.max(block.walls[0].flat(), ([, y]) => y)).toBeCloseTo(south)
       expect(block.depth).toBeCloseTo(south)
     })
 
@@ -244,6 +257,56 @@ describe('buildings layer', () => {
       const area = (ring: Point[]) => Math.abs(d3.polygonArea(ring))
       expect(open.walls).toHaveLength(2)
       expect(area(open.roof)).toBeLessThan(area(solid.roof))
+    })
+
+    it('keeps the walls that stand side by side together', async () => {
+      await draw(TILTED)
+      const [west, , , south] = NEAR_CENTER
+      const middle: Point = [west[0] + SIDE / 2, south[1] - SIDE / 2]
+      const corner = [...NEAR_CENTER.slice(0, 3), middle, ...NEAR_CENTER.slice(3)]
+      const [block] = buildingBlocks([building([corner])], lastContext)
+      expect(block.walls).toHaveLength(1)
+      expect(block.walls[0]).toHaveLength(2)
+    })
+
+    it('keeps them together when the ring starts in the middle of a wall', async () => {
+      await draw(TILTED)
+      const [northWest, northEast, southEast, southWest] = NEAR_CENTER
+      const southMiddle: Point = [southWest[0] + SIDE / 2, southWest[1]]
+      const ring = [southMiddle, southWest, northWest, northEast, southEast, southMiddle]
+      const [block] = buildingBlocks([building([ring])], lastContext)
+      expect(block.walls).toHaveLength(1)
+      expect(block.walls[0]).toHaveLength(1)
+    })
+
+    it('draws no edge along a round wall, only where a wall turns', async () => {
+      await draw(TILTED)
+      const [lon, lat] = MIDDLE
+      const round = d3.range(49).map((step): Point => {
+        const angle = step / 48 * 2 * Math.PI
+        return [lon + SIDE * Math.cos(angle), lat + SIDE * Math.sin(angle)]
+      })
+      const [block] = buildingBlocks([building([round])], lastContext)
+      expect(block.walls).toHaveLength(1)
+      expect(block.walls[0]).toHaveLength(1)
+    })
+
+    it('draws walls that cannot hide each other as one shape', async () => {
+      await draw(TILTED)
+      const wing = (west: number) => squareRing(west, -0.0001, 0.0001).reverse()
+      const courtyards = [wing(0.0001), wing(0.0003)]
+      const [block] = buildingBlocks([building([NEAR_CENTER, ...courtyards])], lastContext)
+      const faceCounts = block.walls.map(faces => faces.length)
+      expect(faceCounts).toEqual([2, 1])
+    })
+
+    it('paints the walls of a building far to near, so that no edge shows through', async () => {
+      await draw(TILTED)
+      const courtyard = squareRing(0.0001, -0.0001, SIDE - 0.0002).reverse()
+      const [block] = buildingBlocks([building([NEAR_CENTER, courtyard], { render_height: 60 })], lastContext)
+      const bottoms = block.walls.map(faces => d3.max(faces.flat(), ([, y]) => y)!)
+      expect(bottoms).toHaveLength(2)
+      expect(bottoms[0]).toBeLessThan(bottoms[1])
     })
 
     it('blocks are painted far to near', async () => {

@@ -7,8 +7,6 @@ const QUANTIZATION = 1e6
 const SQUARE_GAP = 0.06
 const HEXAGON_RADIUS = 1 / Math.sqrt(3)
 const HEXAGON_ROW_HEIGHT = 1.5 * HEXAGON_RADIUS
-/** Missing from the world countries basemap, which has the other codes. */
-const ISO3_OF_MICROSTATES: Record<string, string> = { LI: 'LIE', MT: 'MLT' }
 
 type Ring = [number, number][]
 type TileShape = (cell: TileCell) => Ring
@@ -53,11 +51,7 @@ const countries = await readBasemap('world-countries.json')
 
 const statesByPostalCode = new Map(states.map(state => [state.iso2!, state]))
 const countriesById = new Map(countries.map(country => [country.id, country]))
-const iso3ByIso2 = new Map(countries.map(({ iso2, iso3 }) => [iso2, iso3]))
-const europeById = new Map(europe.map((country) => {
-  const iso3 = iso3ByIso2.get(country.iso2) ?? ISO3_OF_MICROSTATES[country.id]
-  return [country.id, { ...country, iso3 }]
-}))
+const europeById = new Map(europe.map(country => [country.id, country]))
 
 const hexagons = toTiles(US_STATES, hexagonRing, statesByPostalCode)
 const europeTiles = toTiles(EU_COUNTRIES, squareRing, europeById)

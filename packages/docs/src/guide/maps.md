@@ -40,12 +40,12 @@ Shapes are not part of the JavaScript bundle. They are JSON files in the `geo/` 
 
 | File | Used by | Size, before compression |
 | --- | --- | --- |
-| `world-countries.json` | `world-countries`, and insets by default | 111 KB |
+| `world-countries.json` | `world-countries`, and insets by default | 122 KB |
 | `continents.json` | `continents` | 57 KB |
 | `us-states.json` | `us-states` | 113 KB |
 | `us-counties.json` | `us-counties` | 849 KB |
 | `nuts-0.json`, `nuts-1.json`, `nuts-2.json` | European basemaps | 60, 88 and 138 KB |
-| `us-states-hex.json`, `eu-countries-tiles.json`, `world-countries-tiles.json` | Tile grids | 11, 7 and 29 KB |
+| `us-states-hex.json`, `eu-countries-tiles.json`, `world-countries-tiles.json` | Tile grids | 11, 7 and 34 KB |
 | `gazetteer.json` | Symbols placed by city name | 1.6 MB |
 | `catalog.json` | The list of hosted geographies, for a basemap picker | 63 KB |
 
@@ -67,17 +67,13 @@ configureMapSources({ assetBase: 'https://example.com/geo/' })
 
 Call it once, before the first render. Keep the final slash. When you update the package, copy the files again.
 
-The default address follows the latest release. To pin it, use `https://cdn.jsdelivr.net/npm/@blueprint-chart/lib@<version>/geo/`.
+The default address holds the version of the package you use, so a new release never changes the files of a published map.
 
 ### In Node
 
 `render()` reads the files from the installed package. Core basemaps and city names therefore work **offline**, with no setup: `toSvg()`, `toHtml()` and `toPng()` wait for the files before they answer.
 
-Hosted geographies, tiles and relief still need the network.
-
-::: warning
-`configureMapSources` has no effect on Node renders. They always use the default services.
-:::
+Hosted geographies, tiles and relief still need the network. They come from the addresses you set with [`configureMapSources`](#host-them-yourself), as in a browser. Only `assetBase` is not used in Node, because its files are read from the package.
 
 ### Uploaded geometry
 
@@ -97,7 +93,7 @@ A basic map only needs its geometry file. The other services are called when the
 
 | Service | Called for | `configureMapSources` key | Default address |
 | --- | --- | --- | --- |
-| jsDelivr | Core basemaps, city names | `assetBase` | `https://cdn.jsdelivr.net/npm/@blueprint-chart/lib/geo/` |
+| jsDelivr | Core basemaps, city names | `assetBase` | `https://cdn.jsdelivr.net/npm/@blueprint-chart/lib@<version>/geo/` |
 | geoBoundaries | `basemap = "gb:FRA-ADM1"` | `catalogTemplate` | `https://www.geoboundaries.org/data/snapshots/…/geoBoundaries-{iso3}-ADM{level}_simplified.topojson` |
 | OpenFreeMap | `tiles`, `buildings` | `tileJsonUrl` | `https://tiles.openfreemap.org/planet` |
 | AWS terrain tiles | `relief` | `reliefTemplate` | `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png` |
@@ -139,6 +135,8 @@ Terms change, and this table is a summary, not legal advice. Follow the links fo
 | [AWS terrain tiles](https://registry.opendata.aws/terrain-tiles/) | `relief` | Several open sources, each with its own credit |
 | [Photon](https://photon.komoot.io/), with OpenStreetMap data | Place search in the editor | ODbL for the data. The public server is for fair use only |
 
+The package has the same list for its own files, in `geo/LICENSE.md`. The editor also shows "Non-commercial use only" on the `nuts-` basemaps.
+
 ### Host them yourself
 
 ```ts
@@ -158,8 +156,22 @@ Only set the keys you need. Each service must allow your site to read it (CORS h
 - **`tileJsonUrl`**: a TileJSON file that points to vector tiles in the OpenMapTiles schema.
 - **`reliefTemplate`**: PNG elevation tiles in the terrarium encoding.
 
-::: warning Script-tag embeds
-Charts added with the [script-tag embed](/guide/embed) render in their own frame, and always use the default services. To use your own, mount the chart with `render()`.
+#### In script-tag embeds
+
+With the [script-tag embed](/guide/embed), write the same keys as JSON in a `data-map-sources` attribute. Put it on `<body>` for every chart of the page, or on one chart's `<script>` tag:
+
+```html
+<body data-map-sources='{
+  "assetBase": "https://example.com/geo/",
+  "tileJsonUrl": "https://example.com/tiles.json",
+  "tileAttribution": "© OpenMapTiles © OpenStreetMap contributors"
+}'>
+```
+
+When several attributes surround a chart, only the closest one counts. Write full addresses, starting with `https://`.
+
+::: warning Allow every origin
+These charts render in a sandboxed frame, which has no origin of its own. Your files need the `Access-Control-Allow-Origin: *` header, even when they are on the same site as the page.
 :::
 
 If your site has a content security policy, allow the services you use in `connect-src`. Relief also needs `data:` in `img-src`.
@@ -186,11 +198,25 @@ You have to write the credit yourself when:
 
 ## Bundle size
 
-Maps are part of the main package, with no separate import. The script-tag runtime weighs about 680 KB before compression, for all chart types together. No geometry is included in it: a check in our build makes sure of that. A page without a map downloads no map file.
+Maps are part of the main package, with no separate import. The script-tag runtime comes in two files:
+
+| File | Size | With gzip | Loaded by |
+| --- | --- | --- | --- |
+| `lib.iife.js` | 513 KB | 160 KB | The page, and the frame of every chart without a map |
+| `lib.maps.iife.js` | 733 KB | 240 KB | The frame of a chart with a map, in any of its scenes |
+
+The second file draws every chart type. If all the charts of your page are maps, use it in your script tag, and the page loads nothing else.
+
+No geometry is included in these files, and each has a size limit: checks in our build make sure of both. A page without a map downloads no map file.
 
 ## Follow the reader
 
-With `interactive = true`, readers can move the map. Each move sends a `bc:mapview` event from the chart container:
+With `interactive = true`, readers can move the map without losing the scroll of the page:
+
+- With a mouse, they drag the map, and zoom with ctrl + scroll. The wheel alone scrolls the page.
+- On a touch screen, two fingers move and zoom the map. One finger scrolls the page.
+
+A short hint on the map says so when it is needed. Each move sends a `bc:mapview` event from the chart container:
 
 ```ts
 import { MAP_VIEW_EVENT, setReaderView } from '@blueprint-chart/lib'
@@ -207,5 +233,6 @@ setReaderView(container, undefined) // back to the view of the chart
 ## See also
 
 - [Maps reference](/reference/dsl/maps)
+- [Map functions in the API reference](/reference/api/#maps)
 - [Rendering in code](/guide/rendering)
 - [Embedding charts](/guide/embed)

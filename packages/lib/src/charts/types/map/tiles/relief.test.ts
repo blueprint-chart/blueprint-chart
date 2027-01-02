@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import * as d3 from 'd3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parse } from '../../../../dsl/parser'
@@ -13,13 +11,11 @@ import type { ChartData, ChartOptions, LayerConfig } from '../../../types'
 import { clearAssets, configureMapSources, mapSources, setAssetLoader } from '../asset-store'
 import { registerMapLayer, type MapContext } from '../context'
 import { render } from '../map'
-import { controlClock } from '../test-helpers'
+import { answerTileFixture, controlClock } from '../test-helpers'
 import { setImageCodec, type Pixels } from './image-codec'
 import { hillshade } from './relief'
 import { tileBounds } from './tile-math'
 
-const FIXTURE_PATH = join(import.meta.dirname, '__fixtures__/14-8299-5634.pbf')
-const VECTOR_TILE = new Uint8Array(readFileSync(FIXTURE_PATH))
 const TILE_JSON_URL = 'https://tiles.openfreemap.org/planet'
 const TILE_JSON = { tiles: ['https://tiles.test/{z}/{x}/{y}.pbf'] }
 const RELIEF_HOST = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/'
@@ -177,7 +173,7 @@ describe('relief layer', () => {
         return Response.json(TILE_JSON)
       }
       if (!url.startsWith(RELIEF_HOST)) {
-        return new Response(VECTOR_TILE)
+        return answerTileFixture(url)
       }
       requested.push(url)
       return answer(requested.length - 1)
@@ -404,9 +400,9 @@ describe('relief layer', () => {
     ['all of the clipped region', 'nuts-2', { ...ALPS, clip: 'ITC1' }, {}, true],
     ['a part of the view', 'nuts-2', { center: '7.03,45.09', zoom: '3' }, {}, false],
     ['nothing on an island the basemap lacks', 'world-countries', { center: '55.5,-21.1', zoom: '10' }, {}, false],
-    ['all but Hong Kong, which the basemap lacks', 'world-countries', { center: '114.17,22.28', zoom: '9' }, {}, false],
-    ['all but Singapore, which the basemap lacks', 'world-countries', { center: '103.82,1.35', zoom: '8' }, {}, false],
-    ['all but Malta, which the basemap lacks', 'world-countries', { center: '14.4,36.6', zoom: '7' }, {}, false],
+    ['all but the sea around Hong Kong', 'world-countries', { center: '114.17,22.28', zoom: '9' }, {}, false],
+    ['all but the sea around Singapore', 'world-countries', { center: '103.82,1.35', zoom: '8' }, {}, false],
+    ['all but the sea around Malta', 'world-countries', { center: '14.4,36.6', zoom: '7' }, {}, false],
     ['nothing without data', 'world-countries', {}, { noDataColor: 'transparent' }, false],
     ['too little, once dimmed by a highlight', 'world-countries', { highlights: [{ target: 'ITA' }] }, {}, false],
   ])('is only left out when colored regions cover %s', async (_, basemap, options, props, isHidden) => {

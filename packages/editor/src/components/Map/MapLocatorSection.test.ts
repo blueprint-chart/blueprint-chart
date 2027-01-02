@@ -59,6 +59,7 @@ describe('MapLocatorSection', () => {
   it.each([
     ['set to mercator', { basemap: 'world-countries', projection: 'mercator' }],
     ['in mercator by default', { basemap: 'geometry:communes' }],
+    ['in mercator once the relief is on', { basemap: 'gb:CAN-ADM1' }],
     ['in mercator by default, with an unknown projection', { basemap: 'geometry:communes', projection: 'foo' }],
   ])('relief can be turned on without a style on a basemap %s', async (_, mapOptions) => {
     const { currentOptions, store } = openMap().options

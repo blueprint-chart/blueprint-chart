@@ -1,7 +1,9 @@
 import { darkSchemeQuery } from '../charts/themes'
+import { mapSources, type MapSources } from '../charts/types/map/asset-store'
 import { propertyMap, toBool } from '../dsl/converter'
 import { parse } from '../dsl/parser'
 import type { ChartNode } from '../dsl/types'
+import { ChartType } from '../enums'
 import { CHART_CSS } from './chart-css'
 import { ERROR_MESSAGE, RESIZE_MESSAGE, isErrorMessage, readResizeHeight } from './messages'
 import { readPlaybackSettings } from './playback'
@@ -73,6 +75,19 @@ export function teardownBlueprint(): void {
   schemeUnsubscribers.splice(0).forEach(unsubscribe => unsubscribe())
 }
 
+/** From the closest `data-map-sources`, on the script tag or around it. */
+function readMapSources(script: HTMLScriptElement): MapSources {
+  const json = script.closest('[data-map-sources]')?.getAttribute('data-map-sources') ?? '{}'
+  try {
+    const overrides = JSON.parse(json)
+    return { ...mapSources(), ...overrides }
+  }
+  catch (error) {
+    console.warn('Blueprint Chart: data-map-sources is not valid JSON, so it is ignored.', error)
+    return mapSources()
+  }
+}
+
 function processScript(script: HTMLScriptElement): void {
   const dsl = script.textContent?.trim()
   if (!dsl) {
@@ -87,14 +102,16 @@ function processScript(script: HTMLScriptElement): void {
 
   script.parentNode?.insertBefore(iframe, script)
 
+  const sources = readMapSources(script)
   const hostTheme = script.closest('[data-bs-theme]')?.getAttribute('data-bs-theme')
   if (hostTheme === 'light' || hostTheme === 'dark') {
-    iframe.srcdoc = buildSrcdoc(dsl, RUNTIME_URL, hostTheme)
+    iframe.srcdoc = buildSrcdoc(dsl, RUNTIME_URL, hostTheme, sources)
   }
   else {
     const query = darkSchemeQuery()
     const applyScheme = () => {
-      iframe.srcdoc = buildSrcdoc(dsl, RUNTIME_URL, query?.matches ? 'dark' : 'light')
+      const theme = query?.matches ? 'dark' : 'light'
+      iframe.srcdoc = buildSrcdoc(dsl, RUNTIME_URL, theme, sources)
     }
     applyScheme()
     if (query) {
@@ -138,6 +155,7 @@ function pickChoice<T extends string>(value: unknown, choices: readonly T[], fal
 interface EmbedSettings {
   allowDarkMode: boolean
   player: PlayerConfig | null
+  hasMap: boolean
 }
 
 function readEmbedSettings(dsl: string): EmbedSettings {
@@ -147,12 +165,18 @@ function readEmbedSettings(dsl: string): EmbedSettings {
   }
   catch {
     // An unparsable chart renders its own error message; no player then.
-    return { allowDarkMode: true, player: null }
+    return { allowDarkMode: true, player: null, hasMap: false }
   }
   const properties = propertyMap(ast.properties)
   const allowDarkMode = toBool(properties.get('allowDarkMode') ?? true)
   const player = readPlayerConfig(ast, properties)
-  return { allowDarkMode, player }
+  const hasMap = drawsMap(ast)
+  return { allowDarkMode, player, hasMap }
+}
+
+function drawsMap({ chartType, scenes }: ChartNode): boolean {
+  const sceneTypes = scenes.map(({ properties }) => propertyMap(properties).get('type'))
+  return [chartType, ...sceneTypes].includes(ChartType.Map)
 }
 
 function readPlayerConfig(ast: ChartNode, properties: ReturnType<typeof propertyMap>): PlayerConfig | null {
@@ -166,15 +190,34 @@ function readPlayerConfig(ast: ChartNode, properties: ReturnType<typeof property
   return { type, position, total: ast.scenes.length + 1, ...settings }
 }
 
-export function buildSrcdoc(dsl: string, runtimeUrl: string, theme?: EmbedTheme): string {
-  const runtimeScriptTag = runtimeUrl
-    ? `<script src="${escapeAttr(runtimeUrl)}"></script>`
-    : ''
+/** The folder of an address, then any file name but the one of maps, which bundlers can hash. */
+const RUNTIME_FILE = /^([^?#]*\/)?(?!lib\.maps\.iife)[^/?#]*(?=$|[?#])/
 
+function scriptTag(url: string): string {
+  const src = escapeAttr(url)
+  return `<script src="${src}"></script>`
+}
+
+function runtimeTags(runtimeUrl: string, hasMap: boolean): string {
+  const runtimeTag = scriptTag(runtimeUrl)
+  const mapRuntimeUrl = runtimeUrl.replace(RUNTIME_FILE, '$1lib.maps.iife.js')
+  if (!hasMap || mapRuntimeUrl === runtimeUrl) {
+    return runtimeTag
+  }
+  // An older release and a renamed copy of the map file draw maps by themselves.
+  const fallback = serializeForScript(runtimeTag)
+  return [
+    scriptTag(mapRuntimeUrl),
+    `<script>window.BlueprintChart || document.write(${fallback});</script>`,
+  ].join('\n')
+}
+
+export function buildSrcdoc(dsl: string, runtimeUrl: string, theme?: EmbedTheme, sources?: Partial<MapSources>): string {
   // The chart owns its theme colors (see CHART_CSS). We only flip the switch:
   // data-bs-theme="dark" activates the dark palette and, via the dark frame
   // background, the renderer's resolveBackgroundColor adapts data marks too.
-  const { allowDarkMode, player } = readEmbedSettings(dsl)
+  const { allowDarkMode, player, hasMap } = readEmbedSettings(dsl)
+  const runtimeScriptTags = runtimeUrl ? runtimeTags(runtimeUrl, hasMap) : ''
   const isDark = theme === 'dark' && allowDarkMode
   const htmlOpenTag = isDark ? '<html data-bs-theme="dark">' : '<html>'
 
@@ -215,6 +258,10 @@ export function buildSrcdoc(dsl: string, runtimeUrl: string, theme?: EmbedTheme)
         '  requestAnimationFrame(followWidth);',
         '}).observe(document.body);',
         'try {',
+        // BLUEPRINT_CHART_RUNTIME_URL can point to an older runtime without this function.
+        '  if (__BPC_MAP_SOURCES__ && window.BlueprintChart.configureMapSources) {',
+        '    window.BlueprintChart.configureMapSources(__BPC_MAP_SOURCES__);',
+        '  }',
         '  window.BlueprintChart.renderBpc(chart, __BPC_SRC__);',
         '  if (__BPC_PLAYER__) {',
         '    window.BlueprintChart.mountScenePlayer(chart, __BPC_PLAYER__, function (step) {',
@@ -239,11 +286,12 @@ export function buildSrcdoc(dsl: string, runtimeUrl: string, theme?: EmbedTheme)
     `<style>${PLAYER_CSS}</style>`,
     '</head><body>',
     '<div id="chart" class="blueprint-chart-container"></div>',
-    runtimeScriptTag,
+    runtimeScriptTags,
     '<script>',
     `var __BPC_SRC__ = ${serializeForScript(dsl)};`,
     // Safe unescaped: only enum values and a number.
     `var __BPC_PLAYER__ = ${JSON.stringify(player)};`,
+    `var __BPC_MAP_SOURCES__ = ${serializeForScript(sources ?? null)};`,
     'function notifySize() {',
     // Not scrollHeight, which is never less than the height of the iframe.
     '  var box = document.documentElement.getBoundingClientRect();',
@@ -258,10 +306,10 @@ export function buildSrcdoc(dsl: string, runtimeUrl: string, theme?: EmbedTheme)
   ].filter(Boolean).join('\n')
 }
 
-// Serialize a string as a safe JS string literal for inlining into a <script>.
+// Serialize a value as a safe JS literal for inlining into a <script>.
 // JSON.stringify handles quoting/newlines; escaping `<` to < prevents a
 // `</script>` (or `<!--`) sequence in the source from terminating the block.
-function serializeForScript(value: string): string {
+function serializeForScript(value: unknown): string {
   return JSON.stringify(value)
     .replace(/</g, '\\u003c')
     .replace(/\u2028/g, '\\u2028')

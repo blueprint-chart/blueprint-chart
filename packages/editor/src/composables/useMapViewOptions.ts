@@ -6,6 +6,7 @@ interface MapViewOptions {
   center?: string
   zoom?: string
   tilt?: string
+  crop?: string
 }
 
 /** The view saved in the active scene, or in the chart when no scene is active. Its center and zoom are empty when the map fits by itself. */
@@ -16,6 +17,7 @@ export function useMapViewOptions() {
   const center = computed(() => currentOptions.value.center ?? '')
   const zoom = computed(() => currentOptions.value.zoom ?? '')
   const tilt = computed(() => currentOptions.value.tilt || '0')
+  const isZoomedToData = computed(() => currentOptions.value.crop === 'data')
 
   /** A scene also keeps the values it inherits: `setOption` drops them, and the scene would then move with the earlier ones. */
   function setView(view: MapViewOptions) {
@@ -62,5 +64,5 @@ export function useMapViewOptions() {
     }
   }
 
-  return { center, zoom, tilt, setView, setCenter, setZoom }
+  return { center, zoom, tilt, isZoomedToData, setView, setCenter, setZoom }
 }

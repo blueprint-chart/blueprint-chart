@@ -13,6 +13,9 @@ export function useMapColumns() {
     return [...new Set([...numeric, ...textColumns.value])]
   })
 
+  /** The one a layer reads when it names none. */
+  const firstColumn = computed(() => chartData.value.series?.[0]?.name ?? '')
+
   function columnOptions(emptyText: string) {
     const options = columns.value.map(name => ({ value: name, text: name }))
     return [{ value: '', text: emptyText }, ...options]
@@ -22,5 +25,5 @@ export function useMapColumns() {
     return textColumns.value.includes(name)
   }
 
-  return { columns, columnOptions, isTextColumn }
+  return { columns, firstColumn, columnOptions, isTextColumn }
 }

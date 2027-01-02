@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { parse } from '../../../dsl/parser'
 import { needAsset } from '../../../render/assets'
 import { astToDefinition } from '../../../render/ast-to-definition'
@@ -275,6 +275,11 @@ describe('camera between scenes', () => {
     const goToScene = play(`annotation "FRA" { text = "Place" }
       scene "Same view" { title = "Next" } scene "Next" { center = "5,45" zoom = 4 }`)
     const texts = () => container.querySelectorAll('.bc-annotation-text')
+    // The text that fades out is removed by a timer, which does not follow the clock.
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
     goToScene(0)
     await advance(DURATION / 2)
     expect(texts()).toHaveLength(1)

@@ -40,7 +40,7 @@ chart map {
 }
 ```
 
-`crop = "data"` zooms to the countries in your data. Without it, the map shows the whole world. Figures: World Bank, 2023.
+`crop = "data"` zooms to the countries in your data. Without it, the map shows the whole world but Antarctica. In the editor, check **Zoom to data** in the view settings. Figures: World Bank, 2023.
 
 Rows match regions by name or by code (`MLI`, `ML`). Use the same kind for every row: do not mix `"Mali"` and `"TCD"`. A row that matches nothing is named in a notice on the map, so you can fix its spelling.
 
@@ -430,18 +430,20 @@ Every property `map` accepts, beside the [frame and layout keys](/reference/dsl/
 | `legendAnchor` | select: `start`, `middle`, `end` | `start` |
 | `tooltips` | boolean | `true` |
 | `basemap` | text | `world-countries` |
-| `projection` | select: `""`, `equal-earth`, `natural-earth`, `mercator`, `albers-usa`, `conic-conformal`, `orthographic` | `""` |
+| `projection` | select: `""`, `equal-earth`, `natural-earth`, `mercator`, `albers-usa`, `conic-conformal`, `conic-equal-area`, `orthographic` | `""` |
 | `crop` | select: `basemap`, `data` | `basemap` |
 | `center` | text | `""` |
 | `zoom` | text | `""` |
 | `fit` | text | `""` |
 | `clip` | text | `""` |
 | `tilt` | text | `0` |
+| `leaveOff` | text | `""` |
 | `tiles` | select: `none`, `light`, `dark`, `minimal`, `terrain` | `none` |
 | `relief` | boolean | `false` |
 | `buildings` | boolean | `false` |
 | `scaleBar` | boolean | `false` |
 | `interactive` | boolean | `false` |
+| `rowNotice` | boolean | `true` |
 
 <!-- options:end -->
 
@@ -452,7 +454,7 @@ Layer keys are listed in the [maps reference](/reference/dsl/maps#layers).
 - Coloring regions by totals: large populations always win. Use a rate, or symbols
 - Writing latitude before longitude: Paris is `"2.35,48.85"`
 - Setting `color = "#C94044"` on `symbols`: there, `color` is a column. Use `colors` on the chart
-- Hiding missing data. Regions without data are grey, and the legend says "No data"
+- Hiding missing data. Regions without data are a hatched grey, and the legend says "No data"
 
 ## Related types
 

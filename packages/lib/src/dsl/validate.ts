@@ -1,24 +1,26 @@
 import type { ChartNode, DataNode, SceneNode, PropertyNode, AnnotationNode, LayerNode, OverlayNode, SeriesNode, TransformNode } from './types'
-import type { ChartOptionDef, ChartOptions, OverlayConfig } from '../charts/types'
+import type { ChartOptionDef, ChartOptions, LayerConfig, OverlayConfig } from '../charts/types'
 import { getChartOptions, listCharts } from '../charts/registry'
 import { listThemes } from '../charts/themes'
 import { ChartOptionType, ChartType, DotStyle, ScaleType, AnnotationKind, ANNOTATION_KIND_KEYWORD } from '../enums'
 import { nearest } from './suggest'
-import { LAYER_KEYS, LAYERS_NEEDING_TARGET, type LayerKind } from './layer-keys'
+import { LAYER_KEY_SPECS, LAYER_KEYS, LAYERS_NEEDING_TARGET, type LayerKeySpec, type LayerKind } from './layer-keys'
 import { mapReferenceIssues } from './map-references'
-import { convertOverlays, dataEntriesToString, propertyMap } from './converter'
+import { listParts, LON_LAT_RULE, rangeRule, type ValueRule } from './value-rules'
+import { convertLayers, convertOverlays, dataEntriesToString, propertyMap } from './converter'
 import { parseData } from '../charts/parse-data'
 import { scatterIssues } from '../charts/types/scatter/issues'
 import { overlayIssues } from '../charts/overlays/overlays'
 import { astToDefinition } from '../render/ast-to-definition'
-import { resolveScene, resolveScenes, sceneOverlays } from '../render/resolve-scene'
+import { mergeLayers, resolveScene, resolveScenes, sceneOverlays } from '../render/resolve-scene'
 import type { ResolvedChartState } from '../render/types'
 import { dotPlotIssues } from '../charts/types/dot-plot/issues'
-import { peekMapBasemap } from '../charts/types/map/basemaps'
+import { hostedCountry, peekMapBasemap } from '../charts/types/map/basemaps'
 import { columnValues } from '../charts/types/map/columns'
-import { CLUSTER_RANGE, DEFAULT_BASEMAP, INSET_CORNERS, INSET_SIZE_RANGE, layersOf, MARKER_STYLES, parseInRange, parseLonLat, PROJECTION_NAMES, readMapConfig, REGION_LABELS, TILT_RANGE, ZOOM_RANGE } from '../charts/types/map/config'
-import { findRegion, MATCH_KEYS } from '../charts/types/map/match'
-import { SHAPE_NAMES } from '../charts/types/map/symbol-shapes'
+import { DEFAULT_BASEMAP, layersOf, readMapConfig, TILT_RANGE, ZOOM_RANGE } from '../charts/types/map/config'
+import { UNEVEN_IN_MERCATOR } from '../charts/types/map/distortion'
+import { withoutLeftOff } from '../charts/types/map/left-off'
+import { findRegion } from '../charts/types/map/match'
 import { TRANSFORM_TYPES } from '../transforms'
 import { SCENE_DURATION_MIN, SCENE_DURATION_MAX } from '../runtime/playback'
 
@@ -210,18 +212,27 @@ function propertyLine(properties: PropertyNode[], key: string | undefined): numb
   return matches.at(-1)?.line
 }
 
+/** What authors write for `false`, too far from it for a nearest match. */
+const NO_WORDS = ['no', '0', 'off']
+
+function nearestChoice(value: string, allowed: readonly string[]): string | undefined {
+  const meansFalse = allowed.includes('false') && NO_WORDS.includes(value.toLowerCase())
+  return meansFalse ? 'false' : nearest(value, allowed.filter(v => v !== ''))
+}
+
 function pushInvalidChoice(
   { key, value, line }: PropertyNode,
   allowed: readonly string[],
   path: string,
   errors: ValidationIssue[],
   label = key,
+  code = 'invalid-choice',
 ): void {
   errors.push({
-    code: 'invalid-choice',
+    code,
     path,
     message: `${label} must be one of: ${allowed.map(v => `"${v}"`).join(', ')}; got "${value}".`,
-    suggestion: nearest(String(value), allowed.filter(v => v !== '')),
+    suggestion: nearestChoice(String(value), allowed),
     line,
   })
 }
@@ -260,58 +271,11 @@ function validateSceneDuration(prop: PropertyNode, path: string, errors: Validat
   })
 }
 
-interface MapViewRule {
-  code: string
-  expected: string
-  accepts: (value: string | number) => boolean
-}
-
-function rangeRule(code: string, range: [number, number]): MapViewRule {
-  return {
-    code,
-    expected: `a number from ${range[0]} to ${range[1]}`,
-    accepts: value => parseInRange(value, range) !== undefined,
-  }
-}
-
-const LON_LAT_RULE: MapViewRule = {
-  code: 'invalid-lonlat',
-  expected: 'a longitude and a latitude, e.g. "2.35,48.85"',
-  accepts: value => parseLonLat(value) !== undefined,
-}
-
 /** The renderer ignores a view value it cannot use, which silently shows another part of the map. */
-const MAP_VIEW_RULES = new Map<string, MapViewRule>([
+const MAP_VIEW_RULES = new Map<string, ValueRule>([
   ['center', LON_LAT_RULE],
   ['zoom', rangeRule('invalid-zoom', ZOOM_RANGE)],
   ['tilt', rangeRule('invalid-tilt', TILT_RANGE)],
-])
-
-const LAYER_VALUE_RULES = new Map<string, MapViewRule>([
-  ['symbols.cluster', {
-    code: 'invalid-cluster',
-    expected: 'a number of pixels, 0 or more',
-    accepts: value => parseInRange(value, CLUSTER_RANGE) !== undefined,
-  }],
-  ['symbols.maxSize', {
-    code: 'invalid-max-size',
-    expected: 'a number of pixels, 0 or more',
-    accepts: value => parseInRange(value, [0, Infinity]) !== undefined,
-  }],
-  ['inset.size', rangeRule('invalid-inset-size', INSET_SIZE_RANGE)],
-])
-
-const MATCH_KEY_CHOICES = ['auto', ...MATCH_KEYS]
-
-const LAYER_CHOICES = new Map<string, readonly string[]>([
-  ['regions.key', MATCH_KEY_CHOICES],
-  ['regions.labels', [...REGION_LABELS, 'none']],
-  ['symbols.key', MATCH_KEY_CHOICES],
-  ['symbols.labels', ['name', 'none']],
-  ['symbols.shape', SHAPE_NAMES],
-  ['symbols.callouts', ['true', 'false']],
-  ['inset.position', INSET_CORNERS],
-  ['inset.projection', PROJECTION_NAMES],
 ])
 
 /** Map layers drawn one by one, each under its own name. */
@@ -324,7 +288,7 @@ function validateMapView(chartType: string, prop: PropertyNode, path: string, er
   }
 }
 
-function validateRule(rule: MapViewRule, prop: PropertyNode, path: string, errors: ValidationIssue[], label = prop.key): void {
+function validateRule(rule: ValueRule, prop: PropertyNode, path: string, errors: ValidationIssue[], label = prop.key): void {
   const isUnset = String(prop.value).trim() === ''
   if (isUnset || rule.accepts(prop.value)) {
     return
@@ -333,6 +297,7 @@ function validateRule(rule: MapViewRule, prop: PropertyNode, path: string, error
     code: rule.code,
     path,
     message: `${label} must be ${rule.expected}; got "${prop.value}".`,
+    suggestion: rule.suggest?.(prop.value),
     line: prop.line,
   })
 }
@@ -364,7 +329,7 @@ function validateOptionValue(
       code: 'invalid-boolean',
       path,
       message: `${def.key} expects true or false, got "${raw}".`,
-      suggestion: str === 'no' || str === '0' || str === 'off' ? 'false' : 'true',
+      suggestion: NO_WORDS.includes(str) ? 'false' : 'true',
       line: prop.line,
     })
     return
@@ -515,9 +480,6 @@ function validateLayers(chartType: string, layers: LayerNode[], basePath: string
     }
     validateLayerKeys(kind, layer.properties, path, errors)
     validateLayerValues(kind, layer.properties, path, errors)
-    if (kind === 'marker') {
-      validateMarker(layer.properties, path, errors)
-    }
   }
 }
 
@@ -525,35 +487,21 @@ function validateLayerValues(kind: LayerKind, properties: PropertyNode[], basePa
   for (const prop of properties) {
     const path = `${basePath}.${prop.key}`
     const label = `${kind} ${prop.key}`
-    const rule = LAYER_VALUE_RULES.get(`${kind}.${prop.key}`)
-    if (rule) {
-      validateRule(rule, prop, path, errors, label)
+    const spec: LayerKeySpec | undefined = LAYER_KEY_SPECS[kind][prop.key]
+    if (spec?.rule) {
+      validateRule(spec.rule, prop, path, errors, label)
     }
-    const choices = LAYER_CHOICES.get(`${kind}.${prop.key}`)
-    const value = String(prop.value)
-    const isUnset = value.trim() === ''
-    if (choices && !isUnset && !choices.includes(value)) {
-      pushInvalidChoice(prop, choices, path, errors, label)
+    if (spec?.choices) {
+      validateLayerChoice(prop, spec.choices, path, errors, label, spec.code)
     }
   }
 }
 
-/** A missing position is reported with the other references: a scene may inherit it. */
-function validateMarker(properties: PropertyNode[], basePath: string, errors: ValidationIssue[]): void {
-  const position = properties.find(prop => prop.key === 'at')
-  if (position) {
-    validateRule(LON_LAT_RULE, position, `${basePath}.at`, errors, 'marker at')
-  }
-  const style = String(propertyMap(properties).get('style') ?? '')
-  const isKnownStyle = MARKER_STYLES.some(name => name === style)
-  if (style && !isKnownStyle) {
-    errors.push({
-      code: 'unknown-marker-style',
-      path: `${basePath}.style`,
-      message: `Unknown marker style "${style}"; a dot is drawn instead.`,
-      suggestion: nearest(style, MARKER_STYLES),
-      line: propertyLine(properties, 'style'),
-    })
+function validateLayerChoice(prop: PropertyNode, choices: readonly string[], path: string, errors: ValidationIssue[], label: string, code?: string): void {
+  const value = String(prop.value)
+  const isUnset = value.trim() === ''
+  if (!isUnset && !choices.includes(value)) {
+    pushInvalidChoice(prop, choices, path, errors, label, code)
   }
 }
 
@@ -811,6 +759,7 @@ export function validateChart(ast: ChartNode): ValidationResult {
   validateOverlays(ast, warnings)
   validateRegions(ast, warnings)
   validateMapReferences(ast, errors)
+  validateCustomSteps(ast, errors)
 
   return { valid: errors.length === 0, errors, warnings }
 }
@@ -822,42 +771,134 @@ function validateMapReferences(ast: ChartNode, errors: ValidationIssue[]): void 
   }
 }
 
+/** The keys that decide whether a layer needs breaks, the most telling one first. */
+const CUSTOM_STEPS_KEYS = ['steps', 'breaks', 'scale']
+
+function lacksBreaks({ props }: LayerConfig): boolean {
+  const isCustom = props.steps === 'custom' && props.scale !== 'categorical'
+  return isCustom && listParts(props.breaks).length === 0
+}
+
+/** Scenes inherit steps and breaks, so only the block that leaves custom steps without breaks is at fault. */
+function validateCustomSteps(ast: ChartNode, errors: ValidationIssue[]): void {
+  let merged: LayerConfig[] = []
+  const blocks = [ast, ...ast.scenes]
+  blocks.forEach(({ layers, properties: blockProperties }, index) => {
+    const basePath = index === 0 ? 'chart' : `scene[${index - 1}]`
+    const chartType = propertyMap(blockProperties).get('type') ?? ast.chartType
+    merged = mergeLayers(merged, convertLayers(layers))
+    if (chartType !== ChartType.Map) {
+      return
+    }
+    for (const layer of layers) {
+      const { kind, target, properties } = layer
+      const key = CUSTOM_STEPS_KEYS.find(name => properties.some(prop => prop.key === name))
+      const position = layers.filter(other => other.kind === kind).indexOf(layer)
+      const rank = layers.filter(other => other.kind === kind && other.target === target).indexOf(layer)
+      const namesakes = merged.filter(other => other.kind === kind && (other.target ?? null) === target)
+      if (key && lacksBreaks(namesakes[rank])) {
+        errors.push({
+          code: 'missing-breaks',
+          path: `${basePath}.${kind}[${position}].${key}`,
+          message: `${kind} steps = "custom" needs breaks, e.g. breaks = "10,20,50".`,
+          line: propertyLine(properties, key),
+        })
+      }
+    }
+  })
+}
+
 const COUNT_THRESHOLD = 1000
-const NORMALIZED_NAME = /rate|share|percent|pct|%|per|density|index|ratio|average|mean|median/i
+const NORMALIZED_WORDS = [
+  'rates?', 'shares?', 'percent', 'percentages?', 'percentiles?', 'pct', 'per', 'capita', 'density', 'densities', 'index', 'indexes', 'indices',
+  'ratios?', 'proportions?', 'averages?', 'avg', 'means?', 'medians?',
+]
+/** Small values only look like counts when the name says so. */
+const COUNT_WORDS = [
+  'totals?', 'numbers?', 'counts?', 'population', 'people', 'persons?', 'inhabitants', 'residents', 'households', 'children', 'women', 'men',
+  'cases', 'deaths', 'births', 'victims', 'casualties', 'injuries', 'migrants', 'immigrants', 'emigrants', 'refugees', 'displaced',
+  'migration', 'immigration', 'emigration', 'arrivals', 'visitors', 'tourists', 'voters', 'votes', 'crimes', 'accidents', 'incidents',
+  'doctors', 'hospitals', 'schools', 'students', 'jobs', 'workers', 'employees', 'companies', 'farms', 'cars', 'vehicles',
+]
+const CHANGE_WORDS = ['growth', 'changes?']
+const NORMALIZED_NAME = wholeWords(NORMALIZED_WORDS)
+const COUNT_NAME = wholeWords(COUNT_WORDS)
+const CHANGE_NAME = wholeWords(CHANGE_WORDS)
+/** Such as "Deaths, %", "Cases/100k" and "People/km²", but not "Deaths 2022/2023". */
+const NORMALIZED_UNIT = /%|\/\s*(1[,.\s]?00|km)/i
+
+function wholeWords(words: string[]): RegExp {
+  return new RegExp(`(?<!\\p{L})(${words.join('|')})(?!\\p{L})`, 'iu')
+}
+
+function splitCamelCase(name: string): string {
+  return name.replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2')
+}
 
 function looksLikeCounts(name: string, values: (number | string | undefined)[]): boolean {
+  const words = splitCamelCase(name)
+  if (NORMALIZED_NAME.test(words) || NORMALIZED_UNIT.test(words)) {
+    return false
+  }
   const numbers = values.filter(value => typeof value === 'number')
   const hasLargeValue = numbers.some(value => value > COUNT_THRESHOLD)
-  return hasLargeValue && numbers.every(Number.isInteger) && !NORMALIZED_NAME.test(name)
+  const isNamedCount = COUNT_NAME.test(words) && !CHANGE_NAME.test(words)
+  return hasLargeValue || (isNamedCount && numbers.length > 0)
 }
 
 /** Name of the column the regions are colored by, when it holds raw counts. */
-function mapCountsColumn({ chartType, layers, data }: ResolvedChartState): string | undefined {
+function mapCountsColumn({ chartType, layers, data, options }: ResolvedChartState): string | undefined {
   const [regions] = layersOf({ layers }, 'regions')
   if (chartType !== ChartType.Map || !regions) {
     return undefined
   }
   const name = String(regions.props.value || data.series?.[0]?.name || '')
-  const values = columnValues(data, regions.props.value) ?? []
+  const mappedData = withoutLeftOff(data, options.leaveOff)
+  const values = columnValues(mappedData, regions.props.value) ?? []
   return looksLikeCounts(name, values) ? name : undefined
 }
 
 /** Past this zoom a map shows a part of the world, where mercator barely distorts. */
 const WORLD_MAX_ZOOM = 2
+/** The same for a part of a large country. */
+const COUNTRY_MAX_ZOOM = 5
 
-function isMercatorWorldChoropleth({ chartType, layers, data, options }: ResolvedChartState): boolean {
+const WORLD_DISTORTION_ADVICE = 'Use an equal-area projection such as equal-earth for a world choropleth.'
+const COUNTRY_DISTORTION_ADVICE = 'Use an equal-area projection such as conic-equal-area for a choropleth of this country.'
+const TILES_DISTORTION_ADVICE = 'Street tiles set this projection. Use conic-equal-area for a choropleth of this country: the tiles stay.'
+const RELIEF_DISTORTION_ADVICE = 'The relief sets this projection. Remove it and use conic-equal-area for a choropleth of this country.'
+
+function isChoropleth({ chartType, layers, data }: ResolvedChartState): boolean {
   const [regions] = layersOf({ layers }, 'regions')
   const hasValues = Boolean(columnValues(data, regions?.props.value)?.length)
-  if (chartType !== ChartType.Map || !regions || !hasValues) {
-    return false
+  return chartType === ChartType.Map && Boolean(regions) && hasValues
+}
+
+/** What to do about a choropleth that mercator distorts. Undefined when the map is fair. */
+function distortionAdvice(state: ResolvedChartState): string | undefined {
+  const { basemap, projection, relief, view } = readMapConfig(state.options as ChartOptions)
+  const { fit, clip, crop, zoom = 0 } = view
+  if (!isChoropleth(state) || projection !== 'mercator' || fit || clip) {
+    return undefined
   }
-  const { basemap, projection, view } = readMapConfig(options as ChartOptions)
-  const isFramed = Boolean(view.fit || view.clip) || view.crop === 'data' || (view.zoom ?? 0) > WORLD_MAX_ZOOM
-  return basemap === DEFAULT_BASEMAP && projection === 'mercator' && !isFramed
+  if (basemap === DEFAULT_BASEMAP) {
+    const showsWorld = crop !== 'data' && zoom <= WORLD_MAX_ZOOM
+    return showsWorld ? WORLD_DISTORTION_ADVICE : undefined
+  }
+  const country = hostedCountry(basemap)
+  const isUneven = country !== undefined && UNEVEN_IN_MERCATOR.has(country)
+  if (!isUneven || zoom > COUNTRY_MAX_ZOOM) {
+    return undefined
+  }
+  if (state.options.projection === 'mercator') {
+    return COUNTRY_DISTORTION_ADVICE
+  }
+  return relief ? RELIEF_DISTORTION_ADVICE : TILES_DISTORTION_ADVICE
 }
 
 function validateMapProjection(states: ResolvedChartState[], warnings: ValidationIssue[]): void {
-  const index = states.findIndex(isMercatorWorldChoropleth)
+  const advices = states.map(distortionAdvice)
+  const index = advices.findIndex(advice => advice !== undefined)
   if (index === -1) {
     return
   }
@@ -865,7 +906,7 @@ function validateMapProjection(states: ResolvedChartState[], warnings: Validatio
   warnings.push({
     code: 'map-area-distortion',
     path: `${basePath}.projection`,
-    message: 'Mercator inflates areas far from the equator. Use an equal-area projection such as equal-earth for a world choropleth.',
+    message: `Mercator inflates areas far from the equator. ${advices[index]}`,
   })
 }
 

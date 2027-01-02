@@ -1032,14 +1032,50 @@ describe('map raw counts', () => {
     }])
   })
 
+  it('does not read the rows left off the map', () => {
+    const source = 'chart map {\n  leaveOff = "World"\n  regions { }\n  data {\n    World = 250000\n    FRA = 12\n  }\n}'
+    expect(countIssues(source)).toEqual([])
+  })
+
   it('warns when the regions layer names no column', () => {
     expect(countIssues('chart map {\n  regions { }\n  data {\n    FRA = 250000\n    DEU = 1200\n  }\n}')).toHaveLength(1)
   })
 
   it.each([
-    ['decimals', mapSource(['2500.5', '1200'])],
-    ['small values', mapSource(['100', '12'])],
-    ['a normalized column name', mapSource(['250000', '1200'], 'Cases per million')],
+    ['a name with "per" inside a word', mapSource(['250000', '1200'], 'Persons displaced')],
+    ['a name with "ratio" inside a word', mapSource(['250000', '1200'], 'Immigration')],
+    ['a name that starts with "ratio"', mapSource(['250000', '1200'], 'Rations')],
+    ['decimals', mapSource(['2500.5', '1200'], 'Amount')],
+    ['small totals', mapSource(['100', '12'])],
+    ['small totals with decimals', mapSource(['68.2', '83.1'], 'Population (millions)')],
+    ['a small total in snake case', mapSource(['100', '12'], 'total_deaths')],
+    ['a small total in camel case', mapSource(['100', '12'], 'numberOfVotes')],
+  ])('warns for %s', (_, source) => {
+    expect(countIssues(source)).toHaveLength(1)
+  })
+
+  it.each([
+    'Cases per million',
+    'Rate',
+    'Death rates',
+    'death_rate',
+    'birthRate',
+    'Deaths, %',
+    'Percentage of people',
+    'People (pct)',
+    'Share of votes',
+    'Population density',
+    'Cases/100k',
+    'Average number of children',
+  ])('does not warn for the rate "%s"', (column) => {
+    expect(countIssues(mapSource(['2500.5', '12'], column))).toEqual([])
+    expect(countIssues(mapSource(['82.5', '12'], column))).toEqual([])
+  })
+
+  it.each([
+    ['small values under a name that says nothing', mapSource(['82.5', '74'], 'Life expectancy')],
+    ['small values under a year', mapSource(['82.5', '74'], '2023')],
+    ['a small growth', mapSource(['1.2', '-0.4'], 'Population growth')],
     ['a map without regions', mapSource(['250000', '1200'], 'Cases', '')],
     ['a hidden layer', mapSource(['250000', '1200'], 'Cases', 'regions { value = "Cases" visible = false }')],
   ])('does not warn for %s', (_, source) => {
@@ -1062,9 +1098,9 @@ describe('map layer value validation', () => {
   it.each([
     ['symbols', 'cluster = "20px"', 'invalid-cluster'],
     ['symbols', 'cluster = "near"', 'invalid-cluster'],
-    ['symbols', 'cluster = -20', 'invalid-cluster'],
+    ['symbols', 'cluster = -20', 'invalid-cluster', '0'],
     ['inset', 'position = "middle"', 'invalid-choice'],
-    ['inset', 'size = 400', 'invalid-inset-size'],
+    ['inset', 'size = 400', 'invalid-inset-size', '100'],
     ['inset', 'projection = "flat"', 'invalid-choice'],
     ['regions', 'labels = "everything"', 'invalid-choice'],
     ['symbols', 'labels = "value"', 'invalid-choice'],
@@ -1073,11 +1109,11 @@ describe('map layer value validation', () => {
     ['symbols', 'key = "banana"', 'invalid-choice'],
     ['regions', 'key = "banana"', 'invalid-choice'],
     ['symbols', 'maxSize = "abc"', 'invalid-max-size'],
-    ['symbols', 'maxSize = -5', 'invalid-max-size'],
-  ])('flags %s { %s } on the chart and on a scene', (kind, property, code) => {
+    ['symbols', 'maxSize = -5', 'invalid-max-size', '0'],
+  ])('flags %s { %s } on the chart and on a scene', (kind, property, code, suggestion?: string) => {
     const [key] = property.split(' ')
     const layer = `${kind} { ${property} }`
-    const issue = { code, suggestion: undefined }
+    const issue = { code, suggestion }
     expect(issuesOf(`chart map { ${layer} }`)).toEqual([{ ...issue, path: `chart.${kind}[0].${key}` }])
     expect(issuesOf(`chart map { scene "a" { ${layer} } }`)).toEqual([{ ...issue, path: `scene[0].${kind}[0].${key}` }])
   })
@@ -1108,6 +1144,106 @@ describe('map layer value validation', () => {
   ])('suggests the closest value for %s', (layer, suggestion) => {
     const [issue] = issuesOf(`chart map { ${layer} }`)
     expect(issue?.suggestion).toBe(suggestion)
+  })
+
+  it.each([
+    ['regions { scale = "divergent" }', 'invalid-choice', 'diverging'],
+    ['regions { steps = "jenks" }', 'invalid-choice', undefined],
+    ['regions { steps = "wild" }', 'invalid-choice', undefined],
+    ['regions { palette = "Egipt" }', 'invalid-choice', 'Egypt'],
+    ['regions { classes = "many" }', 'invalid-number', undefined],
+    ['regions { classes = 0 }', 'invalid-number', '1'],
+    ['regions { breaks = "10,b" }', 'invalid-number', undefined],
+    ['regions { midpoint = "half" }', 'invalid-number', undefined],
+    ['regions { strokeWidth = -1 }', 'invalid-number', '0'],
+    ['regions { numberFormat = "zzz" }', 'invalid-number-format', undefined],
+    ['symbols { at = "city" }', 'invalid-choice', undefined],
+    ['symbols { opacity = 5 }', 'invalid-number', '1'],
+    ['symbols { scale = "sequental" }', 'invalid-choice', 'sequential'],
+    ['symbols { sizeLegend = "off" }', 'invalid-choice', 'false'],
+    ['symbols { sizeLegendValues = "0,100" }', 'invalid-number', undefined],
+    ['marker "A" { icon = "factry" at = "0,0" }', 'invalid-choice', 'factory'],
+    ['marker "A" { labelPosition = "top" at = "0,0" }', 'invalid-choice', undefined],
+    ['marker "A" { labelPosition = "ne" at = "0,0" }', 'invalid-choice', 'NE'],
+    ['marker "A" { size = -3 at = "0,0" }', 'invalid-number', '1'],
+    ['marker "A" { callout = "ture" at = "0,0" }', 'invalid-choice', 'true'],
+    ['area "FRA" { opacity = 40 }', 'invalid-number', '1'],
+    ['path { dash = "dashd" geometry = "route" }', 'invalid-choice', 'dashed'],
+    ['pattern "FRA" { type = "stripes" }', 'invalid-choice', undefined],
+    ['regions { visible = "no" }', 'invalid-choice', 'false'],
+  ])('reports %s once, with its line and the closest value', (layer, code, suggestion) => {
+    const [kind] = layer.split(' ')
+    const [, key] = layer.match(/{ (\w+)/) ?? []
+    const { errors, warnings } = validateChart(parse(`chart map {\n  title = "A"\n  ${layer}\n  geometry "route" { topojson = "{}" }\n}`))
+    const issues = [...errors, ...warnings].map(({ code, path, suggestion, line }) => ({ code, path, suggestion, line }))
+    expect(issues).toEqual([{ code, path: `chart.${kind}[0].${key}`, suggestion, line: 3 }])
+  })
+
+  it.each([
+    'regions { scale = "categorical" steps = "natural" classes = "4" palette = "Egypt" }',
+    'regions { steps = "custom" breaks = "10, 1 000,50%," midpoint = "-1.5" }',
+    'regions { steps = "custom" breaks = 10 }',
+    'regions { numberFormat = "$|,.0f|M" strokeWidth = 0 visible = false }',
+    'regions { scale = "" steps = "" classes = "" breaks = "" palette = "" numberFormat = "" visible = "" }',
+    'symbols { at = "lonlat" opacity = 0 sizeLegend = false sizeLegendValues = "1000,5000" lon = "X" lat = "Y" size = "Z" } data { series = "X","Y","Z"\n "A" = 1,2,3 }',
+    'marker "A" { labelPosition = "C" callout = true icon = "train" size = 1 at = "0,0" }',
+    'path { dash = "solid" strokeWidth = 1.5 geometry = "route" } geometry "route" { topojson = "{}" }',
+    'pattern "FRA" { type = "dots" }',
+  ])('accepts the values of %s', (layer) => {
+    expect(issuesOf(`chart map { ${layer} }`)).toEqual([])
+  })
+
+  describe('custom steps without breaks', () => {
+    const CUSTOM = 'regions { steps = "custom" }'
+    const BREAKS = 'regions { breaks = "10,20" }'
+
+    function breaksIssues(source: string) {
+      const { errors } = validateChart(parse(source))
+      return errors.map(({ code, path, line }) => ({ code, path, line }))
+    }
+
+    it.each([
+      CUSTOM,
+      'regions { steps = "custom" breaks = "" }',
+      'symbols { steps = "custom" breaks = "," }',
+    ])('reports %s', (layer) => {
+      const [kind] = layer.split(' ')
+      const source = `chart map {\n  ${layer}\n}`
+      expect(breaksIssues(source)).toEqual([{ code: 'missing-breaks', path: `chart.${kind}[0].steps`, line: 2 }])
+    })
+
+    it('reports breaks that are no numbers once', () => {
+      const source = 'chart map {\n  regions { steps = "custom" breaks = "a,b" }\n}'
+      expect(breaksIssues(source)).toEqual([{ code: 'invalid-number', path: 'chart.regions[0].breaks', line: 2 }])
+    })
+
+    it('needs no breaks for categories', () => {
+      expect(breaksIssues('chart map { regions { scale = "categorical" steps = "custom" } }')).toEqual([])
+    })
+
+    it('reads what a scene inherits', () => {
+      expect(breaksIssues(`chart map {\n  ${BREAKS}\n  scene "a" { ${CUSTOM} }\n}`)).toEqual([])
+      expect(breaksIssues(`chart map {\n  scene "a" { ${BREAKS} }\n  scene "b" { ${CUSTOM} }\n}`)).toEqual([])
+    })
+
+    it('points at the block that is at fault, once', () => {
+      const atChart = `chart map {\n  ${CUSTOM}\n  scene "a" { regions { stroke = "red" } }\n  scene "b" { ${BREAKS} }\n}`
+      expect(breaksIssues(atChart)).toEqual([{ code: 'missing-breaks', path: 'chart.regions[0].steps', line: 2 }])
+      const atScene = 'chart map {\n  regions { steps = "custom" breaks = "10,20" }\n  scene "a" { regions { breaks = "" } }\n}'
+      expect(breaksIssues(atScene)).toEqual([{ code: 'missing-breaks', path: 'scene[0].regions[0].breaks', line: 3 }])
+    })
+
+    it('says nothing about breaks where the layer is not drawn', () => {
+      const codesOf = (source: string) => breaksIssues(source).map(({ code }) => code)
+      expect(codesOf(`chart bar-vertical { data { "A" = 1 } ${CUSTOM} }`)).toEqual(['layer-not-supported'])
+      expect(codesOf(`chart map { scene "a" { type = "bar-vertical" ${CUSTOM} } }`)).toEqual(['layer-not-supported'])
+    })
+
+    it('tells repeated layers apart', () => {
+      const custom = 'symbols { steps = "custom" }'
+      const source = `chart map {\n  symbols { breaks = "1,2" }\n  symbols { }\n  scene "a" {\n    ${custom}\n    ${custom}\n  }\n}`
+      expect(breaksIssues(source)).toEqual([{ code: 'missing-breaks', path: 'scene[0].symbols[1].steps', line: 6 }])
+    })
   })
 
   it('names the values a match key can have', () => {
@@ -1317,6 +1453,42 @@ describe('map area distortion', () => {
   it('does not warn for regions without data', () => {
     const { warnings } = validateChart(parse('chart map {\n  projection = "mercator"\n  regions { }\n}'))
     expect(warnings).toEqual([])
+  })
+
+  const MERCATOR_CANADA = 'basemap = "gb:CAN-ADM1" projection = "mercator"'
+
+  it.each([
+    ['as a whole', MERCATOR_CANADA],
+    ['cropped to its data', `${MERCATOR_CANADA} crop = "data"`],
+    ['with a saved view', `${MERCATOR_CANADA} center = "-96,62" zoom = 3.5`],
+    ['picked over street tiles', `${MERCATOR_CANADA} tiles = "light"`],
+  ])('warns when a choropleth of a large or northern country uses mercator (%s)', (_, properties) => {
+    expect(distortionIssues(`${properties}\n  regions { }`)).toEqual([{
+      code: 'map-area-distortion',
+      path: 'chart.projection',
+      message: 'Mercator inflates areas far from the equator. Use an equal-area projection such as conic-equal-area for a choropleth of this country.',
+    }])
+  })
+
+  const TILES_ADVICE = 'Street tiles set this projection. Use conic-equal-area for a choropleth of this country: the tiles stay.'
+  const RELIEF_ADVICE = 'The relief sets this projection. Remove it and use conic-equal-area for a choropleth of this country.'
+
+  it.each([
+    ['tiles = "light"', TILES_ADVICE],
+    ['relief = true', RELIEF_ADVICE],
+    ['tiles = "light" relief = true', RELIEF_ADVICE],
+  ])('names the background that sets mercator (%s)', (background, advice) => {
+    const [issue] = distortionIssues(`basemap = "gb:CAN-ADM1" ${background}\n  regions { }`)
+    expect(issue.message).toBe(`Mercator inflates areas far from the equator. ${advice}`)
+  })
+
+  it.each([
+    ['the default projection', 'basemap = "gb:CAN-ADM1"'],
+    ['a small country', 'basemap = "gb:KEN-ADM1" projection = "mercator"'],
+    ['a country framed on a region', `${MERCATOR_CANADA} fit = "Ontario"`],
+    ['a country zoomed on a city', `${MERCATOR_CANADA} center = "-79,43" zoom = 8`],
+  ])('does not warn for a hosted map with %s', (_, properties) => {
+    expect(distortionIssues(`${properties}\n  regions { }`)).toEqual([])
   })
 
   it('points at the scene that switches to mercator, once', () => {

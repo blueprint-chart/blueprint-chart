@@ -35,9 +35,22 @@ describe('readMapConfig', () => {
     expect(unknown).toMatchObject({ projection: 'equal-earth', view: { crop: 'basemap' }, tiles: 'none' })
   })
 
+  it.each([
+    ['on its own', {}, 'conic-equal-area'],
+    ['over street tiles', { tiles: 'light' }, 'mercator'],
+    ['over the relief', { relief: true }, 'mercator'],
+    ['over street tiles, with a chosen projection', { tiles: 'light', projection: 'equal-earth' }, 'equal-earth'],
+  ] as [string, ChartOptions, string][])('picks the projection of a hosted country %s', (_, options, projection) => {
+    expect(readMapConfig({ basemap: 'gb:CAN-ADM1', ...options }).projection).toBe(projection)
+  })
+
   it('turns the extras off by default', () => {
     const extras = { tiles: 'none', relief: false, buildings: false, scaleBar: false, interactive: false, layers: [] }
     expect(readMapConfig({})).toMatchObject(extras)
+  })
+
+  it('names the rows left out by default', () => {
+    expect(readMapConfig({}).rowNotice).toBe(true)
   })
 })
 
