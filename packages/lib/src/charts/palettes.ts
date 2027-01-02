@@ -12,8 +12,8 @@ export const DEFAULT_COLORS = [
 ]
 
 const PALETTES: PaletteEntry[] = [
-  { name: 'Blueprint', label: 'Blueprint', colors: ['#2563A0', '#D4A63A', '#C94044', '#2D8659', '#4B90CF', '#163A65'] },
-  { name: 'BlueprintBold', label: 'Blueprint Bold', colors: ['#2563A0', '#DDF247', '#C94044', '#2D8659', '#D4A63A', '#163A65'] },
+  { name: 'Blueprint', label: 'Blueprint', colors: ['#2563A0', '#D4A63A', '#D1362E', '#0F9075', '#3199EF', '#163A65'] },
+  { name: 'BlueprintBold', label: 'Blueprint Bold', colors: ['#2563A0', '#DDF247', '#D1362E', '#0F9075', '#D4A63A', '#163A65'] },
   { name: 'JosefAlbers', label: 'Albers', colors: ['#c00559', '#de1f6c', '#f3a20d', '#f07a13', '#de6716'] },
   { name: 'Durorthod', label: 'Amber', colors: ['#4b2b1f', '#803c15', '#c6782c', '#ffa91d', '#ebdf9a'] },
   { name: 'X41', label: 'Berry', colors: ['#411f6b', '#783999', '#be3979', '#cc857d', '#e2c6a6'] },
