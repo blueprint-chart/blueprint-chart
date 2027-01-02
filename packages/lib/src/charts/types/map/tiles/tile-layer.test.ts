@@ -157,6 +157,21 @@ describe('tiles layer', () => {
     expect(all('g.bc-map__tiles')).toHaveLength(1)
   })
 
+  it('draws motorways thinner and paler over a country than over a city', async () => {
+    const [lon, lat] = MIDDLE
+    const coordinates = [[lon - 0.1, lat - 0.1], MIDDLE, [lon + 0.1, lat + 0.1]]
+    const geometry: GeoJSON.LineString = { type: 'LineString', coordinates }
+    addedLines.push({ type: 'Feature', properties: { class: 'motorway' }, geometry })
+    // The fixture shares its decoded tiles between tests, without this road.
+    stubServer(() => new Response(TILE_FIXTURE))
+    const motorway = () => all('g.bc-map__tiles path[stroke*="road-major"]').at(-1)!
+    const lookOf = (path: Element) => ['stroke-width', 'stroke-opacity'].map(name => path.getAttribute(name))
+    await draw({ ...PARIS, zoom: '5.6' })
+    expect(lookOf(motorway())).toEqual(['0.5', '0.5'])
+    await draw(PARIS)
+    expect(lookOf(motorway())).toEqual(['2.5', '1'])
+  })
+
   it('does not draw the points that name an area, such as a park', async () => {
     const pointRule = { layer: 'poi', fill: '#ff0000' }
     TILE_STYLES.light.rules.push(pointRule)
@@ -500,7 +515,7 @@ describe('tiles layer', () => {
       addedLines.push({ type: 'Feature', geometry, properties: { class: 'motorway', admin_level: 4 } })
       const { goToScene, advance } = await open('basemap = "none" zoom = 6 scene "Closer" { zoom = 9 } scene "Closest" { zoom = 10 }')
       const lines = drawnLines(1)
-      expect(lines).toEqual([[2.5], [0.5, 3, 2]])
+      expect(lines).toEqual([[0.5], [0.5, 3, 2]])
       for (const sceneIndex of [0, 1]) {
         goToScene(sceneIndex)
         await advance(DURATION / 2)

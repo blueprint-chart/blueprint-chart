@@ -1,3 +1,4 @@
+import * as d3 from 'd3'
 import type { MAP_TILES } from '../config'
 
 type TileStyleName = Exclude<typeof MAP_TILES[number], 'none'>
@@ -27,6 +28,8 @@ export interface TileRule {
   fill?: string
   stroke?: string
   width?: number
+  /** From a pale hairline at country scale to its full width and color at city scale. */
+  growsWithZoom?: boolean
   dash?: string
   label?: TileLabelStyle
 }
@@ -126,6 +129,11 @@ const TERRAIN: Palette = {
 }
 
 const LABEL_FIELD = 'name:latin'
+/** Zooms of the map, unlike those of the rules. */
+const COUNTRY_ZOOM = 6.5
+const CITY_ZOOM = 10
+const HAIRLINE_WIDTH = 0.5
+const HAIRLINE_OPACITY = 0.5
 
 function hasClass(...names: string[]): TileRule['filter'] {
   return ({ class: name }) => names.includes(String(name))
@@ -150,6 +158,17 @@ function toVariables(palette: Palette): Palette {
   })
   const labelMuted = `var(--bc-map-tiles-label-muted, var(--bc-map-tiles-label, ${palette.labelMuted}))`
   return { ...Object.fromEntries(entries), labelMuted }
+}
+
+/** How a line is drawn at a zoom of the map. */
+export function lineStyle({ width = 1, growsWithZoom }: TileRule, zoom: number): { width: number, opacity?: number } {
+  if (!growsWithZoom) {
+    return { width }
+  }
+  const zooms = [COUNTRY_ZOOM, CITY_ZOOM]
+  const widthAt = d3.scaleLinear(zooms, [HAIRLINE_WIDTH, width]).clamp(true)
+  const opacityAt = d3.scaleLinear(zooms, [HAIRLINE_OPACITY, 1]).clamp(true)
+  return { width: widthAt(zoom), opacity: opacityAt(zoom) }
 }
 
 function landRules({ grass, wood, bare }: Palette): TileRule[] {
@@ -180,9 +199,9 @@ function detailRules({ building, rail, roadMinor }: Palette): TileRule[] {
 
 function mainRoadRules({ roadMajor }: Palette): TileRule[] {
   return [
-    { layer: 'transportation', filter: hasClass('primary'), minzoom: 8, stroke: roadMajor, width: 1.5 },
-    { layer: 'transportation', filter: hasClass('trunk'), minzoom: 6, stroke: roadMajor, width: 2 },
-    { layer: 'transportation', filter: hasClass('motorway'), minzoom: 5, stroke: roadMajor, width: 2.5 },
+    { layer: 'transportation', filter: hasClass('primary'), minzoom: 8, stroke: roadMajor, width: 1.5, growsWithZoom: true },
+    { layer: 'transportation', filter: hasClass('trunk'), minzoom: 6, stroke: roadMajor, width: 2, growsWithZoom: true },
+    { layer: 'transportation', filter: hasClass('motorway'), minzoom: 5, stroke: roadMajor, width: 2.5, growsWithZoom: true },
   ]
 }
 
