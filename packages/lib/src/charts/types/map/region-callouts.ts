@@ -25,7 +25,8 @@ interface Ring {
 
 /** A region as it is seen in the overlay. */
 interface Outline {
-  rings: Ring[]
+  /** Only traced for the regions near a label. */
+  ringsOf: () => Ring[]
   bounds: LabelBox
 }
 
@@ -44,15 +45,23 @@ function boundsOf(points: Point[]): LabelBox {
   return { x: left, y: top, width: right - left, height: bottom - top }
 }
 
-function outlineOf(ctx: MapContext, { geometry }: RegionFeature): Outline {
-  const { config, width, height, readerTransform } = ctx
+function outlineOf(ctx: MapContext, feature: RegionFeature): Outline {
+  const { config, width, height, path, readerTransform } = ctx
   const toScreen = (point: Point): Point => {
     const upright = tiltPoint(point, config.view.tilt, [width, height])
     return readerTransform.apply(upright)
   }
-  const outlines = projectedRings(ctx, geometry).map(ring => ring.map(toScreen))
-  const rings = outlines.map(points => ({ points, bounds: boundsOf(points) }))
-  return { rings, bounds: boundsOf(outlines.flat()) }
+  let rings: Ring[] | undefined
+  const trace = (): Ring[] => {
+    const outlines = projectedRings(ctx, feature.geometry).map(ring => ring.map(toScreen))
+    return outlines.map(points => ({ points, bounds: boundsOf(points) }))
+  }
+  const ringsOf = () => {
+    rings ??= trace()
+    return rings
+  }
+  const corners = path.bounds(feature).map(toScreen)
+  return { ringsOf, bounds: boundsOf(corners) }
 }
 
 function someEdge({ points }: Ring, test: (edge: Line) => boolean): boolean {
@@ -62,20 +71,20 @@ function someEdge({ points }: Ring, test: (edge: Line) => boolean): boolean {
   })
 }
 
-function isUnder({ rings, bounds }: Outline, box: LabelBox): boolean {
+function isUnder({ ringsOf, bounds }: Outline, box: LabelBox): boolean {
   if (!overlaps(bounds, box)) {
     return false
   }
-  const near = rings.filter(ring => overlaps(ring.bounds, box))
+  const near = ringsOf().filter(ring => overlaps(ring.bounds, box))
   const isBorderInside = near.some(ring => someEdge(ring, edge => crosses(edge, box)))
   return isBorderInside || contains(near.map(({ points }) => points), [box.x, box.y])
 }
 
-function isOnLine({ rings, bounds }: Outline, line: Line): boolean {
+function isOnLine({ ringsOf, bounds }: Outline, line: Line): boolean {
   if (!crosses(line, bounds)) {
     return false
   }
-  const near = rings.filter(ring => crosses(line, ring.bounds))
+  const near = ringsOf().filter(ring => crosses(line, ring.bounds))
   return near.some(ring => someEdge(ring, edge => areCrossing(line, edge)))
 }
 

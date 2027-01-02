@@ -2,6 +2,7 @@ import chroma from 'chroma-js'
 import * as d3 from 'd3'
 import type { RegionFeature } from './basemaps'
 import type { MapContext } from './context'
+import { postponeInGesture } from './interaction'
 import { arrangeInOverlay, drawPlacements, LABEL_FONT_PX, labelSize, MAP_BACKGROUND, overlaps, pointToBox, type LabelBox, type LabelCandidate, type Placement } from './labels'
 import { findRegion } from './match'
 import { placeRegionCallouts, type LinkedLabel } from './region-callouts'
@@ -90,12 +91,19 @@ export function contains(rings: Point[][], point: Point): boolean {
   return around.length % 2 === 1
 }
 
+/** A plain loop: it runs over the whole outline for each row of a region. */
 function crossings(ring: Point[], y: number): number[] {
-  return ring.flatMap(([x1, y1], index) => {
-    const [x2, y2] = ring[(index + 1) % ring.length]
-    const isCrossed = (y1 > y) !== (y2 > y)
-    return isCrossed ? [x1 + (y - y1) / (y2 - y1) * (x2 - x1)] : []
-  })
+  const xs: number[] = []
+  let start = ring[ring.length - 1]
+  for (const end of ring) {
+    const isCrossed = (start[1] > y) !== (end[1] > y)
+    if (isCrossed) {
+      const ratio = (y - start[1]) / (end[1] - start[1])
+      xs.push(start[0] + ratio * (end[0] - start[0]))
+    }
+    start = end
+  }
+  return xs
 }
 
 function spansAt(rings: Point[][], y: number): Span[] {
@@ -152,6 +160,12 @@ function shortTextSize(text: string): LabelSize {
   return { width, height: LABEL_FONT_PX * CAPITAL_HEIGHT }
 }
 
+/** What stands in for a longer label is short. */
+function sizeIn({ label }: LabelledShape, text: string): LabelSize {
+  const isFull = text === label.text
+  return isFull ? labelSize(text) : shortTextSize(text)
+}
+
 /** The room a label takes on the ground. */
 function groundSize({ config, readerTransform }: MapContext, label: LabelSize): LabelSize {
   const { k } = readerTransform
@@ -202,6 +216,9 @@ function* rowCentres(ctx: MapContext, { rings, centroid }: LabelledShape, size: 
 
 function isClearOfMarks({ overlay, config, width, height, readerTransform }: MapContext, centre: Point, text: string): boolean {
   const marks = marksByOverlay.get(overlay) ?? []
+  if (marks.length === 0) {
+    return true
+  }
   const upright = tiltPoint(centre, config.view.tilt, [width, height])
   const [x, y] = readerTransform.apply(upright)
   const size = labelSize(text)
@@ -286,8 +303,7 @@ function toShape(ctx: MapContext, label: RegionLabel): LabelledShape | undefined
 function toCandidate(ctx: MapContext, shape: LabelledShape, text: string, covers: ProjectedCover[]): LabelCandidate | undefined {
   const { label: { feature, hasName, fill, text: fullText } } = shape
   const isShort = text !== fullText
-  const size = isShort ? shortTextSize(text) : labelSize(text)
-  const centre = findCentre(ctx, shape, size, point => isClearOfMarks(ctx, point, text))
+  const centre = findCentre(ctx, shape, sizeIn(shape, text), point => isClearOfMarks(ctx, point, text))
   const anchor = centre && toOverlay(ctx, centre)
   if (!anchor) {
     return undefined
@@ -298,15 +314,26 @@ function toCandidate(ctx: MapContext, shape: LabelledShape, text: string, covers
   return { id: feature.properties.id, text, anchor, priority, place, color: labelFill(ground), halo: ground }
 }
 
-/** Writes the first of the texts that fits inside each region. */
-function placeInside(ctx: MapContext, shapes: LabelledShape[], covers: ProjectedCover[], textsOf: (label: RegionLabel) => string[]): Placement[] {
-  const candidates = shapes.map((shape) => {
-    const texts = textsOf(shape.label)
-    const possible = texts.map(text => toCandidate(ctx, shape, text, covers))
-    return possible.find(candidate => candidate !== undefined)
-  })
-  const fitting = candidates.filter(candidate => candidate !== undefined)
-  return arrangeInOverlay(ctx, fitting)
+/** The first of the texts that fits inside each region. Leaves out the regions too small for all of them. */
+function fitInside(ctx: MapContext, shapes: LabelledShape[], covers: ProjectedCover[], textsOf: (label: RegionLabel) => string[]): Map<LabelledShape, LabelCandidate> {
+  const fitting = new Map<LabelledShape, LabelCandidate>()
+  for (const shape of shapes) {
+    for (const text of textsOf(shape.label)) {
+      const candidate = toCandidate(ctx, shape, text, covers)
+      if (candidate) {
+        fitting.set(shape, candidate)
+        break
+      }
+    }
+  }
+  return fitting
+}
+
+/** Whether the label is too large for its region, even without the marks over it. */
+function isCramped(ctx: MapContext, shape: LabelledShape): boolean {
+  const hasMarks = marksByOverlay.has(ctx.overlay)
+  const size = sizeIn(shape, shape.label.text)
+  return !hasMarks || !findCentre(ctx, shape, size)
 }
 
 function isInSight({ width, height }: MapContext, [x, y]: Point): boolean {
@@ -331,6 +358,16 @@ function placeBeside(ctx: MapContext, shapes: LabelledShape[], clipRegion?: Regi
   return placeRegionCallouts(ctx, visible, regions, marks)
 }
 
+/** Links the labels to their regions, or else shortens them to fit inside. */
+function placeCramped(ctx: MapContext, shapes: LabelledShape[], covers: ProjectedCover[], clipRegion?: RegionFeature): Placement[] {
+  const beside = placeBeside(ctx, shapes, clipRegion)
+  const linkedIds = new Set(beside.map(({ candidate }) => candidate.id))
+  const unlinked = shapes.filter(({ label }) => !linkedIds.has(label.feature.properties.id))
+  const shortTexts = fitInside(ctx, unlinked, covers, label => label.shortTexts)
+  const shortened = arrangeInOverlay(ctx, [...shortTexts.values()])
+  return [...beside, ...shortened]
+}
+
 /** On a map clipped to one region, the others are out of sight. */
 export function clippedRegion({ basemap, config }: Pick<MapContext, 'basemap' | 'config'>): RegionFeature | undefined {
   const { clip } = config.view
@@ -347,13 +384,13 @@ export function drawRegionLabels(ctx: MapContext, labels: RegionLabel[]): void {
   const shapes = shown.map(label => toShape(ctx, label)).filter(shape => shape !== undefined)
   const withData = shapes.filter(({ label }) => label.hasData)
   const withoutData = shapes.filter(({ label }) => !label.hasData)
-  const inside = placeInside(ctx, withData, covers, ({ text }) => [text])
+  const fitting = fitInside(ctx, withData, covers, ({ text }) => [text])
+  const inside = arrangeInOverlay(ctx, [...fitting.values()])
   // The labels of a tile basemap are codes already.
-  const cramped = ctx.basemap?.entry.planar ? [] : withData.filter(shape => !findCentre(ctx, shape, labelSize(shape.label.text)))
-  const beside = placeBeside(ctx, cramped, clipRegion)
-  const linkedIds = new Set(beside.map(({ candidate }) => candidate.id))
-  const unlinked = cramped.filter(({ label }) => !linkedIds.has(label.feature.properties.id))
-  const shortened = placeInside(ctx, unlinked, covers, ({ shortTexts }) => shortTexts)
-  const others = placeInside(ctx, withoutData, covers, ({ text }) => [text])
-  drawPlacements(ctx, 'bc-map__region-labels', [...inside, ...beside, ...shortened, ...others])
+  const cramped = ctx.basemap?.entry.planar ? [] : withData.filter(shape => !fitting.has(shape) && isCramped(ctx, shape))
+  const isPostponed = cramped.length > 0 && postponeInGesture(ctx)
+  const squeezed = isPostponed ? [] : placeCramped(ctx, cramped, covers, clipRegion)
+  const otherTexts = fitInside(ctx, withoutData, covers, ({ text }) => [text])
+  const others = arrangeInOverlay(ctx, [...otherTexts.values()])
+  drawPlacements(ctx, 'bc-map__region-labels', [...inside, ...squeezed, ...others])
 }
