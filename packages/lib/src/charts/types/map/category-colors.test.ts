@@ -111,4 +111,23 @@ describe('colors of the categories of a map', () => {
     expect(legend()).toContain('Other')
     expect(notice()).toContain('2 values grouped as "Other"')
   })
+
+  it('groups and names the same categories in every scene that shares the scale', () => {
+    const source = `chart map {
+      basemap = "us-states-hex"
+      data { series = "Seats","Party" "Alabama" = 1,"A" "Alaska" = 1,"B" "Arizona" = 1,"C" "California" = 1,"D" "Texas" = 1,"A" "Utah" = 1,"B" }
+      colors = "#2563A0,#D4A63A"
+      regions { value = "Party" sharedScale = true }
+      scene { data { series = "Seats","Party" "Alabama" = 1,"A" "Alaska" = 1,"B" "Arizona" = 1,"E" } }
+    }`
+    const definition = astToDefinition(parse(source))
+    renderChart(container, definition)
+    const baseLegend = legend().filter(label => label !== 'No data')
+    const baseNotice = notice()
+    renderChart(container, definition, { sceneIndex: 0 })
+    expect(baseLegend).toEqual(['B', 'A', 'Other'])
+    expect(baseNotice).toMatch(/^3 values grouped as "Other": [CDE], [CDE], [CDE]$/)
+    expect(legend()).toEqual(expect.arrayContaining(baseLegend))
+    expect(notice()).toBe(baseNotice)
+  })
 })
