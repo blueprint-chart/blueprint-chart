@@ -135,6 +135,36 @@ describe('useChartSession › code with a syntax error', () => {
     expect(useUnparsedCode().unparsedCode.value).toBe('')
   })
 
+  it('keeps the stored source details of the chart while it is edited', () => {
+    const session = useChartSession()
+    const meta = { savedAt: '2026-01-01', sheetId: 'sheet', rawInput: 'City\tValue\nParis\t1', sourceFormat: 'delimited', columnTypes: ['string', 'number'] }
+    localStorage.setItem('blueprint-chart:broken', BROKEN)
+    localStorage.setItem('blueprint-chart:broken:meta', JSON.stringify(meta))
+
+    session.loadUnparsed('broken')
+    useUnparsedCode().unparsedCode.value = `${BROKEN}\n`
+    session.save()
+
+    const storedMeta = JSON.parse(localStorage.getItem('blueprint-chart:broken:meta')!)
+    expect(storedCode('broken')).toBe(`${BROKEN}\n`)
+    expect(storedMeta).toEqual({ ...meta, savedAt: session.lastSavedAt.value, sheetNumber: null })
+  })
+
+  it('is still listed and opened when it starts like JSON', () => {
+    const session = useChartSession()
+    const code = '{ "title": "Not a chart" }'
+    const truncated = '{ chart map'
+    const ids = [session.createFromUnparsed(code), session.createFromUnparsed(truncated)]
+    session.prepareNew()
+
+    const listedIds = session.listSavedCharts().map(chart => chart.id)
+    expect(listedIds.sort()).toEqual([...ids].sort())
+    expect(session.loadChart(ids[1])).toBe(false)
+    expect(session.loadUnparsed(ids[1])).toBe(true)
+    expect(useUnparsedCode().unparsedCode.value).toBe(truncated)
+    expect(session.loadUnparsed(ids[0])).toBe(true)
+  })
+
   it('is not found for a missing chart', () => {
     expect(useChartSession().loadUnparsed('missing')).toBe(false)
   })

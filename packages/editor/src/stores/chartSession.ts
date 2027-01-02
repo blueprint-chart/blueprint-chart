@@ -151,8 +151,14 @@ function summarizeText(dsl: string): DslSummary {
   }
 }
 
-function isLegacyPayload(raw: string): boolean {
-  return raw.trimStart().startsWith('{')
+function parseLegacyPayload(raw: string): LegacySessionPayload | null {
+  try {
+    const payload = JSON.parse(raw)
+    return payload?.chartConfig ? payload : null
+  }
+  catch {
+    return null
+  }
 }
 
 export const useChartSessionStore = defineStore('chartSession', () => {
@@ -196,16 +202,21 @@ export const useChartSessionStore = defineStore('chartSession', () => {
       stopAutoSave()
       return
     }
+    const isStored = localStorage.getItem(storageKey(sessionId.value)) !== null
     const { generateDsl } = useDslOutput()
     localStorage.setItem(storageKey(sessionId.value), generateDsl())
 
+    // The stores are empty while the code has a syntax error, so they cannot describe its data.
+    const keepsDataMeta = isStored && unparsedCode.value !== null
+    const dataMeta: SessionMeta = keepsDataMeta
+      ? readLocalMeta(sessionId.value)
+      : { schema: SCHEMA_VERSION, columnTypes: dataTable.columnTypes.value }
     const now = new Date().toISOString()
     const meta: SessionMeta = {
-      schema: SCHEMA_VERSION,
+      ...dataMeta,
       savedAt: now,
       sheetNumber: sheetNumber.value,
       sheetId: sheetId.value,
-      columnTypes: dataTable.columnTypes.value,
     }
     if (dataTable.sourceFormat.value === 'delimited' && dataTable.rawInput.value) {
       meta.rawInput = dataTable.rawInput.value
@@ -224,12 +235,9 @@ export const useChartSessionStore = defineStore('chartSession', () => {
       return false
     }
     try {
-      // Legacy JSON payloads start with '{'
-      if (isLegacyPayload(raw)) {
-        const parsed = JSON.parse(raw)
-        if (parsed.chartConfig) {
-          return loadLegacy(id, parsed as LegacySessionPayload)
-        }
+      const legacyPayload = parseLegacyPayload(raw)
+      if (legacyPayload) {
+        return loadLegacy(id, legacyPayload)
       }
 
       // Raw DSL string
@@ -431,7 +439,7 @@ export const useChartSessionStore = defineStore('chartSession', () => {
   /** Open a saved chart whose code has a syntax error. */
   function loadUnparsed(id: string): boolean {
     const raw = localStorage.getItem(storageKey(id))
-    if (raw === null || isLegacyPayload(raw)) {
+    if (raw === null || parseLegacyPayload(raw)) {
       return false
     }
     prepareNew()
@@ -512,26 +520,23 @@ export const useChartSessionStore = defineStore('chartSession', () => {
         continue
       }
       try {
-        // Legacy JSON
-        if (isLegacyPayload(raw)) {
+        if (parseLegacyPayload(raw)) {
           const payload = JSON.parse(raw)
-          if (payload.chartConfig) {
-            charts.push({
-              id,
-              title: payload.chartConfig.title || '',
-              description: payload.chartConfig.description || '',
-              chartType: payload.chartConfig.chartType || '',
-              savedAt: payload.savedAt ?? null,
-              sceneCount: payload.chartConfig.scenes?.length ?? 0,
-              rowCount: payload.chartConfig.data
-                ? (payload.chartConfig.data as string).split('\n').filter((l: string) => l.trim()).length - 1
-                : 0,
-              allowDarkMode: payload.chartConfig.allowDarkMode ?? true,
-              sheetNumber: null,
-              sheetId: '',
-            })
-            continue
-          }
+          charts.push({
+            id,
+            title: payload.chartConfig.title || '',
+            description: payload.chartConfig.description || '',
+            chartType: payload.chartConfig.chartType || '',
+            savedAt: payload.savedAt ?? null,
+            sceneCount: payload.chartConfig.scenes?.length ?? 0,
+            rowCount: payload.chartConfig.data
+              ? (payload.chartConfig.data as string).split('\n').filter((l: string) => l.trim()).length - 1
+              : 0,
+            allowDarkMode: payload.chartConfig.allowDarkMode ?? true,
+            sheetNumber: null,
+            sheetId: '',
+          })
+          continue
         }
 
         // Raw DSL string — extract metadata with the shared summarizer.
