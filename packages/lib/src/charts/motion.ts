@@ -25,7 +25,7 @@ export function getTransitionDuration(ms: number): number {
 export const DEFAULT_TRANSITION_MS = 500
 
 /**
- * Module-level flag: 0 = no transition (initial render), DEFAULT_TRANSITION_MS = scene transition.
+ * Module-level flag: 0 = no transition (initial render), otherwise the duration of the scene transition.
  * Set via setRenderTransition() at the start of each renderer's render() function.
  */
 let _transitionMs = 0
@@ -33,9 +33,10 @@ let _transitionMs = 0
 /**
  * Call at the start of each render() function to control whether transitions play.
  * Pass `true` for scene transitions, `false` (default) for initial / non-scene renders.
+ * A scene transition may last longer than the default, such as a long flight over a map.
  */
-export function setRenderTransition(enabled: boolean): void {
-  _transitionMs = enabled ? DEFAULT_TRANSITION_MS : 0
+export function setRenderTransition(enabled: boolean, ms = DEFAULT_TRANSITION_MS): void {
+  _transitionMs = enabled ? ms : 0
 }
 
 /**

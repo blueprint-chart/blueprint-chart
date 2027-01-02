@@ -25,9 +25,10 @@ import { createContext, moveToReader } from './plot-context'
 import { fitHeight, makeRoomForControls, makeRoomForList } from './plot-room'
 import { isMovable } from './projection'
 import { afterJoin } from './regions'
+import { fadeLook, settleHeader } from './scene-fade'
 import { appendGroup, canReaderMove, drawnPlots, lastStages, type MapPlot, type MapStage } from './stage'
 import { TILES_SELECTOR } from './tiles/tile-layer'
-import { isLinked, rememberShot, viewOf, type Shot } from './view-tween'
+import { flightDuration, isLinked, rememberShot, viewOf, type Shot } from './view-tween'
 
 function resetPlot(stage: MapStage, drawnLegend?: SVGGElement): MapPlot {
   const { chartArea, margin } = stage
@@ -133,6 +134,8 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
   const isFlight = isLinked(start?.view, shot.view)
   const ground = isFlight ? prior.ground : []
   if (isFlight) {
+    const flightMs = flightDuration(start!.view!, shot.view!, [ctx.width, ctx.height])
+    setRenderTransition(true, flightMs)
     ctx.flight = []
     ctx.plane.append(...ground)
   }
@@ -160,6 +163,10 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
       enableKeyboardNavigation(ctx)
     }
   })
+  const { look } = prior
+  if (transition && look) {
+    afterJoin(ctx, () => fadeLook(ctx, look))
+  }
   if (start) {
     // Last, once every mark has entered and started its own tween.
     afterJoin(ctx, () => fly({ from: start, to: shot, stage, ctx, basemap, ground, land }))
@@ -245,6 +252,7 @@ export function redrawForReader(stage: MapStage): void {
     return
   }
   getSceneTransition(stage.container).interrupt()
+  settleHeader(stage.container)
   redraw(stage)
 }
 

@@ -9,9 +9,9 @@ import { loadBasemap } from './basemaps'
 import { registerMapLayer, type MapContext } from './context'
 import { setReaderView } from './interaction'
 import { mapLonLatAt } from './map'
-import { controlClock } from './test-helpers'
+import { controlClock, sceneChangeMs } from './test-helpers'
 import { tiltPoint } from './tilt'
-import { interpolateCamera, lastCamera, type Camera } from './view-tween'
+import { flightDuration, interpolateCamera, lastCamera, type Camera, type FlatView } from './view-tween'
 
 const SIZE: [number, number] = [800, 500]
 const PARIS: Camera = { center: [2.35, 48.85], zoom: 5, tilt: 0 }
@@ -59,14 +59,45 @@ describe('interpolateCamera', () => {
   })
 })
 
+describe('flightDuration', () => {
+  const WORLD: Camera = { center: [0, 20], zoom: 1, tilt: 0 }
+  const MAP: FlatView = { drawing: 'us-states', scale: 1, translate: [0, 0], tilt: 0 }
+
+  it('lasts longer from the world to one country than for a small pan', () => {
+    const pan = flightDuration(PARIS, { ...PARIS, center: [3, 48.85] }, SIZE)
+    const flight = flightDuration(WORLD, PARIS, SIZE)
+    expect(pan).toBe(500)
+    expect(flight).toBeGreaterThan(1000)
+    expect(flight).toBeLessThanOrEqual(2000)
+  })
+
+  it('has a maximum', () => {
+    expect(flightDuration({ ...PARIS, zoom: 12 }, { ...TOKYO, zoom: 12 }, SIZE)).toBe(2000)
+  })
+
+  it('takes as long to zoom in as to zoom out on the same place', () => {
+    const closer = { ...WORLD, zoom: 5 }
+    const zoomIn = flightDuration(WORLD, closer, SIZE)
+    expect(zoomIn).toBeGreaterThan(1000)
+    expect(flightDuration(closer, WORLD, SIZE)).toBe(zoomIn)
+  })
+
+  it('grows with the distance on a map whose view cannot move', () => {
+    const closer: FlatView = { ...MAP, scale: 8, translate: [-2800, -1750] }
+    expect(flightDuration(MAP, { ...MAP, translate: [10, 0] }, SIZE)).toBe(500)
+    expect(flightDuration(MAP, closer, SIZE)).toBeGreaterThan(1000)
+  })
+})
+
 describe('camera between scenes', () => {
-  const DURATION = 500
   const DATA_BLOCK = 'data { series = "A","B" "FRA" = 10,30 "DEU" = 20,10 "ESP" = 30,20 }'
   const SAHEL = 'marker "A" { at = "0,0" } scene "Sahel" { center = "10,15" zoom = 4 }'
 
   let container: HTMLElement
   let advance: (ms: number) => Promise<void>
   let lastContext: MapContext
+  /** Of the last scene change. */
+  let duration: number
 
   const plane = () => container.querySelector('.bc-map__plane')!
   const outline = (id: string) => container.querySelector(`path.bc-map__region[data-region-id="${id}"]`)!.getAttribute('d')
@@ -106,7 +137,10 @@ describe('camera between scenes', () => {
   function play(body: string): (sceneIndex?: number) => void {
     const definition = astToDefinition(parse(`chart map { ${body} }`))
     renderChart(container, definition)
-    return (sceneIndex = 0) => renderChart(container, definition, { sceneIndex, transition: true })
+    return (sceneIndex = 0) => {
+      renderChart(container, definition, { sceneIndex, transition: true })
+      duration = sceneChangeMs(container)
+    }
   }
 
   /** France, when the map opens on its first scene. */
@@ -147,15 +181,25 @@ describe('camera between scenes', () => {
     const start = camera()
     goToScene()
     expect(outline('FRA')).toBe(before)
-    await advance(DURATION / 2)
+    await advance(duration / 2)
     const midway = outline('FRA')
     expect(midway).not.toBe(before)
     expect(camera().zoom).toBeGreaterThan(start.zoom)
     expect(camera().zoom).toBeLessThan(4)
-    await advance(DURATION)
+    await advance(duration)
     expect(outline('FRA')).not.toBe(midway)
     expect(outline('FRA')).toBe(openedOutline(SAHEL))
     expect(camera().zoom).toBeCloseTo(4)
+  })
+
+  it('a flight from the world to one country lasts longer than a small pan', async () => {
+    const goToScene = play('scene "Close" { center = "2,47" zoom = 5 } scene "Aside" { center = "3,47" zoom = 5 }')
+    goToScene(0)
+    expect(duration).toBeGreaterThan(1000)
+    expect(duration).toBeLessThanOrEqual(2000)
+    await advance(duration * 2)
+    goToScene(1)
+    expect(duration).toBe(500)
   })
 
   it('fill, size, camera and tilt finish on the same frame', async () => {
@@ -170,11 +214,12 @@ describe('camera between scenes', () => {
     ]
     const before = look()
     goToScene()
-    await advance(DURATION - 60)
+    const lastPart = Math.round(duration * 0.12)
+    await advance(duration - lastPart)
     const almost = look()
-    await advance(60)
+    await advance(lastPart)
     const settled = look()
-    await advance(DURATION)
+    await advance(duration)
     expect(look()).toEqual(settled)
     almost.forEach((value, index) => {
       expect(value).not.toBe(before[index])
@@ -186,9 +231,9 @@ describe('camera between scenes', () => {
     const goToScene = play('fit = "ARG" scene "Oblique" { tilt = 60 }')
     goToScene()
     expect(tiltRatio()).toBeCloseTo(1)
-    await advance(DURATION / 2)
+    await advance(duration / 2)
     expect(tiltRatio()).toBeCloseTo(Math.cos(Math.PI / 6))
-    await advance(DURATION)
+    await advance(duration)
     expect(tiltRatio()).toBeCloseTo(0.5)
   })
 
@@ -198,11 +243,11 @@ describe('camera between scenes', () => {
     const opacity = (id: string) => Number(marker(id).querySelector('.bc-map__marker__body')!.getAttribute('opacity'))
     const outlineBefore = symbolOutline('FRA')
     goToScene()
-    await advance(DURATION / 2)
+    await advance(duration / 2)
     expect(opacity('Old')).toBeCloseTo(0.5, 1)
     expect(opacity('New')).toBeCloseTo(0.5, 1)
     expect(symbolOutline('FRA')).not.toBe(outlineBefore)
-    await advance(DURATION)
+    await advance(duration)
     expect(marker('Old')).toBeNull()
     expect(symbol('FRA')).toBeNull()
     expect(opacity('New')).toBe(1)
@@ -213,11 +258,11 @@ describe('camera between scenes', () => {
       scene "Next" { center = "5,45" zoom = 4 tilt = 30 marker "Leaves" { visible = false } }`)
     const start = pointOf(marker('Stays'))
     goToScene()
-    await advance(DURATION / 2)
+    await advance(duration / 2)
     const midway = pointOf(marker('Stays'))
     expect(distance(start, midway)).toBeGreaterThan(5)
     expect(distance(pointOf(marker('Leaves')), midway)).toBeCloseTo(0)
-    await advance(DURATION)
+    await advance(duration)
     const end = lastContext.project([2.35, 48.85])!
     expect(distance(pointOf(marker('Stays')), end)).toBeCloseTo(0)
   })
@@ -229,9 +274,9 @@ describe('camera between scenes', () => {
     goToScene()
     await advance(1)
     expect(distance(position(), start)).toBeLessThan(1)
-    await advance(DURATION - 2)
+    await advance(duration - 2)
     const almost = position()
-    await advance(DURATION)
+    await advance(duration)
     expect(distance(position(), start)).toBeGreaterThan(5)
     expect(distance(position(), almost)).toBeLessThan(1)
   })
@@ -239,7 +284,7 @@ describe('camera between scenes', () => {
   it('shapes, patterns and clipped regions follow the camera', async () => {
     const goToScene = play('clip = "FRA" pattern "FRA" { type = "hatch" } area "FRA" { fill = "red" } scene "Next" { zoom = 3 center = "2,46" }')
     goToScene()
-    await advance(DURATION / 2)
+    await advance(duration / 2)
     const midway = outline('FRA')
     const followers = ['.bc-map__region-pattern', '.bc-map__area', 'clipPath path']
     followers.forEach((selector) => {
@@ -252,9 +297,9 @@ describe('camera between scenes', () => {
       scene "Next" { center = "5,45" zoom = 4 }`)
     expect(labels().length).toBeGreaterThan(1)
     goToScene()
-    await advance(DURATION / 2)
+    await advance(duration / 2)
     expect(labels()).toHaveLength(0)
-    await advance(DURATION)
+    await advance(duration)
     expect(labels().length).toBeGreaterThan(1)
   })
 
@@ -265,9 +310,9 @@ describe('camera between scenes', () => {
     const texts = () => [...container.querySelectorAll('.bc-annotation-text')].map(text => text.textContent)
     expect(texts()).toEqual(['Place', 'Leaving place', 'Note', 'Leaving note'])
     goToScene()
-    await advance(DURATION / 2)
+    await advance(duration / 2)
     expect(texts()).toEqual(['Note', 'Leaving note'])
-    await advance(DURATION)
+    await advance(duration)
     expect(texts()).toEqual(['Place', 'Note'])
   })
 
@@ -281,7 +326,7 @@ describe('camera between scenes', () => {
       vi.useRealTimers()
     })
     goToScene(0)
-    await advance(DURATION / 2)
+    await advance(duration / 2)
     expect(texts()).toHaveLength(1)
     goToScene(1)
     expect(texts()).toHaveLength(0)
@@ -295,10 +340,10 @@ describe('camera between scenes', () => {
     const list = () => container.querySelector('.bc-map__annotation-list')!.textContent
     expect(dots()).toHaveLength(1)
     goToScene()
-    await advance(DURATION / 2)
+    await advance(duration / 2)
     expect(dots()).toHaveLength(0)
     expect(list()).toBe('Place')
-    await advance(DURATION)
+    await advance(duration)
     expect(dots()).toHaveLength(1)
     expect(list()).toBe('Place')
   })
@@ -307,9 +352,9 @@ describe('camera between scenes', () => {
     const goToScene = play(SAHEL)
     expect(mapLonLatAt(container, 300, 200)).toBeDefined()
     goToScene()
-    await advance(DURATION / 2)
+    await advance(duration / 2)
     expect(mapLonLatAt(container, 300, 200)).toBeUndefined()
-    await advance(DURATION)
+    await advance(duration)
     expect(mapLonLatAt(container, 300, 200)).toBeDefined()
   })
 
@@ -320,7 +365,7 @@ describe('camera between scenes', () => {
     const goToScene = play(`${layers} scene "In" { center = "10,15" zoom = 5 }`)
     const isClipped = (name: string) => container.querySelector(`.bc-map__${name}`)!.hasAttribute('clip-path')
     goToScene()
-    await advance(DURATION / 2)
+    await advance(duration / 2)
     expect(isClipped('plane')).toBe(true)
     expect(isClipped('overlay')).toBe(true)
   })
@@ -329,24 +374,24 @@ describe('camera between scenes', () => {
     const goToScene = play('scene "In" { center = "10,15" zoom = 5 }')
     const isClipped = () => container.querySelector('.bc-map__overlay')!.hasAttribute('clip-path')
     goToScene(0)
-    await advance(DURATION * 2)
+    await advance(duration * 2)
     goToScene(-1)
-    await advance(DURATION / 2)
+    await advance(duration / 2)
     expect(isClipped()).toBe(true)
-    await advance(DURATION * 2)
+    await advance(duration * 2)
     expect(isClipped()).toBe(false)
   })
 
   it('a second scene change mid-tween starts from the current interpolated camera', async () => {
     const goToScene = play('scene "In" { center = "10,15" zoom = 5 } scene "Away" { center = "100,40" zoom = 3 }')
     goToScene(0)
-    await advance(DURATION / 2)
+    await advance(duration / 2)
     const interrupted = camera()
     const midway = outline('FRA')
     goToScene(1)
     expect(camera()).toEqual(interrupted)
     expect(outline('FRA')).toBe(midway)
-    await advance(DURATION * 2)
+    await advance(duration * 2)
     expect(camera().zoom).toBeCloseTo(3)
     expect(camera().center[0]).toBeCloseTo(100)
   })
@@ -355,14 +400,14 @@ describe('camera between scenes', () => {
     const definition = astToDefinition(parse('chart map { scene "In" { center = "10,15" zoom = 5 } scene "Away" { center = "100,40" zoom = 3 } }'))
     renderChart(container, definition)
     renderChart(container, definition, { sceneIndex: 0, transition: true })
-    await advance(DURATION / 2)
+    await advance(sceneChangeMs(container) / 2)
     const midway = camera()
     renderChart(container, definition, { sceneIndex: 0 })
     expect(camera()).toEqual(midway)
-    await advance(DURATION * 2)
+    await advance(sceneChangeMs(container) * 2)
     expect(camera().zoom).toBeCloseTo(5)
     renderChart(container, definition, { sceneIndex: 1, transition: true })
-    await advance(DURATION / 2)
+    await advance(sceneChangeMs(container) / 2)
     expect(camera().center[0]).toBeGreaterThan(10)
     expect(camera().center[0]).toBeLessThan(100)
   })
@@ -370,11 +415,11 @@ describe('camera between scenes', () => {
   it('a reader who moves the map ends the move', async () => {
     const goToScene = play('interactive = true scene "Next" { center = "10,15" zoom = 4 }')
     goToScene()
-    await advance(DURATION / 2)
+    await advance(duration / 2)
     setReaderView(container, { center: [100, 40], zoom: 5 })
     await advance(50)
     expect(camera().center[0]).toBeCloseTo(100, 0)
-    await advance(DURATION)
+    await advance(duration)
     expect(camera().center[0]).toBeCloseTo(100, 0)
   })
 
@@ -392,7 +437,7 @@ describe('camera between scenes', () => {
     renderChart(container, definition, { sceneIndex: 0 })
     const opened = outline('FRA')
     expect(camera().zoom).toBeCloseTo(4)
-    await advance(DURATION)
+    await advance(duration)
     expect(outline('FRA')).toBe(opened)
   })
 
@@ -400,11 +445,11 @@ describe('camera between scenes', () => {
     const goToScene = play('fit = "DEU" scene "Brazil" { fit = "BRA" }')
     const start = camera()
     goToScene()
-    await advance(DURATION / 2)
+    await advance(duration / 2)
     expect(camera().center[0]).toBeLessThan(start.center[0] - 5)
     expect(camera().center[0]).toBeGreaterThan(-50)
     expect(camera().zoom).toBeLessThan(start.zoom)
-    await advance(DURATION)
+    await advance(duration)
     expect(camera().center[0]).toBeLessThan(-50)
   })
 
@@ -419,10 +464,10 @@ describe('camera between scenes', () => {
     }, 30, true)
     goToScene()
     isReady = true
-    await advance(DURATION / 2)
+    await advance(duration / 2)
     expect(notice()).toBe('Waiting')
     expect(camera().zoom).toBeLessThan(4)
-    await advance(DURATION)
+    await advance(duration)
     expect(notice()).toBe('Ready')
     registerMapLayer('test-late', () => {}, 30)
   })
@@ -453,20 +498,20 @@ describe('camera between scenes', () => {
       const goToScene = play('basemap = "us-states" scene "Next" { basemap = "us-states-hex" }')
       goToScene()
       expect(codes()).toHaveLength(0)
-      await advance(DURATION / 2)
+      await advance(duration / 2)
       expect(codes()).toHaveLength(0)
-      await advance(DURATION)
+      await advance(duration)
       expect(codes()).toHaveLength(51)
     })
 
     it('hides the codes of the tiles until the end of an interrupted change', async () => {
       const goToScene = play('basemap = "us-states" scene "Next" { basemap = "us-states-hex" } scene "Same" { title = "Same" }')
       goToScene(0)
-      await advance(DURATION / 2)
+      await advance(duration / 2)
       goToScene(1)
-      await advance(DURATION / 2)
+      await advance(duration / 2)
       expect(codes()).toHaveLength(0)
-      await advance(DURATION)
+      await advance(duration)
       expect(codes()).toHaveLength(51)
     })
 
@@ -476,10 +521,10 @@ describe('camera between scenes', () => {
       expect(symbolLabels().length).toBeGreaterThan(0)
       for (const sceneIndex of [0, 1]) {
         goToScene(sceneIndex)
-        await advance(DURATION / 2)
+        await advance(duration / 2)
         expect(markerLabels()).toHaveLength(0)
         expect(symbolLabels()).toHaveLength(0)
-        await advance(DURATION)
+        await advance(duration)
         expect(markerLabels()).toHaveLength(1)
       }
       expect(symbolLabels().length).toBeGreaterThan(0)
@@ -492,9 +537,9 @@ describe('camera between scenes', () => {
         scene "Again" { basemap = "us-states-hex" symbols { visible = true } }`)
       for (const [sceneIndex, during, after] of [[0, 2, 2], [1, 0, 0], [2, 0, 2]]) {
         goToScene(sceneIndex)
-        await advance(DURATION / 2)
+        await advance(duration / 2)
         expect(shownSymbols()).toHaveLength(during)
-        await advance(DURATION)
+        await advance(duration)
         expect(shownSymbols()).toHaveLength(after)
       }
     })
@@ -539,9 +584,9 @@ describe('camera between scenes', () => {
       expectSamePlaces(places(), before)
       await advance(1)
       expectSamePlaces(places(), before)
-      await advance(DURATION - 2)
+      await advance(duration - 2)
       const almost = places()
-      await advance(DURATION)
+      await advance(duration)
       expectSamePlaces(places(), almost)
       expect(distance(places()[0], before[0])).toBeGreaterThan(5)
     })
@@ -549,7 +594,7 @@ describe('camera between scenes', () => {
     it('goes on from the middle of an interrupted move', async () => {
       const goToScene = play(`${SYMBOLS} scene "One" { ${VIEW} ${HIDDEN} } scene "Two" { center = "20,40" zoom = 3 }`)
       goToScene(0)
-      await advance(DURATION / 2)
+      await advance(duration / 2)
       const midway = places()
       goToScene(1)
       expectSamePlaces(places(), midway)
@@ -576,7 +621,7 @@ describe('camera between scenes', () => {
       }
       goToScene()
       const start = insetPlace()
-      await advance(DURATION * 2)
+      await advance(duration * 2)
       expect(insetPlace()).toEqual(start)
     })
 
@@ -604,9 +649,9 @@ describe('camera between scenes', () => {
         goToScene()
         await advance(1)
         expectSamePlaces(places(), before)
-        await advance(DURATION - 2)
+        await advance(duration - 2)
         const almost = places()
-        await advance(DURATION)
+        await advance(duration)
         expectSamePlaces(places(), almost)
       })
     })
@@ -619,9 +664,9 @@ describe('camera between scenes', () => {
       expect(distance(outlineStart('USA'), before)).toBeLessThan(1)
       await advance(1)
       expect(distance(outlineStart('USA'), before)).toBeLessThan(1)
-      await advance(DURATION - 2)
+      await advance(duration - 2)
       const almost = outlineStart('USA')
-      await advance(DURATION)
+      await advance(duration)
       expect(distance(outlineStart('USA'), almost)).toBeLessThan(1)
     })
 
@@ -630,9 +675,9 @@ describe('camera between scenes', () => {
         scene "Next" { ${HIDDEN} }`)
       expect(mapLonLatAt(container, 400, 250)).toBeDefined()
       goToScene()
-      await advance(DURATION / 2)
+      await advance(duration / 2)
       expect(mapLonLatAt(container, 400, 250)).toBeUndefined()
-      await advance(DURATION)
+      await advance(duration)
       expect(mapLonLatAt(container, 400, 250)).toBeDefined()
     })
 
@@ -678,21 +723,21 @@ describe('camera between scenes', () => {
         const offset = symbolOffset(CALIFORNIA)
         const start = regionCenter(CALIFORNIA)
         goToScene(0)
-        await advance(DURATION - 10)
+        await advance(duration - 10)
         expect(distance(regionCenter(CALIFORNIA), start)).toBeGreaterThan(5)
         expect(distance(symbolOffset(CALIFORNIA), offset)).toBeLessThan(2)
-        await advance(DURATION)
+        await advance(duration)
         goToScene(1)
         await advance(10)
         expect(distance(symbolOffset(CALIFORNIA), offset)).toBeLessThan(2)
-        await advance(DURATION)
+        await advance(duration)
         expect(distance(symbolOffset(CALIFORNIA), offset)).toBeLessThan(2)
       })
 
       it('goes on from the middle of an interrupted move', async () => {
         const goToScene = play(LEGEND_LEAVES)
         goToScene(0)
-        await advance(DURATION / 2)
+        await advance(duration / 2)
         const midway = [regionCenter(CALIFORNIA), regionCenter('48')]
         goToScene(1)
         await advance(1)
@@ -710,9 +755,9 @@ describe('camera between scenes', () => {
         const start = [zoomedCenter(CALIFORNIA), zoomedCenter('48'), symbolPlace()]
         goToScene()
         expectSamePlaces([regionCenter(CALIFORNIA), regionCenter('48'), symbolPlace()], start)
-        await advance(DURATION / 2)
+        await advance(duration / 2)
         const midway = regionCenter('48')
-        await advance(DURATION)
+        await advance(duration)
         const end = regionCenter('48')
         expect(distance(start[1], midway)).toBeGreaterThan(5)
         expect(distance(midway, end)).toBeGreaterThan(5)
@@ -724,11 +769,11 @@ describe('camera between scenes', () => {
         const codeCount = codes().length
         expect(labels().length).toBeGreaterThan(0)
         goToScene()
-        await advance(DURATION / 2)
+        await advance(duration / 2)
         expect(labels()).toHaveLength(0)
         expect(codes()).toHaveLength(0)
         expect(distance(regionCenter(CALIFORNIA), start)).toBeGreaterThan(5)
-        await advance(DURATION)
+        await advance(duration)
         expect(labels().length).toBeGreaterThan(0)
         expect(codes()).toHaveLength(codeCount)
       })
@@ -742,9 +787,9 @@ describe('camera between scenes', () => {
       for (const sceneIndex of [0, 1]) {
         goToScene(sceneIndex)
         expect(codes()).toHaveLength(0)
-        await advance(DURATION / 2)
+        await advance(duration / 2)
         expect(codes()).toHaveLength(0)
-        await advance(DURATION)
+        await advance(duration)
         expect(codes()).toHaveLength(51)
       }
     })
@@ -756,9 +801,9 @@ describe('camera between scenes', () => {
       const markerLabels = () => container.querySelectorAll('.bc-map__marker-label')
       for (const sceneIndex of [0, 1]) {
         goToScene(sceneIndex)
-        await advance(DURATION / 2)
+        await advance(duration / 2)
         expect(markerLabels()).toHaveLength(0)
-        await advance(DURATION)
+        await advance(duration)
         expect(markerLabels()).toHaveLength(1)
       }
     })
@@ -780,10 +825,10 @@ describe('camera between scenes', () => {
       const startInPlot = placeInPlot()
       goToScene()
       expect(distance(place(), start)).toBeLessThan(1)
-      await advance(DURATION / 2)
+      await advance(duration / 2)
       const midway = place()
       expect(distance(placeInPlot(), startInPlot)).toBeLessThan(1)
-      await advance(DURATION)
+      await advance(duration)
       const end = place()
       expect(distance(start, end)).toBeGreaterThan(5)
       expect(distance(start, midway)).toBeGreaterThan(1)
