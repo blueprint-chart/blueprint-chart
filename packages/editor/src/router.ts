@@ -25,8 +25,9 @@ async function loadSession(to: RouteLocationNormalized) {
   if (sessionId.value === id) {
     return
   }
+  const openLocal = () => loadChart(id) || loadUnparsed(id)
   // Local hit (includes cloud charts previously cached on this device).
-  if (loadChart(id)) {
+  if (openLocal()) {
     startAutoSave()
     return
   }
@@ -46,22 +47,14 @@ async function loadSession(to: RouteLocationNormalized) {
           localStorage.setItem(metaKey(id), JSON.stringify(record.meta))
         }
         cloud.markCloudBacked(id)
-        if (loadChart(id)) {
+        if (openLocal()) {
           startAutoSave()
           return
         }
       }
     }
-    if (loadUnparsed(id)) {
-      startAutoSave()
-      return
-    }
     // Not owner / not found → read-only render.
     return `/render?id=${id}`
-  }
-  if (loadUnparsed(id)) {
-    startAutoSave()
-    return
   }
   // Accounts off and no local chart → dashboard (unchanged behavior).
   return '/charts'
