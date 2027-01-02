@@ -85,11 +85,17 @@ describe('colors of the categories of a map', () => {
     expect(notice()).toBe('1 value grouped as "Other": Pink')
   })
 
-  it('gives a single extra category its own color and name', () => {
+  it('gives a single extra category a gray under its own name and says so', () => {
     draw({ ...EIGHT_PARTIES, Illinois: 'Orange', Ohio: 'Orange' })
     expect(legend()).toContain('Brown')
     expect(legend()).not.toContain('Other')
     expect(new Set(legendColors()).size).toBe(8)
+    expect(notice()).toBe('1 value has no color of its own: Brown')
+  })
+
+  it('has nothing to say when the single extra category is named "Other"', () => {
+    draw({ ...EIGHT_PARTIES, 'Georgia': 'Other', 'New York': 'Other', 'Illinois': 'Orange', 'Ohio': 'Orange' })
+    expect(legend()).toContain('Other')
     expect(notice()).toBe('')
   })
 

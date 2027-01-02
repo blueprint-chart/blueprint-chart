@@ -275,6 +275,14 @@ describe('buildColorScale', () => {
     expect(scale.grouped).toEqual([name, 'c'])
   })
 
+  it('puts every spelling of "Other" in one group', () => {
+    const spec: ColorScaleSpec = { ...seq, kind: 'categorical', colors: ['#111111', '#dd2222'] }
+    const scale = buildColorScale(['Other', 'a', 'other'], spec)
+    const labels = scale.categories.map(category => category.label)
+    expect(labels).toEqual(['a', 'Other'])
+    expect(scale.color('Other')).toBe(scale.color('other'))
+  })
+
   it('returns undefined for missing and non-numeric values in a numeric scale', () => {
     const scale = buildColorScale([1, undefined, 'n/a', 3], seq)
     expect(scale.color(undefined)).toBeUndefined()

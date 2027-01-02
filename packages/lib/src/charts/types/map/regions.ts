@@ -453,9 +453,10 @@ export function regionRowNotices(source: RegionSource, layer: LayerConfig): stri
 }
 
 /** Says which categories have no color of their own. */
-export function noticeGrouped(ctx: MapContext, { grouped }: ColorScale): void {
-  const labels = grouped.filter(label => !isOtherLabel(label))
-  const messages = describeRows(labels, `grouped as "${OTHER_LABEL}"`, 'value')
+export function noticeExtra(ctx: MapContext, { extra, grouped }: ColorScale): void {
+  const labels = extra.filter(label => !isOtherLabel(label))
+  const problem = grouped.length > 0 ? `grouped as "${OTHER_LABEL}"` : 'has no color of its own'
+  const messages = describeRows(labels, problem, 'value')
   messages.forEach(ctx.notice)
 }
 
@@ -524,7 +525,7 @@ function drawRegions(ctx: MapContext, layers: LayerConfig[]): void {
     ctx.notice(`Column "${name}" has no numbers`)
   }
   noticeRows(ctx, describeUnmatched(match))
-  noticeGrouped(ctx, scale)
+  noticeExtra(ctx, scale)
   if (ctx.options.tooltips) {
     afterJoin(ctx, () => addRegionTooltips(ctx, regions, textProp(layer, 'numberFormat')))
   }

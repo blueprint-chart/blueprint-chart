@@ -82,6 +82,8 @@ chart map {
 
 `steps` decides where one color stops and the next one starts. See [how to choose](/handbook/maps#decide-where-colors-change).
 
+When the value is text, each category gets a color. The default palette has 6: with more categories, the least common ones share a gray named "Other". See [how to show more](/reference/dsl/maps#regions).
+
 ## Symbols
 
 `symbols` draws a shape on each place, sized by a value. Use it for totals. With `at = "place"`, you only need city names: the map finds their coordinates.

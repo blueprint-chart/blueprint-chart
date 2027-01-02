@@ -39,7 +39,9 @@ export interface ColorScale {
   decimals?: number
   /** Categorical only. */
   categories: { label: string, color: string }[]
-  /** Labels of the categories left without a color of their own, which share the one of "Other". */
+  /** Labels of the categories left without a color of their own. */
+  extra: string[]
+  /** The extra labels when they share the color of "Other". Empty when there is only one. */
   grouped: string[]
   /** Colors at regular intervals along the domain, for a continuous legend gradient. */
   ramp: string[]
@@ -264,6 +266,7 @@ function buildNumericScale(values: Cell[], spec: ColorScaleSpec): ColorScale {
     domain: outerLimits(domain, decimals),
     decimals: spec.steps === 'custom' ? undefined : decimals,
     categories: [],
+    extra: [],
     grouped: [],
     ramp: sampleRamp(domain, continuousColor),
   }
@@ -277,15 +280,15 @@ export function isOtherLabel(label: string): boolean {
   return label.toLowerCase() === OTHER_LABEL.toLowerCase()
 }
 
-/** The most common categories get a color. One named "Other" goes with the rest. */
+/** The most common categories get a color. Any spelling of "Other" goes with the rest. */
 function splitCategories(labels: string[], colorCount: number): { kept: string[], extra: string[] } {
   const countByLabel = d3.rollup(labels, rows => rows.length, label => label)
   const distinct = [...countByLabel.keys()]
   if (distinct.length <= colorCount) {
     return { kept: distinct, extra: [] }
   }
-  const rank = (label: string) => isOtherLabel(label) ? 0 : countByLabel.get(label)!
-  const ranked = d3.sort(distinct, label => -rank(label))
+  const named = distinct.filter(label => !isOtherLabel(label))
+  const ranked = d3.sort(named, label => -countByLabel.get(label)!)
   const common = new Set(ranked.slice(0, colorCount))
   const kept = distinct.filter(label => common.has(label))
   const extra = distinct.filter(label => !common.has(label))
@@ -322,6 +325,7 @@ function buildCategoricalScale(values: Cell[], spec: ColorScaleSpec): ColorScale
     bins: [],
     domain: numericDomain(values.filter(isNumeric)),
     categories,
+    extra,
     grouped,
     ramp: sampleRamp([0, 1], rampInterpolator(spec.colors)),
   }
