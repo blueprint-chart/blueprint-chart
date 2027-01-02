@@ -1,6 +1,6 @@
-import { CORE_BASEMAPS, loadCatalog, searchCatalog } from '@blueprint-chart/lib'
-import type { CatalogEntry, LayerConfig } from '@blueprint-chart/lib'
-import { geometryBasemap, useMapBasemap } from '@/composables/useMapBasemap'
+import { CORE_BASEMAPS, findBasemapEntry, loadCatalog, searchCatalog } from '@blueprint-chart/lib'
+import type { BasemapEntry, CatalogEntry, LayerConfig } from '@blueprint-chart/lib'
+import { geometryBasemap, NO_BASEMAP, useMapBasemap } from '@/composables/useMapBasemap'
 import { useMapLayers } from '@/stores/mapLayers'
 import { hasAreas } from '@/utils/map/geometryFile'
 
@@ -22,8 +22,10 @@ const LEVEL_HINTS: Record<CatalogEntry['level'], string> = {
   2: 'Smaller subdivisions',
 }
 
-const toItem = ({ id, label }: BasemapItem): BasemapItem => ({ id, label })
-const CORE_ITEMS = CORE_BASEMAPS.filter(({ planar }) => !planar).map(toItem)
+const toItem = ({ id, label, licenceNote }: BasemapEntry): BasemapItem => ({ id, label, hint: licenceNote })
+const NO_BASEMAP_ENTRY = findBasemapEntry(NO_BASEMAP)!
+const GEOGRAPHIC_BASEMAPS = CORE_BASEMAPS.filter(({ planar }) => !planar)
+const CORE_ITEMS = [NO_BASEMAP_ENTRY, ...GEOGRAPHIC_BASEMAPS].map(toItem)
 const CARTOGRAM_ITEMS = CORE_BASEMAPS.filter(({ planar }) => planar).map(toItem)
 
 function searchItems(items: BasemapItem[], query: string): BasemapItem[] {
@@ -31,7 +33,9 @@ function searchItems(items: BasemapItem[], query: string): BasemapItem[] {
     return items
   }
   const entries = items.map(({ id, label }): CatalogEntry => ({ id, label, country: label, iso3: '', level: 0 }))
-  return searchCatalog(entries, query, entries.length).map(toItem)
+  const found = searchCatalog(entries, query, entries.length)
+  const itemsById = new Map(items.map(item => [item.id, item]))
+  return found.map(({ id }) => itemsById.get(id)!)
 }
 
 function searchHosted(entries: CatalogEntry[], query: string): BasemapItem[] {

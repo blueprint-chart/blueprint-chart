@@ -5,6 +5,8 @@ import { symbolCorners, type SymbolShapeName } from './symbol-shapes'
 type Point = [number, number]
 type Segment = [Point, Point]
 
+const LINE_STEP_PX = 0.5
+
 export interface PlacedSymbol {
   x: number
   y: number
@@ -136,4 +138,29 @@ export function symbolCrossing(symbol: PlacedSymbol): LabelledMark['isCrossedBy'
     const isNear = pointToSegment([x, y], line) < reach
     return isNear && !d3.polygonContains(polygon, line[0]) && edges.some(edge => crosses(line, edge))
   }
+}
+
+export function gapToSymbol([x, y]: Point, symbol: PlacedSymbol): number {
+  const gapTo = symbolGap(symbol)
+  return gapTo({ x, y, width: 0, height: 0 })
+}
+
+/** Where a line has to end to stay off a mark. Undefined when it starts on it. */
+export function endBeforeMark([start, end]: Segment, isOnMark: (point: Point) => boolean): Point | undefined {
+  const length = Math.hypot(end[0] - start[0], end[1] - start[1])
+  const steps = Math.max(1, Math.ceil(length / LINE_STEP_PX))
+  const pointAt = d3.interpolateArray(start, end)
+  const points = d3.range(steps + 1).map((step): Point => {
+    const [x, y] = pointAt(step / steps)
+    return [x, y]
+  })
+  const reached = points.findIndex(isOnMark)
+  return reached === -1 ? end : points[reached - 1]
+}
+
+/** Only for a symbol the line ends on: another one on its way does not stop it. */
+export function endBeforeSymbols(line: Segment, symbols: PlacedSymbol[], gap: number): Point | undefined {
+  const [, end] = line
+  const reached = symbols.filter(symbol => gapToSymbol(end, symbol) <= gap)
+  return endBeforeMark(line, point => reached.some(symbol => gapToSymbol(point, symbol) <= gap))
 }

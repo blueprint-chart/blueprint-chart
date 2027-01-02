@@ -5,15 +5,17 @@ import { MAP_TILES } from '../config'
 import { isExplorable, registerMapLayer, type MapContext } from '../context'
 import { labelInk } from '../ink'
 import { authoredZoom } from '../interaction'
-import { drawLabels, namedPlaces, type LabelCandidate } from '../labels'
+import { drawLabels, labelSize, namedPlaces, overlaps, type LabelBox, type LabelCandidate } from '../labels'
+import { markerRooms } from '../markers'
 import { placeMatcher } from '../named-places'
-import { isMovable, reachesZoom } from '../projection'
+import { isMovable, reachesZoom, zoomOf } from '../projection'
 import { clippedRegion } from '../region-labels'
+import type { SymbolExtent } from '../symbol-shapes'
 import { groundRect } from '../tilt'
 import { groundAnchor } from '../view-tween'
 import { coveringTiles, tileZoom, type LonLatBounds, type TileId } from './tile-math'
 import { decodeTile, loadTileSource, sourceMaxZoom, tileUrl, type TileFeatures } from './tile-source'
-import { TILE_STYLES, type TileLabelStyle, type TileRule, type TileStyle } from './tile-style'
+import { lineStyle, TILE_STYLES, type TileLabelStyle, type TileRule, type TileStyle } from './tile-style'
 
 type Point = [number, number]
 
@@ -41,6 +43,14 @@ export const BUILDINGS_TILE_ZOOM = 13
 const MAX_BUILDINGS_TILES = 48
 const PATH_DIGITS = 1
 const HALO_WIDTH = 3
+/** Wider than a space, for two names not to read as one. */
+const NAME_GAP = 6
+/** From a marker to the name it moves. */
+const MARKER_OFFSET = 3
+/** From the point of a region to its name once moved. */
+const REGION_OFFSET = 14
+/** Two places with the same name nearer than this are one: tiles overlap, and some cities are also regions. */
+const SAME_PLACE_DISTANCE = 60
 const FALLBACK_FIELD = 'name'
 /** A rank never makes up for a lower priority. */
 const PRIORITY_STEP = 1000
@@ -198,12 +208,38 @@ function featuresOf({ layer, filter, minzoom = 0 }: TileRule, { zoom, tiles }: D
   return filter ? features.filter(({ properties }) => filter(properties ?? {})) : features
 }
 
+/** The held tiles may only cover a part of the map: their background goes on around them, under the regions. */
+function drawBackdrop({ plane, flight }: MapContext): void {
+  const background = plane.querySelector(`${TILES_SELECTOR} > rect`)
+  if (!background) {
+    return
+  }
+  const backdrop = d3.select(plane)
+    .insert('rect', ':first-child')
+    .attr('class', 'bc-map__backdrop')
+    .attr('pointer-events', 'none')
+    .attr('fill', background.getAttribute('fill'))
+  flight?.push(({ config, width, height }) => {
+    const ground = groundRect(config.view.tilt, [width, height])
+    backdrop
+      .attr('y', ground.y)
+      .attr('width', ground.width)
+      .attr('height', ground.height)
+  })
+}
+
 function drawTiles(ctx: MapContext): void {
   reportUnknownStyle(ctx)
   const style = tileStyle(ctx)
   const drawn = style ? readTiles(ctx) : NO_TILES
   // While the camera moves, the tiles are only asked for: those of the previous scene are held until then.
-  if (!style || drawn.tiles.length === 0 || ctx.flight) {
+  if (ctx.flight) {
+    if (ctx.hasTiles) {
+      drawBackdrop(ctx)
+    }
+    return
+  }
+  if (!style || drawn.tiles.length === 0) {
     return
   }
   const { plane, projection, width, height, config } = ctx
@@ -220,33 +256,111 @@ function drawTiles(ctx: MapContext): void {
     .attr('height', ground.height)
     .attr('fill', style.background)
   const path = d3.geoPath(projection).digits(PATH_DIGITS)
+  const zoom = zoomOf(projection)
   for (const rule of style.rules.filter(({ label }) => !label)) {
     // Some layers also hold the points their areas are named at.
     const features = featuresOf(rule, drawn).filter(({ geometry }) => !geometry.type.endsWith('Point'))
     const outline = path({ type: 'FeatureCollection', features })
+    const line = rule.stroke ? lineStyle(rule, zoom) : undefined
     if (outline) {
       group.append('path')
+        .datum({ width: line?.width, dash: rule.dash })
         .attr('d', outline)
         .attr('fill', rule.fill ?? 'none')
         .attr('stroke', rule.stroke ?? null)
-        .attr('stroke-width', rule.width ?? null)
+        .attr('stroke-width', line?.width ?? null)
+        .attr('stroke-opacity', line?.opacity ?? null)
         .attr('stroke-dasharray', rule.dash ?? null)
         .attr('stroke-linejoin', rule.stroke ? 'round' : null)
     }
   }
 }
 
+/** How far the boxes go around a point, with the gap a name needs on its sides. */
+function extentAround([x, y]: Point, markers: LabelBox[], labels: LabelBox[]): SymbolExtent {
+  const boxes = [...markers, ...labels]
+  const tops = boxes.map(box => y - box.y)
+  const bottoms = boxes.map(box => box.y + box.height - y)
+  // A long label would send the name too far to the side.
+  const sides = markers.flatMap(box => [x - box.x, box.x + box.width - x])
+  return { top: Math.max(0, ...tops), bottom: Math.max(0, ...bottoms), halfWidth: Math.max(0, ...sides) + NAME_GAP }
+}
+
+/** Moves a name off the markers, never off other names: nothing would show that it is no longer at its place. */
+function moveOffMarkers(ctx: MapContext, candidate: LabelCandidate): LabelCandidate {
+  const { anchor, text, fontSize, fontWeight, letterSpacing } = candidate
+  const [x, y] = anchor
+  const { width, height } = labelSize(text, fontSize, fontWeight, letterSpacing)
+  const box = { x: x - width / 2, y: y - height / 2, width, height }
+  const isInTheWay = (room: LabelBox) => overlaps(box, room, NAME_GAP)
+  const rooms = markerRooms(ctx)
+  const markers = rooms.markers.filter(isInTheWay)
+  const labels = rooms.labels.filter(isInTheWay)
+  if (markers.length + labels.length === 0) {
+    return candidate
+  }
+  const extent = extentAround(anchor, markers, labels)
+  const isNearerAbove = extent.top <= extent.bottom
+  const positions: LabelCandidate['positions'] = isNearerAbove ? ['N', 'S', 'E', 'W'] : ['S', 'N', 'E', 'W']
+  return { ...candidate, positions, extent, offset: MARKER_OFFSET }
+}
+
+function areNear({ anchor: [ax, ay] }: LabelCandidate, { anchor: [bx, by] }: LabelCandidate): boolean {
+  return Math.hypot(ax - bx, ay - by) < SAME_PLACE_DISTANCE
+}
+
+/** Keeps the most important of the candidates that name the same place. */
+function withoutRepeats(candidates: LabelCandidate[]): LabelCandidate[] {
+  const byPriority = d3.sort(candidates, ({ priority }) => -priority)
+  const keptByName = new Map<string, LabelCandidate[]>()
+  for (const candidate of byPriority) {
+    const namesakes = keptByName.get(candidate.id) ?? []
+    if (!namesakes.some(other => areNear(other, candidate))) {
+      keptByName.set(candidate.id, [...namesakes, candidate])
+    }
+  }
+  return [...keptByName.values()].flat()
+}
+
+/** Only the name of a place on the map can move, for those around the map to stay out. */
+function movable(ctx: MapContext, candidate: LabelCandidate, { movedBy }: TileLabelStyle): LabelCandidate {
+  const [x, y] = candidate.anchor
+  const isOnMap = x >= 0 && x <= ctx.width && y >= 0 && y <= ctx.height
+  if (!movedBy || !isOnMap) {
+    return candidate
+  }
+  if (movedBy === 'markers') {
+    return moveOffMarkers(ctx, candidate)
+  }
+  return { ...candidate, positions: ['C', 'N', 'S'], offset: REGION_OFFSET }
+}
+
 function placeCandidate(ctx: MapContext, place: GeoJSON.Feature, label: TileLabelStyle): LabelCandidate | undefined {
   const properties = place.properties ?? {}
-  const text = String(properties[label.field] ?? properties[FALLBACK_FIELD] ?? '')
+  const name = String(properties[label.field] ?? properties[FALLBACK_FIELD] ?? '')
   const { coordinates } = place.geometry as GeoJSON.Point
   const anchor = ctx.project(coordinates as Point)
-  if (!text || !anchor) {
+  if (!name || !anchor) {
     return undefined
   }
   const rank = Number(properties.rank ?? 0)
   const priority = label.priority * PRIORITY_STEP - rank
-  return { id: text, text, anchor, priority, fontSize: label.size, haloWidth: HALO_WIDTH }
+  const { size: fontSize, fontWeight, letterSpacing, isUppercase, color: tileColor } = label
+  const text = isUppercase ? name.toUpperCase() : name
+  const candidate: LabelCandidate = {
+    id: name,
+    text,
+    anchor,
+    priority,
+    gap: NAME_GAP,
+    callout: false,
+    fontSize,
+    fontWeight,
+    letterSpacing,
+    tileColor,
+    haloWidth: HALO_WIDTH,
+  }
+  return movable(ctx, candidate, label)
 }
 
 function drawPlaces(ctx: MapContext): void {
@@ -268,9 +382,15 @@ function drawPlaces(ctx: MapContext): void {
     const places = label ? featuresOf(rule, drawn).filter(isShown) : []
     return places.map(place => placeCandidate(ctx, place, label!))
   })
-  const named = candidates.filter(candidate => candidate !== undefined)
+  const found = candidates.filter(candidate => candidate !== undefined)
+  const named = withoutRepeats(found)
   const inkAt = labelInk(ctx)
-  drawLabels(ctx, PLACES_CLASS, named, inkAt)
+  const placeInkAt = (point: Point, { tileColor }: LabelCandidate) => {
+    const ink = inkAt(point)
+    const isOnTiles = ink.color === style.labelColor
+    return isOnTiles && tileColor ? { ...ink, color: tileColor } : ink
+  }
+  drawLabels(ctx, PLACES_CLASS, named, placeInkAt)
   const group = d3.select(ctx.overlay).select(`g.${PLACES_CLASS}`)
   group.lower()
   d3.select(ctx.overlay).select(`g.${BUILDINGS_CLASS}`).lower()

@@ -35,9 +35,11 @@ function matchedIds(labels: string[], candidates: RegionFeature[]): (string | un
 
 describe('suggestRegions', () => {
   it('ranks the regions by how close their name is, and stops at the limit', () => {
-    const suggestions = suggestRegions('Frnc', features, 'name', 2)
-    expect(suggestions).toHaveLength(2)
-    expect(suggestions[0]).toEqual({ id: 'FRA', name: 'France', value: 'France' })
+    const neighbours = [region('SVN', 'Slovenia'), region('SVK', 'Slovakia'), region('FRA', 'France')]
+    const slovakia = { id: 'SVK', name: 'Slovakia', value: 'Slovakia' }
+    const slovenia = { id: 'SVN', name: 'Slovenia', value: 'Slovenia' }
+    expect(suggestRegions('Slovaka', neighbours, 'name')).toEqual([slovakia, slovenia])
+    expect(suggestRegions('Slovaka', neighbours, 'name', 1)).toEqual([slovakia])
   })
 
   it('prefers a long name with a typo to a short alias with as many edits', () => {
@@ -52,7 +54,7 @@ describe('suggestRegions', () => {
   })
 
   it('leaves out regions that the value could not match', () => {
-    const counties = [region('01', 'Washington'), region('02', 'Washington'), region('03', 'Orange')]
+    const counties = [region('01', 'Washington'), region('02', 'Washington'), region('03', 'Washingtown')]
     const byName = suggestRegions('Washingtn', counties, 'name')
     expect(byName.map(({ id }) => id)).toEqual(['03'])
     const byMissingCode = suggestRegions('Washingtn', counties, 'fips')
@@ -200,6 +202,38 @@ describe('matchRegions', () => {
     })
   })
 
+  describe.each(['nuts-0', 'eu-countries-tiles'])('with the countries of %s', (id) => {
+    let countries: RegionFeature[]
+
+    beforeAll(async () => {
+      clearAssets()
+      setAssetLoader(readGeoFile)
+      const basemap = await loadBasemap(id)
+      countries = basemap.features
+    })
+
+    it('matches English names and their common variants', () => {
+      const labels = ['Germany', 'Spain', 'Italy', 'Greece', 'Belgium', 'Malta', 'North Macedonia', 'Turkey', 'Czech Republic', 'Holland', 'UK']
+      const { key, rows, fuzzy } = matchRegions(labels, countries)
+      expect(key).toBe('name')
+      expect(rows.map(row => row?.properties.nuts)).toEqual(['DE', 'ES', 'IT', 'EL', 'BE', 'MT', 'MK', 'TR', 'CZ', 'NL', 'UK'])
+      expect(fuzzy).toEqual([])
+    })
+
+    it.each(['name', 'nameEn'] as const)('matches the %s of every country', (property) => {
+      const labels = countries.map(({ properties }) => properties[property] ?? '')
+      const { rows, fuzzy } = matchRegions(labels, countries, 'name')
+      const ids = countries.map(({ properties }) => properties.id)
+      expect(rows.map(row => row?.properties.id)).toEqual(ids)
+      expect(fuzzy).toEqual([])
+    })
+
+    it('suggests a country from its misspelled English name, and nothing for an unknown place', () => {
+      expect(suggestRegions('Germny', countries, 'name')[0]?.name).toBe('Deutschland')
+      expect(suggestRegions('Atlantis', countries, 'name')).toEqual([])
+    })
+  })
+
   describe('with the world basemap', () => {
     let world: RegionFeature[]
 
@@ -265,6 +299,22 @@ describe('matchRegions', () => {
       ['Solomon Islands', 'SLB'],
       ['Falkland Islands', 'FLK'],
       ['Northern Cyprus', 'CYN'],
+      ['Hong Kong SAR, China', 'HKG'],
+      ['China, Hong Kong SAR', 'HKG'],
+      ['Micronesia, Fed. Sts.', 'FSM'],
+      ['Micronesia (Federated States of)', 'FSM'],
+      ['Federated States of Micronesia', 'FSM'],
+      ['Marshall Islands', 'MHL'],
+      ['St. Kitts and Nevis', 'KNA'],
+      ['Saint Kitts and Nevis', 'KNA'],
+      ['St. Lucia', 'LCA'],
+      ['St. Vincent and the Grenadines', 'VCT'],
+      ['Saint Vincent and the Grenadines', 'VCT'],
+      ['Antigua and Barbuda', 'ATG'],
+      ['Cape Verde', 'CPV'],
+      ['Sao Tome and Principe', 'STP'],
+      ['Holy See', 'VAT'],
+      ['Vatican City', 'VAT'],
     ])('matches %s to %s without guessing', (label, id) => {
       const result = matchRegions([label], world, 'name')
       expect(result.rows[0]?.properties.id).toBe(id)
@@ -272,7 +322,6 @@ describe('matchRegions', () => {
     })
 
     it.each([
-      'Malta',
       'Aruba',
       'Tokyo',
       'Omaha',
@@ -289,6 +338,17 @@ describe('matchRegions', () => {
       'Griekenland',
     ])('does not mistake %s for a country', (label) => {
       expect(matchRegions([label], world, 'name').unmatched).toEqual([label])
+    })
+
+    it.each(['Atlantis', 'Mordor'])('suggests nothing for %s', (label) => {
+      expect(suggestRegions(label, world, 'name')).toEqual([])
+    })
+
+    it.each([
+      ['Frnc', 'FRA'],
+      ['Argentyma', 'ARG'],
+    ])('suggests the closest name first for %s', (label, id) => {
+      expect(suggestRegions(label, world, 'name')[0]?.id).toBe(id)
     })
 
     it('does not mistake a part of a continent for a country', () => {

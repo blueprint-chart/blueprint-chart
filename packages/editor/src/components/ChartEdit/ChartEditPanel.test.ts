@@ -3,7 +3,9 @@ import ChartEditDsl from './ChartEditDsl.vue'
 import ChartEditPanel from './ChartEditPanel.vue'
 import FloatingSceneTimeline from '@/components/Scene/FloatingSceneTimeline.vue'
 import PreviewChart from '@/components/Preview/PreviewChart.vue'
+import PreviewPlacingHint from '@/components/Preview/PreviewPlacingHint.vue'
 import { useEditorPanel } from '@/stores/editorPanel'
+import { useMarkerPlacementStore } from '@/stores/markerPlacement'
 
 const editorPanelState = {
   viewMode: ref('preview'),
@@ -71,7 +73,7 @@ vi.mock('@vueuse/core', () => ({
 
 function mountPanel() {
   return shallowMount(ChartEditPanel, {
-    global: { plugins: [createPinia()], stubs: { ChartCard: false } },
+    global: { plugins: [getActivePinia()!], stubs: { ChartCard: false } },
   })
 }
 
@@ -111,6 +113,30 @@ describe('ChartEditPanel', () => {
     // chart card and dimension rulers (z-order follows DOM order).
     const canvas = w.find('.chart-edit-panel__canvas')
     expect(canvas.element.lastElementChild).toBe(timeline.element)
+  })
+
+  it('keeps the placing hint out of the scrolled canvas on narrow', async () => {
+    isNarrowRef.value = true
+    const wrapper = mountPanel()
+    const placement = useMarkerPlacementStore()
+    expect(wrapper.findComponent(PreviewPlacingHint).exists()).toBe(false)
+    placement.startPlacing()
+    await nextTick()
+    const hint = wrapper.findComponent(PreviewPlacingHint)
+    const frame = wrapper.find('.chart-edit-panel__canvas-frame')
+    expect(hint.exists()).toBe(true)
+    expect(hint.element.parentElement).toBe(frame.element)
+    hint.vm.$emit('cancel')
+    await nextTick()
+    expect(placement.placing).toBe(false)
+    expect(wrapper.findComponent(PreviewPlacingHint).exists()).toBe(false)
+  })
+
+  it('leaves the placing hint to the chart card on wide', async () => {
+    const wrapper = mountPanel()
+    useMarkerPlacementStore().startPlacing()
+    await nextTick()
+    expect(wrapper.findComponent(PreviewPlacingHint).exists()).toBe(false)
   })
 })
 
@@ -210,6 +236,19 @@ describe('ChartEditPanel view modes', () => {
     const wrapper = mountPanel()
     expect(wrapper.findComponent(PreviewChart).exists()).toBe(false)
     expect(wrapper.find('.chart-edit-panel__canvas__dsl').exists()).toBe(true)
+  })
+
+  it('shows the placing hint on narrow only while the chart is in sight', async () => {
+    isNarrowRef.value = true
+    const { viewMode } = useEditorPanel()
+    viewMode.value = 'dsl'
+    const wrapper = mountPanel()
+    useMarkerPlacementStore().startPlacing()
+    await nextTick()
+    expect(wrapper.findComponent(PreviewPlacingHint).exists()).toBe(false)
+    viewMode.value = 'preview'
+    await nextTick()
+    expect(wrapper.findComponent(PreviewPlacingHint).exists()).toBe(true)
   })
 
   it('renders the pinned view toolbar in every mode', () => {

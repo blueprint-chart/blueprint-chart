@@ -2,7 +2,7 @@
 import { ButtonIcon } from '@blueprint-chart/ui'
 import { ChartType, findBasemapEntry, geometryName, getChartOptions, loadCatalog } from '@blueprint-chart/lib'
 import { useMapBasemap } from '@/composables/useMapBasemap'
-import { useLoadedBasemap } from '@/composables/useRegionMatch'
+import { useDistortionWarning, useLoadedBasemap } from '@/composables/useRegionMatch'
 
 const projectionChoices = getChartOptions(ChartType.Map).find(({ key }) => key === 'projection')?.choices ?? []
 const PROJECTION_OPTIONS = [
@@ -12,6 +12,7 @@ const PROJECTION_OPTIONS = [
 
 const { basemap, projection, hasProjection, setProjection } = useMapBasemap()
 const { status } = useLoadedBasemap()
+const distortionWarning = useDistortionWarning()
 
 const isBrowsing = shallowRef(false)
 const hostedLabel = shallowRef<string>()
@@ -20,6 +21,7 @@ const localLabel = computed(() => {
   const label = findBasemapEntry(basemap.value)?.label
   return geometryName(basemap.value) ?? label ?? basemap.value
 })
+const licenceNote = computed(() => findBasemapEntry(basemap.value)?.licenceNote)
 const label = computed(() => hostedLabel.value ?? localLabel.value)
 
 async function findHostedLabel(id: string): Promise<string | undefined> {
@@ -62,6 +64,12 @@ watch(basemap, async (id) => {
       v-if="status === 'error'"
       @change="isBrowsing = true"
     />
+    <p
+      v-if="licenceNote"
+      class="map-basemap-section__licence small text-body-secondary mb-0"
+    >
+      {{ licenceNote }}
+    </p>
     <BFormGroup
       v-if="hasProjection"
       class="map-basemap-section__projection"
@@ -75,6 +83,11 @@ watch(basemap, async (id) => {
         @update:model-value="(value) => setProjection(String(value))"
       />
     </BFormGroup>
+    <MapWarningHint
+      v-if="distortionWarning"
+      class="map-basemap-section__distortion"
+      :message="distortionWarning"
+    />
     <MapBasemapBrowser v-model:open="isBrowsing" />
   </div>
 </template>

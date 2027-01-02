@@ -1,4 +1,4 @@
-import { statSync } from 'node:fs'
+import { readdirSync, statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { geoArea, geoBounds, geoContains, geoPath, polygonArea, polygonCentroid } from 'd3'
@@ -14,6 +14,7 @@ const GEO_DIR = resolve(import.meta.dirname, '../../../../geo')
 const HEMISPHERE_AREA = 2 * Math.PI
 const MAX_FILE_BYTES = 1e6
 const FRENCH_GUIANA: [number, number] = [-53, 4]
+const SMALL_STATES = ['Singapore', 'Malta', 'Bahrain', 'Mauritius', 'Maldives', 'Barbados', 'Samoa', 'Hong Kong']
 const TILE_BASEMAPS = [
   ['us-states-hex', 'us-states'],
   ['eu-countries-tiles', 'nuts-0'],
@@ -39,6 +40,28 @@ function hostedTopology(shapes: GeoJSON.GeoJsonProperties[]): unknown {
   return topology({ FRAADM1gbOpen: { type: 'FeatureCollection', features } })
 }
 
+describe('licences', () => {
+  it('names every geo file in the notice shipped with them', async () => {
+    const notice = await readFile(join(GEO_DIR, 'LICENSE.md'), 'utf8')
+    const dataFiles = readdirSync(GEO_DIR).filter(name => name !== 'LICENSE.md')
+    const unnamed = dataFiles.filter(name => !notice.includes(`\`${name}\``))
+    expect(unnamed).toEqual([])
+  })
+
+  it('ships the geo folder and points to its notice from the README', async () => {
+    const manifest = await readFile(join(GEO_DIR, '../package.json'), 'utf8')
+    const readme = await readFile(join(GEO_DIR, '../README.md'), 'utf8')
+    expect(JSON.parse(manifest).files).toContain('geo')
+    expect(readme).toContain('geo/LICENSE.md')
+  })
+
+  it('marks only the NUTS basemaps as non-commercial', () => {
+    const restricted = CORE_BASEMAPS.filter(({ licenceNote }) => licenceNote)
+    expect(restricted.map(({ id }) => id)).toEqual(['nuts-0', 'nuts-1', 'nuts-2'])
+    expect(restricted.every(({ licenceNote }) => licenceNote?.includes('Non-commercial use only'))).toBe(true)
+  })
+})
+
 describe('basemaps', () => {
   beforeEach(() => {
     clearAssets()
@@ -51,6 +74,20 @@ describe('basemaps', () => {
     expect(france.properties).toMatchObject({ id: 'FRA', name: 'France', iso2: 'FR' })
     expect(map.features.length).toBeGreaterThan(170)
     expect(new Set(map.features.map(f => f.properties.id)).size).toBe(map.features.length)
+  })
+
+  it.each(['world-countries', 'world-countries-tiles'])('%s has the small states', async (id) => {
+    const { features } = await loadBasemap(id)
+    const { rows, unmatched, fuzzy } = matchRegions(SMALL_STATES, features)
+    expect(unmatched).toEqual([])
+    expect(fuzzy).toEqual([])
+    expect(rows.map(row => row?.properties.iso3)).toEqual(['SGP', 'MLT', 'BHR', 'MUS', 'MDV', 'BRB', 'WSM', 'HKG'])
+  })
+
+  it('world-countries keeps the shape of the smallest states', async () => {
+    const { features } = await loadBasemap('world-countries')
+    const flat = features.filter(feature => geoArea(feature) === 0)
+    expect(flat.map(({ properties }) => properties.name)).toEqual([])
   })
 
   it('none is a basemap without regions that needs no file', async () => {
@@ -267,7 +304,7 @@ describe('hosted basemaps', () => {
     expect(map.features[0].properties).toEqual({ id: 'B1', name: 'Bretagne' })
     expect(map.entry).toMatchObject({
       id: 'gb:FRA-ADM1',
-      defaultProjection: 'mercator',
+      defaultProjection: 'conic-equal-area',
       keys: ['name', 'iso3'],
       attribution: 'geoBoundaries',
     })
