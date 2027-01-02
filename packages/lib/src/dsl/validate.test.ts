@@ -1032,6 +1032,11 @@ describe('map raw counts', () => {
     }])
   })
 
+  it('does not read the rows left off the map', () => {
+    const source = 'chart map {\n  leaveOff = "World"\n  regions { }\n  data {\n    World = 250000\n    FRA = 12\n  }\n}'
+    expect(countIssues(source)).toEqual([])
+  })
+
   it('warns when the regions layer names no column', () => {
     expect(countIssues('chart map {\n  regions { }\n  data {\n    FRA = 250000\n    DEU = 1200\n  }\n}')).toHaveLength(1)
   })

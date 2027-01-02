@@ -8,6 +8,7 @@ const { labels, suggest } = defineProps<{
 
 defineEmits<{
   rename: [label: string, value: string]
+  leaveOff: [label: string]
 }>()
 
 const items = computed(() => labels.map(label => ({ label })))
@@ -24,6 +25,7 @@ const items = computed(() => labels.map(label => ({ label })))
         :label="item.label"
         :suggestions="suggest(item.label)"
         @pick="(value) => $emit('rename', item.label, value)"
+        @leave-off="$emit('leaveOff', item.label)"
       />
     </template>
   </MapMatchList>

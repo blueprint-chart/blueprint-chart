@@ -213,7 +213,7 @@ describe('registry', () => {
     const defaults = Object.fromEntries(defs.map(d => [d.key, d.default]))
     expect(defaults).toMatchObject({ legend: true, tooltips: true })
     expect(defaults).toMatchObject({ basemap: 'world-countries', projection: '', crop: 'basemap', tiles: 'none' })
-    expect(defaults).toMatchObject({ center: '', zoom: '', fit: '', clip: '', tilt: '0' })
+    expect(defaults).toMatchObject({ center: '', zoom: '', fit: '', clip: '', tilt: '0', leaveOff: '' })
     expect(defaults).toMatchObject({ relief: false, buildings: false, scaleBar: false, interactive: false })
     const projection = defs.find(d => d.key === 'projection')!
     expect(projection.choices!.map(c => c.value)).toEqual(['', 'equal-earth', 'natural-earth', 'mercator', 'albers-usa', 'conic-conformal', 'conic-equal-area', 'orthographic'])

@@ -65,6 +65,23 @@ describe('regions layer', () => {
     expect(fill('FRA')).toMatch(/^#/)
   })
 
+  it.each([
+    ['a repeated name', 'Atlantis', '1 row not matched: "Portland, Oregon"'],
+    ['a name with a comma', '"Portland, Oregon"', '2 rows not matched: Atlantis, Atlantis (2)'],
+    ['every unknown name', 'Atlantis,"Portland, Oregon"', ''],
+  ])('does not count the rows left off the map: %s', (_, leaveOff, expected) => {
+    const labels = ['Atlantis', 'FRA', 'Atlantis (2)', 'Portland, Oregon', 'DEU']
+    renderMap({ steps: 'quantize', classes: 2 }, { leaveOff }, { labels, values: [1, 10, 2, 3, 20] })
+    expect(notice()).toBe(expected)
+    expect(region('FRA').getAttribute('data-legend-key')).toBe('0')
+    expect(region('DEU').getAttribute('data-legend-key')).toBe('1')
+  })
+
+  it('leaves off a row that would match', () => {
+    renderMap(TWO_BINS, { leaveOff: 'DEU' })
+    expect(region('DEU').getAttribute('data-legend-key')).toBe('no-data')
+  })
+
   it('leaves out the legend and the unmatched rows without a basemap', () => {
     renderMap(TWO_BINS, { basemap: 'none' })
     expect(notice()).toBe('')
@@ -199,6 +216,13 @@ describe('regions layer', () => {
       }
       renderMap(props, { mapFrames: [frame] })
       expect(readData).toHaveBeenCalledTimes(1)
+    })
+
+    it('does not count the rows that a scene leaves off the map', () => {
+      renderScene('sharedScale = true', undefined, '')
+      const legend = legendTexts()
+      renderScene('sharedScale = true', undefined, 'scene { leaveOff = "FRA" data { "FRA" = 900 } }')
+      expect(legendTexts()).toEqual(legend)
     })
 
     it('leaves out a scene of another chart type', () => {

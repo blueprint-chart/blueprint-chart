@@ -18,6 +18,13 @@ describe('MapMatchUnmatchedList', () => {
     expect(wrapper.emitted('rename')).toEqual([['Frnc', 'France']])
   })
 
+  it('emits the label to leave off the map', async () => {
+    const suggest = () => []
+    const wrapper = mount(MapMatchUnmatchedList, { props: { labels: ['Atlantis'], suggest } })
+    await wrapper.find('.map-match-unmatched-item__leave-off').trigger('click')
+    expect(wrapper.emitted('leaveOff')).toEqual([['Atlantis']])
+  })
+
   it('looks for suggestions only for the rows on screen, until all are asked for', async () => {
     const suggest = vi.fn(() => [FRANCE])
     const labels = Array.from({ length: 25 }, (_, index) => `Row ${index}`)

@@ -352,7 +352,7 @@ const { key, unmatched } = matchRegions(['Mali', 'Nigr'], features)
 unmatched.forEach(label => console.log(label, suggestRegions(label, features, key)))
 ```
 
-`key` is `auto` by default: it picks the key that matches the most labels. `suggestRegions` returns the 5 nearest regions, unless you set `limit`.
+`key` is `auto` by default: it picks the key that matches the most labels. `suggestRegions` returns the regions with a close name or code, nearest first, and none when nothing is close. It returns 5 at most, unless you set `limit`.
 
 ### Basemap suggestion
 
@@ -438,6 +438,9 @@ The editor needs these exports. They are not part of the public API and can chan
 | `parseLonLat` | Reads a "longitude, latitude" text. |
 | `columnValues` | Reads a data column by name. |
 | `matchRows` | Matches the data of a chart to its basemap. |
+| `leftOffLabels` | Reads the labels in the `leaveOff` option. |
+| `addLeftOff` | Adds a row to the `leaveOff` option. |
+| `withoutLeftOff` | The data without the rows in the `leaveOff` option. |
 | `hasSharedScale` | Tells if the regions keep one color scale in every scene. |
 | `loadRowNotices` | What a map says about the data rows it leaves out. |
 | `geometryName` | Name of the block that `basemap = "geometry:name"` refers to. |

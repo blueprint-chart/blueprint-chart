@@ -51,11 +51,7 @@ const countries = await readBasemap('world-countries.json')
 
 const statesByPostalCode = new Map(states.map(state => [state.iso2!, state]))
 const countriesById = new Map(countries.map(country => [country.id, country]))
-const iso3ByIso2 = new Map(countries.map(({ iso2, iso3 }) => [iso2, iso3]))
-const europeById = new Map(europe.map((country) => {
-  const iso3 = iso3ByIso2.get(country.iso2)
-  return [country.id, { ...country, iso3 }]
-}))
+const europeById = new Map(europe.map(country => [country.id, country]))
 
 const hexagons = toTiles(US_STATES, hexagonRing, statesByPostalCode)
 const europeTiles = toTiles(EU_COUNTRIES, squareRing, europeById)

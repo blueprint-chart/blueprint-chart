@@ -19,6 +19,7 @@ import { withoutDistantParts } from './distant-parts'
 import { emphasizeHighlights } from './emphasis'
 import { mapInk } from './ink'
 import { labelSize, MAP_BACKGROUND, reserveBoxes } from './labels'
+import { withoutLeftOff } from './left-off'
 import { clearLegends, floatingLegendBox, layoutLegends, minLegendHeight, raiseLegends } from './legend'
 import { mainLand, namedPlaces, withoutAntarctica, type DataExtent } from './main-land'
 import { MARKER_GROUPS_SELECTOR, markerBoxes, markerReaches } from './markers'
@@ -1040,7 +1041,8 @@ export function render(
   const hasFreeHeight = canFollowShape(body, options, config)
   const canvas = createCanvas(body, NO_MARGIN)
   canvas.svg.classList.add('bc-map')
-  const stage: MapStage = { container, ...canvas, data, config, options, drawCount: 0, noticeLines, hasListInside, hasFreeHeight, isFlying: false }
+  const mappedData = withoutLeftOff(data, options.leaveOff)
+  const stage: MapStage = { container, ...canvas, data: mappedData, config, options, drawCount: 0, noticeLines, hasListInside, hasFreeHeight, isFlying: false }
   if (isExplorable(stage)) {
     canvas.svg.setAttribute('role', 'group')
   }

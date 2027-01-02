@@ -35,6 +35,8 @@ export const MATCH_KEYS: MatchKey[] = ['iso3', 'iso2', 'fips', 'nuts', 'name']
 const MIN_FUZZY_LENGTH = 5
 /** Two edits would match "North Africa" to South Africa. */
 const MAX_EDITS = 1
+/** Edits per character. Less similar names look like valid fixes, but are other places. */
+const MAX_SUGGESTION_DISTANCE = 0.4
 
 /** Normalized country names that differ from the basemap's, by ISO 3166 alpha-3 code. */
 const COUNTRY_ALIASES: Record<string, string[]> = {
@@ -140,8 +142,10 @@ function indexRegions(features: RegionFeature[], key: MatchKey): RegionIndex {
   return index
 }
 
-function aliasesOf(feature: RegionFeature): string[] {
-  return COUNTRY_ALIASES[feature.properties.iso3 ?? ''] ?? []
+function aliasesOf({ properties }: RegionFeature): string[] {
+  const { iso3 = '', nameEn } = properties
+  const aliases = COUNTRY_ALIASES[iso3] ?? []
+  return nameEn ? [normalizeName(nameEn), ...aliases] : aliases
 }
 
 function addAliases(index: RegionIndex, features: RegionFeature[]): void {
@@ -259,7 +263,7 @@ function relativeDistance(a: string, b: string): number {
   return levenshtein(a, b) / length
 }
 
-/** The regions that look the most like a label, nearest first. */
+/** The regions with a name or a code close to a label, nearest first. */
 export function suggestRegions(label: string, features: RegionFeature[], key: MatchKey, limit = 5): RegionSuggestion[] {
   const index = indexSpellings(features, key)
   const target = normalizeName(label)
@@ -274,8 +278,9 @@ export function suggestRegions(label: string, features: RegionFeature[], key: Ma
     const distance = Math.min(...distances)
     return [{ distance, suggestion: { id, name, value } }]
   })
-  candidates.sort((a, b) => a.distance - b.distance)
-  return candidates.slice(0, limit).map(({ suggestion }) => suggestion)
+  const close = candidates.filter(({ distance }) => distance <= MAX_SUGGESTION_DISTANCE)
+  close.sort((a, b) => a.distance - b.distance)
+  return close.slice(0, limit).map(({ suggestion }) => suggestion)
 }
 
 /** One region by id, name or code. */

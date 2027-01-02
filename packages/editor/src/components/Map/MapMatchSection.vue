@@ -11,7 +11,7 @@ const emit = defineEmits<{
 }>()
 
 const { getLayer, setLayerProp } = useMapLayers()
-const { status, result, matchedCount, availableKeys, suggestions, canRename, renameRow } = useRegionMatch()
+const { status, result, matchedCount, availableKeys, suggestions, canRename, renameRow, leaveOff } = useRegionMatch()
 const rawCountsWarning = useRawCountsWarning()
 
 const matchKey = computed(() => String(getLayer('regions')?.props.key ?? ''))
@@ -80,6 +80,7 @@ function switchToSymbols() {
         :labels="unmatched"
         :suggest="suggestions"
         @rename="renameRow"
+        @leave-off="leaveOff"
       />
       <MapMatchFuzzyList
         v-if="fuzzy.length"

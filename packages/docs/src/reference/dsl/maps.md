@@ -54,6 +54,7 @@ Beside the [frame and layout keys](/reference/dsl/properties) every chart shares
 | `fit` | text | (unset) | A region name or code. The view frames it, neighbors stay visible | `fit = "France"` |
 | `clip` | text | (unset) | A region name or code. Hides the ground outside it | `clip = "Italy"` |
 | `tilt` | number | `0` | Degrees, 0 to 60. Leans the ground back | `tilt = 45` |
+| `leaveOff` | text | (unset) | Labels of rows to leave off the map, separated by commas | `leaveOff = "World,Atlantis"` |
 
 When several keys frame the map, the order is `fit`, then `crop = "data"`, then `clip`, then the whole basemap. `center` and `zoom` apply on top of that.
 
@@ -64,6 +65,8 @@ The height of a map follows its shape, up to 400 px, unless `heightMode` sets it
 `fit`, `clip` and `crop = "data"` leave out the small parts of a region that are far from the rest of it (500 km or more, and further for a large country), so that the main part fills the map. `fit = "France"` shows mainland France and Corsica, without French Guiana. On `nuts-0`, `fit = "Portugal"` leaves out Madeira and the Azores. Archipelagos such as Indonesia, Japan and New Zealand stay whole. To show a part that is left out, set `center` and `zoom`. With `crop = "data"`, the view also keeps a distant part that is a region with its own row, and the markers placed on a part that is left out.
 
 `albers-usa` and the tile grids have a fixed view: `center` and `zoom` do nothing there.
+
+Use `leaveOff` for rows that are not places, such as a total. They stay in the data, but no layer draws them and the notice about rows that match nothing does not count them. Put quotes around a label that holds a comma: `leaveOff = "World,\"Portland, Oregon\""`.
 
 ### Background and controls
 
@@ -110,11 +113,11 @@ The corner positions (`top-left` and so on) float over the map. The others take 
 | `continents` | 7 continents | Name | `equal-earth` |
 | `us-states` | 50 states and DC | Name, postal code, FIPS | `albers-usa` |
 | `us-counties` | 3,142 counties | FIPS, name | `albers-usa` |
-| `nuts-0` | 37 European countries | NUTS code, local name, ISO 2 | `conic-conformal` |
+| `nuts-0` | 37 European countries | NUTS code, local or English name, ISO 2, ISO 3 | `conic-conformal` |
 | `nuts-1` | 123 major European regions | NUTS code, local name | `conic-conformal` |
 | `nuts-2` | 328 European regions | NUTS code, local name | `conic-conformal` |
 | `us-states-hex` | US states as equal hexagons | Name, postal code, FIPS | Fixed drawing |
-| `eu-countries-tiles` | European countries as equal squares | Local name, ISO 2, ISO 3 | Fixed drawing |
+| `eu-countries-tiles` | European countries as equal squares | Local or English name, ISO 2, ISO 3 | Fixed drawing |
 | `world-countries-tiles` | Countries as equal squares | Name, ISO 2, ISO 3 | Fixed drawing |
 | `gb:<ISO3>-ADM<0-2>` | One country, from geoBoundaries. `gb:FRA-ADM1` is the regions of France | Name | `conic-equal-area`, or `mercator` with `tiles` or `relief` |
 | `geometry:<name>` | Shapes stored in the chart. See [`geometry`](#geometry) | Name | `mercator` |
@@ -122,7 +125,7 @@ The corner positions (`top-left` and so on) float over the map. The others take 
 
 - The levels of a `gb:` basemap go from the whole country (`ADM0`) to small districts (`ADM2`). Not every country has all three.
 - On `world-countries`, a small state with data, such as Singapore or Malta, is drawn as a dot until its shape is large enough to be seen. Dots that would overlap stand side by side, a few pixels from their place.
-- European names are local ones: write `Deutschland` or `DE`, not `Germany`.
+- European countries match by their local or their English name: `Deutschland`, `Germany` and `DE` all work. The map shows the local one. The regions of `nuts-1` and `nuts-2` only have local names: write `Bayern`, not `Bavaria`.
 - The three **tile grids** are drawings, not geography. They leave out tiles, relief, buildings, tilt, markers, paths, insets, and anything placed by coordinates or by city name.
 
 ## Layers
