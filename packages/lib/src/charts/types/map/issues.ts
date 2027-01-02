@@ -45,12 +45,12 @@ export function requiredColumnIssue(data: ChartData, layer: LayerConfig): Refere
 function colorColumnIssue(data: ChartData, layer: LayerConfig): ReferenceIssue | undefined {
   const issue = columnIssue(data, layer, 'color')
   const color = String(layer.props.color)
-  const isMisspelled = issue?.suggestion && !color.startsWith('#')
-  if (!issue || isMisspelled || !d3.color(color)) {
+  if (!issue || !d3.color(color)) {
     return issue
   }
+  const suggestion = color.startsWith('#') ? undefined : issue.suggestion
   const message = `"${color}" is a color, but the color of symbols is a column. To set the color, use colors on the chart`
-  return { code: 'color-not-a-column', key: 'color', message }
+  return { code: 'color-not-a-column', key: 'color', message, suggestion }
 }
 
 /** What a symbols layer is drawn without. */

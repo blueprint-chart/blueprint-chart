@@ -1368,12 +1368,13 @@ describe('map reference validation', () => {
   })
 
   it.each([
-    ['gold', 'unknown-column', 'Gold'],
-    ['#202020', 'color-not-a-column', undefined],
-  ])('tells a misspelled column from a color when the color of symbols is %s', (color, code, suggestion) => {
-    const data = 'data {\nseries = "Gold","2020"\n"FRA" = 1,2 }'
+    ['gold', 'Gold'],
+    ['blue', 'Value'],
+    ['#202020', undefined],
+  ])('explains the color and suggests the column close to it when the color of symbols is %s', (color, suggestion) => {
+    const data = 'data {\nseries = "Gold","2020","Value"\n"FRA" = 1,2,3 }'
     const [error] = errorsOf(`${data}\nsymbols { color = "${color}" }`)
-    expect(error.code).toBe(code)
+    expect(error.code).toBe('color-not-a-column')
     expect(error.suggestion).toBe(suggestion)
   })
 
