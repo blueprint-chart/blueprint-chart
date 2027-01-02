@@ -4,6 +4,7 @@ import { useChartConfig } from './useChartConfig'
 import { useChartThemeStore } from './useChartTheme'
 import { useChartTypeOptions } from './useChartTypeOptions'
 import { useDataTransforms } from '@/stores/dataTransforms'
+import { useUnparsedCode } from '@/stores/unparsedCode'
 import { useMapLayers } from '@/stores/mapLayers'
 import { deepEqual } from '@/stores/chartConfig'
 import { generateSceneId, type SceneOverride } from '@/stores/scenes'
@@ -54,6 +55,7 @@ export function useDslSync() {
   const transforms = useDataTransforms()
   const mapLayers = useMapLayers()
   const scenesComposable = useScenes()
+  const { unparsedCode } = useUnparsedCode()
 
   function applyDsl(dslString: string): DslApplyResult {
     try {
@@ -117,6 +119,7 @@ export function useDslSync() {
         scenesComposable.reset()
       }
 
+      unparsedCode.value = null
       return { success: true }
     }
     catch (err) {

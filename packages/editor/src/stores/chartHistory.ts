@@ -5,6 +5,7 @@ import { useDataTable } from '@/stores/dataTable'
 import { useDataTransforms } from '@/stores/dataTransforms'
 import { useMapLayers } from '@/stores/mapLayers'
 import { useScenes, type SceneOverride } from '@/stores/scenes'
+import { useUnparsedCode } from '@/stores/unparsedCode'
 import { findEditedField } from '@/utils/editedField'
 import { parseBpcData, resolveChartTypeOptions, serializeTableData } from '@blueprint-chart/lib'
 import type { LayerConfig, TransformStep } from '@blueprint-chart/lib'
@@ -174,6 +175,7 @@ export const useChartHistoryStore = defineStore('chartHistory', () => {
     const { layers, reset: resetLayers } = useMapLayers()
     const dataTable = useDataTable()
     const { chartSteps, restoreChartSteps } = useDataTransforms()
+    const { unparsedCode } = useUnparsedCode()
 
     const sceneEdits = computed<Record<string, SceneEdits>>(() => {
       const entries = scenes.value.map(({ id, transforms: _transforms, ...edits }) => [id, edits])
@@ -271,6 +273,17 @@ export const useChartHistoryStore = defineStore('chartHistory', () => {
           },
           { deep: true },
         )
+
+        // The stores are empty until the code parses, and that is not a state to go back to.
+        watch([unparsedCode, sessionId], ([code, id], [previousCode, previousId]) => {
+          const isFixed = code === null && previousCode !== null
+          if (!isFixed || !id || id !== previousId) {
+            return
+          }
+          historyMap.set(id, { undoStack: [], redoStack: [], currentState: currentSnap() })
+          lastEdit = undefined
+          updateFlags()
+        })
       })
     }
 

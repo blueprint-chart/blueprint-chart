@@ -2,7 +2,8 @@ import * as d3 from 'd3'
 import { needAsset } from '../../../../render/assets'
 import { loadBinaryAsset, mapSources, peekAsset, peekBinaryAsset } from '../asset-store'
 import { MAP_TILES } from '../config'
-import { registerMapLayer, type MapContext } from '../context'
+import { isExplorable, registerMapLayer, type MapContext } from '../context'
+import { RELOAD_ADVICE } from '../failure'
 import { labelInk } from '../ink'
 import { authoredZoom } from '../interaction'
 import { drawLabels, labelSize, namedPlaces, overlaps, type LabelBox, type LabelCandidate } from '../labels'
@@ -191,6 +192,14 @@ function readTile(ctx: MapContext, tile: TileId): TileFeatures | undefined {
   return features
 }
 
+function reportUnavailable(ctx: MapContext): void {
+  ctx.notice('Detailed basemap unavailable')
+  // There is no page to reload in a picture.
+  if (isExplorable(ctx)) {
+    ctx.notice(RELOAD_ADVICE)
+  }
+}
+
 /** The tiles in view that are ready. Asks for the others. */
 export function readTiles(ctx: MapContext): DrawnTiles {
   const tileIds = visibleTiles(ctx)
@@ -206,7 +215,7 @@ export function readTiles(ctx: MapContext): DrawnTiles {
     return NO_TILES
   }
   if (!tileUrl(first)) {
-    ctx.notice('Detailed basemap unavailable')
+    reportUnavailable(ctx)
     return NO_TILES
   }
   const tiles = [first, ...others].map(tile => readTile(ctx, tile))

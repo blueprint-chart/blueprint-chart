@@ -83,13 +83,13 @@ interface Control {
 export const MAP_VIEW_EVENT = 'bc:mapview'
 
 const INTERACTIVE_CLASS = 'bc-map--interactive'
-const CONTROLS_CLASS = 'bc-map__controls'
+export const CONTROLS_CLASS = 'bc-map__controls'
 const HELD_CLASS = 'bc-map__held'
 const HINT_CLASS = 'bc-map__hint'
 /** Before every label, which then makes room. */
 const ROOM_ORDER = 4
 const CONTROLS_ORDER = 95
-const CONTROL_SIZE = 32
+export const CONTROL_SIZE = 32
 const CONTROL_GAP = 4
 /** With a gap on each side, which the focus ring runs over. */
 export const CONTROLS_ROW_HEIGHT = CONTROL_SIZE + 2 * CONTROL_GAP
@@ -97,7 +97,7 @@ const NARROW_BELOW_WIDTH = 480
 const CORNER_RADIUS = 4
 const BACKGROUND_FILL = 'var(--bc-map-legend-background, #fff)'
 const BACKGROUND_STROKE = 'var(--bc-map-inset-frame, #b5b5b2)'
-const TEXT_COLOR = 'var(--bc-text-color, #555)'
+export const TEXT_COLOR = 'var(--bc-text-color, #555)'
 const ICON_WIDTH = 2
 const MARGIN = 12
 /** In order of preference: an inset and a legend take two at most. */
@@ -762,27 +762,34 @@ function controlsBox(ctx: MapContext): LabelBox {
   return { x, y, width, height }
 }
 
-function appendControl(parent: SVGGElement, container: HTMLElement, { name, label, icon, run }: Control): void {
+type ButtonSelection = d3.Selection<SVGGElement, unknown, null, undefined>
+
+export function appendButton(parent: SVGGElement, label: string, width: number, press: () => void): ButtonSelection {
   const button = d3.select(parent)
     .append('g')
-    .attr('class', `${CONTROLS_CLASS}__${name}`)
     .attr('role', 'button')
     .attr('tabindex', 0)
     .attr('aria-label', label)
-    .on('click', () => run(container))
+    .on('click', press)
     .on('keydown', (event) => {
       if (PRESS_KEYS.includes(event.key)) {
         event.preventDefault()
-        run(container)
+        press()
       }
     })
   appendTouchArea(button, 'path')
   button.append('rect')
-    .attr('width', CONTROL_SIZE)
+    .attr('width', width)
     .attr('height', CONTROL_SIZE)
     .attr('rx', CORNER_RADIUS)
     .attr('fill', BACKGROUND_FILL)
     .attr('stroke', BACKGROUND_STROKE)
+  return button
+}
+
+function appendControl(parent: SVGGElement, container: HTMLElement, { name, label, icon, run }: Control): void {
+  const button = appendButton(parent, label, CONTROL_SIZE, () => run(container))
+  button.attr('class', `${CONTROLS_CLASS}__${name}`)
   button.append('path')
     .attr('d', icon)
     .attr('fill', 'none')

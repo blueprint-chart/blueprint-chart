@@ -417,6 +417,17 @@ interface MapViewDetail extends ReaderView {
 - **`setReaderView`** moves a map that has `interactive = true`, and does nothing on others. Pass `undefined` to go back to the view of the chart.
 - **`mapLonLatAt`** gives the place under a point of the window, such as the `clientX` and `clientY` of a click. It returns `undefined` outside the map, over its inset, on tile grids, and during a scene change that moves the map.
 
+### Retry
+
+```ts
+const MAP_RETRY_EVENT = 'bc:mapretry'
+
+function retryMap(container: HTMLElement): void
+```
+
+- **`retryMap`** asks again for the map files that failed to load, then draws the last map of `container` again.
+- **`MAP_RETRY_EVENT`** is sent from the container each time this happens, including with the "Try again" button of the map.
+
 ### Marker icons
 
 ```ts

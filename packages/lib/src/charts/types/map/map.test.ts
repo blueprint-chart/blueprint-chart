@@ -145,7 +145,7 @@ describe('map chart', () => {
     setAssetLoader(async () => asset)
     render(container, NO_DATA, WORLD)
     await settle()
-    expect(notice()).toBe('Could not load world-countries.json: not a basemap')
+    expect(notice()).toBe('Could not load the map "World countries"')
     expect(regions()).toHaveLength(0)
   })
 
@@ -172,8 +172,8 @@ describe('map chart', () => {
   })
 
   it.each([
-    ['a failed download', () => Promise.reject(new Error('503')), 'Could not load gb:FRA-ADM1: 503'],
-    ['an HTML error page', async () => '<html>', 'Could not load gb:FRA-ADM1: not a basemap'],
+    ['a failed download', () => Promise.reject(new Error('503')), 'Could not load the map "FRA ADM1"'],
+    ['an HTML error page', async () => '<html>', 'Could not load the map "FRA ADM1"'],
   ])('%s of a hosted geography leaves a notice and no crash', async (_, loader, message) => {
     setAssetLoader(loader)
     const options = { basemap: 'gb:FRA-ADM1', frame: { title: 'Regions' } }

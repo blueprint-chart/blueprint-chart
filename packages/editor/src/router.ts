@@ -19,14 +19,15 @@ declare module 'vue-router' {
 }
 
 async function loadSession(to: RouteLocationNormalized) {
-  const { sessionId, loadChart, startAutoSave } = useChartSession()
+  const { sessionId, loadChart, loadUnparsed, startAutoSave } = useChartSession()
   const id = to.params.id as string
   // Skip if session is already loaded (navigating between steps)
   if (sessionId.value === id) {
     return
   }
+  const openLocal = () => loadChart(id) || loadUnparsed(id)
   // Local hit (includes cloud charts previously cached on this device).
-  if (loadChart(id)) {
+  if (openLocal()) {
     startAutoSave()
     return
   }
@@ -46,7 +47,7 @@ async function loadSession(to: RouteLocationNormalized) {
           localStorage.setItem(metaKey(id), JSON.stringify(record.meta))
         }
         cloud.markCloudBacked(id)
-        if (loadChart(id)) {
+        if (openLocal()) {
           startAutoSave()
           return
         }
@@ -121,11 +122,8 @@ const router = createRouter({
         if (!dsl) {
           return '/'
         }
-        const { createFromDsl } = useChartSession()
-        const newId = createFromDsl(dsl)
-        if (!newId) {
-          return '/'
-        }
+        const { createFromDsl, createFromUnparsed } = useChartSession()
+        const newId = createFromDsl(dsl) ?? createFromUnparsed(dsl)
         // Stash the target so the component can swap it in with replace().
         to.meta.copyTarget = `/edit/${newId}/visualize`
       },

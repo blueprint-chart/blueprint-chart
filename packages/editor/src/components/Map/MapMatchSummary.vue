@@ -26,7 +26,7 @@ const message = computed(() => {
     return 'Loading the basemap…'
   }
   if (status === 'error') {
-    return 'The basemap could not be loaded, so rows cannot be matched.'
+    return 'The basemap could not be loaded, so rows cannot be matched. Fix this under "Basemap".'
   }
   if (total === 0) {
     return 'No rows to match yet.'
