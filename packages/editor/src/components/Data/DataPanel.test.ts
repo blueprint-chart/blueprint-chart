@@ -1,4 +1,5 @@
 import { mount, type VueWrapper } from '@vue/test-utils'
+import { useUnparsedCode } from '@/stores/unparsedCode'
 import DataPanel from './DataPanel.vue'
 
 const uploadCard = (w: VueWrapper) => w.findComponent('.upload-card') as VueWrapper
@@ -124,7 +125,7 @@ function mountPanel() {
   return mount(DataPanel, {
     global: {
       stubs: {
-        DataUploadCard: { template: '<div class="upload-card" />', emits: ['loaded', 'bpc', 'sample', 'cancel'] },
+        DataUploadCard: { template: '<div class="upload-card" />', emits: ['loaded', 'bpc', 'sample', 'map', 'cancel'] },
         DataStructurePanel: { template: '<div class="structure-panel" />' },
       },
     },
@@ -230,6 +231,14 @@ describe('DataPanel', () => {
     uploadCard(w).vm.$emit('bpc', 'chart donut {}', 'chart.bpc')
     await nextTick()
     expect(mockArmAutoplay).not.toHaveBeenCalled()
+  })
+
+  it('starts a map in place of code with a syntax error', () => {
+    useUnparsedCode().unparsedCode.value = 'chart map { region { } }'
+    mockApplyDsl.mockClear()
+    const w = mountPanel()
+    uploadCard(w).vm.$emit('map')
+    expect(mockApplyDsl).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('chart map'))
   })
 
   it('switches to structure view when cancel is emitted', async () => {

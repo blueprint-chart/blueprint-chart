@@ -1,4 +1,4 @@
-import { ChartType } from '@blueprint-chart/lib'
+import { ChartType, type ChartSample } from '@blueprint-chart/lib'
 import { useChartSession } from './useChartSession'
 import { useChartConfig } from '@/stores/chartConfig'
 import { useDataTable } from '@/stores/dataTable'
@@ -122,6 +122,15 @@ describe('useChartSession › code with a syntax error', () => {
     expect(storedCode(id)).not.toContain('region {')
   })
 
+  it('gives way to a sample without data', async () => {
+    const session = useChartSession()
+    const id = session.createFromUnparsed(BROKEN)
+    const dsl = 'chart map { title = "Landmarks" marker "Paris" { at = "2.35,48.85" } }'
+    session.loadSample({ tsvData: '', dsl } as ChartSample)
+    await nextTick()
+    expect(storedCode(id)).toContain('title = "Landmarks"')
+  })
+
   it('is still listed and opened once emptied', () => {
     const session = useChartSession()
     const id = session.createFromUnparsed(BROKEN)
@@ -167,10 +176,12 @@ describe('useChartSession › code with a syntax error', () => {
 
   it('is not mistaken for the other data of the app', () => {
     const session = useChartSession()
-    for (const slug of ['cloud-index', 'palettes', 'category-colors']) {
-      localStorage.setItem(`blueprint-chart:${slug}`, '[]')
+    const slugs = ['cloud-index', 'palettes', 'category-colors', 'export-preview-context', 'panel:v3', 'chart:meta']
+    for (const slug of slugs) {
+      localStorage.setItem(`blueprint-chart:${slug}`, 'article')
       expect(session.loadUnparsed(slug)).toBe(false)
     }
+    expect(session.listSavedCharts()).toEqual([])
   })
 
   it('is not found for a missing chart', () => {

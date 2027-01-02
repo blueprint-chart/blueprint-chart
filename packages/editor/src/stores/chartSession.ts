@@ -12,7 +12,7 @@ import { parseDelimited, type ColumnType } from '@/composables/useDataParser'
 import type { DatasetSource } from '@/utils/datasets'
 import { randomUUID } from '@/utils/uuid'
 import { parse, propertyMap, type ChartSample, toBool, unescapeDslString } from '@blueprint-chart/lib'
-import { CATEGORY_COLORS_KEY, CUSTOM_PALETTES_KEY } from '@/stores/storageKeys'
+import { CATEGORY_COLORS_KEY, CUSTOM_PALETTES_KEY, EXPORT_PREVIEW_CONTEXT_KEY } from '@/stores/storageKeys'
 
 /**
  * Bumped when the meaning of a stored document changes.
@@ -85,7 +85,14 @@ const slugOf = (key: string) => key.slice(storageKey('').length)
  *  state rather than charts. listSavedCharts() must skip these — otherwise the
  *  key is parsed as a phantom chart (e.g. `cloud-index` → an empty chart).
  *  `cloud-index` mirrors CLOUD_INDEX_KEY in cloudCharts.ts. */
-const RESERVED_SLUGS = new Set(['cloud-index', slugOf(CUSTOM_PALETTES_KEY), slugOf(CATEGORY_COLORS_KEY)])
+const RESERVED_SLUGS = new Set([
+  'cloud-index',
+  slugOf(CUSTOM_PALETTES_KEY),
+  slugOf(CATEGORY_COLORS_KEY),
+  slugOf(EXPORT_PREVIEW_CONTEXT_KEY),
+])
+
+const isChartId = (id: string) => !id.includes(':') && !RESERVED_SLUGS.has(id)
 
 export function metaKey(id: string): string {
   return `blueprint-chart:${id}:meta`
@@ -246,7 +253,6 @@ export const useChartSessionStore = defineStore('chartSession', () => {
       if (!result.success) {
         return false
       }
-      unparsedCode.value = null
       const chartType = chartConfig.chartType.value
       const ownOptions = chartTypeOptions.store[chartType]
       chartTypeOptions.hydrate({ [chartType]: ownOptions })
@@ -438,7 +444,7 @@ export const useChartSessionStore = defineStore('chartSession', () => {
 
   /** Open a saved chart whose code has a syntax error. */
   function loadUnparsed(id: string): boolean {
-    if (RESERVED_SLUGS.has(id)) {
+    if (!isChartId(id)) {
       return false
     }
     const raw = localStorage.getItem(storageKey(id))
@@ -515,7 +521,7 @@ export const useChartSessionStore = defineStore('chartSession', () => {
         continue
       }
       const id = key.slice(prefix.length)
-      if (id.includes(':') || RESERVED_SLUGS.has(id)) {
+      if (!isChartId(id)) {
         continue
       }
       const raw = localStorage.getItem(key)

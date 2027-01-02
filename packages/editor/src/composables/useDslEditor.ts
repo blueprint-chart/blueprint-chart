@@ -32,11 +32,15 @@ export function useDslEditor(editorEl: TemplateRef<HTMLElement>): { purge: () =>
   const opensUnparsed = unparsedCode.value !== null
 
   function applyCode(text: string): DslApplyResult {
+    const wasUnparsed = unparsedCode.value !== null
     const result = applyDsl(text)
-    if (unparsedCode.value !== null) {
-      unparsedCode.value = result.success ? null : text
-      save()
+    if (!wasUnparsed) {
+      return result
     }
+    if (!result.success) {
+      unparsedCode.value = text
+    }
+    save()
     return result
   }
 
