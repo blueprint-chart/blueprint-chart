@@ -33,6 +33,12 @@ export const bpcEditorTheme = EditorView.theme({
     backgroundColor: 'var(--bc-tile-bg-elevated)',
     color: 'var(--bs-body-color)',
     borderColor: 'var(--bs-border-color)',
+    // Leaves room for the purge button, which sits above the panel.
+    paddingRight: '3.5rem',
+    zIndex: '1',
+  },
+  '.cm-panel.cm-panel-lint ul [aria-selected]': {
+    backgroundColor: 'color-mix(in srgb, var(--bs-body-color) 6%, transparent)',
   },
   '.cm-tooltip': {
     backgroundColor: 'var(--bc-tile-bg-elevated)',

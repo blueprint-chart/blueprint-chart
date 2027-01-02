@@ -51,6 +51,19 @@ test.describe('/#/copy?bpc64= deep-link', () => {
     await expect(page.getByText(error)).toBeVisible()
   })
 
+  test('keeps the error readable in dark mode, clear of the purge button', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('bc-theme', JSON.stringify({ theme: 'dark' })))
+    await page.goto(`/#/copy?bpc64=${urlSafeB64Encode('chart map {\n  region { }\n}')}`)
+    const error = page.locator('.cm-panel-lint [aria-selected]')
+    await expect(error).toBeVisible()
+    await expect(page.locator('html')).toHaveAttribute('data-bs-theme', 'dark')
+    await expect(error).not.toHaveCSS('background-color', 'rgb(221, 221, 221)')
+
+    const errorBox = (await error.boundingBox())!
+    const purgeBox = (await page.locator('.chart-edit-dsl__purge').boundingBox())!
+    expect(errorBox.x + errorBox.width).toBeLessThanOrEqual(purgeBox.x)
+  })
+
   test('keeps code that does not parse when the author looks at the other views', async ({ page }) => {
     const code = 'chart map {\n  title = "Broken map"\n  region { }\n}'
     await page.goto(`/#/copy?bpc64=${urlSafeB64Encode(code)}`)
