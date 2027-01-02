@@ -10,6 +10,7 @@ import { MARKER_GROUPS_SELECTOR } from './markers'
 import { clipOverlayToPlot, clipPlane, clipPlaneToPlot, movingCorners } from './plot-clip'
 import { createProject } from './plot-context'
 import { REGION_SELECTOR } from './regions'
+import { findLook, type PriorLook } from './scene-fade'
 import { SHAPE_GROUPS_SELECTOR } from './shapes'
 import type { MapStage } from './stage'
 import { SYMBOL_GROUP_SELECTOR } from './symbols'
@@ -31,6 +32,7 @@ export interface PriorMarks {
   /** Tiles and relief, only held while the view moves. */
   ground: Element[]
   shot?: Shot
+  look?: PriorLook
 }
 
 interface Flight {
@@ -121,5 +123,7 @@ export function findMarks(container: HTMLElement): PriorMarks {
   const plane = [...container.querySelectorAll(PLANE_MARKS_SELECTOR)]
   const overlay = [...container.querySelectorAll(OVERLAY_MARKS_SELECTOR)]
   const ground = [...container.querySelectorAll(GROUND_SELECTOR)]
-  return { plane, overlay, ground, shot: lastShot(container) }
+  const shot = lastShot(container)
+  const look = findLook(container)
+  return { plane, overlay, ground, shot, look }
 }

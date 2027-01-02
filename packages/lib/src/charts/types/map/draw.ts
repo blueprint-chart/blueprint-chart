@@ -25,6 +25,7 @@ import { createContext, moveToReader } from './plot-context'
 import { fitHeight, makeRoomForControls, makeRoomForList } from './plot-room'
 import { isMovable } from './projection'
 import { afterJoin } from './regions'
+import { fadeLook, settleHeader } from './scene-fade'
 import { appendGroup, canReaderMove, drawnPlots, lastStages, type MapPlot, type MapStage } from './stage'
 import { TILES_SELECTOR } from './tiles/tile-layer'
 import { flightDuration, isLinked, rememberShot, viewOf, type Shot } from './view-tween'
@@ -162,6 +163,10 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
       enableKeyboardNavigation(ctx)
     }
   })
+  const { look } = prior
+  if (transition && look) {
+    afterJoin(ctx, () => fadeLook(ctx, look))
+  }
   if (start) {
     // Last, once every mark has entered and started its own tween.
     afterJoin(ctx, () => fly({ from: start, to: shot, stage, ctx, basemap, ground, land }))
@@ -247,6 +252,7 @@ export function redrawForReader(stage: MapStage): void {
     return
   }
   getSceneTransition(stage.container).interrupt()
+  settleHeader(stage.container)
   redraw(stage)
 }
 

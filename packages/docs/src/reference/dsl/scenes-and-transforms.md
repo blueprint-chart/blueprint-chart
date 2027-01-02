@@ -121,7 +121,7 @@ chart map {
 - A layer with the same kind and name updates the earlier one: `area "Mali" { fill = "#C94044" }` changes its color.
 - `visible = false` hides a layer from that scene on.
 - `center = ""` and `zoom = ""` go back to the automatic view.
-- A scene change takes half a second, and up to two seconds when the map has a long way to go.
+- A scene change takes half a second, and up to two seconds when the map has a long way to go. The title, the description and the legend fade in step with the map. Readers who ask for reduced motion see the new scene at once.
 
 All the layer keys are in [Maps](/reference/dsl/maps#layers).
 
