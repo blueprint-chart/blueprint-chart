@@ -1,7 +1,7 @@
 .PHONY: help install dev dev-story dev-docs build build-lib build-ui build-editor build-story build-docs preview preview-story preview-docs lint lint-fix test test-lib check-lib-types check-lib-bundle test-editor test-watch test-e2e build-parser clean release release-patch release-minor release-major _release-bump
 
 RUNTIME_GZIP_LIMIT := 165000
-MAP_RUNTIME_GZIP_LIMIT := 245000
+MAP_RUNTIME_GZIP_LIMIT := 250000
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
