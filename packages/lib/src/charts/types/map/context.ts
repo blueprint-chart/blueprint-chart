@@ -3,6 +3,7 @@ import type { ChartData, ChartOptions, LayerConfig } from '../../types'
 import type { Basemap } from './basemaps'
 import type { MapConfig } from './config'
 import type { PlacedInset } from './inset'
+import type { TileId } from './tiles/tile-math'
 
 export interface MapContext {
   container: HTMLElement
@@ -33,6 +34,9 @@ export interface MapContext {
   hasTiles?: boolean
   /** Set by the relief layer, unless something keeps the relief from being seen. */
   hasRelief?: boolean
+  /** The tiles in view when the map was drawn. */
+  tileIds?: TileId[]
+  reliefTileIds?: TileId[]
   /** Only set when there is an inset to draw. */
   inset?: PlacedInset
   /** Too narrow for a column of buttons beside its content. */

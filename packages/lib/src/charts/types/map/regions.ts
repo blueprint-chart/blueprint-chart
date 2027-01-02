@@ -467,7 +467,7 @@ export function regionText(region: RegionDatum, numberFormat?: string): string {
   return `${region.name}: ${formatRegionValue(region, numberFormat)}`
 }
 
-function removeTooltips(container: HTMLElement): void {
+export function removeTooltips(container: HTMLElement): void {
   const tooltips = tooltipsByContainer.get(container) ?? []
   tooltips.forEach(tooltip => tooltip.destroy())
   tooltipsByContainer.delete(container)
