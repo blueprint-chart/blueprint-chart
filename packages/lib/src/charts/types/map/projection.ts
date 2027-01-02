@@ -1,4 +1,5 @@
 import * as d3 from 'd3'
+import type { ClipRect } from '../../clip-path-helper'
 import type { Basemap, ProjectionName, RegionFeature } from './basemaps'
 import { ZOOM_RANGE, type MapView } from './config'
 import { withoutDistantParts } from './distant-parts'
@@ -7,7 +8,7 @@ import type { ViewFit } from './symbol-room'
 import { groundRect } from './tilt'
 
 const TILE_SIZE = 256
-const OFF_SCREEN_PAD = 50
+export const OFF_SCREEN_PAD = 50
 const DATA_PADDING = 0.05
 /** A lone point has no extent to fit, so each one stands for its surroundings: about 11 km. */
 const POINT_RADIUS_DEGREES = 0.1
@@ -237,13 +238,20 @@ function moveToMiddle(projection: d3.GeoProjection, center: [number, number], mi
  * sight. The world bounds keep the cut mercator makes before the poles, which
  * an explicit extent replaces.
  */
-function dropOffScreen(projection: d3.GeoProjection, [width, height]: [number, number]): void {
+function dropOffScreen(projection: d3.GeoProjection, [width, height]: [number, number], pad = OFF_SCREEN_PAD): void {
   const [[west, north], [east, south]] = worldBounds(projection)
-  const x0 = Math.max(west, -OFF_SCREEN_PAD)
-  const y0 = Math.max(north, -OFF_SCREEN_PAD)
-  const x1 = Math.min(east, width + OFF_SCREEN_PAD)
-  const y1 = Math.min(south, height + OFF_SCREEN_PAD)
+  const x0 = Math.max(west, -pad)
+  const y0 = Math.max(north, -pad)
+  const x1 = Math.min(east, width + pad)
+  const y1 = Math.min(south, height + pad)
   projection.clipExtent([[x0, y0], [x1, y1]])
+}
+
+/** The ground in sight with its pad, which comes into view while the reader drags the map. */
+export function paddedGround(tilt: number, size: [number, number]): ClipRect {
+  const { x, y, width, height } = groundRect(tilt, size)
+  const pad = OFF_SCREEN_PAD
+  return { x: x - pad, y: y - pad, width: width + 2 * pad, height: height + 2 * pad }
 }
 
 /** Around a pole the turns never settle, so what is left of the shift is traded for a slightly smaller scale. */
@@ -361,14 +369,14 @@ function centerOn(projection: d3.GeoProjection, center: [number, number], size: 
 }
 
 /** Moves a framed view to another center and zoom, as if it had been applied with them. */
-export function moveView(projection: d3.GeoProjection, { center, zoom }: { center: [number, number], zoom: number }, size: [number, number], tilt: number): void {
+export function moveView(projection: d3.GeoProjection, { center, zoom }: { center: [number, number], zoom: number }, size: [number, number], tilt: number, pad?: number): void {
   const { y, width, height } = groundRect(tilt, size)
   const groundSize: [number, number] = [width, height]
   projection.clipExtent(null)
   rotateTo(projection, center)
   projection.scale(scaleAt(zoom))
   centerOn(projection, center, groundSize)
-  dropOffScreen(projection, groundSize)
+  dropOffScreen(projection, groundSize, pad)
   moveDown(projection, y)
 }
 
