@@ -19,7 +19,7 @@ import { getReaderView, MAP_VIEW_EVENT, setReaderView, type MapViewDetail } from
 import { labelSize } from './labels'
 import { render } from './map'
 import { currentView, OFF_SCREEN_PAD, zoomOf } from './projection'
-import { groundPoint } from './tilt'
+import { groundPoint, tiltPoint } from './tilt'
 
 type Point = [number, number]
 
@@ -543,6 +543,7 @@ describe('interactive map', () => {
     const COUNTIES: ChartOptions = { basemap: 'us-counties', interactive: true, layers: [MARKER] }
     const PLANE = '.bc-map__plane'
     const OVERLAY = '.bc-map__overlay'
+    const NUMBERS = /-?[\d.]+(?:e-?\d+)?/g
 
     const transformOf = (selector: string) => container.querySelector(selector)!.getAttribute('transform') ?? ''
 
@@ -583,7 +584,7 @@ describe('interactive map', () => {
       mouse('mousedown', svg(), START)
       for (const [x, y] of [[10, 5], [20, -10]]) {
         await moveTo([START[0] + x, START[1] + y])
-        const [movedX, movedY] = transformOf(OVERLAY).match(/-?[\d.]+(?:e-?\d+)?/g)!.map(Number)
+        const [movedX, movedY] = transformOf(OVERLAY).match(NUMBERS)!.map(Number)
         expect(movedX).toBeCloseTo(x)
         expect(movedY).toBeCloseTo(y)
         for (const selector of [PLANE, OVERLAY]) {
@@ -600,6 +601,43 @@ describe('interactive map', () => {
         expect(container.querySelector(`${OVERLAY} ${fixed}`), fixed).toBeNull()
       }
     })
+
+    it.each([
+      ['a fixed map already zoomed', { ...COUNTIES, projection: 'albers-usa' }, true],
+      ['a tilted map', { ...EUROPE, tilt: '50' }, false],
+    ])('moves %s with the pointer, without drawing it again', async (_, options, isZoomed) => {
+      await loadBasemap('us-counties')
+      draw(options)
+      if (isZoomed) {
+        click('zoom-in')
+        await nextFrame()
+      }
+      const { width, height, readerTransform, config } = latest()
+      const drawnAt = transformOf(PLANE)
+      const drawCount = contexts.length
+      expect(readerTransform.k > 1).toBe(isZoomed)
+      mouse('mousedown', svg(), START)
+      await moveTo([START[0] + 20, START[1] + 10])
+      expect(contexts).toHaveLength(drawCount)
+      const [x, y] = transformOf(PLANE).match(NUMBERS)!.map(Number)
+      expect(transformOf(PLANE)).toBe(`translate(${x},${y}) ${drawnAt}`)
+      expect(x).toBeCloseTo(20)
+      expect(y).toBeCloseTo(10)
+      const inPlot = (corner: Point): Point => {
+        const tilted = tiltPoint(corner, config.view.tilt, [width, height])
+        const [left, top] = readerTransform.apply(tilted)
+        return [left + x, top + y]
+      }
+      const [clipX, clipY, clipWidth, clipHeight] = clipOf(PLANE)
+      const [left, top] = inPlot([clipX, clipY])
+      const [right, bottom] = inPlot([clipX + clipWidth, clipY + clipHeight])
+      expect(left).toBeCloseTo(0)
+      expect(top).toBeCloseTo(0)
+      expect(right).toBeCloseTo(width)
+      expect(bottom).toBeCloseTo(height)
+      mouse('mouseup', window, [START[0] + 20, START[1] + 10])
+      expect(contexts).toHaveLength(drawCount + 1)
+    }, 60_000)
 
     it('draws the map again before its ground runs out', async () => {
       draw()
