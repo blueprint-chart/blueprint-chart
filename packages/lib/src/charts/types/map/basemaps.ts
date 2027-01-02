@@ -1,7 +1,8 @@
 import { feature } from 'topojson-client'
 import { nearest } from '../../../dsl/suggest'
 import type { LayerConfig } from '../../types'
-import { loadAsset, mapSources, peekAsset } from './asset-store'
+import { forgetAsset, forgetFailedAssets, loadAsset, mapSources, peekAsset } from './asset-store'
+import { isCatalogPending, isLeftOutOfCatalog, peekCatalogLabel } from './catalog'
 import type { MapConfig } from './config'
 import { geometryIssue, noticeText, type ReferenceIssue } from './references'
 import { geometryFeatures, GeometryImportError } from './upload'
@@ -214,21 +215,35 @@ export function isHosted(entry: BasemapEntry): boolean {
   return HOSTED_ID.test(entry.id)
 }
 
+function unknownBasemapMessage(id: string): string {
+  return `Unknown basemap "${id}"`
+}
+
 function catalogIssue(id: string): ReferenceIssue | undefined {
   if (findBasemapEntry(id)) {
     return undefined
   }
   const suggestion = nearest(id, CORE_BASEMAPS.map(entry => entry.id))
-  return { code: 'unknown-basemap', key: 'basemap', message: `Unknown basemap "${id}"`, suggestion }
+  return { code: 'unknown-basemap', key: 'basemap', message: unknownBasemapMessage(id), suggestion }
 }
 
-/** The URL of a hosted file is too long for the on-map notice. */
-function readableMessage(entry: BasemapEntry, message: string): string {
-  return isHosted(entry) ? message.replace(entry.file, entry.id) : message
+/** Whether a hosted geography that failed to load does not exist, as far as the catalog can tell. */
+export function isUnlisted(entry: BasemapEntry): boolean {
+  return isHosted(entry) && isLeftOutOfCatalog(entry.id)
 }
 
-function notABasemapMessage(entry: BasemapEntry): string {
-  return readableMessage(entry, `Could not load ${entry.file}: not a basemap`)
+/** Names the basemap as the pickers do. */
+function failureMessage(entry: BasemapEntry): string {
+  if (isUnlisted(entry)) {
+    return unknownBasemapMessage(entry.id)
+  }
+  const name = peekCatalogLabel(entry.id) ?? entry.label
+  return `Could not load the map "${name}"`
+}
+
+/** Whether the catalog may still bring the name of a hosted geography. */
+export function isNamePending(entry: BasemapEntry): boolean {
+  return isHosted(entry) && isCatalogPending()
 }
 
 function readFeatures<P>(topology: Topology): GeoJSON.Feature<GeoJSON.Geometry, P>[] {
@@ -273,8 +288,7 @@ async function loadEntryAsset(entry: BasemapEntry): Promise<unknown> {
     return await loadAsset(entry.file)
   }
   catch (cause) {
-    const message = cause instanceof Error ? cause.message : String(cause)
-    throw new Error(readableMessage(entry, message), { cause })
+    throw new Error(failureMessage(entry), { cause })
   }
 }
 
@@ -292,7 +306,7 @@ export async function loadBasemap(id: string): Promise<Basemap> {
     return toBasemap(entry, asset)
   }
   catch (cause) {
-    throw new Error(notABasemapMessage(entry), { cause })
+    throw new Error(failureMessage(entry), { cause })
   }
 }
 
@@ -307,7 +321,7 @@ export function peekBasemap(id: string): BasemapState {
   const entry = findBasemapEntry(id)!
   const state = peekAsset(entry.file)
   if (state.status === 'error') {
-    return { status: 'error', error: readableMessage(entry, state.error) }
+    return { status: 'error', error: failureMessage(entry) }
   }
   if (state.status !== 'ready') {
     return state
@@ -317,7 +331,16 @@ export function peekBasemap(id: string): BasemapState {
     return { status: 'ready', value }
   }
   catch {
-    return { status: 'error', error: notABasemapMessage(entry) }
+    return { status: 'error', error: failureMessage(entry) }
+  }
+}
+
+/** Lets everything that failed be asked for again, along with a file that is not a basemap. */
+export function forgetFailedBasemap(id: string): void {
+  forgetFailedAssets()
+  const entry = findBasemapEntry(id)
+  if (entry && peekBasemap(id).status === 'error') {
+    forgetAsset(entry.file)
   }
 }
 

@@ -24,6 +24,7 @@ import { useWizard } from '@/stores/wizard'
 import { useParseOptions } from '@/stores/parseOptions'
 import { useMapLayers } from '@/stores/mapLayers'
 import { useScenes } from '@/stores/scenes'
+import { useUnparsedCode } from '@/stores/unparsedCode'
 import type { ChartSample } from '@blueprint-chart/lib'
 
 const DATALESS_MAP = 'chart map { projection = "mercator" tiles = "light" }'
@@ -38,6 +39,7 @@ const { applyDsl } = useDslSync()
 const { loadSample, sessionId } = useChartSession()
 const { next } = useWizard()
 const disabledSteps = useDisabledSteps()
+const { unparsedCode } = useUnparsedCode()
 const parseOptions = useParseOptions()
 const { replaceSceneData } = useMapLayers()
 const { activeScene, activeIndex } = useScenes()
@@ -107,7 +109,8 @@ function onSampleLoaded(sample: ChartSample) {
 
 /** A map without data that has markers already goes on as it is. */
 function onMapStarted() {
-  if (disabledSteps.value.includes(VISUALIZE_STEP)) {
+  const hasNothingToDraw = disabledSteps.value.includes(VISUALIZE_STEP)
+  if (hasNothingToDraw || unparsedCode.value !== null) {
     applyDsl(DATALESS_MAP)
   }
   next()

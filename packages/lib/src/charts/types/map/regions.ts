@@ -7,7 +7,7 @@ import { DEFAULT_COLORS } from '../../palettes'
 import { createTooltipPlugin } from '../../plugins/tooltip'
 import type { LayerConfig, MapFrame } from '../../types'
 import type { Basemap, RegionFeature } from './basemaps'
-import { buildColorScale, colorScaleSpec, isTextOnly, type ColorScale } from './color-scale'
+import { buildColorScale, colorScaleSpec, isOtherLabel, isTextOnly, OTHER_LABEL, type ColorScale } from './color-scale'
 import { columnValues, hasUnreadNumbers } from './columns'
 import { hasSharedScale, layersOf, REGION_LABELS } from './config'
 import { registerMapLayer, registerMapLegend, type LegendContext, type MapContext } from './context'
@@ -86,7 +86,8 @@ export function legendKeyOf(scale: ColorScale, value: RegionDatum['value']): str
     return NO_DATA_KEY
   }
   if (scale.kind === 'categorical') {
-    return String(value)
+    const label = String(value)
+    return scale.grouped.includes(label) ? OTHER_LABEL : label
   }
   if (scale.bins.length === 0) {
     return CONTINUOUS_KEY
@@ -452,6 +453,14 @@ export function regionRowNotices(source: RegionSource, layer: LayerConfig): stri
   return describeUnmatched(match)
 }
 
+/** Says which categories have no color of their own. */
+export function noticeExtra(ctx: MapContext, { extra, grouped }: ColorScale): void {
+  const labels = extra.filter(label => !isOtherLabel(label))
+  const problem = grouped.length > 0 ? `grouped as "${OTHER_LABEL}"` : 'has no color of its own'
+  const messages = describeRows(labels, problem, 'value')
+  messages.forEach(ctx.notice)
+}
+
 /** `color` is undefined for a value the scale knows nothing about. */
 export function formatCell(value: RegionDatum['value'], color: string | undefined, numberFormat = ','): string {
   if (color === undefined) {
@@ -468,7 +477,7 @@ export function regionText(region: RegionDatum, numberFormat?: string): string {
   return `${region.name}: ${formatRegionValue(region, numberFormat)}`
 }
 
-function removeTooltips(container: HTMLElement): void {
+export function removeTooltips(container: HTMLElement): void {
   const tooltips = tooltipsByContainer.get(container) ?? []
   tooltips.forEach(tooltip => tooltip.destroy())
   tooltipsByContainer.delete(container)
@@ -510,7 +519,7 @@ function drawRegions(ctx: MapContext, layers: LayerConfig[]): void {
     drawLand(ctx)
     return
   }
-  const { regions, match } = regionData(ctx, layer)
+  const { regions, match, scale } = regionData(ctx, layer)
   drawColoredRegions(ctx, layer, regions)
   const cells = columnValues(ctx.data, layer.props.value) ?? []
   if (hasUnreadNumbers(cells, layer)) {
@@ -518,6 +527,7 @@ function drawRegions(ctx: MapContext, layers: LayerConfig[]): void {
     ctx.notice(`Column "${name}" has no numbers`)
   }
   noticeRows(ctx, describeUnmatched(match))
+  noticeExtra(ctx, scale)
   if (ctx.options.tooltips) {
     afterJoin(ctx, () => addRegionTooltips(ctx, regions, textProp(layer, 'numberFormat')))
   }

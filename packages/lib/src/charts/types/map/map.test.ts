@@ -145,7 +145,7 @@ describe('map chart', () => {
     setAssetLoader(async () => asset)
     render(container, NO_DATA, WORLD)
     await settle()
-    expect(notice()).toBe('Could not load world-countries.json: not a basemap')
+    expect(notice()).toBe('Could not load the map "World countries"')
     expect(regions()).toHaveLength(0)
   })
 
@@ -172,8 +172,8 @@ describe('map chart', () => {
   })
 
   it.each([
-    ['a failed download', () => Promise.reject(new Error('503')), 'Could not load gb:FRA-ADM1: 503'],
-    ['an HTML error page', async () => '<html>', 'Could not load gb:FRA-ADM1: not a basemap'],
+    ['a failed download', () => Promise.reject(new Error('503')), 'Could not load the map "FRA ADM1"'],
+    ['an HTML error page', async () => '<html>', 'Could not load the map "FRA ADM1"'],
   ])('%s of a hosted geography leaves a notice and no crash', async (_, loader, message) => {
     setAssetLoader(loader)
     const options = { basemap: 'gb:FRA-ADM1', frame: { title: 'Regions' } }
@@ -540,7 +540,8 @@ describe('map chart', () => {
       const countries = ['FRA', 'JPN', 'BRA', 'DEU', 'ITA', 'ESP', 'CHN', 'IND', 'CAN', 'USA', 'MEX', 'ARG']
       const ids = countries.slice(0, count)
       const rows = ids.map((id, index) => `"${id}" = 1,"Category number ${index}"`).join(' ')
-      await draw(`legendPosition = "${position}" regions { value = "Kind" } data { series = "Rate","Kind" ${rows} }`, width)
+      const colors = d3.schemePaired.join(',')
+      await draw(`legendPosition = "${position}" colors = "${colors}" regions { value = "Kind" } data { series = "Rate","Kind" ${rows} }`, width)
       expect(container.querySelectorAll('.bc-map__legend__item').length).toBeGreaterThanOrEqual(count)
       expect(svgHeight()).toBeLessThan(400)
     })

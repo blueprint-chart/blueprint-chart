@@ -12,7 +12,7 @@ describe('MapMatchSummary', () => {
     [{ matched: 0 }, 'No row matches this map. Check the basemap, or the "Match by" setting.'],
     [{ matched: 0, total: 0 }, 'No rows to match yet.'],
     [{ status: 'loading' }, 'Loading the basemap…'],
-    [{ status: 'error' }, 'The basemap could not be loaded, so rows cannot be matched.'],
+    [{ status: 'error' }, 'The basemap could not be loaded, so rows cannot be matched. Fix this under "Basemap".'],
   ] as const)('with %o says "%s"', (props, text) => {
     const wrapper = mount(MapMatchSummary, { props: { ...READY, ...props } })
     expect(wrapper.text()).toBe(text)

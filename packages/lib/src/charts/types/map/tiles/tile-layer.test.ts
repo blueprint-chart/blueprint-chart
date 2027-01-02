@@ -213,7 +213,7 @@ describe('tiles layer', () => {
     vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')))
     const marker = { kind: 'marker', target: 'Paris', props: { at: CENTER } }
     await draw(PARIS_ON_WORLD, [marker])
-    expect(notice()).toBe('Detailed basemap unavailable')
+    expect(notice()).toBe('Detailed basemap unavailable Reload the page to try again')
     expect(container.querySelector('.bc-map__notice')!.getAttribute('stroke')).toContain('--bc-map-halo')
     expect(tiles()).toBeNull()
     expect(all('.bc-map__marker')).toHaveLength(1)
@@ -223,7 +223,7 @@ describe('tiles layer', () => {
   it('a server without a tile URL is unavailable too', async () => {
     vi.stubGlobal('fetch', async () => new Response('{}'))
     await draw(PARIS)
-    expect(notice()).toBe('Detailed basemap unavailable')
+    expect(notice()).toBe('Detailed basemap unavailable Reload the page to try again')
     expect(tiles()).toBeNull()
   })
 
@@ -364,12 +364,13 @@ describe('tiles layer', () => {
     expect(tiles()).not.toBeNull()
   })
 
-  it('covers the plot when the ground is tilted', async () => {
+  it('covers the plot, and what a drag brings into view, when the ground is tilted', async () => {
     await draw({ ...PARIS, zoom: '16', tilt: '60' })
     const background = tiles()!.querySelector('rect')!
     const { height } = lastContext
-    expect(Number(background.getAttribute('y'))).toBeCloseTo(-height / 2)
-    expect(Number(background.getAttribute('height'))).toBeCloseTo(2 * height)
+    const pad = 50
+    expect(Number(background.getAttribute('y'))).toBeCloseTo(-height / 2 - pad)
+    expect(Number(background.getAttribute('height'))).toBeCloseTo(2 * height + 2 * pad)
     const corner = lastContext.projection.invert!([1, 1 - height / 2])!
     const [{ z, x, y }] = coveringTiles([corner, corner], 14)
     expect(requested).toContain(`https://tiles.test/${z}/${x}/${y}.pbf`)

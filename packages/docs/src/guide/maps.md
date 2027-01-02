@@ -107,13 +107,23 @@ A failure never breaks the page. The map draws what it has and explains the rest
 
 | Service | What readers see |
 | --- | --- |
-| jsDelivr | "Could not load world-countries.json". No map, but the title, source and frame stay. For city names, only the symbols are missing |
-| geoBoundaries | "Could not load gb:FRA-ADM1". No map, but the frame stays |
-| OpenFreeMap | "Detailed basemap unavailable" or "Some map tiles could not be loaded". Regions, symbols and markers still show |
+| jsDelivr | Could not load the map "World countries", with a "Try again" button. No map, but the title, source and frame stay. For city names, "Could not load gazetteer.json": only the symbols are missing |
+| geoBoundaries | Could not load the map "France, level 1 (ADM1)", with a "Try again" button. No map, but the frame stays. For a code that does not exist, Unknown basemap "gb:XXX-ADM1" |
+| OpenFreeMap | "Detailed basemap unavailable" and "Reload the page to try again", or "Some map tiles could not be loaded". Regions, symbols and markers still show |
 | AWS terrain tiles | "Some relief tiles could not be loaded". The rest of the map still shows |
 | Photon | The search fails. Authors can still type coordinates or click on the map |
 
-A failed file is not asked for again until the page is reloaded.
+A service that sends nothing for 20 seconds counts as down, even in the middle of a file.
+
+A failed file is only asked for again with the "Try again" button, or when the page is reloaded. To offer a button of your own, call `retryMap`:
+
+```ts
+import { retryMap } from '@blueprint-chart/lib'
+
+retryMap(container)
+```
+
+Thumbnails and exported images have no button.
 
 None of these free services promises to be always up. For an election night or a front page, host the files yourself or publish a PNG or SVG made ahead of time.
 
@@ -216,7 +226,7 @@ With `interactive = true`, readers can move the map without losing the scroll of
 - With a mouse, they drag the map, and zoom with ctrl + scroll. The wheel alone scrolls the page.
 - On a touch screen, two fingers move and zoom the map. One finger scrolls the page.
 
-A short hint on the map says so when it is needed. Each move sends a `bc:mapview` event from the chart container:
+A short hint on the map says so when it is needed. Each move sends a `bc:mapview` event from the chart container. A drag or a zoom may send one more at its end, once the map is drawn again:
 
 ```ts
 import { MAP_VIEW_EVENT, setReaderView } from '@blueprint-chart/lib'

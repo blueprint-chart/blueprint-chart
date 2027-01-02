@@ -112,7 +112,8 @@ function renderLiveEquivalent(container: HTMLElement, dsl: string): void {
 // jsdom does not implement SVGElement.getBBox — stub it to prevent unhandled
 // rejections from the async annotation expansion path in non-skipped tests.
 beforeAll(() => {
-  vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')))
+  // Maps stay on their loading message: once their file has failed, only the live one has a button to try again.
+  vi.stubGlobal('fetch', () => new Promise(() => {}))
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ;(window.SVGElement as any).prototype.getBBox = () => ({ x: 0, y: 0, width: 0, height: 0 })
 })

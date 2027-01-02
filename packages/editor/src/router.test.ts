@@ -4,9 +4,19 @@ import router from './router'
 const session = vi.hoisted(() => ({
   sessionId: { value: 'x' },
   loadChart: vi.fn(() => true),
+  loadUnparsed: vi.fn(() => false),
   startAutoSave: vi.fn(),
 }))
 
+const cloud = vi.hoisted(() => ({
+  accountsEnabled: vi.fn(() => false),
+  loadCloud: vi.fn(),
+  markCloudBacked: vi.fn(),
+}))
+
+vi.mock('@/config/runtimeConfig', async importOriginal => ({ ...await importOriginal<object>(), accountsEnabled: cloud.accountsEnabled }))
+vi.mock('@/stores/account', () => ({ useAccount: () => ({ init: vi.fn(), user: { value: { id: 'me' } } }) }))
+vi.mock('@/stores/cloudCharts', () => ({ useCloudCharts: () => cloud }))
 vi.mock('@/stores/chartSession', () => ({ useChartSession: () => session, storageKey: vi.fn(), metaKey: vi.fn() }))
 vi.mock('@/components/Dashboard/DashboardPage.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/components/Wizard/WizardShell.vue', () => ({ default: { template: '<div />' } }))
@@ -43,6 +53,40 @@ describe('router titles', () => {
     await router.push(`/edit/y/${step}`)
     expect(session.loadChart).toHaveBeenCalledExactlyOnceWith('y')
     expect(session.startAutoSave).toHaveBeenCalled()
+  })
+
+  describe('code that does not parse', () => {
+    beforeEach(async () => {
+      await router.push('/charts')
+      session.loadChart.mockReturnValue(false)
+      session.startAutoSave.mockClear()
+      cloud.loadCloud.mockClear()
+    })
+
+    afterEach(() => {
+      session.loadChart.mockReturnValue(true)
+      session.loadUnparsed.mockReset().mockReturnValue(false)
+      cloud.accountsEnabled.mockReturnValue(false)
+    })
+
+    it.each([false, true])('opens from this device, with accounts set to %s', async (hasAccounts) => {
+      cloud.accountsEnabled.mockReturnValue(hasAccounts)
+      session.loadUnparsed.mockReturnValue(true)
+      await router.push('/edit/broken/visualize')
+      expect(router.currentRoute.value.path).toBe('/edit/broken/visualize')
+      expect(session.startAutoSave).toHaveBeenCalled()
+      expect(cloud.loadCloud).not.toHaveBeenCalled()
+    })
+
+    it('opens from the cloud when it is not on this device', async () => {
+      cloud.accountsEnabled.mockReturnValue(true)
+      cloud.loadCloud.mockResolvedValue({ owner: 'me', dsl: 'chart map { region { } }' })
+      session.loadUnparsed.mockReturnValueOnce(false).mockReturnValue(true)
+      await router.push('/edit/broken/visualize')
+      expect(router.currentRoute.value.path).toBe('/edit/broken/visualize')
+      expect(cloud.loadCloud).toHaveBeenCalledWith('broken')
+      expect(session.startAutoSave).toHaveBeenCalled()
+    })
   })
 
   describe('scrollBehavior', () => {

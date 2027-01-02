@@ -1,5 +1,6 @@
 import * as d3 from 'd3'
 import chroma from 'chroma-js'
+import { checkCvdColors } from '../../colorblind'
 import { parseNumericCell } from '../../number-parse'
 import { DEFAULT_COLORS, resolvePalette } from '../../palettes'
 import { dataDecimals, decimalsOf, outerLimits, roundThresholds, roundUp } from './limits'
@@ -38,6 +39,10 @@ export interface ColorScale {
   decimals?: number
   /** Categorical only. */
   categories: { label: string, color: string }[]
+  /** Labels of the categories left without a color of their own. */
+  extra: string[]
+  /** The extra labels when they share the color of "Other". Empty when there is only one. */
+  grouped: string[]
   /** Colors at regular intervals along the domain, for a continuous legend gradient. */
   ramp: string[]
 }
@@ -50,6 +55,9 @@ const NEUTRAL_COLOR = '#dededa'
 const TINT_STRENGTH = 0.12
 const RAMP_STOPS = 11
 const NATURAL_SAMPLE_SIZE = 1000
+export const OTHER_LABEL = 'Other'
+/** All stay apart from "No data" in both themes, and the first one from the default palette. */
+const OTHER_COLORS = ['#a0a0a0', '#7c7c7c', '#3d3d3d']
 
 function isNumeric(value: Cell): value is number {
   return typeof value === 'number' && Number.isFinite(value)
@@ -258,6 +266,8 @@ function buildNumericScale(values: Cell[], spec: ColorScaleSpec): ColorScale {
     domain: outerLimits(domain, decimals),
     decimals: spec.steps === 'custom' ? undefined : decimals,
     categories: [],
+    extra: [],
+    grouped: [],
     ramp: sampleRamp(domain, continuousColor),
   }
 }
@@ -266,17 +276,57 @@ function categoryLabel(value: Cell): string {
   return String(value ?? '')
 }
 
+export function isOtherLabel(label: string): boolean {
+  return label.toLowerCase() === OTHER_LABEL.toLowerCase()
+}
+
+/** The most common categories get a color. Any spelling of "Other" goes with the rest. */
+function splitCategories(labels: string[], colorCount: number): { kept: string[], extra: string[] } {
+  const countByLabel = d3.rollup(labels, rows => rows.length, label => label)
+  const distinct = [...countByLabel.keys()]
+  if (distinct.length <= colorCount) {
+    return { kept: distinct, extra: [] }
+  }
+  const named = distinct.filter(label => !isOtherLabel(label))
+  const ranked = d3.sort(named, label => -countByLabel.get(label)!)
+  const common = new Set(ranked.slice(0, colorCount))
+  const kept = distinct.filter(label => common.has(label))
+  const extra = distinct.filter(label => !common.has(label))
+  return { kept, extra }
+}
+
+/** Infinity when color blind readers can tell the gray from every color. */
+function closestDistance(gray: string, colors: string[]): number {
+  const issues = colors.flatMap(color => checkCvdColors([gray, color]))
+  const pairs = issues.flatMap(issue => issue.pairs)
+  return d3.min(pairs, pair => pair.distance) ?? Infinity
+}
+
+function otherColor(colors: string[]): string {
+  const [first] = OTHER_COLORS
+  return d3.greatest(OTHER_COLORS, gray => closestDistance(gray, colors)) ?? first
+}
+
 function buildCategoricalScale(values: Cell[], spec: ColorScaleSpec): ColorScale {
-  const labels = new Set(values.map(categoryLabel))
-  labels.delete('')
-  const categories = [...labels].map((label, index) => ({ label, color: spec.colors[index % spec.colors.length] }))
+  const labels = values.map(categoryLabel).filter(label => label !== '')
+  const { kept, extra } = splitCategories(labels, spec.colors.length)
+  const categories = kept.map((label, index) => ({ label, color: spec.colors[index] }))
+  const grouped = extra.length > 1 ? extra : []
   const colorByLabel = new Map(categories.map(({ label, color }) => [label, color]))
+  if (extra.length > 0) {
+    const [label] = grouped.length > 0 ? [OTHER_LABEL] : extra
+    const color = otherColor(spec.colors)
+    categories.push({ label, color })
+    extra.forEach(name => colorByLabel.set(name, color))
+  }
   return {
     kind: spec.kind,
     color: value => colorByLabel.get(categoryLabel(value)),
     bins: [],
     domain: numericDomain(values.filter(isNumeric)),
     categories,
+    extra,
+    grouped,
     ramp: sampleRamp([0, 1], rampInterpolator(spec.colors)),
   }
 }

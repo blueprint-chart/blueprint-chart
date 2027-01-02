@@ -350,7 +350,7 @@ describe('symbols layer', () => {
       setAssetLoader(() => Promise.reject(new Error('404')))
       const regions = { kind: 'regions', props: {} }
       renderLayers([regions, { kind: 'symbols', props: { at: 'place' } }], COUNTRIES)
-      await vi.waitFor(() => expect(notice()).toBe('Could not load gazetteer.json: 404'))
+      await vi.waitFor(() => expect(notice()).toBe('Could not load gazetteer.json'))
       expect(q('path.bc-map__region[data-region-id="FRA"]').getAttribute('fill')).toMatch(/^#/)
       expect(symbols()).toHaveLength(0)
       expect(await settleAssets(container)).toBe(false)

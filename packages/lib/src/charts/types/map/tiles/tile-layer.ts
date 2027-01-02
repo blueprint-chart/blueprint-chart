@@ -2,13 +2,14 @@ import * as d3 from 'd3'
 import { needAsset } from '../../../../render/assets'
 import { loadBinaryAsset, mapSources, peekAsset, peekBinaryAsset } from '../asset-store'
 import { MAP_TILES } from '../config'
-import { registerMapLayer, type MapContext } from '../context'
+import { isExplorable, registerMapLayer, type MapContext } from '../context'
+import { RELOAD_ADVICE } from '../failure'
 import { labelInk } from '../ink'
 import { authoredZoom } from '../interaction'
 import { drawLabels, labelSize, namedPlaces, overlaps, type LabelBox, type LabelCandidate } from '../labels'
 import { markerRooms } from '../markers'
 import { placeMatcher } from '../named-places'
-import { isMovable, reachesZoom, zoomOf } from '../projection'
+import { isMovable, paddedGround, reachesZoom, zoomOf } from '../projection'
 import { clippedRegion } from '../region-labels'
 import type { SymbolExtent } from '../symbol-shapes'
 import { groundRect } from '../tilt'
@@ -87,6 +88,24 @@ export function visiblePlaces({ projection, width, height, config }: MapContext)
 export function visibleBounds(ctx: MapContext): LonLatBounds | undefined {
   const coordinates = visiblePlaces(ctx)
   return coordinates.length > 0 ? d3.geoBounds({ type: 'MultiPoint', coordinates }) : undefined
+}
+
+function hasTilesOf(bounds: LonLatBounds, drawn: TileId[]): boolean {
+  if (drawn.length === 0) {
+    return true
+  }
+  const needed = coveringTiles(bounds, drawn[0].z, Infinity)
+  return needed.every(({ x, y }) => drawn.some(tile => tile.x === x && tile.y === y))
+}
+
+/** Whether the tiles and the relief already drawn are enough for where the projection has moved since. */
+export function coversMovedView(ctx: MapContext): boolean {
+  const { tileIds = [], reliefTileIds = [] } = ctx
+  if (tileIds.length === 0 && reliefTileIds.length === 0) {
+    return true
+  }
+  const bounds = visibleBounds(ctx)
+  return bounds !== undefined && [tileIds, reliefTileIds].every(drawn => hasTilesOf(bounds, drawn))
 }
 
 function reportUnknownStyle({ options, notice }: MapContext): void {
@@ -173,9 +192,19 @@ function readTile(ctx: MapContext, tile: TileId): TileFeatures | undefined {
   return features
 }
 
+function reportUnavailable(ctx: MapContext): void {
+  ctx.notice('Detailed basemap unavailable')
+  // There is no page to reload in a picture.
+  if (isExplorable(ctx)) {
+    ctx.notice(RELOAD_ADVICE)
+  }
+}
+
 /** The tiles in view that are ready. Asks for the others. */
 export function readTiles(ctx: MapContext): DrawnTiles {
-  const [first, ...others] = visibleTiles(ctx)
+  const tileIds = visibleTiles(ctx)
+  ctx.tileIds = tileIds
+  const [first, ...others] = tileIds
   if (!first) {
     return NO_TILES
   }
@@ -186,7 +215,7 @@ export function readTiles(ctx: MapContext): DrawnTiles {
     return NO_TILES
   }
   if (!tileUrl(first)) {
-    ctx.notice('Detailed basemap unavailable')
+    reportUnavailable(ctx)
     return NO_TILES
   }
   const tiles = [first, ...others].map(tile => readTile(ctx, tile))
@@ -236,7 +265,7 @@ function drawTiles(ctx: MapContext): void {
     return
   }
   const { plane, projection, width, height, config } = ctx
-  const ground = groundRect(config.view.tilt, [width, height])
+  const ground = paddedGround(config.view.tilt, [width, height])
   // The regions of the previous scene may already be there.
   const group = d3.select(plane)
     .insert('g', ':first-child')
@@ -244,6 +273,7 @@ function drawTiles(ctx: MapContext): void {
     .attr('class', TILES_CLASS)
     .attr('pointer-events', 'none')
   group.append('rect')
+    .attr('x', ground.x)
     .attr('y', ground.y)
     .attr('width', ground.width)
     .attr('height', ground.height)

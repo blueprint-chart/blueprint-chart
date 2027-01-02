@@ -96,7 +96,7 @@ Chart
   }
 
 ChartMember
-  = comments:LeadingComments m:(DataBlock / Colorize / Highlight / AreaFill / Layer / Overlay / RangeAnnotation / NoteAnnotation / Annotation / Series / Scene / Transform / Property) [ \t]* trailing:CommentText? S
+  = comments:LeadingComments m:(DataBlock / Colorize / Highlight / AreaFill / Layer / Overlay / RangeAnnotation / NoteAnnotation / Annotation / Series / Scene / Transform / Property / UnknownBlock) [ \t]* trailing:CommentText? S
   { if (comments.length) m.leadingComments = comments; if (trailing != null) m.trailingComment = trailing; return m; }
 
 DataBlock
@@ -218,8 +218,12 @@ Transform
   { return { type: 'transform', transformType, properties: props, ...(trailing.length ? { trailingComments: trailing } : {}) }; }
 
 SceneMember
-  = comments:LeadingComments m:(DataBlock / Colorize / Highlight / AreaFill / Layer / Overlay / RangeAnnotation / NoteAnnotation / Annotation / Series / Transform / Property) [ \t]* trailing:CommentText? S
+  = comments:LeadingComments m:(DataBlock / Colorize / Highlight / AreaFill / Layer / Overlay / RangeAnnotation / NoteAnnotation / Annotation / Series / Transform / Property / UnknownBlock) [ \t]* trailing:CommentText? S
   { if (comments.length) m.leadingComments = comments; if (trailing != null) m.trailingComment = trailing; return m; }
+
+UnknownBlock
+  = name:Identifier &{ return options.isUnknownBlock?.(name); } &((__ String)* _ "{")
+  { error(options.describeUnknownBlock(name)); }
 
 BlockProperty
   = _ p:Property [ \t]* trailing:CommentText? S

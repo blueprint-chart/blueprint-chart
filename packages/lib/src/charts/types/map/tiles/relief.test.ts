@@ -14,7 +14,7 @@ import { render } from '../map'
 import { answerTileFixture, controlClock } from '../test-helpers'
 import { setImageCodec, type Pixels } from './image-codec'
 import { hillshade } from './relief'
-import { tileBounds } from './tile-math'
+import { tileBounds, tileCenter } from './tile-math'
 
 const TILE_JSON_URL = 'https://tiles.openfreemap.org/planet'
 const TILE_JSON = { tiles: ['https://tiles.test/{z}/{x}/{y}.pbf'] }
@@ -22,6 +22,8 @@ const RELIEF_HOST = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/'
 const NO_DATA: ChartData = { labels: [], values: [] }
 const PARIS: ChartOptions = { basemap: 'none', relief: true, center: '2.362,48.883', zoom: '15' }
 const PARIS_ON_WORLD: ChartOptions = { ...PARIS, basemap: 'world-countries', projection: 'mercator' }
+/** With its side in pixels, on a map of zoom 12. */
+const PARIS_TILE = { z: 11, x: 1037, y: 704, side: 512 }
 /** Close enough for a single relief tile. */
 const STREET: ChartOptions = { ...PARIS, zoom: '18' }
 const ALPS: ChartOptions = { ...PARIS, center: '7.03,45.09', zoom: '11' }
@@ -237,6 +239,34 @@ describe('relief layer', () => {
       expect(Math.abs(numberOf(frame, 'width') - side)).toBeLessThan(1.01)
       expect(Math.abs(numberOf(frame, 'height') - side)).toBeLessThan(1.01)
     }
+  })
+
+  it.each<[string, string, ChartOptions]>([
+    ['background tiles', '.bc-map__tiles', { relief: false, tiles: 'light' }],
+    ['relief', '.bc-map__relief', {}],
+  ])('draws the map again when a drag goes past its %s', async (_, selector, options) => {
+    const { z, x, y, side } = PARIS_TILE
+    const hiddenWidth = 20
+    const START_X = 200
+    const mouseTo = async (type: string, target: EventTarget, clientX: number) => {
+      const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY: 150 })
+      Object.defineProperty(event, 'view', { value: window })
+      target.dispatchEvent(event)
+      await new Promise(resolve => requestAnimationFrame(resolve))
+    }
+    const map = { ...PARIS, zoom: '12', ...options, interactive: true }
+    await draw(map)
+    const column = x + (hiddenWidth + lastContext.width / 2) / side
+    const longitude = column / 2 ** z * 360 - 180
+    const [, latitude] = tileCenter({ z, x, y })
+    await draw({ ...map, center: `${longitude},${latitude}` })
+    const ground = container.querySelector(selector)!
+    await mouseTo('mousedown', container.querySelector('svg.bc-map')!, START_X)
+    await mouseTo('mousemove', window, START_X + hiddenWidth - 5)
+    expect(ground.isConnected).toBe(true)
+    await mouseTo('mousemove', window, START_X + hiddenWidth + 5)
+    expect(ground.isConnected).toBe(false)
+    await mouseTo('mouseup', window, START_X + hiddenWidth + 5)
   })
 
   it('leaves no gap between two tiles', async () => {
@@ -502,7 +532,7 @@ describe('relief layer', () => {
     configureMapSources({ reliefTemplate: 'https://relief.test/{z}/{x}/{y}.png', reliefAttribution: 'City of Paris' })
     await draw(STREET)
     configureMapSources(defaults)
-    expect(fetched).toHaveBeenCalledExactlyOnceWith('https://relief.test/12/2074/1408.png')
+    expect(fetched).toHaveBeenCalledExactlyOnceWith('https://relief.test/12/2074/1408.png', expect.anything())
     expect(source()).toBe('Map: City of Paris')
   })
 })

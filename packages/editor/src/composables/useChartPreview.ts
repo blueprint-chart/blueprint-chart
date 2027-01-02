@@ -9,6 +9,7 @@ import { useDataTransforms } from './useDataTransforms'
 import { useChartTheme } from './useChartTheme'
 import { useEditorPanel } from '@/stores/editorPanel'
 import { useMapLayers } from '@/stores/mapLayers'
+import { useUnparsedCode } from '@/stores/unparsedCode'
 import { ChartType, keepPlayerFocus, renderChart, type ChartDefinition } from '@blueprint-chart/lib'
 import { resolveScene, resolveSortFromTransforms } from '@/utils/scenes'
 import { buildChartRender, type RenderSnapshot } from '@/utils/chart/chartRender'
@@ -107,6 +108,8 @@ export function useChartPreview(containerRef: Ref<HTMLElement | null>, { interac
   const { layers } = useMapLayers()
   const { resolvedCanvasMode } = useEditorPanel()
   const { chartTheme } = useChartTheme()
+  const { unparsedCode } = useUnparsedCode()
+  const hasUnparsedCode = computed(() => unparsedCode.value !== null)
 
   // Track previous active scene ref to detect scene navigation.
   // Symbol sentinel distinguishes "never rendered" from "rendered with no scene (null)".
@@ -144,7 +147,8 @@ export function useChartPreview(containerRef: Ref<HTMLElement | null>, { interac
     }
 
     if (r.kind === 'empty') {
-      showPlaceholder(containerRef.value, 'No data to preview')
+      const message = hasUnparsedCode.value ? 'No preview: the code has an error' : 'No data to preview'
+      showPlaceholder(containerRef.value, message)
       return
     }
 
@@ -175,7 +179,7 @@ export function useChartPreview(containerRef: Ref<HTMLElement | null>, { interac
   const stepsTrigger = computed(() => JSON.stringify(steps.value))
 
   watch(
-    [containerRef, config.chartType, config.title, config.data, config.sort, config.description, config.altText, config.byline, config.note, config.source, config.sourceUrl, config.selectedColumn, config.colorizes, config.highlights, config.areaFills, layers, config.overlays, config.annotations, config.seriesOverrides, stepsTrigger, layoutTrigger, optionsTrigger, scenes, activeScene, resolvedCanvasMode, chartTheme, () => interactive?.value],
+    [containerRef, config.chartType, config.title, config.data, config.sort, config.description, config.altText, config.byline, config.note, config.source, config.sourceUrl, config.selectedColumn, config.colorizes, config.highlights, config.areaFills, layers, config.overlays, config.annotations, config.seriesOverrides, stepsTrigger, layoutTrigger, optionsTrigger, scenes, activeScene, resolvedCanvasMode, chartTheme, hasUnparsedCode, () => interactive?.value],
     render,
     // flush: 'post' ensures Vue has applied the container's style/class bindings
     // (aspect-ratio, flex-direction) before we read them via getComputedStyle.

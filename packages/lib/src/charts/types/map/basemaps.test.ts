@@ -249,7 +249,7 @@ describe('basemaps', () => {
 
   it('reports a file that is not a basemap from both load and peek', async () => {
     setAssetLoader(async () => ({}))
-    const error = 'Could not load world-countries.json: not a basemap'
+    const error = 'Could not load the map "World countries"'
     await expect(loadBasemap('world-countries')).rejects.toThrow(error)
     expect(peekBasemap('world-countries')).toEqual({ status: 'error', error })
   })
@@ -334,7 +334,7 @@ describe('hosted basemaps', () => {
     setAssetLoader(async () => {
       throw new Error('503')
     })
-    const error = 'Could not load gb:FRA-ADM1: 503'
+    const error = 'Could not load the map "FRA ADM1"'
     await expect(loadBasemap('gb:FRA-ADM1')).rejects.toThrow(error)
     expect(peekBasemap('gb:FRA-ADM1')).toEqual({ status: 'error', error })
   })

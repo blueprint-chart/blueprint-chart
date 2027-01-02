@@ -163,7 +163,8 @@ function regionParts(ctx: MapContext): MapParts['regions'] {
   const count = colored.length
   const missing = missingRegions(ctx, regions)
   if (scale.kind === 'categorical') {
-    return { column, count, categories: scale.categories.length, missing }
+    const categories = new Set(colored.map(({ value }) => String(value)))
+    return { column, count, categories: categories.size, missing }
   }
   const values = colored.map(({ name, value }) => ({ name, value: Number(value) }))
   const min = d3.least(values, ({ value }) => value)

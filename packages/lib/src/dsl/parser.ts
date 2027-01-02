@@ -1,10 +1,11 @@
 import type { ChartNode } from './types'
+import { describeUnknownBlock, isUnknownBlock } from './blocks'
 import { parse as peggyParse } from './grammar'
 import { LAYER_KINDS } from './layer-kinds'
 
 export function parse(input: string): ChartNode {
   try {
-    return peggyParse(input, { layerKinds: LAYER_KINDS })
+    return peggyParse(input, { layerKinds: LAYER_KINDS, describeUnknownBlock, isUnknownBlock })
   }
   catch (e: unknown) {
     if (e instanceof Error && 'location' in e) {

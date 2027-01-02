@@ -10,13 +10,15 @@ import { setRenderTransition } from '../../motion'
 import { measureTextWidth, truncateToWidth, wrapToWidth } from '../../text-measure'
 import { getCachedChart, setCachedChart } from '../../transition-cache'
 import { enableKeyboardNavigation, keepMapFocus, mapParts, type MapContainer } from './a11y'
-import { addAnnotationList, ANNOTATION_GROUPS_SELECTOR, annotationRoom, clearAnnotationList, fitAnnotationList, fullListHeight, limitAnnotationList } from './annotations'
+import { addAnnotationList, ANNOTATION_GROUPS_SELECTOR, annotationRoom, clearAnnotationList, fitAnnotationList, FREE_ANNOTATION_SELECTOR, fullListHeight, limitAnnotationList } from './annotations'
 import { creditFrame, mapCreditOf } from './attribution'
-import { loadBasemap, peekMapBasemap, type Basemap } from './basemaps'
+import { findBasemapEntry, forgetFailedBasemap, isNamePending, isUnlisted, loadBasemap, peekMapBasemap, type Basemap } from './basemaps'
+import { loadCatalog } from './catalog'
 import { layersOf, parseLonLat, readMapConfig, type MapConfig, type MapView } from './config'
 import { findMapLegend, isExplorable, orderedMapLayers, type LegendContext, type MapContext } from './context'
 import { withoutDistantParts } from './distant-parts'
 import { emphasizeHighlights } from './emphasis'
+import { centerFailure, MAP_RETRY_EVENT, NOTICE_FONT_PX, NOTICE_LINE_PX, RELOAD_ADVICE } from './failure'
 import { mapInk } from './ink'
 import { labelSize, MAP_BACKGROUND, reserveBoxes } from './labels'
 import { withoutLeftOff } from './left-off'
@@ -27,13 +29,13 @@ import { findRegion } from './match'
 import { toPlanarConfig } from './planar'
 import { applyView, canDraw, createProjection, framedHeight, hasFixedView, isMovable, shrinkView, viewTarget, zoomOf } from './projection'
 import { applyReaderView, CONTROLS_ROW_HEIGHT, controlsRowBelow, forgetReader, getReaderView, isNarrow, needsControlsRow, placeControls, readerTransform, trackReader } from './interaction'
-import { afterJoin, describeRows, matchRows, REGION_SELECTOR } from './regions'
+import { afterJoin, describeRows, matchRows, REGION_SELECTOR, removeTooltips } from './regions'
 import { SHAPE_GROUPS_SELECTOR } from './shapes'
 import { fitMarks } from './symbol-room'
 import { clusterTolerance, isPlacedByCoordinates, limitSymbolSizes, SYMBOL_GROUP_SELECTOR, symbolPoints, symbolReaches } from './symbols'
 import { groundPoint, tiltMatrix, tiltPoint } from './tilt'
 import { RELIEF_SELECTOR } from './tiles/relief'
-import { TILES_SELECTOR } from './tiles/tile-layer'
+import { coversMovedView, TILES_SELECTOR } from './tiles/tile-layer'
 import { aimProjection, holdGround, interpolateView, isLinked, isSameInset, isSameView, lastShot, rememberShot, viewOf, type Shot, type ShotView } from './view-tween'
 import { isInsetShown, isOverInset, placeInset, toLonLat, type PlacedInset } from './inset'
 import './patterns'
@@ -41,8 +43,6 @@ import './scale-bar'
 import './tiles/buildings'
 
 const NO_MARGIN: Margin = { top: 0, right: 0, bottom: 0, left: 0 }
-const NOTICE_FONT_PX = 11
-const NOTICE_LINE_PX = 15
 const NOTICE_INSET = 6
 const NOTICE_HALO_WIDTH = 3
 /** Of the height of the plot. */
@@ -51,6 +51,9 @@ const MIN_NOTICE_LINES = 1
 const PLANE_MARKS_SELECTOR = `${REGION_SELECTOR}, ${SHAPE_GROUPS_SELECTOR}`
 /** The relief may also be a part of the tiles, which then move it. */
 const GROUND_SELECTOR = [TILES_SELECTOR, RELIEF_SELECTOR].map(name => `.bc-map__plane > ${name}`).join()
+const INSET_SELECTOR = '.bc-map__inset'
+/** What the overlay holds that does not move with the ground. */
+const FIXED_SELECTOR = `${INSET_SELECTOR}, .bc-map__scale-bar`
 const OVERLAY_MARKS_SELECTOR = `${SYMBOL_GROUP_SELECTOR}, ${MARKER_GROUPS_SELECTOR}, ${ANNOTATION_GROUPS_SELECTOR}`
 /** On a very small map, cut marks are better than hardly any map. */
 const MIN_MARK_FIT_RATIO = 0.5
@@ -111,12 +114,16 @@ interface DrawnPlot {
   ctx: MapContext
   margin: Margin
   stage: MapStage
+  /** Of the plane as it was drawn. */
+  planeTransform: string
 }
 
 const NO_EXTENT: DataExtent = { regionIds: [], points: [] }
 const NO_PRIOR_MARKS: PriorMarks = { plane: [], overlay: [], ground: [] }
 
 const drawnPlots = new WeakMap<HTMLElement, DrawnPlot>()
+/** Of the last render of each container, drawn or not. */
+const lastStages = new WeakMap<HTMLElement, MapStage>()
 
 function appendGroup(stage: MapStage, name: string): SVGGElement {
   const group = d3.select(stage.chartArea).append('g')
@@ -199,6 +206,7 @@ function createNotice(stage: MapStage, legend: SVGGElement, maxLines: number): M
     text.selectAll('tspan')
       .data(lines)
       .join('tspan')
+      .classed('bc-map__notice__advice', line => line === RELOAD_ADVICE)
       .attr('x', NOTICE_INSET)
       .attr('dy', (_, index) => index === 0 ? 0 : NOTICE_LINE_PX)
       .text(line => line)
@@ -637,13 +645,19 @@ function clipOverlayToPlot(ctx: MapContext, corners = plotCorners(ctx)): void {
   overlay.setAttribute('clip-path', `url(#${plotId})`)
 }
 
-function clipPlaneToPlot(ctx: MapContext, corners = plotCorners(ctx)): void {
-  const { svg, container, plane, width, height, config, readerTransform } = ctx
+/** The part of the ground that shows in the plot. */
+function clipGround(ctx: MapContext, corners: [number, number][]): string {
+  const { svg, container, width, height, config, readerTransform } = ctx
   // The plane transforms its clip path too.
   const [[left, top], [right, bottom]] = corners.map(corner => readerTransform.invert(corner))
   const [, groundTop] = groundPoint([left, top], config.view.tilt, [width, height])
   const [, groundBottom] = groundPoint([left, bottom], config.view.tilt, [width, height])
-  const groundId = ensureClipPath(svg, container, 'map-ground', { x: left, y: groundTop, width: right - left, height: groundBottom - groundTop })
+  return ensureClipPath(svg, container, 'map-ground', { x: left, y: groundTop, width: right - left, height: groundBottom - groundTop })
+}
+
+function clipPlaneToPlot(ctx: MapContext, corners = plotCorners(ctx)): void {
+  const { svg, plane } = ctx
+  const groundId = clipGround(ctx, corners)
   // A plane already clipped to a region needs both: the plot clips its clip path.
   const regionClip = plane.getAttribute('clip-path')?.slice('url('.length, -1)
   const target = regionClip ? svg.querySelector(regionClip) : plane
@@ -743,12 +757,10 @@ function createFrameContext(ctx: MapContext, projection: d3.GeoProjection, view:
   return { ...ctx, projection, path, project, config, notice: () => {} }
 }
 
-/** Out of the overlay, which moves with the plot. */
-function pinInset({ overlay }: MapContext): void {
-  const inset = overlay.querySelector('.bc-map__inset')
-  if (inset) {
-    overlay.after(inset)
-  }
+/** Out of the overlay, which moves with the plot or the ground. */
+function pin({ overlay }: MapContext, selector: string): void {
+  const parts = overlay.querySelectorAll(selector)
+  overlay.after(...parts)
 }
 
 /**
@@ -786,7 +798,7 @@ function flyFrom(from: Shot, to: Shot, stage: MapStage, ctx: MapContext, basemap
     land(stage)
     return
   }
-  pinInset(ctx)
+  pin(ctx, INSET_SELECTOR)
   showFrame(0)
   d3.select(svg)
     .transition(activeTransition)
@@ -800,13 +812,27 @@ function land(stage: MapStage): void {
   redraw(stage, marks)
 }
 
+function drawFailure(stage: MapStage, message: string): void {
+  const { container, chartArea, width, height, config } = stage
+  const { notice } = resetPlot(stage)
+  notice(message)
+  const entry = findBasemapEntry(config.basemap)
+  if (!entry || isUnlisted(entry)) {
+    return
+  }
+  if (isNamePending(entry)) {
+    needAsset(container, loadCatalog())
+  }
+  const retry = isExplorable(stage) ? () => retryMap(container) : undefined
+  centerFailure(chartArea, [width, height], retry)
+}
+
 function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void {
   drawnPlots.delete(stage.container)
   const { basemap: basemapId } = stage.config
   const state = peekMapBasemap(stage.config)
   if (state.status === 'error') {
-    const { notice } = resetPlot(stage)
-    notice(state.error)
+    drawFailure(stage, state.error)
     return
   }
   if (state.status !== 'ready') {
@@ -829,7 +855,8 @@ function drawPlot(stage: MapStage, transition: boolean, prior: PriorMarks): void
     ctx.controlsRow = controlsRowBelow([left + stage.width, top + roomyStage.height])
   }
   moveToReader(ctx, plotStage, basemap)
-  drawnPlots.set(stage.container, { ctx, margin: plotStage.margin, stage })
+  const planeTransform = ctx.plane.getAttribute('transform')!
+  drawnPlots.set(stage.container, { ctx, margin: plotStage.margin, stage, planeTransform })
   redrawClusterLegends({ ...legendContext, project: ctx.project }, inset)
   const roomBelow = stage.height - roomyStage.height
   const shot: Shot = { view: viewOf(ctx), inset: { ...inset, bottom: inset.bottom + roomBelow } }
@@ -952,6 +979,40 @@ function redrawForReader(stage: MapStage): void {
   redraw(stage)
 }
 
+/** Asks again for the files that did not load, then draws the last map of the container with them. */
+export function retryMap(container: HTMLElement): void {
+  const stage = lastStages.get(container)
+  const basemap = stage?.config.basemap ?? ''
+  forgetFailedBasemap(basemap)
+  container.dispatchEvent(new CustomEvent(MAP_RETRY_EVENT, { bubbles: true }))
+  if (stage) {
+    redrawForReader(stage)
+  }
+}
+
+/** Moves the drawn map in its plot, much faster than a redraw with thousands of regions. Not during a scene change, which a redraw stops. */
+function slideForReader(stage: MapStage, [x, y]: [number, number]): boolean {
+  const { container, isFlying } = stage
+  const drawn = drawnPlots.get(container)
+  if (drawn?.stage !== stage || isFlying || getSceneTransition(container).state !== 'idle') {
+    return false
+  }
+  const { ctx, planeTransform } = drawn
+  if (!coversMovedView(ctx)) {
+    return false
+  }
+  const corners = plotCorners(ctx).map(([left, top]): [number, number] => [left - x, top - y])
+  // The marks move away from under the pointer without a mouseleave.
+  removeTooltips(container)
+  pin(ctx, FIXED_SELECTOR)
+  ctx.plane.setAttribute('transform', `translate(${x},${y}) ${planeTransform}`)
+  ctx.overlay.setAttribute('transform', `translate(${x},${y})`)
+  ctx.overlay.querySelectorAll(FREE_ANNOTATION_SELECTOR).forEach(text => text.setAttribute('transform', `translate(${-x},${-y})`))
+  clipGround(ctx, corners)
+  clipOverlayToPlot(ctx, corners)
+  return true
+}
+
 function drawMap(stage: MapStage, transition = false, prior = NO_PRIOR_MARKS): void {
   stage.drawCount += 1
   setRenderTransition(transition)
@@ -988,7 +1049,10 @@ function prepareReader(stage: MapStage, transition: boolean): void {
   }
   if (interactive) {
     const authoredKey = JSON.stringify([options.sceneIndex, config.basemap, config.projection, config.view])
-    trackReader(container, svg, authoredKey, () => redrawForReader(stage))
+    trackReader(container, svg, authoredKey, {
+      redraw: () => redrawForReader(stage),
+      slide: shift => slideForReader(stage, shift),
+    })
   }
 }
 
@@ -1046,6 +1110,7 @@ export function render(
   if (isExplorable(stage)) {
     canvas.svg.setAttribute('role', 'group')
   }
+  lastStages.set(container, stage)
   prepareReader(stage, transition)
   drawMap(stage, transition, prior)
   setCachedChart(container, { chartType: 'map' })

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { ButtonIcon } from '@blueprint-chart/ui'
 import { ChartType, findBasemapEntry, geometryName, getChartOptions, loadCatalog } from '@blueprint-chart/lib'
+import type { CatalogEntry } from '@blueprint-chart/lib'
 import { useMapBasemap } from '@/composables/useMapBasemap'
-import { useDistortionWarning } from '@/composables/useRegionMatch'
+import { useDistortionWarning, useLoadedBasemap } from '@/composables/useRegionMatch'
 
 const projectionChoices = getChartOptions(ChartType.Map).find(({ key }) => key === 'projection')?.choices ?? []
 const PROJECTION_OPTIONS = [
@@ -11,10 +12,13 @@ const PROJECTION_OPTIONS = [
 ]
 
 const { basemap, projection, hasProjection, setProjection } = useMapBasemap()
+const { status } = useLoadedBasemap()
 const distortionWarning = useDistortionWarning()
 
 const isBrowsing = shallowRef(false)
 const hostedLabel = shallowRef<string>()
+/** The catalog has loaded, without the hosted basemap. */
+const isUnlisted = shallowRef(false)
 
 const localLabel = computed(() => {
   const label = findBasemapEntry(basemap.value)?.label
@@ -22,11 +26,11 @@ const localLabel = computed(() => {
 })
 const licenceNote = computed(() => findBasemapEntry(basemap.value)?.licenceNote)
 const label = computed(() => hostedLabel.value ?? localLabel.value)
+const canRetry = computed(() => findBasemapEntry(basemap.value) !== undefined && !isUnlisted.value)
 
-async function findHostedLabel(id: string): Promise<string | undefined> {
+async function readCatalog(): Promise<CatalogEntry[] | undefined> {
   try {
-    const entries = await loadCatalog()
-    return entries.find(entry => entry.id === id)?.label
+    return await loadCatalog()
   }
   catch {
     // The code of the country stands in for its name.
@@ -36,12 +40,15 @@ async function findHostedLabel(id: string): Promise<string | undefined> {
 
 watch(basemap, async (id) => {
   hostedLabel.value = undefined
+  isUnlisted.value = false
   if (!id.startsWith('gb:')) {
     return
   }
-  const found = await findHostedLabel(id)
+  const entries = await readCatalog()
   if (id === basemap.value) {
-    hostedLabel.value = found
+    const entry = entries?.find(listed => listed.id === id)
+    hostedLabel.value = entry?.label
+    isUnlisted.value = entries !== undefined && !entry
   }
 }, { immediate: true })
 </script>
@@ -59,6 +66,11 @@ watch(basemap, async (id) => {
         @click="isBrowsing = true"
       />
     </div>
+    <MapBasemapFailure
+      v-if="status === 'error'"
+      :can-retry="canRetry"
+      @change="isBrowsing = true"
+    />
     <p
       v-if="licenceNote"
       class="map-basemap-section__licence small text-body-secondary mb-0"
